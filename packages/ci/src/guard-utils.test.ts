@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	gitChangedFiles,
+	readFileAtRef,
 	readRepoFile,
 	resolveRepoRoot,
 } from "./guard-utils.js";
@@ -83,5 +84,13 @@ describe("gitChangedFiles", () => {
 			{ path: "kept.txt", status: "modified" },
 			{ path: "removed.txt", status: "deleted" },
 		]);
+	});
+});
+
+describe("readFileAtRef", () => {
+	it("returns the file at that ref, or null if it wasn't there", () => {
+		const root = resolveRepoRoot();
+		expect(readFileAtRef(root, "HEAD", "package.json")).toContain("questlog");
+		expect(readFileAtRef(root, "HEAD", "nope.txt")).toBeNull();
 	});
 });
