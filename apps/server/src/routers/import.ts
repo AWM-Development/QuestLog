@@ -1,4 +1,5 @@
 import { sourceService } from "@questlog/core/services/source.service.js";
+import { sourceStorageKey } from "@questlog/core/services/storage.service.js";
 import {
 	GetSourceInput,
 	ListSourcesInput,
@@ -18,7 +19,11 @@ export const importRouter = router({
 				sizeBytes: input.sizeBytes,
 				hash: null,
 			});
-			const storageKey = `${input.campaignId}/${source.id}/${input.filename}`;
+			const storageKey = sourceStorageKey(
+				input.campaignId,
+				source.id,
+				input.filename,
+			);
 			await ctx.storage.saveFile({ storageKey, content });
 			await sourceService.setStorageKey(ctx.db, source.id, storageKey);
 			return source;
