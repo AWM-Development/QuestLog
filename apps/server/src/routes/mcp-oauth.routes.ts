@@ -5,6 +5,7 @@ import { first } from "@questlog/core/lib/utils.js";
 import { mcpOauthService } from "@questlog/core/services/mcp-oauth.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { AttemptLimiter } from "../lib/attempt-limiter.js";
+import { clientAddressKey } from "../lib/client-address.js";
 import {
 	authorizeFormBodySchema,
 	authorizeRequestSchema,
@@ -50,9 +51,11 @@ function sendOAuthError(reply: FastifyReply, error: unknown) {
 /** Not `request.ip`: with `trustProxy` that is read from `X-Forwarded-For`. `Fly-Client-IP` is set by Fly's proxy. */
 function clientKey(request: FastifyRequest): string {
 	const flyClientIp = request.headers["fly-client-ip"];
-	return typeof flyClientIp === "string" && flyClientIp
-		? flyClientIp
-		: (request.socket.remoteAddress ?? "unknown");
+	const address =
+		typeof flyClientIp === "string" && flyClientIp
+			? flyClientIp
+			: (request.socket.remoteAddress ?? "unknown");
+	return clientAddressKey(address);
 }
 
 export interface McpOauthRouteOptions {

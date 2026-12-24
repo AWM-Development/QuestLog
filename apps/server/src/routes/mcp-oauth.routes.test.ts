@@ -481,6 +481,51 @@ describe("POST /authorize attempt limit", () => {
 		expect((await attempt(other)).statusCode).toBe(302);
 	});
 
+	it("uses the socket address when Fly-Client-IP is empty", async () => {
+		const empty = { client: "", remoteAddress: "192.0.2.1" };
+		await fail(10, empty);
+		expect((await attempt(empty)).statusCode).toBe(429);
+		const other = { ...empty, ...correct, remoteAddress: "192.0.2.2" };
+		expect((await attempt(other)).statusCode).toBe(302);
+	});
+
+	it("shares a count between IPv6 addresses in one /64", async () => {
+		await fail(10, { client: "2001:db8:1:2::1" });
+		for (const client of [
+			"2001:DB8:1:2:ffff:ffff:ffff:ffff",
+			"2001:0db8:0001:0002:0000:0000:0000:0009",
+		]) {
+			expect((await attempt({ ...correct, client })).statusCode).toBe(429);
+		}
+	});
+
+	it("counts different IPv6 /64 prefixes separately", async () => {
+		await fail(10, { client: "2001:db8::1" });
+		const sameShortened = { ...correct, client: "2001:db8:0:0:1::" };
+		expect((await attempt(sameShortened)).statusCode).toBe(429);
+		const other = { ...correct, client: "2001:db8:0:1::1" };
+		expect((await attempt(other)).statusCode).toBe(302);
+	});
+
+	it("counts an IPv4-mapped address as the IPv4 address", async () => {
+		await fail(5, { client: "::ffff:203.0.113.7" });
+		await fail(5, { client: "::ffff:cb00:7107" });
+		const plain = { ...correct, client: "203.0.113.7" };
+		expect((await attempt(plain)).statusCode).toBe(429);
+		const other = { ...correct, client: "::ffff:203.0.113.8" };
+		expect((await attempt(other)).statusCode).toBe(302);
+	});
+
+	it("does not extend the wait when retried while limited", async () => {
+		await fail(10);
+		clock.now = 10 * MINUTE;
+		const retry = await attempt();
+		expect(retry.statusCode).toBe(429);
+		expect(retry.headers["retry-after"]).toBe("300");
+		clock.now = 15 * MINUTE;
+		expect((await attempt(correct)).statusCode).toBe(302);
+	});
+
 	it("counts an unknown client_id with the same responses", async () => {
 		const unknown = { ...correct, id: "unknown-client" };
 		await fail(10, unknown);
