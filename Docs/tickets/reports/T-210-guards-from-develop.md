@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-autopilot/t-210-guards-from-develop
-**Diff:** about 20 files
+**Diff:** 21 files changed
 **Complexity tier:** S (from the ticket)
 **Strategy-gate flag:** no (from the ticket)
 
@@ -27,6 +27,11 @@ Green (`npx vitest run` in `packages/ci`, then `pnpm turbo lint typecheck build 
  Test Files  10 passed (10)
       Tests  340 passed (340)
  Tasks:    22 successful, 22 total
+```
+
+```
+ ✓ src/mcp-contract.test.ts (36 tests) 6ms
+ ✓ src/run-guard.test.ts (10 tests) 1514ms
 ```
 
 `actionlint` passes.
