@@ -60,3 +60,10 @@ MCP keeps working exactly as it does now.
 
 Little. Sessions can gain a user id later without signing anyone out of MCP.
 Moving the website to its own address later would mean revisiting the cookie.
+
+## Resolution (2026-12-24)
+
+Alex chose **(a)**: sign in with the existing passphrase, stay signed in for 30
+days, and serve the website from the API's address. No player accounts.
+
+Tickets: T-223 (API sessions), then T-224 (sign-in page and serving the site).

@@ -85,3 +85,13 @@ No task here depends on another — each is gated independently and can resolve 
 
 Follow the build order in `Docs/AUTOPILOT_MANDATE.md` section 12. Each ticket's `Blocked on:` line carries its exact dependencies.
 
+---
+
+## Milestone M-WEB: Website Foundations
+
+**Goal:** Alex can open the website, sign in and use it. Decided in `G-058` (2026-12-24). Page design follows step 0 of `Docs/AUTOPILOT_MANDATE.md` section 12 and is not ticketed here.
+
+### Tasks
+
+- [ ] **M-WEB.1 — Website sessions: sign in, sign out, stay signed in for 30 days** (T-223)
+- [ ] **M-WEB.2 — Sign-in page, and the website served from the API's address** (T-224)
