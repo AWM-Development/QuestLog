@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Fixed — T-227
+
+- **A database missing any migration is no longer reported ready.** The readiness check used by both session hooks and the cloud preflight now compares the applied migration count with the database's `_journal.json`, so a behind database gets migrated. A database with more applied than the journal lists is reported and left unmigrated.
+
 ### Fixed — T-215
 
 - **MCP end-to-end test upload now sends a bearer token.** `apps/mcp-stdio/src/query-lore.e2e.test.ts` uploaded its fixture without auth and got 401 on the E2E Release Check. It now creates a test access token with `createAccessToken` and sends `authorization: Bearer <token>`, matching `apps/server/src/search.e2e.test.ts`. No other change to the test.

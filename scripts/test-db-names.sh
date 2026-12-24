@@ -67,6 +67,19 @@ test_db_migrate_cmd() {
 	esac
 }
 
+# Maps each dbname to the migration journal (repo-relative) that lists what it
+# should have applied — same schema-family split as test_db_migrate_cmd above.
+test_db_journal_path() {
+	case "$1" in
+		"$TEST_DB_NAME_OBSERVABILITY")
+			echo "packages/observability/src/db/migrations/meta/_journal.json"
+			;;
+		*)
+			echo "packages/core/src/db/migrations/meta/_journal.json"
+			;;
+	esac
+}
+
 # Template-database names for CI's clone-instead-of-replay provisioning
 # (T-086). One template per distinct schema family, not one for all of
 # TEST_DB_NAMES_CI — packages/observability's schema is independent
