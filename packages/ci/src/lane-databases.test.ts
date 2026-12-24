@@ -113,7 +113,8 @@ describe("scripts that act on a lane's databases", () => {
 			laneName("questlog_test_core", dir),
 			laneName("questlog_test_web", dir),
 		];
-		const existing = () => readFileSync(dbs, "utf8").split("\n").filter(Boolean);
+		const existing = () =>
+			readFileSync(dbs, "utf8").split("\n").filter(Boolean);
 		const seed = (...names: string[]) =>
 			writeFileSync(dbs, `${[...shared, ...names].join("\n")}\n`);
 
@@ -162,23 +163,19 @@ esac`,
 			expect(existing()).toEqual([...shared, ...other, ...lookalikes]);
 		});
 
-		it.each([
-			"T-901/../T-900",
-			"../worktrees/T-900",
-			".",
-			"..",
-			"",
-			"a b",
-		])("refuses the name %j", (name) => {
-			const mine = databasesOf(addWorktree("tmp/worktrees/T-900"));
-			const other = databasesOf(addWorktree("tmp/worktrees/T-901"));
-			seed(...mine, ...other);
+		it.each(["T-901/../T-900", "../worktrees/T-900", ".", "..", "", "a b"])(
+			"refuses the name %j",
+			(name) => {
+				const mine = databasesOf(addWorktree("tmp/worktrees/T-900"));
+				const other = databasesOf(addWorktree("tmp/worktrees/T-901"));
+				seed(...mine, ...other);
 
-			expect(reap(name).status).toBe(1);
+				expect(reap(name).status).toBe(1);
 
-			expect(existing()).toEqual([...shared, ...mine, ...other]);
-			expect(existsSync(join(fixture, "tmp/worktrees/T-900"))).toBe(true);
-		});
+				expect(existing()).toEqual([...shared, ...mine, ...other]);
+				expect(existsSync(join(fixture, "tmp/worktrees/T-900"))).toBe(true);
+			},
+		);
 
 		it("refuses a directory that is not a registered worktree", () => {
 			const dir = join(fixture, "tmp/worktrees/stray");
