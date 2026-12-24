@@ -31,6 +31,11 @@ Cached:    9 cached, 9 total
 Cached:    4 cached, 4 total
   Time:    111ms >>> FULL TURBO
 
+$ vitest run deny-
+ ✓ src/deny-approval-label.test.ts (54 tests) 3090ms
+ ✓ src/deny-direct-merge.test.ts (140 tests) 10455ms
+ Test Files  2 passed (2)
+      Tests  194 passed (194)
 $ pnpm --filter @questlog/ci test
 
  Test Files  23 passed (23)
