@@ -127,6 +127,17 @@ Red before green: 3 failing in `budget-guard.test.ts` (limits from records, spen
 > **Numbers**
 > 25 ticket and other PRs merged, 0 reverts, 0 bugs filed. No shift, so no minutes or spend.
 
+## Review fixes on the PR
+
+- The plans and record branch names come from one constant the routine is tested against.
+- A PR is offered for merging only when a `Reviewed commit: <sha>` verdict (or `Ready to merge: <sha>`) names its head and its checks are green apart from the must-approve guard. `reviewer.md` now asks for that line, so comments written before it count as no review.
+- Failed reads show as unknown, unpriced spend is null, and merges outside the shift are listed as merged by day.
+- The record script after the deadline is checked against the develop commit pinned at shift start, and must be the whole command.
+- Started shifts are also noted beside the pins, so deleting a record branch doesn't drop a shift from the limits.
+- An unreadable record found only on a branch a day old or more is warned about instead of stopping shifts.
+
+Red before green: 21 failing in the two `packages/ci` suites and 18 in `usage-capture`. After: `@questlog/ci` 785 passed, `@questlog/core` 760 passed.
+
 ## Reviewer verdict
 
 Pending: reviewed on the PR
