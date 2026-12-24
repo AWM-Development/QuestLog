@@ -22,6 +22,8 @@ Red, new fixtures against the old code (`vitest run diff-stat` in `packages/obse
 Green, after rebasing on `develop` (`pnpm --filter @questlog/observability test`):
 
 ```
+ ✓ src/diff-stat-sync-db.test.ts (8 tests) 90ms
+ ✓ src/diff-stat-sync.test.ts (7 tests) 2ms
  Test Files  11 passed (11)
       Tests  55 passed (55)
 ```
