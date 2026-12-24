@@ -450,6 +450,12 @@
     "mergedAt": "2026-12-24T16:51:27Z"
   },
   {
+    "ticketId": "T-212",
+    "prNumber": 354,
+    "branch": "feat/m-autopilot/t-212-changelog-and-notes-fragments",
+    "mergedAt": "2026-12-24T17:29:46Z"
+  },
+  {
     "ticketId": "T-213",
     "prNumber": 345,
     "branch": "feat/m-autopilot/t-213-ledger-off-develop",
