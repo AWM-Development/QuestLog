@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Changed — T-213
+
+- **The merge ledger moved off `develop`.** `develop` now requires pull requests, so `ticket-status-ledger.yml`'s direct push was being rejected and merges were going unrecorded. The workflow now writes `.merge-ledger.json` on a data-only `ticket-ledger` branch, without a CI-skip marker, and `Docs/tickets/.merge-ledger.json` is deleted. The executor routine and diff-stat sync read the new location and treat a missing branch or file as empty. The entries lost while the push was failing were added to the new branch.
+
 ### Added — T-192
 
 - **Cloud executor environment preflight.** New `scripts/executor-env-preflight.sh` checks `node_modules`/`pnpm`, Postgres, that every test database exists and has at least one applied migration (not that all are applied), the pgvector version against the pinned one, git-remote reachability and free disk, printing `ENV_OK` or a single `ENV_UNHEALTHY: <class>: <detail>` line; `EXECUTOR_ROUTINE.md` Step 0 runs it and stops before claiming any ticket on failure. The three `SessionStart` hooks now end with `<script>: completed in <N>s`, and `EXECUTOR_ROUTINE.md` documents the manual caching re-test for re-enabling the paused cloud routine.
