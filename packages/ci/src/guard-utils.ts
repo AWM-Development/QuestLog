@@ -26,14 +26,23 @@ export interface ChangedFile {
 	status: ChangeStatus;
 }
 
-/** Parses `git diff --name-status <baseRef>...HEAD` into {path, status}[]. Shared by every guard job whose check operates over a file-level diff (scope-guard.ts, report-guard.ts) — previously reimplemented near-identically in each. */
+/** Parses `git diff --name-status <baseRef>...HEAD` into {path, status}[]. `noRenames` reports a move as a delete plus an add, for guards that must see the old path. Shared by every guard job whose check operates over a file-level diff (scope-guard.ts, report-guard.ts) — previously reimplemented near-identically in each. */
 export function gitChangedFiles(
 	repoRoot: string,
 	baseRef: string,
+	{ noRenames = false } = {},
 ): ChangedFile[] {
 	const output = execFileSync(
 		"git",
-		["diff", "--name-status", `${baseRef}...HEAD`],
+		[
+			// Otherwise non-ASCII paths come back quoted and match no prefix.
+			"-c",
+			"core.quotePath=false",
+			"diff",
+			"--name-status",
+			...(noRenames ? ["--no-renames"] : []),
+			`${baseRef}...HEAD`,
+		],
 		{ encoding: "utf-8", cwd: repoRoot },
 	);
 	const statusMap: Record<string, ChangeStatus> = {
@@ -53,4 +62,22 @@ export function gitChangedFiles(
 			return { path, status };
 		})
 		.filter((f) => f.path.length > 0);
+}
+
+/** A file's content at a git ref, or null if it didn't exist there. */
+export function readFileAtRef(
+	repoRoot: string,
+	ref: string,
+	path: string,
+): string | null {
+	try {
+		return execFileSync("git", ["show", `${ref}:${path}`], {
+			encoding: "utf-8",
+			cwd: repoRoot,
+			stdio: ["ignore", "pipe", "ignore"],
+			maxBuffer: 64 * 1024 * 1024,
+		});
+	} catch {
+		return null;
+	}
 }

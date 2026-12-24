@@ -1,0 +1,27 @@
+{
+	"trialsPassed": false,
+	"holidayUntil": "2027-01-04T00:00:00Z",
+	"modes": {
+		"trial": {
+			"lanes": 1,
+			"usdCap": 15,
+			"ticketCap": 4,
+			"shiftsPerDay": 2,
+			"minHoursBetweenShifts": 5
+		},
+		"holiday": {
+			"lanes": 2,
+			"usdCap": 30,
+			"ticketCap": 8,
+			"shiftsPerDay": 2,
+			"minHoursBetweenShifts": 5
+		},
+		"normal": {
+			"lanes": 1,
+			"usdCap": 15,
+			"ticketCap": 4,
+			"shiftsPerDay": 1,
+			"minHoursBetweenShifts": 5
+		}
+	}
+}

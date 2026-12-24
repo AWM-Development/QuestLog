@@ -1,5 +1,5 @@
 import { type UsageArtifact, buildUsageArtifact } from "./artifact.js";
-import type { TokenTotals } from "./usage-summary.js";
+import { type TokenTotals, ZERO_TOTALS } from "./usage-summary.js";
 
 /**
  * Session-level result a `RunnerCostAdapter` reports back, before it's turned
@@ -32,15 +32,6 @@ export interface RunnerCostAdapter {
 	resolveTicketId(): string | null;
 	captureRun(projectDir: string): RunCaptureResult;
 }
-
-const ZERO_TOTALS: TokenTotals = {
-	inputTokens: 0,
-	outputTokens: 0,
-	cacheCreationInputTokens: 0,
-	cacheCreation5mTokens: 0,
-	cacheCreation1hTokens: 0,
-	cacheReadInputTokens: 0,
-};
 
 /**
  * Converts a `RunCaptureResult` into the `UsageArtifact` shape

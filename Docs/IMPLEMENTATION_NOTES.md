@@ -946,3 +946,22 @@ Database checks are skipped when neither `CLAUDE_CODE_REMOTE=true` nor a `tmp/wo
 `withToolErrors` (`packages/mcp/src/tools/errors.ts`) already maps the error to an `AMBIGUOUS_ENTITY` result carrying the candidates, although the rest of the MCP tool surface is `T-184`'s. Review added it here ahead of `T-184`: the MCP SDK already turns a thrown error into an `isError` result, but without the mapping the agent loses the error code and the candidates.
 
 `createSeeded` checks the parent itself, although `create` checks it again, so that a bad `parentEntityId` fails before the paid embedding search runs.
+
+## T-209 — Human-list guard: diffs without rename detection, and the label hook ignores prose (2026-12-24)
+
+The guard diffs with `--no-renames`, so moving a protected file or an existing migration elsewhere still matches on its old path. MCP tool names are compared across all changed `packages/mcp/src` files together, so moving a tool between files is not a removal.
+
+`server.ts` and `trpc.ts` are held by the content of their changed lines, not by path, so ordinary route wiring merges on its own.
+
+The label alone does not say which commit Alex saw. `human-list.yml` sets a `run-name` from the event, and the guard takes the approved commit only from the run titled as this PR's `labeled alex-approved`, created since the latest such event. With no such run (conflicted PR, `[skip ci]` head, deleted run) or a later removal, the label does not count.
+
+`deny-approval-label.sh` matches on the whole command, not on parsed argv, but first blanks commit messages, PR titles and bodies, `git commit -F -` heredocs and `cat` heredocs written to a file, so that text quoting a denied command still goes through. Its limits are listed in the script's header.
+
+## T-193 — Budget guard: what the next shift tickets need to know
+
+- `tmp/shift.json` is the `ShiftFile` type in `packages/core/src/usage-capture/shift-file.ts`. It lives in the primary checkout. The shift loop must delete it when the shift ends: a file past its deadline makes `budget-check` stop.
+- `startedAt` and `deadline` need `Z` or an offset, and `sessionId` must be the orchestrator's `CLAUDE_CODE_SESSION_ID` (a hook passes its input's `session_id`). A resumed or forked session under a new id stops until the shift file names it, and spend from the old id is then no longer counted.
+- The ticket cap trips at `ticketsStarted.length >= ticketCap`, so `budget-check` reports exhausted while the last ticket is still in review. A hook must use `evaluateBudget()`: `ticketCapHit` without `spendCapHit` means no new implementers, not no reviewers.
+- Shift history comes from usage artifacts in the current checkout, so a shift whose tickets have not merged, or that wrote no artifact, is not counted.
+- A model without a rate in `pricing.ts` stops the shift on purpose. Never approximate it with another model's rate. Capture, which must still write its artifact, leaves that model out of the cost and warns.
+- Claude Code writes one transcript line per content block, each repeating the message's usage. Count by `message.id`.

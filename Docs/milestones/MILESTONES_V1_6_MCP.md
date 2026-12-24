@@ -55,7 +55,7 @@ No task here depends on another — each is gated independently and can resolve 
 ### Tasks
 
 - [x] **M-AUTOPILOT.1 — Cloud executor environment preflight, timing, caching re-test procedure** (T-192)
-- [ ] **M-AUTOPILOT.2 — Executor usage budget guard (daily USD cap, session-limit stop)** (T-193)
+- [x] **M-AUTOPILOT.2 — Executor usage budget guard (daily USD cap, session-limit stop)** (T-193)
 - [x] ~~**M-AUTOPILOT.3 — Multi-fire schedule + Context-file overlap rule**~~ (T-194, archived 2026-12-24: replaced by T-220)
 - [x] ~~**M-AUTOPILOT.4 — `/drain` continuous executor loop**~~ (T-195, archived 2026-12-24: replaced by T-220)
 - [x] ~~**M-AUTOPILOT.5 — Executor self-drives its own PR**~~ (T-196, archived 2026-12-24: replaced by T-218)
@@ -68,7 +68,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [ ] **M-AUTOPILOT.12 — Playwright harness with screenshots and accessibility checks** (T-206)
 - [ ] **M-AUTOPILOT.13 — Prove merging, commenting, email and built-in commands work unattended** (T-207)
 - [ ] **M-AUTOPILOT.14 — Hooks that enforce the shift's time limits** (T-208)
-- [ ] **M-AUTOPILOT.15 — Enforce Alex's must-approve list in CI** (T-209)
+- [x] **M-AUTOPILOT.15 — Enforce Alex's must-approve list in CI** (T-209)
 - [ ] **M-AUTOPILOT.16 — Run CI guards from develop's copy** (T-210)
 - [ ] **M-AUTOPILOT.17 — MCP contract test for stdio and HTTP** (T-211)
 - [ ] **M-AUTOPILOT.18 — One changelog and one notes file per ticket** (T-212)
