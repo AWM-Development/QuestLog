@@ -54,8 +54,8 @@ Real run with a temporary unused export, file and dependency:
 | `apps/web/src/features/sources/api.ts` | Unused file | Medium: the frontend rule asks for one |
 | Barrel re-exports nobody imports through | `campaigns/index.ts`, `campaigns/components/modals/index.ts`, `sources/components/{import,library}/index.ts`, `packages/mcp/src/index.ts`, the schemas in `packages/shared/src/validators/index.ts` | Medium |
 | Shared types and constants never imported | `CampaignTheme`, `CampaignStatus`, `ConversationStatus`, `MessageRole`, `SessionStatus`, `SourceType` and their arrays; `SourceKind`, `SourceSchemaType` | Medium |
-| Used only by tests | `guessEntityType`, `findProperNounSpans`, `createMemoryStorage`, `FAKE_HOSTED_DB_URL`, `REQUIRED_REPORT_HEADINGS`, `findTicketFile`, `runGh` (observability), `packages/mcp/src/contract/snapshot.ts` | Low: most are exported for their tests on purpose |
-| Only the `export` keyword is extra | `runGh` (core), `ENCOUNTER_EXTRACTION_TEXT_MARKER`, `EMBEDDING_MODEL`, `VOYAGE_EMBEDDINGS_URL`, `runShiftLimitsCli`, `EXIT` in `watch-dev.ts`, `DRILLDOWN_GRID_TEMPLATE`, `TrpcTestProvider`, `close` and `createFixtureLlmService` (mcp test helpers), the schemas in `shared/src/validators/{source,board,comment,mcp}.ts` | High |
+| Used only by tests or test helpers | `guessEntityType`, `findProperNounSpans`, `createMemoryStorage`, `FAKE_HOSTED_DB_URL`, `packages/mcp/src/contract/snapshot.ts` | Low: they are there for tests |
+| Only the `export` keyword is extra | `runGh` (core and observability), `REQUIRED_REPORT_HEADINGS`, `findTicketFile`, `ENCOUNTER_EXTRACTION_TEXT_MARKER`, `EMBEDDING_MODEL`, `VOYAGE_EMBEDDINGS_URL`, `runShiftLimitsCli`, `EXIT` in `watch-dev.ts`, `DRILLDOWN_GRID_TEMPLATE`, `TrpcTestProvider`, `close` and `createFixtureLlmService` (mcp test helpers), the schemas in `shared/src/validators/{source,board,comment,mcp}.ts` | High |
 
 Not dead, and configured instead: `apps/server/scripts/verify-mcp-remote.ts` and `shift-limits.ts` are entry points; `@anthropic-ai/sdk`, `mammoth` and `pdf-parse` in the server are runtime dependencies of the bundle.
 
