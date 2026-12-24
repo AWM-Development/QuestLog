@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added — T-209
+
+- **Alex's must-approve list is enforced in CI.** A new `Human List` workflow fails a PR into `develop` that carries a destructive migration, touches auth or secrets, removes or renames an MCP tool, changes the factory's own controls, or ships a P0 ticket, until it has the `alex-approved` label, added while the PR was at its current commit. It prints the matching rule and file. A PreToolUse hook denies agents adding or creating that label.
+
 ### Fixed — T-227
 
 - **A database missing any migration is no longer reported ready.** The readiness check used by both session hooks and the cloud preflight now compares the applied migration count with the database's `_journal.json`, so a behind database gets migrated. A database with more applied than the journal lists is reported and left unmigrated.
