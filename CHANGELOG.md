@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Changed — T-213
+
+- **The merge ledger moved off `develop`.** `develop` now requires pull requests, so `ticket-status-ledger.yml`'s direct push was being rejected and merges were going unrecorded. The workflow now writes `.merge-ledger.json` on a data-only `ticket-ledger` branch, without a CI-skip marker, and `Docs/tickets/.merge-ledger.json` is deleted. The executor routine and diff-stat sync read the new location and treat a missing branch or file as empty. The entries lost while the push was failing were added to the new branch.
+
 ### Added — T-158
 
 - **Observability dashboard: `/board` ticket board.** A third route beside Trends and Log (new "Board" nav link) rendering `board.list` as six fixed-width columns — Gated, Backlog, Queue, In-progress, Blocked, Done. Each card shows id, title, scope preview, tier badge, priority, and `Blocked on:`/`Gated on:` chips (first two plus a `+N` overflow); clicking a card opens a details modal with the full chip list, branch, and scope excerpt. Empty columns, loading, and `board.list` errors (with Retry) render plain states instead of a blank screen. Read-only — no drag-and-drop or move actions (`G-047`/`G-048` follow-ups).
