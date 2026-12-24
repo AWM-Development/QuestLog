@@ -63,7 +63,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [x] ~~**M-AUTOPILOT.7 — Multi-PR morning-review digest**~~ (T-198, archived 2026-12-24: replaced by T-221)
 - [x] ~~**M-AUTOPILOT.8 — Scheduled automated ticketing pass**~~ (T-199, archived 2026-12-24: replaced by T-220)
 - [x] **M-AUTOPILOT.9 — Cloud environment setup script, timed** (T-225)
-- [ ] **M-AUTOPILOT.10 — Replace `gh pr` with REST calls in the pipeline** (T-204)
+- [x] **M-AUTOPILOT.10 — Replace `gh pr` with REST calls in the pipeline** (T-204)
 - [ ] **M-AUTOPILOT.11 — Separate test databases for each lane and package** (T-205)
 - [x] **M-AUTOPILOT.12 — Playwright harness with screenshots and accessibility checks** (T-206)
 - [ ] **M-AUTOPILOT.13 — Prove merging, commenting, email and built-in commands work unattended** (T-207)

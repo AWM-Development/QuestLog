@@ -54,6 +54,16 @@ async function getRow(ticketId: string) {
 	return row;
 }
 
+const listEndpoint = (page: number) =>
+	`repos/{owner}/{repo}/pulls?state=all&per_page=100&page=${page}`;
+
+const listCall = (page: number) => [
+	"api",
+	listEndpoint(page),
+	"--jq",
+	"[.[] | {number, merged_at, head: {ref: .head.ref}}]",
+];
+
 /** A fixed merged-PR list + view pair for T-999, keyed by the args gh() was called with. */
 function makeGh(overrides?: {
 	list?: GhPrListItem[];
@@ -62,18 +72,18 @@ function makeGh(overrides?: {
 	const list = overrides?.list ?? [
 		{
 			number: 321,
-			headRefName: "feat/m-obs/t-999-fixture-branch",
-			mergedAt: "2026-08-01T00:00:00Z",
+			head: { ref: "feat/m-obs/t-999-fixture-branch" },
+			merged_at: "2026-08-01T00:00:00Z",
 		},
 	];
 	const view = overrides?.view ?? {
 		additions: 87,
 		deletions: 12,
-		changedFiles: 4,
+		changed_files: 4,
 	};
 	return vi.fn(async (args: string[]) => {
-		if (args[0] === "pr" && args[1] === "list") return list;
-		if (args[0] === "pr" && args[1] === "view") return view;
+		if (args[1] === listEndpoint(1)) return list;
+		if (args[1] === "repos/{owner}/{repo}/pulls/321") return view;
 		throw new Error(`unexpected gh invocation: ${args.join(" ")}`);
 	});
 }
@@ -81,7 +91,7 @@ function makeGh(overrides?: {
 // Every test below drives findMergedPrForTicket's fallback path (the
 // branch-search behavior this file already covered) unless it explicitly
 // builds its own ledger with an entry — an empty ledger never short-
-// circuits `gh pr list`, so this is a no-op stand-in, not a second thing
+// circuits the PR listing, so this is a no-op stand-in, not a second thing
 // under test.
 const emptyLedger: LedgerReader = async () => [];
 
@@ -98,10 +108,10 @@ afterAll(async () => {
 });
 
 describe("syncDiffStatsForTicket", () => {
-	it("upserts the exact expected files_changed/lines_added/lines_removed from a mocked gh pr view response", async () => {
+	it("upserts the exact expected files_changed/lines_added/lines_removed from a mocked single-PR response", async () => {
 		await seedTicketRun("T-999");
 		const gh = makeGh({
-			view: { additions: 87, deletions: 12, changedFiles: 4 },
+			view: { additions: 87, deletions: 12, changed_files: 4 },
 		});
 
 		await syncDiffStatsForTicket(db, "T-999", gh, emptyLedger);
@@ -132,8 +142,8 @@ describe("syncDiffStatsForTicket", () => {
 			list: [
 				{
 					number: 322,
-					headRefName: "feat/m-obs/t-999-fixture-branch",
-					mergedAt: null,
+					head: { ref: "feat/m-obs/t-999-fixture-branch" },
+					merged_at: null,
 				},
 			],
 		});
@@ -144,7 +154,7 @@ describe("syncDiffStatsForTicket", () => {
 		expect(row?.filesChanged).toBeNull();
 	});
 
-	it("resolves the PR number straight from the ledger and never calls gh pr list, when the ticket has a ledger entry", async () => {
+	it("resolves the PR number straight from the ledger and never lists PRs, when the ticket has a ledger entry", async () => {
 		await seedTicketRun("T-999");
 		const ledger = makeLedger([
 			{
@@ -154,12 +164,11 @@ describe("syncDiffStatsForTicket", () => {
 				mergedAt: "2026-08-01T00:00:00Z",
 			},
 		]);
-		// No "list" entry at all — a ledger hit must resolve via "pr view"
-		// alone; any "pr list" call would throw from makeGh's unexpected-
-		// invocation branch instead of silently passing.
+		// A ledger hit must resolve from the single-PR read alone: a listing
+		// call would throw here instead of silently passing.
 		const gh = vi.fn(async (args: string[]) => {
-			if (args[0] === "pr" && args[1] === "view" && args[2] === "321") {
-				return { additions: 9, deletions: 1, changedFiles: 2 };
+			if (args[1] === "repos/{owner}/{repo}/pulls/321") {
+				return { additions: 9, deletions: 1, changed_files: 2 };
 			}
 			throw new Error(`unexpected gh invocation: ${args.join(" ")}`);
 		});
@@ -175,23 +184,43 @@ describe("syncDiffStatsForTicket", () => {
 	it("falls back to the branch-search when the ledger has no entry for the ticket", async () => {
 		await seedTicketRun("T-999");
 		const gh = makeGh({
-			view: { additions: 3, deletions: 2, changedFiles: 1 },
+			view: { additions: 3, deletions: 2, changed_files: 1 },
 		});
 
 		await syncDiffStatsForTicket(db, "T-999", gh, emptyLedger);
 
-		expect(gh).toHaveBeenCalledWith([
-			"pr",
-			"list",
-			"--state",
-			"all",
-			"--limit",
-			"1000",
-			"--json",
-			"number,headRefName,mergedAt",
-		]);
+		expect(gh).toHaveBeenCalledWith(listCall(1));
 		const row = await getRow("T-999");
 		expect(row?.filesChanged).toBe(1);
+	});
+
+	it("reads the next page of PRs when the first is full and holds no match", async () => {
+		await seedTicketRun("T-999");
+		const fullPage: GhPrListItem[] = Array.from({ length: 100 }, (_, i) => ({
+			number: 1000 + i,
+			head: { ref: `chore/other-${i}` },
+			merged_at: null,
+		}));
+		const gh = vi.fn(async (args: string[]) => {
+			if (args[1] === listEndpoint(1)) return fullPage;
+			if (args[1] === listEndpoint(2)) {
+				return [
+					{
+						number: 321,
+						head: { ref: "feat/m-obs/t-999-fixture-branch" },
+						merged_at: "2026-08-01T00:00:00Z",
+					},
+				];
+			}
+			if (args[1] === "repos/{owner}/{repo}/pulls/321") {
+				return { additions: 6, deletions: 4, changed_files: 3 };
+			}
+			throw new Error(`unexpected gh invocation: ${args.join(" ")}`);
+		});
+
+		await syncDiffStatsForTicket(db, "T-999", gh, emptyLedger);
+
+		expect((await getRow("T-999"))?.filesChanged).toBe(3);
 	});
 });
 
@@ -208,11 +237,11 @@ describe("syncAllMissingDiffStats", () => {
 			list: [
 				{
 					number: 321,
-					headRefName: "feat/m-obs/t-998-fixture-branch",
-					mergedAt: "2026-08-01T00:00:00Z",
+					head: { ref: "feat/m-obs/t-998-fixture-branch" },
+					merged_at: "2026-08-01T00:00:00Z",
 				},
 			],
-			view: { additions: 5, deletions: 5, changedFiles: 2 },
+			view: { additions: 5, deletions: 5, changed_files: 2 },
 		});
 
 		await syncAllMissingDiffStats(db, gh, emptyLedger);
@@ -221,16 +250,7 @@ describe("syncAllMissingDiffStats", () => {
 		// populated row's branch never matches the mocked list above, so a
 		// call for it would have thrown from makeGh's unexpected-invocation
 		// branch instead of silently passing.
-		expect(gh).toHaveBeenCalledWith([
-			"pr",
-			"list",
-			"--state",
-			"all",
-			"--limit",
-			"1000",
-			"--json",
-			"number,headRefName,mergedAt",
-		]);
+		expect(gh).toHaveBeenCalledWith(listCall(1));
 
 		const untouched = await getRow("T-999");
 		expect(untouched?.filesChanged).toBe(1);

@@ -16,6 +16,34 @@
 | `/morning-review [T-### \| PR # \| branch]` | optional ticket/PR/branch, defaults to latest PR against `develop` | Checks out and reviews a PR: morning-report recap, independent code review, plain-English explanation for Alex. | No (review only) | No — meant to be read by Alex |
 | `/command-help` | none | Prints this table (condensed) plus a one-line reminder of where to find the full spec for each command. | No | Yes |
 
+## GitHub calls
+
+Cloud sessions reject GraphQL, which `gh pr` and `gh issue` use, so the pipeline calls REST. `gh` fills `{owner}` and `{repo}` from the checkout; keep the quotes.
+
+```bash
+# PRs for a branch, any state
+gh api 'repos/{owner}/{repo}/pulls?state=all&head={owner}:<branch>' --jq '.[] | {number,title,state,merged_at,head:.head.ref}'
+
+# PRs naming a ticket in the title, any state
+gh api --paginate 'repos/{owner}/{repo}/pulls?state=all&per_page=100' --jq '.[] | select(.title|test("T-###([^0-9]|$)")) | {number,title,state,merged_at,head:.head.ref}'
+
+# open PRs into develop
+gh api --paginate 'repos/{owner}/{repo}/pulls?state=open&base=develop&per_page=100' --jq '.[] | {number,title,head:.head.ref}'
+
+# newest open PR into develop; if none, the last-updated closed one
+gh api 'repos/{owner}/{repo}/pulls?base=develop&state=open&sort=created&direction=desc&per_page=1' --jq '.[] | {number,head:.head.ref}'
+gh api 'repos/{owner}/{repo}/pulls?base=develop&state=closed&sort=updated&direction=desc&per_page=1' --jq '.[] | {number,head:.head.ref,merged_at}'
+
+# one PR; its diff
+gh api 'repos/{owner}/{repo}/pulls/<n>' --jq '{number,title,state,merged_at,head:.head.ref,additions,deletions,changed_files,body}'
+gh api 'repos/{owner}/{repo}/pulls/<n>' -H 'Accept: application/vnd.github.diff'
+
+# open a PR
+gh api 'repos/{owner}/{repo}/pulls' -f title='<title>' -f head=<branch> -f base=develop -F body=@<file> --jq .html_url
+```
+
+A PR is merged when `merged_at` is set; `state` is only `open` or `closed`.
+
 ## Related specs (not commands themselves)
 
 - `Docs/tickets/TICKET_SPEC.md` — ticket file format, `Priority`/`Blocked on`/`Gated on` fields, lifecycle.
