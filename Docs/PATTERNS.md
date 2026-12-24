@@ -66,4 +66,3 @@ Copy the first form. The files after "not" are left for cleanup tickets.
 - Web imports use `@/components/…`, not `../../../` chains as in `apps/web/src/features/session-log/pages/SessionListPage.tsx`.
 - Form errors use `Alert`, not a hand-styled paragraph as in `apps/web/src/features/campaigns/components/modals/CampaignCreateModal.tsx`.
 - Routers import an existing shared schema rather than retype it, as `apps/server/src/routers/source.ts` does for `ListSourcesInput`.
-- CI guards use `gitChangedFiles` from `packages/ci/src/guard-utils.ts`, not their own as in `packages/ci/src/gate-guard.ts`.

@@ -4,6 +4,7 @@
 import {
 	type ChangedFile,
 	gitChangedFiles,
+	isEntryPoint,
 	readRepoFile,
 	resolveRepoRoot,
 } from "./guard-utils.js";
@@ -180,7 +181,7 @@ function printResult(result: ReportGuardResult): void {
 	}
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntryPoint(import.meta.url)) {
 	const baseRef = process.argv[2] ?? "origin/develop";
 	const headBranch = process.argv[3] ?? "";
 	const result = runReportGuard(realDeps(baseRef, headBranch));

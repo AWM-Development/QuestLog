@@ -989,3 +989,5 @@ Changing guards:
 The PR's-own-copy fallback also covers a base branch that predates `ci-run.sh`: this ticket's PR, and release PRs into `main` until a release carries it.
 
 Red-check removes `GUARD_REPO_ROOT` from the environment of the tests it runs, so they read the pre-change tree.
+
+What a guard sees comes from git objects: `readRepoFile()` reads `HEAD`, so uncommitted edits are not judged, and diffs ignore the attribute and submodule settings in the tree.

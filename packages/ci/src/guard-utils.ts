@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 // Not generalized into scripts/*.sh — bash solves this cwd problem
 // differently already. Full rationale: Docs/IMPLEMENTATION_NOTES.md § T-111.
@@ -15,10 +15,53 @@ export function resolveRepoRoot(): string {
 	}).trim();
 }
 
-/** Reads a repo-relative file's current (post-diff) content, or null if it doesn't exist. Shared by every guard job's realDeps(). */
+/** Whether this module is the script node was asked to run, by whatever path. */
+export function isEntryPoint(moduleUrl: string): boolean {
+	const entry = process.argv[1];
+	if (!entry) return false;
+	return realpathSync(entry) === realpathSync(fileURLToPath(moduleUrl));
+}
+
+/**
+ * A repo-relative file's committed (post-diff) content, or null if it isn't a
+ * file in HEAD. Read from the object store, not the working tree, because
+ * .gitattributes can convert a file on checkout.
+ */
 export function readRepoFile(repoRoot: string, path: string): string | null {
-	const abs = join(repoRoot, path);
-	return existsSync(abs) ? readFileSync(abs, "utf-8") : null;
+	const output = execFileSync(
+		"git",
+		["cat-file", "--batch", "--follow-symlinks"],
+		{ cwd: repoRoot, input: `HEAD:${path}\n`, maxBuffer: 64 * 1024 * 1024 },
+	);
+	const start = output.indexOf("\n") + 1;
+	const size = output
+		.subarray(0, start)
+		.toString()
+		.match(/^[0-9a-f]+ blob (\d+)\n$/)?.[1];
+	return size === undefined
+		? null
+		: output.subarray(start, start + Number(size)).toString("utf-8");
+}
+
+// .gitmodules can otherwise drop a submodule change from a diff.
+const DIFF_ALL = "--ignore-submodules=none";
+
+/** Symlinks and submodules the diff adds or changes. */
+export function gitLinkedPaths(repoRoot: string, baseRef: string): string[] {
+	const fields = execFileSync(
+		"git",
+		["diff", "--raw", "-z", "--no-renames", DIFF_ALL, `${baseRef}...HEAD`],
+		{ encoding: "utf-8", cwd: repoRoot },
+	).split("\0");
+	const paths: string[] = [];
+	// Pairs of ":oldmode newmode oldsha newsha status" and path.
+	for (let i = 0; i + 1 < fields.length; i += 2) {
+		const mode = fields[i]?.split(" ")[1];
+		if (mode === "120000" || mode === "160000") {
+			paths.push(fields[i + 1] as string);
+		}
+	}
+	return paths;
 }
 
 export type ChangeStatus = "added" | "modified" | "deleted" | "renamed";
@@ -42,6 +85,7 @@ export function gitChangedFiles(
 			"core.quotePath=false",
 			"diff",
 			"--name-status",
+			DIFF_ALL,
 			...(noRenames ? ["--no-renames"] : []),
 			`${baseRef}...HEAD`,
 		],

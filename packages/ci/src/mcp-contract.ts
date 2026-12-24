@@ -65,7 +65,7 @@ const UNDERSTOOD = new Set([
 	"required",
 	"additionalProperties",
 	"items",
-	// Expanded by variants(); "$ref" also stays where it can't be followed.
+	// Expanded by variants(); compare() reports one that can't be followed.
 	"$ref",
 	...ANNOTATIONS,
 ]);
@@ -108,6 +108,16 @@ function both(a: Schema, b: Schema): Schema {
 	return merged;
 }
 
+/** The schema a JSON pointer within this document names, if there is one. */
+function follow($ref: string, root: unknown): Schema | undefined {
+	if ($ref !== "#" && !$ref.startsWith("#/")) return undefined;
+	const target = $ref
+		.split("/")
+		.slice(1)
+		.reduce<unknown>((node, key) => (node as Schema | undefined)?.[key], root);
+	return isObject(target) ? target : undefined;
+}
+
 /**
  * A schema as its alternatives: anyOf, oneOf, a $ref or a list of types, each
  * carrying the constraints written beside it.
@@ -120,17 +130,15 @@ function variants(
 	if (!isObject(schema)) return [{}];
 	const { $ref, anyOf, oneOf, ...own } = schema;
 	let found: Schema[] = [own];
-	if (typeof $ref === "string" && $ref.startsWith("#") && !seen.has($ref)) {
-		const target = $ref
-			.split("/")
-			.slice(1)
-			.reduce<unknown>(
-				(node, key) => (node as Schema | undefined)?.[key],
-				root,
-			);
-		found = variants(target, root, new Set(seen).add($ref)).map((v) =>
-			both(own, v),
-		);
+	if (typeof $ref === "string") {
+		const target = follow($ref, root);
+		found =
+			target && !seen.has($ref)
+				? variants(target, root, new Set(seen).add($ref)).map((v) =>
+						both(own, v),
+					)
+				: // Left in place, for compare() to report.
+					[{ ...own, $ref }];
 	}
 	for (const union of [anyOf, oneOf]) {
 		if (!Array.isArray(union)) continue;
@@ -167,6 +175,9 @@ function compare(
 	const beforeVariants = variants(before, ctx.beforeRoot);
 	const afterVariants = variants(after, ctx.afterRoot);
 	const isInput = ctx.side === "input";
+	if ([...beforeVariants, ...afterVariants].some((v) => "$ref" in v)) {
+		ctx.report(path, "has a $ref that cannot be followed");
+	}
 	// Every old input must still be accepted; every new output must have been
 	// possible before.
 	const narrow = isInput ? beforeVariants : afterVariants;

@@ -241,6 +241,23 @@ describe("breakingChanges — constraints beside anyOf, oneOf and $ref", () => {
 		);
 	});
 
+	it.each([
+		["outside the schema", "other.json#/x"],
+		["at a missing target", "#/$defs/nope"],
+		["at an anchor", "#short"],
+		["only at itself", "#/$defs/loop"],
+	])("flags a $ref %s", (_label, $ref) => {
+		const schema = tool({
+			inputSchema: {
+				...input({ query: { $ref } }),
+				$defs: { loop: { $ref: "#/$defs/loop" } },
+			},
+		});
+		expect(run([schema], [schema])).toContain(
+			'query_lore: input "query" has a $ref that cannot be followed',
+		);
+	});
+
 	it("allows the same constraints left unchanged", () => {
 		const schema = root({ anyOf: union, $ref: "#/$defs/short", minLength: 1 });
 		expect(run([schema], [schema])).toEqual([]);

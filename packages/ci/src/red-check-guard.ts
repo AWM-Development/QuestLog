@@ -25,6 +25,7 @@ import { dirname, join } from "node:path";
 import {
 	type ChangedFile,
 	gitChangedFiles,
+	isEntryPoint,
 	readFileAtRef,
 	readRepoFile,
 	resolveRepoRoot,
@@ -237,7 +238,7 @@ function printResult(result: RedCheckGuardResult): void {
 	}
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntryPoint(import.meta.url)) {
 	const baseRef = process.argv[2] ?? "origin/develop";
 	const headBranch = process.argv[3] ?? "";
 	const result = runRedCheckGuard(realDeps(baseRef, headBranch));

@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-autopilot/t-210-guards-from-develop
-**Diff:** 21 files changed
+**Diff:** about 22 files changed
 **Complexity tier:** S (from the ticket)
 **Strategy-gate flag:** no (from the ticket)
 
@@ -55,6 +55,13 @@ exit 1
 
 Red-check run from a separate copy against this branch: `✅ Red-check passed.`
 
+After review changes, red then green (`npx vitest run` in `packages/ci`):
+
+```
+      20 tests failing before the change (×)
+      Tests  361 passed (361)
+```
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above. Only `packages/ci` tests ran locally; the other packages' code is unchanged and no database was started.
@@ -72,4 +79,4 @@ CI time before, from three recent runs: ticket guards 18 to 26s, red-check 42 to
 
 ## Anything Alex must decide
 
-None. How to land a guard change (arguments, a new guard) is in `Docs/IMPLEMENTATION_NOTES.md` § T-210.
+`ci.yml` still does not run on a base-branch change to an open PR: limiting an `edited` run to that case would leave skipped checks on title edits, which count as passing. How to land a guard change (arguments, a new guard) is in `Docs/IMPLEMENTATION_NOTES.md` § T-210.
