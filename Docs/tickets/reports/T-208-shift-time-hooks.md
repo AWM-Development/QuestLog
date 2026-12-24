@@ -17,8 +17,8 @@ Red, with the hook script moved aside: `Test Files 1 failed (1)`, `Tests 80 fail
 pnpm lint       9 successful, 9 total
 pnpm typecheck  9 successful, 9 total
 pnpm build      4 successful, 4 total
-packages/core   Test Files 38 passed (38), Tests 519 passed (519)
-packages/ci     Test Files 8 passed (8), Tests 283 passed (283)
+packages/core   Test Files 39 passed (39), Tests 582 passed (582)
+packages/ci     Test Files 9 passed (9), Tests 319 passed (319)
 
  ✓ |core| src/usage-capture/shift-limits.test.ts > new agent launches > are allowed at minute 84, by either tool name
  ✓ |core| src/usage-capture/shift-limits.test.ts > new agent launches > are denied from minute 85, except a reviewer
@@ -29,11 +29,13 @@ packages/ci     Test Files 8 passed (8), Tests 283 passed (283)
 
 Server, MCP, observability and web suites were not run: nothing they import changed.
 
-Hook time, median: 26 ms with no shift file (an empty bash hook takes 25 ms), 145 ms with one.
+Second round (pinning, expiry, session scope), red before the change: `Tests 29 failed | 85 passed (114)`.
+
+Hook time, median: 27 ms with no shift file (the same as an empty bash hook), 155 to 195 ms with one.
 
 ## Exit condition check
 
-- Payloads piped through the script at minutes 84, 85, 104, 105 and 121: `shift-limits.test.ts`. The ticket named 84, 86, 104 and 106; the exact boundaries are stricter.
+- Payloads piped through the script at minutes 84, 85, 104, 105, 121, 179 and 181: `shift-limits.test.ts`. The ticket named 84, 86, 104 and 106; the exact boundaries are stricter.
 - No shift file, corrupt file, spend cap, ticket cap (reviewer and implementer), lanes full and freed, call from a worktree: same file.
 - Live: Claude Code 2.1.2, in a scratch project with a temporary shift file, ran the hook on `SubagentStart` and `SubagentStop` and it wrote the lane file. A live denial was **not** proven: the headless CLI's login was rejected before the model made a tool call.
 
@@ -50,5 +52,5 @@ The live run showed Claude Code starting agents of its own at session open, whic
 ## Anything Alex must decide
 
 - The PR touches factory controls, so CI needs the `alex-approved` label.
-- The limits apply to every session in the checkout while a shift file exists, not only the shift's.
+- The limits apply only to the shift's own session, and lift 60 minutes after its deadline.
 - `Docs/tickets/shift-records/` and `tmp/handoff/` are new paths chosen here for T-221 and T-220.

@@ -10,7 +10,10 @@ dir=${CLAUDE_PROJECT_DIR:-$(cd "${0%/*}/../.." && pwd)}
 # A worktree under the primary checkout falls back to its shift file.
 root=${dir%%/tmp/worktrees/*}
 root=${root%%/.claude/worktrees/*}
-if [ ! -e "$dir/tmp/shift.json" ] && [ ! -e "$root/tmp/shift.json" ]; then
+# Left by a running shift, so it is still enforced if its file disappears.
+active="${HOME:-}/.claude/questlog-shift/active"
+if [ ! -e "$dir/tmp/shift.json" ] && [ ! -e "$root/tmp/shift.json" ] &&
+	[ ! -e "$active/${dir//\//-}" ] && [ ! -e "$active/${root//\//-}" ]; then
 	cat >/dev/null
 	exit 0
 fi

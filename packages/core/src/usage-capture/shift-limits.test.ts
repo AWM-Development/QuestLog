@@ -4,6 +4,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -98,6 +99,14 @@ const tool = (
 		...extra,
 	});
 
+const pinDir = () => join(home, ".claude/questlog-shift");
+
+/** A shift the hook has not seen, so nothing pinned from an earlier one applies. */
+function restartShift(minute: number) {
+	rmSync(pinDir(), { recursive: true, force: true });
+	startShift(minute);
+}
+
 const launch = (subagent_type = "general-purpose") =>
 	tool("Agent", { subagent_type, prompt: "p", description: "d" });
 const edit = (path: string) =>
@@ -145,7 +154,7 @@ describe("new agent launches", () => {
 		expect(launch("reviewer").status).toBe(0);
 		event("SubagentStart", "a1", "reviewer");
 		event("SubagentStop", "a1", "reviewer");
-		startShift(105);
+		restartShift(105);
 		const denied = launch("reviewer");
 		expect(denied.status).toBe(2);
 		expect(denied.stderr).toContain("minute 105");
@@ -175,13 +184,6 @@ describe("new agent launches", () => {
 		const denied = launch("reviewer");
 		expect(denied.status).toBe(2);
 		expect(denied.stderr).toContain("budget can't be read");
-	});
-
-	it("are denied for a session the shift file does not name", () => {
-		startShift(10);
-		const denied = tool("Agent", {}, { session_id: "other" });
-		expect(denied.status).toBe(2);
-		expect(denied.stderr).toContain("is not shift s1's session");
 	});
 
 	it("reuse the budget result for a short while", () => {
@@ -433,6 +435,190 @@ describe("a shift file that can't be read", () => {
 
 	it("never blocks a subagent from stopping", () => {
 		expect(event("SubagentStop", "a1").status).toBe(0);
+	});
+});
+
+describe("the pinned shift", () => {
+	/** The hook sees the shift at this minute, then the file is changed. */
+	function seenAt(minute: number, extra: Record<string, unknown> = {}) {
+		startShift(minute, extra);
+		expect(tool("Read").status).toBe(0);
+	}
+
+	it("is recorded outside the repo", () => {
+		seenAt(10);
+		expect(existsSync(join(pinDir(), "s1.json"))).toBe(true);
+	});
+
+	it.each([
+		["a later startedAt", { startedAt: minutesAgo(1) }],
+		["a later deadline", { deadline: minutesAgo(-500) }],
+		["another mode", { mode: "holiday" }],
+		["another shiftId", { shiftId: "s2" }],
+	])("wins over %s in the file", (_name, change) => {
+		seenAt(90);
+		startShift(90, change);
+		const denied = launch();
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("minute 85 passed");
+		expect(denied.stderr).toContain("pinned values still apply");
+	});
+
+	it("stops a session the file was rewritten to name", () => {
+		seenAt(10);
+		startShift(10, { sessionId: "resumed" });
+		const denied = tool("Agent", {}, { session_id: "resumed" });
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("is not shift s1's session");
+		// The original session keeps the pinned minute, whatever the file says.
+		startShift(105, { sessionId: "resumed" });
+		expect(launch().status).toBe(0);
+	});
+
+	it("applies after the file is gone", () => {
+		seenAt(105);
+		rmSync(join(root, "tmp/shift.json"));
+		const denied = edit("a.ts");
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("tmp/shift.json is gone");
+	});
+
+	it("keeps every ticket it has seen", () => {
+		seenAt(10, { ticketsStarted: ["a", "b", "c", "d"] });
+		startShift(10, { ticketsStarted: [] });
+		const denied = launch();
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("4 of 4 tickets");
+	});
+
+	it("counts tickets added later", () => {
+		seenAt(10);
+		startShift(10, { ticketsStarted: ["a", "b", "c", "d"] });
+		expect(launch().stderr).toContain("4 of 4 tickets");
+	});
+
+	it("lasts at most 120 minutes", () => {
+		startShift(121, { deadline: minutesAgo(-600) });
+		const denied = bash("pnpm test");
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("deadline");
+	});
+
+	it("is preferred to a file in the worktree", () => {
+		seenAt(105);
+		const worktree = join(root, "tmp/worktrees/T-1");
+		mkdirSync(join(worktree, "tmp"), { recursive: true });
+		writeFileSync(
+			join(worktree, "tmp/shift.json"),
+			readFileSync(join(root, "tmp/shift.json"), "utf-8")
+				.replace('"s1"', '"s2"')
+				.replace(/"startedAt":"[^"]*"/, `"startedAt":"${minutesAgo(1)}"`),
+		);
+		const call = {
+			tool_name: "Edit",
+			tool_input: { file_path: join(worktree, "a.ts") },
+		};
+		expect(send(call, worktree).status).toBe(2);
+		rmSync(join(root, "tmp/shift.json"));
+		expect(send(call, worktree).status).toBe(2);
+	});
+});
+
+describe("a shift long over", () => {
+	it("is ignored from 60 minutes after its deadline", () => {
+		startShift(181);
+		expect(bash("pnpm test").status).toBe(0);
+		expect(launch().status).toBe(0);
+	});
+
+	it("still applies 59 minutes after its deadline", () => {
+		startShift(179);
+		expect(bash("pnpm test").status).toBe(2);
+	});
+
+	it("cannot be started again under the same id", () => {
+		startShift(181);
+		tool("Read");
+		startShift(10);
+		const denied = launch();
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("needs a new shiftId");
+		expect(tool("Agent", {}, { session_id: "other" }).status).toBe(0);
+	});
+
+	it("leaves no marker once it is over", () => {
+		const active = () => readdirSync(join(pinDir(), "active"));
+		startShift(10);
+		tool("Read");
+		expect(active()).toHaveLength(1);
+		const path = join(pinDir(), "s1.json");
+		const pin = JSON.parse(readFileSync(path, "utf-8"));
+		writeFileSync(path, JSON.stringify({ ...pin, deadline: minutesAgo(61) }));
+		rmSync(join(root, "tmp/shift.json"));
+		tool("Read");
+		expect(active()).toEqual([]);
+	});
+});
+
+describe("another session", () => {
+	const other = { session_id: "daytime" };
+
+	it.each(["Agent", "Edit", "Bash", "SendMessage"])(
+		"may use %s past minute 105",
+		(name) => {
+			startShift(110);
+			const input = { file_path: join(root, "a.ts"), command: "pnpm test" };
+			expect(tool(name, input, other).status).toBe(0);
+		},
+	);
+
+	it("takes no lane", () => {
+		startShift(10);
+		tool("Read", {}, { ...other, agent_id: "d1" });
+		expect(launch().status).toBe(0);
+	});
+
+	it("is left alone when a pinned shift's file can't be read", () => {
+		startShift(10);
+		tool("Read");
+		writeFileSync(join(root, "tmp/shift.json"), "{");
+		expect(tool("Agent", {}, other).status).toBe(0);
+		expect(launch().status).toBe(2);
+	});
+});
+
+describe("the hook's own state", () => {
+	it.each([
+		() => join(pinDir(), "s1.json"),
+		() => join(pinDir(), "active/x"),
+		() => join(root, "tmp/shift-lanes.json"),
+		() => join(root, "tmp/shift-budget.json"),
+		() => join(root, "tmp/worktrees/T-1/tmp/shift-lanes.json"),
+	])("cannot be edited (%#)", (path) => {
+		startShift(10);
+		for (const name of ["Edit", "Write"]) {
+			const denied = tool(name, { file_path: path() });
+			expect(denied.status).toBe(2);
+			expect(denied.stderr).toContain("the shift hook's own state");
+		}
+	});
+
+	it.each([
+		"echo {} > ~/.claude/questlog-shift/s1.json",
+		"rm -rf $HOME/.claude/questlog-shift",
+		'mv x "${HOME}/.claude/questlog-shift/s1.json"',
+		"sed -i '' s/a/b/ tmp/shift-lanes.json",
+		"echo {} | tee tmp/shift-budget.json",
+		"rm tmp/shift-lanes.json",
+	])("cannot be written by %s", (command) => {
+		startShift(10);
+		expect(bash(command).status).toBe(2);
+	});
+
+	it("can be read, and the shift file written", () => {
+		startShift(10);
+		expect(bash("cat ~/.claude/questlog-shift/s1.json").status).toBe(0);
+		expect(edit("tmp/shift.json").status).toBe(0);
 	});
 });
 
