@@ -1,0 +1,870 @@
+[
+	{
+		"name": "add_item",
+		"description": "Add a new inventory item to a campaign. Direct write — no audit trail; built for fast in-session use. Optionally assign it to an owning entity (pc, npc, location, etc) via ownerEntityId — omit it to place the item in the unassigned/shared party pool. Returns the created item.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"description": {
+					"maxLength": 2000,
+					"type": "string"
+				},
+				"name": {
+					"maxLength": 200,
+					"minLength": 1,
+					"type": "string"
+				},
+				"ownerEntityId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"quantity": {
+					"minimum": 1,
+					"type": "integer"
+				},
+				"value": {
+					"minimum": 0,
+					"type": "integer"
+				}
+			},
+			"required": [
+				"campaignId",
+				"name"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "adjust_wealth",
+		"description": "Apply a positive or negative delta to a campaign's wealth. Direct write — no audit trail; built for fast in-session use. Optionally target a named denomination (defaults to \"wealth\") — rejects the adjustment if it would take the amount below 0. Returns the updated wealth row.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"delta": {
+					"type": "integer"
+				},
+				"denomination": {
+					"maxLength": 50,
+					"minLength": 1,
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"delta"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "append_entity_note",
+		"description": "Append a note to an existing entity's description, without overwriting its prior content. Direct write — additive only, no preview/confirm needed. Pass visibility: \"dm\" to append to the entity's DM-only dmNotes field instead — for the DM's own eyes, never meant to be read aloud to players or otherwise shared with the party. Omitted or \"party\" appends to description exactly as before. Returns the updated entity.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"entityId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"note": {
+					"maxLength": 2000,
+					"minLength": 1,
+					"type": "string"
+				},
+				"visibility": {
+					"enum": [
+						"party",
+						"dm"
+					],
+					"type": "string"
+				}
+			},
+			"required": [
+				"entityId",
+				"note"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "archive_entity",
+		"description": "Preview archiving an existing entity: hides it from default listings and lookups without deleting it or marking it narratively dead. Returns the proposed status change without persisting anything. Call confirm_archive_entity with the returned token to save it.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"entityId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"entityId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "borrow_entity",
+		"description": "Copy an entity from one campaign into another as an independent new row (a one-time fork, not a live link — the copy never syncs back). Direct write — only ever inserts a new row, no preview/confirm needed. Copies name/type/description verbatim; dmNotes carries over with a provenance line appended noting where it was borrowed from; lore-seeding attributes are not copied, replaced instead with a structured borrowedFrom record. No lore chunks, inventory, or session links are copied — the entity row alone. Returns the newly created entity in the destination campaign.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"destCampaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"entityId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"sourceCampaignId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"destCampaignId",
+				"entityId",
+				"sourceCampaignId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "confirm_archive_entity",
+		"description": "Confirm a previously-previewed archive_entity change: sets the entity's status to archived. Returns the archived entity.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"token": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"token"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "confirm_correct_lore",
+		"description": "Confirm a previously-previewed correct_lore change-set: chunks + embeds the correction as new authoritative content and marks every target chunk superseded, all inside a single transaction. Returns the ids of the newly created chunks and the ids of the chunks marked superseded.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"token": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"token"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "confirm_generate_encounter",
+		"description": "Confirm a generate_encounter preview: in one transaction, creates a bare-name monster entity for each newMonsterCandidates entry, then saves the encounter with every matched and newly created monster at its previewed count. Returns the created encounter plus createdEntityIds (the monsters it created); look its full roster up with get_encounter.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"token": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"token"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "confirm_ingest_entities",
+		"description": "Confirm a staged entityCandidates proposal from ingest_text: creates one entity per candidate. Pass candidateIndices (the 0-based positions of the candidates array returned by ingest_text) to create only a subset - omit it to create every staged candidate. Returns the created entity ids.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"candidateIndices": {
+					"items": {
+						"minimum": 0,
+						"type": "integer"
+					},
+					"type": "array"
+				},
+				"entityTypeOverrides": {
+					"additionalProperties": {
+						"enum": [
+							"npc",
+							"location",
+							"faction",
+							"item",
+							"arc",
+							"pc",
+							"monster"
+						],
+						"type": "string"
+					},
+					"type": "object"
+				},
+				"token": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"token"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "confirm_log_session",
+		"description": "Confirm a previously-previewed log_session change-set: creates the session record, links its confirmed entities, chunks + embeds the content, and applies entity consolidation updates, all inside a single transaction. Returns the created session record, the linked entity ids, and counts of chunks created and entities updated.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"token": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"token"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "confirm_unarchive_entity",
+		"description": "Confirm a previously-previewed unarchive_entity change: sets the entity's status back to active. Returns the reactivated entity.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"token": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"token"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "confirm_update_entity",
+		"description": "Confirm a previously-previewed update_entity change-set: applies the proposed field changes to the entity. Returns the updated entity.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"token": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"token"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "correct_lore",
+		"description": "Preview a lore correction: given correction text plus exactly one of sourceId (all that source's non-superseded chunks), chunkIds (explicit targets), or entityId (attribution only — empty target set, a pure addition). Returns a token and preview payload without marking anything superseded. Summarize the proposed correction and what it would supersede to the user in plain language before calling confirm_correct_lore (separate tool) with the token to apply.",
+		"inputSchema": {
+			"properties": {},
+			"type": "object"
+		}
+	},
+	{
+		"name": "create_campaign",
+		"description": "Create a new campaign. Direct write — only ever inserts a new row, no preview/confirm needed. Returns the created campaign's id, name, description, theme, gameSystem, and status.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"description": {
+					"maxLength": 500,
+					"type": "string"
+				},
+				"gameSystem": {
+					"maxLength": 100,
+					"type": "string"
+				},
+				"name": {
+					"maxLength": 100,
+					"minLength": 1,
+					"type": "string"
+				},
+				"theme": {
+					"enum": [
+						"fantasy",
+						"sci-fi",
+						"western",
+						"horror",
+						"modern"
+					],
+					"type": "string"
+				}
+			},
+			"required": [
+				"name",
+				"theme"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "create_entity",
+		"description": "Create a new entity (npc, location, faction, item, arc, pc, or monster) in a campaign. Direct write — only ever inserts a new row, no preview/confirm needed. Searches ingested lore for a matching description first: a high-confidence match seeds the description and is cited in the response, a caller-supplied description is never overwritten (a seeded draft is appended alongside it instead), and lower-confidence matches still come back as citations to review. Optionally accepts dmNotes — a manually-authored, DM-only field for the DM's own eyes, never meant to be read aloud to players or otherwise shared with the party; never lore-seeded, unlike description. Optionally accepts linkedEntityId to pair this entity with an existing one in the same campaign (e.g. a monster's combat-stats entity linked to its npc lore/roleplay entity) — the link is set on both entities symmetrically. Returns the created entity along with any lore citations, a confidence score, and whether the description was seeded from ingested lore.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"description": {
+					"maxLength": 2000,
+					"type": "string"
+				},
+				"dmNotes": {
+					"maxLength": 2000,
+					"type": "string"
+				},
+				"linkedEntityId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"name": {
+					"maxLength": 200,
+					"minLength": 1,
+					"type": "string"
+				},
+				"type": {
+					"enum": [
+						"npc",
+						"location",
+						"faction",
+						"item",
+						"arc",
+						"pc",
+						"monster"
+					],
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"name",
+				"type"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "detect_contradictions",
+		"description": "Check for likely factual contradictions between recent campaign content and existing entity lore (e.g. an entity described as dead elsewhere but referenced as alive here). Pass sourceId or sessionId to scope the check to one source or session; omit both to check the campaign's most recent source and session content. Direct read — no preview/confirm needed. For each candidate returned, summarize which entity is affected and the conflicting claims in plain language, and suggest correct_lore as the next step if the DM confirms it's a real contradiction — never just relay the raw JSON. Returns an empty candidates array when nothing conflicts.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"sessionId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"sourceId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "encounter",
+		"description": "Stateless combat utility actions — no persisted encounter state, no dice rolling. Two actions: \"roll_initiative\" takes a list of combatants (each with an already-decided initiative value) and returns them sorted descending by initiative, ties broken by input order. \"apply_hp_delta\" takes a current/max hp pair and a delta (negative for damage, positive for healing) and returns the clamped newHp (never below 0 or above max) plus a status of \"healthy\", \"bloodied\" (at or below 50% of max), or \"down\" (at 0).",
+		"inputSchema": {
+			"properties": {},
+			"type": "object"
+		}
+	},
+	{
+		"name": "generate_encounter",
+		"description": "Preview an encounter built from a freeform description (e.g. \"three goblins and a bugbear chieftain guard the bridge\"): extracts the creature groups, matches each against the campaign's existing monster entities, and lists the rest as new-monster candidates. Takes campaignId, a name for the encounter, the description, and optional notes. Persists nothing — returns a token and a preview { matched: [{ entityId, name, type, count, requestedNames }], newMonsterCandidates: [{ name, count }] }. Roster matching is by name only, ignoring case, spacing and simple plurals. Fails with VALIDATION_ERROR if the description yields no creatures, a count that is not a whole number of at least 1, or more than 1000 of one creature. Summarize the proposed roster to the user in plain language — which monsters already exist and which would be created as new bare-name monster entities — before calling confirm_generate_encounter (separate tool) with the token. Confirm applies the whole preview or nothing; to adjust it, call generate_encounter again with a revised description. Assembles a roster only — no difficulty balancing, dice, or stat blocks.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"description": {
+					"maxLength": 5000,
+					"minLength": 1,
+					"type": "string"
+				},
+				"name": {
+					"maxLength": 200,
+					"minLength": 1,
+					"type": "string"
+				},
+				"notes": {
+					"maxLength": 2000,
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"description",
+				"name"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "get_chunk_history",
+		"description": "Look up what a chunk of lore used to say before a correction superseded it, given a chunkId from a prior query_lore/correct_lore call. Audit-only — call this when the user explicitly asks what changed or what used to be true, not proactively. Returns any correction event(s) that superseded this chunk (the replacement text, the new chunk ids it produced, and when), or an empty list if this chunk has never been superseded.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"chunkId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"chunkId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "get_encounter",
+		"description": "Look up a single saved encounter by id, including its full member roster (each resolved to entityId, name, type, and count). Returns the encounter.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"encounterId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"encounterId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "get_entity",
+		"description": "Look up a single entity by id or by fuzzy name match. Exactly one of entityId or name must be provided. dmNotes is DM-only background information — never read aloud or paraphrased to players — while description/summary are party-safe. Returns the matching entity, including any inventory items it owns, and — only when it's paired with another entity, such as an npc linked to its monster combat stats — a linkedEntity summary with id, name, and type.",
+		"inputSchema": {
+			"properties": {},
+			"type": "object"
+		}
+	},
+	{
+		"name": "get_source_status",
+		"description": "Check the processing status of a source created via ingest_text (or file upload). Returns the source's id, status (pending, extracting, chunking, embedding, done, or error), and errorReason if status is error.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"sourceId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"sourceId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "help",
+		"description": "Call this if you're unsure where to start. Returns a summary of QuestLog's workflow: uploading campaign documents, tracking sessions, and querying lore.",
+		"inputSchema": {
+			"properties": {},
+			"type": "object"
+		}
+	},
+	{
+		"name": "ingest_text",
+		"description": "Create a new knowledge-base source from text or markdown and start processing it (chunking + embedding) in the background. Provide exactly one of campaignId (from list_campaigns, to attach to an existing campaign) or newCampaign (same shape as create_campaign's input, to spin up a new campaign in the same call) - if newCampaign is used, the response includes the created campaign's id alongside the source's. If the user attaches a document (PDF/DOCX/image) to the conversation, extract its text yourself and call this tool directly - do not ask the user to paste it manually. If writing out the extracted text yourself would take more than roughly a page or two of your own response, don't put it all in one call: split it across multiple calls instead, passing the first call's returned source.id as sourceId on each subsequent call and final: false until the last chunk (final: true, the default, on the last one) so processing only starts once. After the final chunk, proactively call get_source_status to check progress and narrate it to the user. Review entityCandidates.candidates with the user and, if they want them created, call confirm_ingest_entities with entityCandidates.token. Returns immediately with the source's id, pending status, the created campaign's id if newCampaign was used, and entityCandidates: a staged proposal of new NPCs/locations/factions/items/arcs detected in the ingested text (null if none were found).",
+		"inputSchema": {
+			"properties": {},
+			"type": "object"
+		}
+	},
+	{
+		"name": "list_campaigns",
+		"description": "List all campaigns. Call this first when the user hasn't supplied a campaignId, so you can identify theirs and use its id in subsequent tool calls. Returns each campaign's id, name, description, theme, gameSystem, and status.",
+		"inputSchema": {
+			"properties": {},
+			"type": "object"
+		}
+	},
+	{
+		"name": "list_encounters",
+		"description": "List a campaign's saved encounters. Returns each encounter's id, name, notes, and a member-count summary (not full member detail — call get_encounter for that).",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "list_entities",
+		"description": "List entities in a campaign, optionally filtered by type (npc, location, faction, item, arc). Returns the matching entities.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"includeArchived": {
+					"type": "boolean"
+				},
+				"type": {
+					"enum": [
+						"npc",
+						"location",
+						"faction",
+						"item",
+						"arc",
+						"pc",
+						"monster"
+					],
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "list_inventory",
+		"description": "List a campaign's inventory items and current wealth. Optionally filter items to one entity's owned items with ownerEntityId — omit it for the whole campaign (all owners plus unassigned). Returns items and wealth.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"ownerEntityId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "list_sources",
+		"description": "List a campaign's ingested sources (from ingest_text or file upload). Direct call-through, no preview/confirm needed. Returns each source's id, name, type, status, sizeBytes, createdAt, and updatedAt — not its raw content or storage key.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "log_session",
+		"description": "Preview a new session log: detects entity mentions in the content and returns the session record plus entity links that would be written, without persisting anything. Summarize the proposed session record and entity links to the user in plain language before calling confirm_log_session with the returned token to save it.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"content": {
+					"minLength": 1,
+					"type": "string"
+				},
+				"date": {
+					"format": "date-time",
+					"type": "string"
+				},
+				"sessionNumber": {
+					"exclusiveMinimum": 0,
+					"type": "integer"
+				},
+				"summary": {
+					"maxLength": 2000,
+					"type": "string"
+				},
+				"tags": {
+					"items": {
+						"maxLength": 100,
+						"type": "string"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"title": {
+					"maxLength": 200,
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"content"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "prep_brief",
+		"description": "Assemble a session prep brief for a campaign. Each likely NPC includes a dmNotes field (null if none set) — for the DM's own prep reading only, never to be read aloud or paraphrased to players. Returns a recap of recent sessions, active plot threads, likely NPCs, quick links, current campaign wealth, and a short list of notable unassigned/party-pool items.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"sessionCount": {
+					"maximum": 10,
+					"minimum": 1,
+					"type": "integer"
+				}
+			},
+			"required": [
+				"campaignId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "query_lore",
+		"description": "Query campaign lore via hybrid vector + keyword search. The Campaign Entities section in the assembled text tags each line \"[PARTY] ...\" (party-safe, safe to read aloud or paraphrase) or \"[DM] ...\" (that entity's DM-only dmNotes — never read aloud or paraphrased to players). Returns assembled context with source citations and a confidence score.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"limit": {
+					"maximum": 50,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"query": {
+					"maxLength": 2000,
+					"minLength": 1,
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"query"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "save_encounter",
+		"description": "Save an encounter roster to a campaign: a name, optional freeform notes (terrain/narrative hook), and a list of members, each { entityId, count? } (count defaults to 1) — e.g. \"goblin x 2\" is one member referencing the goblin entity with count: 2, not two separate entries. Direct write — only ever inserts a new encounter, no preview/confirm needed. Every entityId must already exist in the campaign (look it up with get_entity/list_entities, or create it with create_entity first). Manual save only — this does not generate a roster from natural language. Returns the created encounter.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"members": {
+					"items": {
+						"additionalProperties": false,
+						"properties": {
+							"count": {
+								"maximum": 1000,
+								"minimum": 1,
+								"type": "integer"
+							},
+							"entityId": {
+								"format": "uuid",
+								"type": "string"
+							}
+						},
+						"required": [
+							"entityId"
+						],
+						"type": "object"
+					},
+					"maxItems": 100,
+					"type": "array"
+				},
+				"name": {
+					"maxLength": 200,
+					"minLength": 1,
+					"type": "string"
+				},
+				"notes": {
+					"maxLength": 2000,
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"members",
+				"name"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "transfer_item",
+		"description": "Reassign an existing inventory item to a different owning entity. Direct write — no audit trail; built for fast in-session use. Pass ownerEntityId: null instead to move it to the unassigned/shared party pool. Returns the updated item.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"itemId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"ownerEntityId": {
+					"anyOf": [
+						{
+							"format": "uuid",
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": [
+				"campaignId",
+				"itemId",
+				"ownerEntityId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "unarchive_entity",
+		"description": "Preview restoring a previously archived entity to active status. Returns the proposed status change without persisting anything. Call confirm_unarchive_entity with the returned token to save it.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"entityId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"entityId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "update_entity",
+		"description": "Preview a change to an existing entity's name, type, description, dmNotes, or linkedEntityId: returns the proposed before/after field values without persisting anything. dmNotes is a manually-authored, DM-only field — for the DM's own eyes, never meant to be read aloud to players or otherwise shared with the party. Pass linkedEntityId to pair this entity with another existing one in the same campaign (set symmetrically on both), or linkedEntityId: null to clear an existing link. Summarize the proposed change to the user in plain language before calling confirm_update_entity with the returned token to save it.",
+		"inputSchema": {
+			"properties": {},
+			"type": "object"
+		}
+	}
+]
