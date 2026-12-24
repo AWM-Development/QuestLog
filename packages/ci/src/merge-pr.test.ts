@@ -195,6 +195,17 @@ describe("mergePr", () => {
 		},
 	);
 
+	it("allows a skipped run of a job it does not expect", async () => {
+		const runs = [check("Update ticket-status ledger", "skipped"), ...green()];
+		expect((await run(deps({ checkRuns: () => runs }))).code).toBe(0);
+	});
+
+	it("refuses a failed run of a job it does not expect", async () => {
+		const runs = [check("Update ticket-status ledger", "failure"), ...green()];
+		const { code } = await refusal({ checkRuns: () => runs });
+		expect(code).toBe(1);
+	});
+
 	it("ignores a cancelled Human-list run, which it redoes itself", async () => {
 		const runs = [check("Human-list guard", "cancelled"), ...green()];
 		expect((await run(deps({ checkRuns: () => runs }))).code).toBe(0);

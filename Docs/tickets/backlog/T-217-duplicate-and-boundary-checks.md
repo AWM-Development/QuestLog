@@ -29,7 +29,8 @@ Model: sonnet
 Scope:
   1. Duplicate-code detection that fails only on duplication a PR adds in files it changed.
   2. Import boundaries: apps don't import each other; `packages/*` don't import apps. Record existing exceptions in one list.
-  3. Name the chosen tools in the plan before adding them.
+  3. **Added 2026-12-24:** the scope guard fails, not just warns, when a PR changes a file outside its plan's Files in scope. In a shift the PR carries no ticket file, so read the ticket from `develop`, by the number in the branch name.
+  4. Name the chosen tools in the plan before adding them.
 
 Out of scope: Fixing existing duplication: file tickets.
 

@@ -63,7 +63,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [x] ~~**M-AUTOPILOT.7 — Multi-PR morning-review digest**~~ (T-198, archived 2026-12-24: replaced by T-221)
 - [x] ~~**M-AUTOPILOT.8 — Scheduled automated ticketing pass**~~ (T-199, archived 2026-12-24: replaced by T-220)
 - [x] **M-AUTOPILOT.9 — Cloud environment setup script, timed** (T-225)
-- [ ] **M-AUTOPILOT.10 — Replace `gh pr` with REST calls in the pipeline** (T-204)
+- [x] **M-AUTOPILOT.10 — Replace `gh pr` with REST calls in the pipeline** (T-204)
 - [ ] **M-AUTOPILOT.11 — Separate test databases for each lane and package** (T-205)
 - [x] **M-AUTOPILOT.12 — Playwright harness with screenshots and accessibility checks** (T-206)
 - [ ] **M-AUTOPILOT.13 — Prove merging, commenting, email and built-in commands work unattended** (T-207)
@@ -80,6 +80,9 @@ No task here depends on another — each is gated independently and can resolve 
 - [x] **M-AUTOPILOT.24 — Ticket plan format, Haiku option and one-page strategy docs** (T-219)
 - [ ] **M-AUTOPILOT.25 — Orchestrator routine and agents** (T-220)
 - [ ] **M-AUTOPILOT.26 — Shift record and emailed morning report** (T-221)
+- [ ] **M-AUTOPILOT.27 — The health check says which commit is running** (T-228)
+- [ ] **M-AUTOPILOT.28 — Agents merge only through the merge script** (T-229)
+- [ ] **M-AUTOPILOT.29 — Clean up the known drift in PATTERNS.md** (T-232)
 
 ### Ordering constraint
 
@@ -95,3 +98,4 @@ Follow the build order in `Docs/AUTOPILOT_MANDATE.md` section 12. Each ticket's 
 
 - [ ] **M-WEB.1 — Website sessions: sign in, sign out, stay signed in for 30 days** (T-223)
 - [ ] **M-WEB.2 — Sign-in page, and the website served from the API's address** (T-224)
+- [ ] **M-WEB.3 — Sources page: readable text and accessible status** (T-230)

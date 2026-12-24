@@ -39,6 +39,9 @@ Scope: T-173 shipped create/list/get only — a saved encounter can't be correct
   - **Descriptions + onboarding prose**: four new `*_DESCRIPTION` constants (each paired tool's description must tell the model to summarize the proposed change to the user before calling confirm — `.claude/rules/mcp.md`), and all four tool names in `ONBOARDING_INSTRUCTIONS`.
   - **Confirm-time re-validation**: the confirm step re-checks the encounter still exists in the campaign (it may have been deleted between preview and confirm) and returns `NOT_FOUND` rather than a raw DB error.
 
+  **Added 2026-12-24:** `generate_encounter` applies the same 100-member limit as
+  `save_encounter`, from one shared constant, when it previews.
+
 Out of scope: Soft-archiving encounters or an "undo delete". Editing a single member in place or any partial-roster patch (add/remove one creature) — replace-whole-roster only this round. Bulk delete. Any hook-up to `T-174`'s generation flow or to `T-172`'s live `encounter` tool. Hard-delete handling for `entities` referenced by encounters — entities are soft-archived only (`G-006`), so that case can't arise. CR/party-size balancing (`G-049`).
 
 Exit condition (machine-checkable):

@@ -86,11 +86,17 @@ function prRefusals(pr: PullRequest, sha: string): string[] {
 const redoneHere = (r: CheckRun) =>
 	r.name === "Human-list guard" && r.conclusion === "cancelled";
 
+// A closed PR leaves a skipped ledger job on its commit; that says nothing about the code.
+const skippedExtra = (r: CheckRun) =>
+	r.conclusion === "skipped" &&
+	!(EXPECTED_CHECKS as readonly string[]).includes(r.name);
+
 // Every run counts: one name can have a run from each PR on the commit. A re-run
 // stays in its own suite, where `filter=latest` leaves out the earlier attempt.
 function checkState(runs: CheckRun[]) {
 	const counted = runs.filter(
-		(r) => r.app?.slug === "github-actions" && !redoneHere(r),
+		(r) =>
+			r.app?.slug === "github-actions" && !redoneHere(r) && !skippedExtra(r),
 	);
 	const names = (list: CheckRun[]) => [...new Set(list.map((r) => r.name))];
 	const done = counted.filter((r) => r.status === "completed");

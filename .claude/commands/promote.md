@@ -17,7 +17,7 @@ This is an interactive-session command, run with Alex present — it does not ru
 4. If the target tier equals the current tier, report `T-### already <tier> — nothing to do` and stop.
 5. Check eligibility for context only, not to gate this action — `Priority` never overrides `Blocked on:`/`Gated on:` (`Docs/tickets/GATE_SPEC.md`'s "Keeping tickets and gates in sync"). If the ticket carries either field unresolved, changing its tier is still fine (it'll simply reorder among tickets at that tier once eligible), but say so plainly in the report so Alex isn't surprised it doesn't run immediately.
 6. Cut a fresh branch from `origin/develop`: `chore/promote/t-###-<slug>` (reuse the ticket's own slug). Set the `Priority:` line to the target tier (add the line, positioned per `TICKET_SPEC.md`'s format block, right after `Milestone ref:`, if the ticket predates the field entirely).
-7. Commit (`chore: <old-tier> -> <target-tier> for T-###`), push, and open a PR into `develop` — same flow `/ungate` and `ticket-writer` use for their own docs-only commits. Do not merge it yourself.
+7. Commit (`chore: <old-tier> -> <target-tier> for T-###`), push, and open a PR into `develop` (`Docs/tickets/COMMANDS.md` § "GitHub calls") — same flow `/ungate` and `ticket-writer` use for their own docs-only commits. Do not merge it yourself.
 8. Report: old tier → new tier, which directory the ticket lives in, whether it's currently eligible to run or still waiting on an unresolved `Blocked on:`/`Gated on:`, and the PR link.
 
 ## What this command does not do
