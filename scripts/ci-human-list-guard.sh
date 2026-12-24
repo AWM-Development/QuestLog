@@ -3,6 +3,9 @@
 # (Docs/AUTOPILOT_MANDATE.md § 6) unless it carries the approval label. Real
 # logic lives in packages/ci/src/human-list-guard.ts (unit-tested there); this
 # is the thin, runner-neutral entry point CI calls. Run from the repo root.
+# With the label present it also asks the GitHub API (via gh) which commit was
+# approved, and needs GH_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA,
+# HEAD_REF and HEAD_REPO.
 # Usage: PR_LABELS='["a","b"]' scripts/ci-human-list-guard.sh <base-ref> <base-branch-name>
 set -uo pipefail
 

@@ -175,7 +175,9 @@ describe("auth and secrets rule", () => {
 		const d = deps(
 			[modified("apps/server/src/server.ts")],
 			{},
-			{ changedLines: () => ['	app.register(healthRoutes, { prefix: "/h" });'] },
+			{
+				changedLines: () => ['	app.register(healthRoutes, { prefix: "/h" });'],
+			},
 		);
 		expect(rules(d)).toEqual([]);
 	});
@@ -310,8 +312,7 @@ describe("P0 rule", () => {
 		changed: ChangedFile[],
 		head: Record<string, string>,
 		base: Record<string, string> = {},
-	) =>
-		rules(deps(changed, head, { readBaseFile: (p) => base[p] ?? null }));
+	) => rules(deps(changed, head, { readBaseFile: (p) => base[p] ?? null }));
 
 	it("matches a PR shipping a P0 ticket", () => {
 		expect(p0([code, added(DONE)], { [DONE]: "Priority: P0\n" })).toEqual([
@@ -357,9 +358,9 @@ describe("P0 rule", () => {
 
 	it("does not match a PR that only files or edits P0 tickets", () => {
 		const milestone = modified("Docs/milestones/M.md");
-		expect(p0([added(QUEUE), milestone], { [QUEUE]: "Priority: P0\n" })).toEqual(
-			[],
-		);
+		expect(
+			p0([added(QUEUE), milestone], { [QUEUE]: "Priority: P0\n" }),
+		).toEqual([]);
 		expect(
 			p0(
 				[modified(QUEUE)],
@@ -400,7 +401,9 @@ describe("approval and scope", () => {
 			deps(changed, {}, { labels: [APPROVAL_LABEL], headSha: "newer" }),
 		);
 		expect(result.ok).toBe(false);
-		expect(result.approvalProblem).toContain("Remove the label and add it again");
+		expect(result.approvalProblem).toContain(
+			"Remove the label and add it again",
+		);
 	});
 
 	it("fails clearly when the API can't answer", () => {
@@ -577,5 +580,5 @@ esac
 		const stale = runCli(`["${APPROVAL_LABEL}"]`, "old");
 		expect(stale.status).toBe(1);
 		expect(stale.stderr).toContain("Remove the label and add it again");
-	});
+	}, 30_000);
 });

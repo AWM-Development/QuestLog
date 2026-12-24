@@ -5,12 +5,17 @@ import { execFileSync } from "node:child_process";
 import {
 	type ChangedFile,
 	gitChangedFiles,
+	readFileAtRef,
 	readRepoFile,
 	resolveRepoRoot,
 } from "./guard-utils.js";
-import { findTicketFile } from "./scope-guard.js";
 
 export const APPROVAL_LABEL = "alex-approved";
+
+// A labeled event starts its run within seconds. A later first run means the
+// label started none (GitHub skips them on a conflicted PR), so which commit
+// was approved is unknown.
+const APPROVAL_RUN_WINDOW_MS = 5 * 60 * 1000;
 
 export type HumanListRule =
 	| "migrations"
@@ -25,6 +30,18 @@ export interface RuleMatch {
 	detail: string;
 }
 
+/** The GitHub API fields an approval is judged on. */
+export interface ApprovalEvidence {
+	/** `GET /repos/{repo}/issues/{pr}/events` entries. */
+	labelEvents: {
+		event: string;
+		created_at: string;
+		label?: { name: string };
+	}[];
+	/** This PR's human-list.yml pull_request runs. */
+	runs: { head_sha: string; created_at: string }[];
+}
+
 export interface HumanListDeps {
 	baseBranchName: string;
 	labels: string[];
@@ -33,6 +50,11 @@ export interface HumanListDeps {
 	readFile: (path: string) => string | null;
 	/** The file as it was at the merge base, or null if it didn't exist. */
 	readBaseFile: (path: string) => string | null;
+	/** The added and removed lines of a changed file. */
+	changedLines: (path: string) => string[];
+	headSha: string;
+	/** Throws if the API can't answer. */
+	approvalEvidence: () => ApprovalEvidence;
 	/** Hook for T-211: breaking changes its MCP contract test finds. */
 	mcpContractBreakingChanges: () => RuleMatch[];
 }
@@ -41,6 +63,8 @@ export interface HumanListResult {
 	ok: boolean;
 	approved: boolean;
 	matches: RuleMatch[];
+	/** Why a label that is present doesn't count. */
+	approvalProblem?: string;
 }
 
 const MIGRATION_RE = /(^|\/)migrations\/.*\.sql$/i;
@@ -58,19 +82,37 @@ const DESTRUCTIVE_SQL: [string, RegExp][] = [
 	["UPDATE", /\bUPDATE\b/i],
 ];
 
-/** Names the first destructive statement in a migration, or null. Ignores comments, quoted identifiers, string literals (unless the file runs dynamic SQL) and foreign keys' ON DELETE/UPDATE actions. */
+const SQL_TOKEN_RE =
+	/--[^\n]*|\/\*[\s\S]*?\*\/|\$(?<tag>[A-Za-z_]\w*|)\$(?<body>[\s\S]*?)\$\k<tag>\$|\b[eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"/g;
+
+// Blanks comments, quoted identifiers and string literals. A dollar-quoted
+// DO or function body is code, so it is kept and blanked the same way.
+function sqlCode(sql: string, keepStrings: boolean): string {
+	return sql.replace(SQL_TOKEN_RE, (token: string, ...args) => {
+		const { body } = args.at(-1) as { body?: string };
+		if (body !== undefined) {
+			const before = sql.slice(0, args.at(-3) as number);
+			if (/\b(DO(\s+LANGUAGE\s+\w+)?|AS|EXECUTE)\s*$/i.test(before)) {
+				return ` ${sqlCode(body, keepStrings)} `;
+			}
+		}
+		if (token.startsWith('"')) return "q";
+		if (token.startsWith("-") || token.startsWith("/")) return " ";
+		return keepStrings ? token : "''";
+	});
+}
+
+/** Names the first destructive statement in a migration, or null. Ignores comments, quoted identifiers, string literals (unless the file runs dynamic SQL), foreign keys' ON DELETE/UPDATE actions, upserts and trigger events. */
 export function destructiveSql(sql: string): string | null {
 	const dynamic = /\bEXECUTE\b(?!\s+(FUNCTION|PROCEDURE))/i.test(sql);
-	const code = sql
-		.replace(
-			/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"/g,
-			(token) => {
-				if (token.startsWith("'")) return dynamic ? token : "''";
-				return token.startsWith('"') ? "q" : " ";
-			},
-		)
+	const code = sqlCode(sql, dynamic)
 		.replace(
 			/\bON\s+(DELETE|UPDATE)\s+(CASCADE|RESTRICT|NO\s+ACTION|SET\s+NULL|SET\s+DEFAULT)\b/gi,
+			" ",
+		)
+		.replace(/\bDO\s+UPDATE\b/gi, " ")
+		.replace(
+			/\b(BEFORE|AFTER|INSTEAD\s+OF)\s+(INSERT|UPDATE|DELETE|TRUNCATE)(\s+(OR|OF)\s+\w+(\s*,\s*\w+)*)*\s+ON\b/gi,
 			" ",
 		);
 	return DESTRUCTIVE_SQL.find(([, re]) => re.test(code))?.[0] ?? null;
@@ -88,11 +130,22 @@ const AUTH_PATHS: RegExp[] = [
 	/(^|\/)fly[^/]*\.toml$/,
 ];
 
+const TEST_ONLY_RE =
+	/\.(test|spec)\.[tj]sx?$|(^|\/)(__tests__|__fixtures__|test-fixtures)\/|(^|\/)test-helpers\.ts$/;
+
+// These files hold too much else to list by path: only their access-control
+// lines count.
+const SERVER_WIRING_RE = /^apps\/server\/src\/(server|trpc)\.ts$/;
+const ACCESS_CONTROL_RE =
+	/requireBearerToken|preHandler|addHook|cors|origin|passphrase|trustProxy|signInLimiter/i;
+
 const FACTORY_PATHS: RegExp[] = [
 	/^\.github\//,
 	/^\.claude\/(?!rules\/)/,
 	/^packages\/ci\//,
 	/^scripts\/(ci-|.*(shift|budget))/,
+	/^scripts\/(db-readiness|test-db-names|hook-timing)\.sh$/,
+	/^turbo\.json$/,
 	/^(Docs\/)?[^/]*budget[^/]*\.(json|ya?ml|toml|md)$/i,
 	/(^|\/)(AGENTS|CLAUDE|REVIEW|AUTOPILOT_MANDATE|EXECUTOR_ROUTINE|TICKET_SPEC|GATE_SPEC)\.md$/,
 ];
@@ -130,6 +183,42 @@ function pathMatches(
 		.map((f) => ({ rule, file: f.path, detail: f.status }));
 }
 
+function wiringMatches(
+	changed: ChangedFile[],
+	deps: HumanListDeps,
+): RuleMatch[] {
+	return changed
+		.filter(
+			(f) =>
+				SERVER_WIRING_RE.test(f.path) &&
+				deps.changedLines(f.path).some((l) => ACCESS_CONTROL_RE.test(l)),
+		)
+		.map((f) => ({
+			rule: "auth-and-secrets",
+			file: f.path,
+			detail: "access-control line changed",
+		}));
+}
+
+// Dependency edits in the root package.json merge on their own; scripts run CI.
+function rootScriptsMatches(
+	changed: ChangedFile[],
+	deps: HumanListDeps,
+): RuleMatch[] {
+	const scripts = (content: string | null) => {
+		try {
+			return JSON.stringify(JSON.parse(content ?? "{}").scripts ?? {});
+		} catch {
+			return null;
+		}
+	};
+	const file = "package.json";
+	if (!changed.some((f) => f.path === file)) return [];
+	const head = scripts(deps.readFile(file));
+	if (head !== null && head === scripts(deps.readBaseFile(file))) return [];
+	return [{ rule: "factory-controls", file, detail: '"scripts" changed' }];
+}
+
 // Compared across all changed files, so moving a tool between files is fine.
 function mcpMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 	const sources = changed.filter((f) => MCP_SOURCE_RE.test(f.path));
@@ -147,12 +236,75 @@ function mcpMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 	);
 }
 
+const TICKET_RE =
+	/^Docs\/tickets\/(?!reports\/)(?:.*\/)?([A-Z]-\d+[a-z]?)[^/]*\.md$/;
+
+// Grouped by ticket id, because without rename detection a moved ticket is a
+// delete plus an add.
 function p0Matches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
-	const ticket = findTicketFile(changed);
-	if (!ticket || !/^Priority:\s*P0\b/m.test(deps.readFile(ticket.path) ?? "")) {
-		return [];
+	const isP0 = (content: string | null) =>
+		/^Priority:\s*P0\b/m.test(content ?? "");
+	const hasCode = changed.some(
+		(f) => !f.path.startsWith("Docs/") && !f.path.endsWith(".md"),
+	);
+	const tickets = new Map<string, { head?: string; base?: string }>();
+	for (const f of changed) {
+		const id = f.path.match(TICKET_RE)?.[1];
+		if (!id) continue;
+		const ticket = tickets.get(id) ?? {};
+		if (f.status !== "deleted" && isP0(deps.readFile(f.path))) {
+			ticket.head = f.path;
+		}
+		if (f.status !== "added" && isP0(deps.readBaseFile(f.path))) {
+			ticket.base = f.path;
+		}
+		tickets.set(id, ticket);
 	}
-	return [{ rule: "p0-ticket", file: ticket.path, detail: "Priority: P0" }];
+
+	return [...tickets.values()].flatMap(({ head, base }): RuleMatch[] => {
+		if (base && !head) {
+			return [{ rule: "p0-ticket", file: base, detail: "P0 lowered" }];
+		}
+		const file = head ?? base;
+		return file && hasCode
+			? [{ rule: "p0-ticket", file, detail: "Priority: P0" }]
+			: [];
+	});
+}
+
+/** Null if the label was added while the PR was at headSha, else why not. */
+export function decideApproval(
+	headSha: string,
+	{ labelEvents, runs }: ApprovalEvidence,
+): string | null {
+	const redo =
+		"Remove the label and add it again to approve the current commit.";
+	const labeledAt = Math.max(
+		...labelEvents
+			.filter((e) => e.event === "labeled" && e.label?.name === APPROVAL_LABEL)
+			.map((e) => Date.parse(e.created_at)),
+	);
+	if (!Number.isFinite(labeledAt)) {
+		return `No event shows when the label was added. ${redo}`;
+	}
+	const [first] = runs
+		.map((r) => ({ sha: r.head_sha, at: Date.parse(r.created_at) }))
+		.filter((r) => r.at >= labeledAt)
+		.sort((a, b) => a.at - b.at);
+	if (!first || first.at - labeledAt > APPROVAL_RUN_WINDOW_MS) {
+		return `No run started when the label was added. ${redo}`;
+	}
+	return first.sha === headSha
+		? null
+		: `The label approved ${first.sha}, but the PR is now at ${headSha}. ${redo}`;
+}
+
+function approvalProblem(deps: HumanListDeps): string | null {
+	try {
+		return decideApproval(deps.headSha, deps.approvalEvidence());
+	} catch (error) {
+		return `Could not check which commit was approved: ${(error as Error).message}`;
+	}
 }
 
 export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
@@ -163,23 +315,70 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 	const changed = deps.changedFiles();
 	const matches = [
 		...migrationMatches(changed, deps),
-		...pathMatches(changed, "auth-and-secrets", AUTH_PATHS),
+		...pathMatches(
+			changed.filter((f) => !TEST_ONLY_RE.test(f.path)),
+			"auth-and-secrets",
+			AUTH_PATHS,
+		),
+		...wiringMatches(changed, deps),
 		...mcpMatches(changed, deps),
 		...deps.mcpContractBreakingChanges(),
 		...pathMatches(changed, "factory-controls", FACTORY_PATHS),
+		...rootScriptsMatches(changed, deps),
 		...p0Matches(changed, deps),
 	];
-	const approved = deps.labels.includes(APPROVAL_LABEL);
-	return { ok: approved || matches.length === 0, approved, matches };
+	if (matches.length === 0 || !deps.labels.includes(APPROVAL_LABEL)) {
+		return { ok: matches.length === 0, approved: false, matches };
+	}
+	const problem = approvalProblem(deps);
+	return problem === null
+		? { ok: true, approved: true, matches }
+		: { ok: false, approved: false, matches, approvalProblem: problem };
 }
 
 function gitOutput(repoRoot: string, args: string[]): string {
 	return execFileSync("git", args, {
 		cwd: repoRoot,
 		encoding: "utf-8",
-		stdio: ["ignore", "pipe", "ignore"],
 		maxBuffer: 64 * 1024 * 1024,
 	});
+}
+
+function env(name: string): string {
+	const value = process.env[name];
+	if (!value) throw new Error(`${name} is not set`);
+	return value;
+}
+
+/** Every item of a paginated GitHub API list, via `--jq` as one JSON value per line. */
+function ghList<T>(endpoint: string, jq: string): T[] {
+	return execFileSync("gh", ["api", "--paginate", endpoint, "--jq", jq], {
+		encoding: "utf-8",
+		maxBuffer: 64 * 1024 * 1024,
+	})
+		.split("\n")
+		.filter((line) => line.length > 0)
+		.map((line) => JSON.parse(line) as T);
+}
+
+function fetchApprovalEvidence(): ApprovalEvidence {
+	const repo = env("GITHUB_REPOSITORY");
+	const headRepo = env("HEAD_REPO");
+	const branch = encodeURIComponent(env("HEAD_REF"));
+	return {
+		labelEvents: ghList(
+			`repos/${repo}/issues/${env("PR_NUMBER")}/events?per_page=100`,
+			".[]",
+		),
+		runs: ghList<
+			ApprovalEvidence["runs"][number] & {
+				head_repository: { full_name: string } | null;
+			}
+		>(
+			`repos/${repo}/actions/workflows/human-list.yml/runs?event=pull_request&branch=${branch}&per_page=100`,
+			".workflow_runs[]",
+		).filter((r) => r.head_repository?.full_name === headRepo),
+	};
 }
 
 function realDeps(
@@ -195,12 +394,22 @@ function realDeps(
 		readFile: (path) => readRepoFile(repoRoot, path),
 		readBaseFile: (path) => {
 			const base = gitOutput(repoRoot, ["merge-base", baseRef, "HEAD"]).trim();
-			try {
-				return gitOutput(repoRoot, ["show", `${base}:${path}`]);
-			} catch {
-				return null; // added by this PR
-			}
+			return readFileAtRef(repoRoot, base, path);
 		},
+		changedLines: (path) =>
+			gitOutput(repoRoot, [
+				"diff",
+				"-U0",
+				"--no-renames",
+				`${baseRef}...HEAD`,
+				"--",
+				path,
+			])
+				.split("\n")
+				.filter((l) => /^[+-](?!\+\+ |-- )/.test(l))
+				.map((l) => l.slice(1)),
+		headSha: process.env.HEAD_SHA ?? "",
+		approvalEvidence: fetchApprovalEvidence,
 		mcpContractBreakingChanges: () => [],
 	};
 }
@@ -210,7 +419,9 @@ function printResult(result: HumanListResult): void {
 	for (const match of result.matches) {
 		log(`${match.rule}: ${match.file} (${match.detail})`);
 	}
-	if (!result.ok) {
+	if (result.approvalProblem) {
+		console.error(`❌ ${result.approvalProblem}`);
+	} else if (!result.ok) {
 		console.error(
 			`❌ This PR is on Alex's must-approve list. Alex clears it by adding the "${APPROVAL_LABEL}" label.`,
 		);

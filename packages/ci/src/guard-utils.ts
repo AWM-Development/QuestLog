@@ -63,3 +63,21 @@ export function gitChangedFiles(
 		})
 		.filter((f) => f.path.length > 0);
 }
+
+/** A file's content at a git ref, or null if it didn't exist there. */
+export function readFileAtRef(
+	repoRoot: string,
+	ref: string,
+	path: string,
+): string | null {
+	try {
+		return execFileSync("git", ["show", `${ref}:${path}`], {
+			encoding: "utf-8",
+			cwd: repoRoot,
+			stdio: ["ignore", "pipe", "ignore"],
+			maxBuffer: 64 * 1024 * 1024,
+		});
+	} catch {
+		return null;
+	}
+}

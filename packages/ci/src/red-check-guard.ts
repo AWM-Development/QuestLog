@@ -25,6 +25,7 @@ import { dirname, join } from "node:path";
 import {
 	type ChangedFile,
 	gitChangedFiles,
+	readFileAtRef,
 	readRepoFile,
 	resolveRepoRoot,
 } from "./guard-utils.js";
@@ -205,16 +206,8 @@ function realDeps(baseRef: string, headBranch: string): RedCheckGuardDeps {
 		headBranch,
 		changedFiles: () => gitChangedFiles(repoRoot, baseRef),
 		readFile,
-		readBaseFile: (path) => {
-			try {
-				return execFileSync("git", ["show", `${baseRef}:${path}`], {
-					encoding: "utf-8",
-					cwd: repoRoot,
-				});
-			} catch {
-				return null; // new file in this diff — no pre-change version
-			}
-		},
+		// null: new file in this diff — no pre-change version.
+		readBaseFile: (path) => readFileAtRef(repoRoot, baseRef, path),
 		runTestFileAgainstPreChangeSource: (path) => {
 			const headContent = readFile(path);
 			if (headContent === null) return false;
