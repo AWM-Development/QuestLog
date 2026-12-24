@@ -10,6 +10,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Changed — T-210
+
+- **CI runs its guards from the base branch's copy.** Gate, scope, report, red-check and human-list run the base branch's guard code against the PR's files, so a change to a guard takes effect once it has merged.
+- **The must-approve list also covers the MCP contract tests and the `scripts` block of each `packages/*/package.json`.**
+
+### Fixed — T-210
+
+- **The MCP contract comparison now reads constraints written beside `anyOf`, `oneOf` or `$ref`**, which it used to drop.
+
 ### Added — T-211
 
 - **MCP contract snapshot.** `packages/mcp/src/contract/tools.snapshot.json` records every tool's name, description and schemas. Tests fail if the in-memory, stdio or HTTP tool list differs from it; `pnpm --filter @questlog/mcp contract:update` regenerates it. The human-list guard now holds a PR whose snapshot breaks a client relative to its base (tool removed or renamed, input removed, required, retyped or narrowed, output field removed or retyped).

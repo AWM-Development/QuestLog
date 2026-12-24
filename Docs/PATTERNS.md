@@ -42,7 +42,7 @@ Find your row, open the file, copy its shape. Conventions live in the rules file
 | I need to… | Copy | Watch out |
 | --- | --- | --- |
 | A dual-mode script | `packages/observability/src/cli.ts` | |
-| A CI guard | `packages/ci/src/scope-guard.ts` and `scripts/ci-scope-guard.sh` | Add the script to `packages/ci/package.json` and a step to `.github/workflows/ci.yml`. |
+| A CI guard | `packages/ci/src/scope-guard.ts` and `scripts/ci-scope-guard.sh` | Add the script to `packages/ci/package.json`, a case to `scripts/ci-run.sh` and a step to `.github/workflows/ci.yml`. |
 | A hook script | `.claude/hooks/deny-approval-label.sh`, tested by `packages/ci/src/deny-approval-label.test.ts` | Register it in `.claude/settings.json`. |
 
 ## Tests — rules: `.claude/rules/backend.md`

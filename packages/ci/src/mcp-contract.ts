@@ -43,6 +43,17 @@ const UPPER_LIMITS = [
 ];
 const EXACT_CONSTRAINTS = ["pattern", "format", "multipleOf", "uniqueItems"];
 
+/** No effect on what is accepted. */
+const ANNOTATIONS = new Set([
+	"$schema",
+	"title",
+	"description",
+	"default",
+	"examples",
+	"definitions",
+	"$defs",
+]);
+
 const UNDERSTOOD = new Set([
 	...LOWER_LIMITS,
 	...UPPER_LIMITS,
@@ -54,52 +65,81 @@ const UNDERSTOOD = new Set([
 	"required",
 	"additionalProperties",
 	"items",
-	"anyOf",
-	"oneOf",
+	// Expanded by variants(); "$ref" also stays where it can't be followed.
 	"$ref",
-	// Annotations: no effect on what is accepted.
-	"$schema",
-	"title",
-	"description",
-	"default",
-	"examples",
-	"definitions",
-	"$defs",
+	...ANNOTATIONS,
 ]);
 
 function isObject(value: unknown): value is Schema {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function deref(schema: unknown, root: unknown): Schema {
-	let current = schema;
-	const seen = new Set<string>();
-	while (isObject(current) && typeof current.$ref === "string") {
-		const ref = current.$ref;
-		if (seen.has(ref) || !ref.startsWith("#")) break;
-		seen.add(ref);
-		current = ref
+/** Both schemas at once. A clash with no tighter value is kept under allOf, which any change to fails. */
+function both(a: Schema, b: Schema): Schema {
+	const merged: Schema = { ...a };
+	const clashes: Schema[] = [];
+	for (const [key, value] of Object.entries(b)) {
+		const held = merged[key];
+		if (held === undefined || isDeepStrictEqual(held, value)) {
+			merged[key] = value;
+		} else if (LOWER_LIMITS.includes(key)) {
+			merged[key] = Math.max(held as number, value as number);
+		} else if (UPPER_LIMITS.includes(key)) {
+			merged[key] = Math.min(held as number, value as number);
+		} else if (key === "required") {
+			merged[key] = [...new Set([...(held as []), ...(value as [])])];
+		} else if (key === "properties") {
+			const properties = { ...(held as Schema) };
+			for (const [name, property] of Object.entries(value as Schema)) {
+				const other = properties[name];
+				properties[name] =
+					other === undefined || isDeepStrictEqual(other, property)
+						? property
+						: { allOf: [other, property] };
+			}
+			merged[key] = properties;
+		} else if (!ANNOTATIONS.has(key)) {
+			clashes.push({ [key]: value });
+		}
+	}
+	if (clashes.length > 0) {
+		merged.allOf = [...((merged.allOf ?? []) as Schema[]), ...clashes];
+	}
+	return merged;
+}
+
+/**
+ * A schema as its alternatives: anyOf, oneOf, a $ref or a list of types, each
+ * carrying the constraints written beside it.
+ */
+function variants(
+	schema: unknown,
+	root: unknown,
+	seen = new Set<string>(),
+): Schema[] {
+	if (!isObject(schema)) return [{}];
+	const { $ref, anyOf, oneOf, ...own } = schema;
+	let found: Schema[] = [own];
+	if (typeof $ref === "string" && $ref.startsWith("#") && !seen.has($ref)) {
+		const target = $ref
 			.split("/")
 			.slice(1)
 			.reduce<unknown>(
 				(node, key) => (node as Schema | undefined)?.[key],
 				root,
 			);
+		found = variants(target, root, new Set(seen).add($ref)).map((v) =>
+			both(own, v),
+		);
 	}
-	return isObject(current) ? current : {};
-}
-
-/** A union, written as anyOf, oneOf or a list of types, as its alternatives. */
-function variants(schema: unknown, root: unknown): Schema[] {
-	const resolved = deref(schema, root);
-	const union = resolved.anyOf ?? resolved.oneOf;
-	if (Array.isArray(union)) {
-		return union.flatMap((member) => variants(member, root));
+	for (const union of [anyOf, oneOf]) {
+		if (!Array.isArray(union)) continue;
+		const members = union.flatMap((member) => variants(member, root, seen));
+		found = found.flatMap((base) => members.map((v) => both(base, v)));
 	}
-	if (Array.isArray(resolved.type)) {
-		return resolved.type.map((type) => ({ ...resolved, type }));
-	}
-	return [resolved];
+	return found.flatMap((v) =>
+		Array.isArray(v.type) ? v.type.map((type) => ({ ...v, type })) : [v],
+	);
 }
 
 function typeCovers(wide: Schema, narrow: Schema): boolean {
@@ -315,5 +355,7 @@ export function breakingChanges(
 			check("output", previous.outputSchema, current.outputSchema);
 		}
 	}
-	return changes;
+	return [
+		...new Map(changes.map((c) => [`${c.tool}\n${c.change}`, c])).values(),
+	];
 }
