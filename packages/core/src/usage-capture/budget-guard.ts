@@ -33,6 +33,8 @@ export interface BudgetConfig {
 
 const MAX_LANES = 3;
 const HOUR_MS = 3_600_000;
+/** Ends the one stop line under which work in flight may still be reviewed. */
+export const TICKET_CAP_REASON = "start no more";
 
 export function parseBudgetConfig(raw: string): BudgetConfig {
 	try {
@@ -152,12 +154,15 @@ export function evaluateBudget({
 	claudeHomeDir,
 	now,
 	sessionId,
+	shift: pinned,
 }: {
 	projectDir: string;
 	claudeHomeDir: string;
 	now: Date;
 	/** The calling session: `CLAUDE_CODE_SESSION_ID`, or a hook input's `session_id`. Subagents share their parent's. */
 	sessionId: string | undefined;
+	/** Used instead of the shift file, by a hook that has pinned the shift's values. */
+	shift?: ShiftFile;
 }): BudgetVerdict {
 	const stop = (
 		reason: string,
@@ -172,7 +177,8 @@ export function evaluateBudget({
 		readFileSync(join(projectDir, "Docs/tickets/budget.json"), "utf-8"),
 	);
 	const shiftPath = findShiftFile(projectDir);
-	const shift = shiftPath === null ? null : readShiftFile(shiftPath);
+	const shift =
+		pinned ?? (shiftPath === null ? null : readShiftFile(shiftPath));
 	// A shift keeps the mode it started in, even across the holiday cutoff.
 	const mode = resolveMode(config, shift ? new Date(shift.startedAt) : now);
 	const limits = config.modes[mode];
@@ -213,7 +219,7 @@ export function evaluateBudget({
 	}
 	if (caps.ticketCapHit) {
 		return stop(
-			`started ${tickets} of ${limits.ticketCap} tickets, start no more`,
+			`started ${tickets} of ${limits.ticketCap} tickets, ${TICKET_CAP_REASON}`,
 			caps,
 		);
 	}

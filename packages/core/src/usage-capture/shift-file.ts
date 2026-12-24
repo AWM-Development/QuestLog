@@ -24,13 +24,14 @@ function isZonedTime(value: unknown): boolean {
 	);
 }
 
-/** The shift file lives in the primary checkout, so a worktree under it falls back to that. */
+/** The checkout a worktree was cut under, or the directory itself. */
+export function primaryCheckout(projectDir: string): string {
+	return projectDir.replace(/\/(tmp|\.claude)\/worktrees\/.*$/, "");
+}
+
+/** The shift file lives in the primary checkout, which wins over a worktree's own. */
 export function findShiftFile(projectDir: string): string | null {
-	const roots = [
-		projectDir,
-		projectDir.replace(/\/(tmp|\.claude)\/worktrees\/.*$/, ""),
-	];
-	for (const root of roots) {
+	for (const root of [primaryCheckout(projectDir), projectDir]) {
 		const path = join(root, "tmp", "shift.json");
 		if (existsSync(path)) return path;
 	}
