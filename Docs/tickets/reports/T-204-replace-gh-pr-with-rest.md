@@ -65,7 +65,11 @@ gh api repos/{owner}/{repo}/pulls/37 -> one PR
 T-010 { filesChanged: 12, linesAdded: 237, linesRemoved: 144 }
 ```
 
-Opening a PR: this PR was opened with that call.
+Opening a PR (`-f title= -f head= -f base= -F body=@file`, `--jq .html_url`):
+
+```
+https://github.com/AWM-Development/QuestLog/pull/361
+```
 
 ## Exit condition check
 
