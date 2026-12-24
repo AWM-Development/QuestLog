@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added — T-211
+
+- **MCP contract snapshot.** `packages/mcp/src/contract/tools.snapshot.json` records every tool's name, description and schemas. Tests fail if the in-memory, stdio or HTTP tool list differs from it; `pnpm --filter @questlog/mcp contract:update` regenerates it. The human-list guard now holds a PR whose snapshot breaks a client relative to its base (tool removed or renamed, input removed, required, retyped or narrowed, output field removed or retyped).
+
 ### Added — T-193
 
 - **Shift budget guard.** `pnpm --filter @questlog/core budget-check` says whether a shift may start or continue, from the trial, holiday and normal caps in `Docs/tickets/budget.json`. It counts spend across the orchestrator and its subagents since the shift started, and stops on anything it cannot read or price. Opus 5.6, Sonnet 5.6, Sonnet 5 and Haiku 5.5 have prices; a shift that used any other model is stopped. Usage artifacts now record `captured_at` and, inside a shift, `shift_id`.
