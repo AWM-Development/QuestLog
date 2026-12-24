@@ -1,5 +1,6 @@
 // After a merge: did dev come up healthy on that commit? It says "healthy" only
-// when the smoke run can be tied to the new code, and never reverts by itself.
+// or "failed" only when the smoke run can be tied to the new code, and never
+// reverts by itself.
 import { isEntryPoint } from "./guard-utils.js";
 import { ghList } from "./human-list-guard.js";
 import {
@@ -101,21 +102,26 @@ export async function watchDev(
 		findRun,
 		(r) => r?.status === "completed",
 	);
-	const tied = deployed && (await deps.health())?.commit === sha;
+	const after = (await deps.health())?.commit;
+	const tied = deployed && after === sha;
 	const conclusion = run?.status === "completed" ? run.conclusion : null;
 
 	if (conclusion === "failure" || conclusion === "timed_out") {
-		const caveat = tied
-			? []
-			: [
-					"Dev's commit could not be confirmed, so the failure may predate this merge.",
-				];
+		// The run started on the new code; dev going quiet since is no excuse.
+		if (deployed && (after === sha || after === undefined)) {
+			return {
+				code: EXIT.failed,
+				messages: [
+					`failed: the dev smoke test ended in ${conclusion}.`,
+					revertSteps(sha),
+				],
+			};
+		}
 		return {
-			code: EXIT.failed,
+			code: EXIT.unknown,
 			messages: [
-				`failed: the dev smoke test ended in ${conclusion}.`,
-				...caveat,
-				revertSteps(sha),
+				`unknown: smoke run ${run?.id} ended in ${conclusion}, but it can't be tied to ${sha}.`,
+				"Don't revert on this alone: read the run and tell the orchestrator.",
 			],
 		};
 	}

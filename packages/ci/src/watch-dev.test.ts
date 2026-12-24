@@ -103,14 +103,29 @@ describe("watchDev", () => {
 		expect(text).not.toMatch(/push origin (HEAD:)?(refs\/heads\/)?develop/);
 	});
 
-	it("reports a failed push run even when dev's commit is unconfirmed", async () => {
-		const d = deps("success", {
-			health: async () => on(),
-			pushRuns: () => [smoke(1, "failure")],
-		});
-		const { code, text } = await watch(d);
+	it.each<[string, () => Promise<Health | null>]>([
+		["names no commit", async () => on()],
+		["stays on the old one", async () => on(OLD)],
+	])(
+		"does not blame the merge for a failed run when dev %s",
+		async (_label, health) => {
+			const d = deps("success", {
+				health,
+				pushRuns: () => [smoke(1, "failure")],
+			});
+			const { code, text } = await watch(d);
+			expect(code).toBe(4);
+			expect(text).toContain("smoke run 1 ended in failure");
+			expect(text).not.toContain("git revert");
+		},
+	);
+
+	it("blames the merge when dev stops answering during the smoke test", async () => {
+		const health = vi
+			.fn(async (): Promise<Health | null> => null)
+			.mockResolvedValueOnce(on(SHA));
+		const { code, text } = await watch(deps("failure", { health }));
 		expect(code).toBe(1);
-		expect(text).toContain("could not be confirmed");
 		expect(text).toContain("git revert");
 	});
 

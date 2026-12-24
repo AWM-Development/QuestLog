@@ -71,7 +71,7 @@ If the reviewed PR isn't ticket-shaped (step 2's existing branch), this whole se
 
 ## 4. Code review
 
-Form your own independent judgment on the diff (`git diff origin/develop...<head-branch>`) — don't just restate the report's reviewer verdict. Read `.claude/agents/reviewer.md` in full and apply every item in its checklist, not a paraphrase of it — including item 6's mechanistic tracing (identifier reuse, redundant computation, failure paths, boundary conditions, closures) for any function in the diff that isn't a thin passthrough — plus ordinary correctness/efficiency concerns. List concrete `file:line` findings with a suggested edit where you have one. If nothing rises to a real finding, say that plainly rather than manufacturing nitpicks.
+Form your own independent judgment on the diff (`git diff origin/develop...<head-branch>`) — don't just restate the report's reviewer verdict. Read `REVIEW.md` and `.claude/agents/reviewer.md` in full and apply every rule and check in them, not a paraphrase — plus ordinary correctness/efficiency concerns. List concrete `file:line` findings with a suggested edit where you have one. If nothing rises to a real finding, say that plainly rather than manufacturing nitpicks.
 
 ## 5. Plain English explanation
 
