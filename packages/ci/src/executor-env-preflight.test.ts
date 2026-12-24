@@ -201,11 +201,7 @@ describe("scripts/executor-env-preflight.sh", () => {
 		const provision = (applied: string) => {
 			const log = join(fixture, "pnpm.log");
 			writeFileSync(log, "");
-			write(
-				join(stubs, "pnpm"),
-				`#!/bin/bash\necho "$@" >> "${log}"\n`,
-				0o755,
-			);
+			write(join(stubs, "pnpm"), `#!/bin/bash\necho "$@" >> "${log}"\n`, 0o755);
 			const result = spawnSync(
 				"bash",
 				[
