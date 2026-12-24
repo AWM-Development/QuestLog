@@ -1,7 +1,8 @@
 #!/bin/bash
-# Warns/fails when a ticket-implementation PR's diff strays outside its
-# ticket's declared `Context files:`, touches `Docs/mockups/`, or targets a
-# base branch other than `develop`. Real logic lives in
+# Fails a PR that changes a file outside the Files in scope of its ticket's
+# `## Plan` on the base branch (without a plan, warns about files outside
+# `Context files:`), touches `Docs/mockups/`, or targets a base branch other
+# than `develop`. Real logic lives in
 # packages/ci/src/scope-guard.ts (unit-tested there); this is the thin,
 # runner-neutral entry point CI calls. Run from the repo root (or a worktree
 # root) — never touches the working tree.

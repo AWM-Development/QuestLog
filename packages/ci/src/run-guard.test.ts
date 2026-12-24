@@ -77,10 +77,15 @@ describe("ci-run.sh", () => {
 	const has = (name: string) =>
 		spawnSync("bash", [script, "--has", name]).status;
 
-	it.each(["gate", "scope", "report", "red-check", "human-list"])(
-		"knows %s",
-		(name) => expect(has(name)).toBe(0),
-	);
+	it.each([
+		"gate",
+		"scope",
+		"report",
+		"red-check",
+		"human-list",
+		"duplicate",
+		"boundary",
+	])("knows %s", (name) => expect(has(name)).toBe(0));
 
 	it("rejects a guard it doesn't know", () => {
 		expect(has("nope")).toBe(1);

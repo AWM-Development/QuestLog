@@ -6,7 +6,7 @@
 #        scripts/ci-run.sh --has <guard>
 set -euo pipefail
 
-GUARDS="gate scope report red-check human-list"
+GUARDS="gate scope report red-check human-list duplicate boundary"
 
 if [ "${1:-}" = "--has" ]; then
   [[ " $GUARDS " == *" ${2:-} "* ]]
@@ -22,6 +22,8 @@ case "${1:-}" in
   report) exec scripts/ci-report-guard.sh "origin/$BASE_BRANCH" "$HEAD_BRANCH" ;;
   red-check) exec scripts/ci-red-check-guard.sh "origin/$BASE_BRANCH" "$HEAD_BRANCH" ;;
   human-list) exec scripts/ci-human-list-guard.sh "origin/$BASE_BRANCH" "$BASE_BRANCH" ;;
+  duplicate) exec scripts/ci-duplicate-guard.sh "origin/$BASE_BRANCH" ;;
+  boundary) exec scripts/ci-boundary-guard.sh ;;
   *)
     echo "unknown guard: ${1:-}" >&2
     exit 1
