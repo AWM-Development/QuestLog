@@ -25,7 +25,7 @@ Read-only report. This command never commits, pushes, promotes, or mutates any t
      - No `(T-###)` tag at all → **"unticketed"**.
      Report a corrected "N tasks actually remaining" count (excluding shipped/parked) alongside the raw per-checkbox count, so the drift itself is visible. If every task in every in-progress doc is checked off, say so explicitly rather than showing an empty list.
 
-5. **Open PRs awaiting review** — the "open PRs into develop" call in `Docs/tickets/COMMANDS.md` § "GitHub calls". For each, resolve the ticket id from its branch/title (`feat/<group>/t-###-<slug>`), read that ticket's `Priority:` and a one-line scope summary. These are PRs only Alex can merge (`AGENTS.md`'s "never merge a PR yourself" — no automation is allowed to clear this list).
+5. **Open PRs awaiting review** — the "open PRs into develop" call in `Docs/tickets/COMMANDS.md` § "GitHub calls". For each, resolve the ticket id from its branch/title (`feat/<group>/t-###-<slug>`), read that ticket's `Priority:` and a one-line scope summary. Alex or the reviewer agent can merge these (`AGENTS.md`); those on the must-approve list (`Docs/AUTOPILOT_MANDATE.md` § 6) are Alex's alone.
 
 6. **Full backlog snapshot** — every ticket currently in `Docs/tickets/queue/`, `Docs/tickets/backlog/`, and `Docs/tickets/in-progress/` (including the ones already surfaced above — this section is the complete picture, not just the leftovers), sorted the same way as step 2. For each: ticket id, one-line summary (first sentence of Scope, or the title if Scope is long-form prose), `Priority:` tier, and its `Blocked on:`/`Gated on:` state (name what it's waiting on, or "none").
 
@@ -82,7 +82,7 @@ Read-only report. This command never commits, pushes, promotes, or mutates any t
 |---|---|---|---|
 | T-### | [#<n>](<url>) `<branch>` | P# | <one-line summary> |
 
-*<N> PRs need your review — nothing else can merge them.*
+*<N> open PRs. Must-approve ones wait for you.*
 
 (If none: "No open PRs against `develop` right now.")
 

@@ -142,7 +142,7 @@ For interactive (non-ticket) work — fixes, chores, exploratory refactors not t
 1. Branch from develop          →  git checkout -b <branch-name> develop
 2. Implement with TDD           →  (see §4)
 3. Self-review                  →  (see §10)
-4. Open a PR into develop       →  never merge it yourself if a ticket; Alex merges
+4. Open a PR into develop       →  if a ticket, only the reviewer or Alex merges it (AGENTS.md)
 5. Delete feature branch        →  after merge
 ```
 

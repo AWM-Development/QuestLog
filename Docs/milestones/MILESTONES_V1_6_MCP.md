@@ -76,7 +76,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [x] **M-AUTOPILOT.20 — Fix the MCP end-to-end test's upload call** (T-215)
 - [x] **M-AUTOPILOT.21 — PATTERNS.md: what to copy for each kind of change** (T-216)
 - [ ] **M-AUTOPILOT.22 — Duplicate-code and import-boundary checks** (T-217)
-- [ ] **M-AUTOPILOT.23 — REVIEW.md, a slimmer reviewer, and the fix and merge loop** (T-218)
+- [x] **M-AUTOPILOT.23 — REVIEW.md, a slimmer reviewer, and the fix and merge loop** (T-218)
 - [x] **M-AUTOPILOT.24 — Ticket plan format, Haiku option and one-page strategy docs** (T-219)
 - [ ] **M-AUTOPILOT.25 — Orchestrator routine and agents** (T-220)
 - [ ] **M-AUTOPILOT.26 — Shift record and emailed morning report** (T-221)
