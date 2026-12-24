@@ -1,7 +1,7 @@
 # QuestLog — v1.7 Milestones (Feature Exploration: DM Continuity & Cross-Campaign Tools)
 
 **Location:** `Docs/milestones/MILESTONES_V1_7_MCP.md`
-**Status:** CANONICAL task source for v1.7 as of `G-024`'s resolution (2026-08-07) — `M-PARTYMODEL` has a real task list. `M-PARTYKNOW` gained a real task list on `G-032`'s resolution (2026-08-19). `M-CONTINUITY` gained a real task list on `G-031`'s resolution (2026-08-20). `M-CROSSCAMPAIGN` gained a real task list on `G-033`'s resolution (2026-08-22). `M-NPCVOICE` closed, not pursued. All four original brainstorm gates now resolved. Scoped to new product-feature ideas for the MCP tool surface itself (not pipeline, not UI) — the kind of "cool stuff we haven't tackled yet" that fits QuestLog's premise as an AI campaign co-manager.
+**Status:** CANONICAL task source for v1.7 as of `G-024`'s resolution (2026-08-07) — `M-PARTYMODEL` has a real task list. `M-PARTYKNOW` gained a real task list on `G-032`'s resolution (2026-08-19). `M-CONTINUITY` gained a real task list on `G-031`'s resolution (2026-08-20). `M-CROSSCAMPAIGN` gained a real task list on `G-033`'s resolution (2026-08-22). `M-ROSTER` was added with a real task list on `G-044`'s resolution (2026-12-24). `M-NPCVOICE` closed, not pursued. All four original brainstorm gates now resolved. Scoped to new product-feature ideas for the MCP tool surface itself (not pipeline, not UI) — the kind of "cool stuff we haven't tackled yet" that fits QuestLog's premise as an AI campaign co-manager.
 **Created:** 2026-08-03, opened by Alex from a feature-brainstorm session covering capabilities the MCP tool surface doesn't yet have. Takes the next free version slot after `v1.6` (pipeline-robustness, unrelated scope) rather than overloading `v1.5` (already MCP-app-polish + inventory) or `v1.6` (pipeline-only) with unrelated feature ideas.
 
 ## Why v1.7 exists
@@ -17,9 +17,12 @@ Each is genuinely independent — different data model, different tool surface, 
 
 A fifth milestone, **`M-PARTYMODEL`**, was added 2026-08-07 — not one of the original four brainstormed feature ideas above, but the resolution of a separate, earlier-filed gate (`G-024`, opened 2026-08-02, before this doc existed) whose scope is the schema/model foundation the rest of this version's cross-campaign ambitions (especially `M-CROSSCAMPAIGN`) will eventually build on. It lands here rather than a new version slot because it's the same "campaign scoping" theme, and per `/ungate`'s decision to land it wherever fits rather than open a dedicated version for two small tasks.
 
+A sixth milestone, **`M-ROSTER`**, was added 2026-12-24 from `G-044`, filed against v1.5's M-INVENTORY, which has since shipped. It is about who is in the party *within* one campaign, not `M-PARTYMODEL`'s parent-of-campaigns `partyId`; the two share only the word.
+
 **Open gates:** none — all four original brainstorm gates resolved.
 
 **Resolved gates going into this milestone:**
+- `G-044` (`Docs/tickets/gated/resolved/G-044-party-roster-concept.md`) — resolved 2026-12-24 via `/ungate`, together with Alex. Party membership gets real history: a `party_memberships` table with joined and left dates, one row per stint. `M-ROSTER` drafted two tickets (`T-201`, `T-202`). See the resolved gate-stub for the full design.
 - `G-033` (`Docs/tickets/gated/resolved/G-033-cross-campaign-entity-borrowing.md`) — resolved 2026-08-22 via `/ungate`, together with Alex. Pursue it: a copy-once fork (not a live-linked reference), via a new dedicated `borrow_entity` tool rather than a `create_entity` input variant. No change needed to `campaign-scoping.test.ts`'s guard — the tool takes both campaign ids explicitly and only calls already-scoped service methods. The forked copy records its provenance (source campaign/entity, fork date) in the new entity's `dmNotes` plus a structured `attributes.borrowedFrom` field. `M-CROSSCAMPAIGN` drafted one ticket (`T-170`). See the resolved gate-stub for full rationale.
 - `G-031` (`Docs/tickets/gated/resolved/G-031-continuity-inconsistency-detection.md`) — resolved 2026-08-20 via `/ungate`, together with Alex. Pursue proactive detection: an LLM pass (matching `G-021`'s precedent) over recent entities/sessions, confidence-gated (moderate threshold, not "surface everything"), running both on-ingest and on-demand via a new tool. Detected candidates route through the existing `correct_lore`/`confirm_correct_lore` flow unchanged — no new preview/confirm mechanism. See the resolved gate-stub for full rationale.
 - `G-024` (`Docs/tickets/gated/resolved/G-024-campaign-source-party-conceptual-model.md`) — resolved 2026-08-07 via `/ungate`, together with Alex. Party becomes a real parent of campaigns (nullable `partyId` FK on `campaigns`, not a tag on entities/sessions); every existing read stays `campaignId`-scoped by default. A `sourceId`-scoped search filter on `query_lore`/`get_entity` was approved as an independent, straightforward addition. Cross-campaign continuity itself (the actual read-time expansion) is explicitly deferred, future scope — this milestone is schema/plumbing only. See the resolved gate-stub for full rationale.
@@ -102,3 +105,25 @@ No task here depends on another — each of the four gates resolves independentl
 ### Ordering constraint
 
 None — the two tasks touch disjoint files (schema/migration vs. validator+service) and can ship in any order.
+
+---
+
+## Milestone M-ROSTER: Party Membership History
+
+**Goal:** Record which `pc` entities are in the party and when, so a DM can ask who is in the party now or who was there at a past session. Resolved via `G-044` (2026-12-24).
+
+**Context:** No PRD section covers this — raised during `T-142`'s morning review, when the `pc` entity type shipped with no grouping concept.
+
+### Tasks
+
+- [ ] **M-ROSTER.1 — `party_memberships` schema, backfill and service** (T-201)
+  One row per stint with joined/left dates and an optional reason; existing active PCs backfilled with an unknown joined date; archiving a PC closes their stint.
+  Exit: join/leave/rejoin history and as-of-date/as-of-session lookups covered by service tests; the database rejects a second open stint.
+
+- [ ] **M-ROSTER.2 — `join_party` / `leave_party` / `list_party` MCP tools** (T-202, Blocked on T-201)
+  Direct-write join, preview/confirm leave, and a read tool for the current party, the party at a past date or session, or one PC's history.
+  Exit: tool tests cover all three, including a PC who left and rejoined.
+
+### Ordering constraint
+
+T-201 → T-202, strictly sequential.
