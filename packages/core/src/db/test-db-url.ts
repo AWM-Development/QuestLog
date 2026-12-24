@@ -33,14 +33,19 @@ function rollingHash32(input: string): number {
 	return hash;
 }
 
-// Extracts the worktree name from either recognized layout; null outside one.
-function worktreeNameFromCwd(cwd: string): string | null {
-	for (const marker of WORKTREES_MARKERS) {
-		const idx = cwd.indexOf(marker);
+// The worktree's name from either recognized layout, and its path from the
+// primary checkout; null outside one.
+function worktreeFromCwd(cwd: string): { name: string; path: string } | null {
+	const starts = WORKTREES_MARKERS.map((marker) => cwd.indexOf(marker));
+	const start = Math.min(...starts.filter((idx) => idx !== -1));
+	for (const [i, marker] of WORKTREES_MARKERS.entries()) {
+		const idx = starts[i] as number;
 		if (idx === -1) continue;
-		const rest = cwd.slice(idx + marker.length);
-		const name = rest.split(sep)[0];
-		if (name) return name;
+		const nameAt = idx + marker.length;
+		const name = cwd.slice(nameAt).split(sep)[0];
+		if (!name) continue;
+		const path = cwd.slice(start + 1, nameAt + name.length);
+		return { name, path: path.split(sep).join("/") };
 	}
 	return null;
 }
@@ -51,19 +56,20 @@ function isCloudSession(): boolean {
 }
 
 /**
- * In a cloud session, a worktree's own name for a test database: the same
- * hash as its local port, as a suffix. Unchanged everywhere else, and for the
- * development databases. `lane_db_name` in `scripts/test-db-names.sh` mirrors it.
+ * In a cloud session, a worktree's own name for a test database: the port's
+ * hash, over the worktree's path, as a suffix. Unchanged everywhere else, and for
+ * the development databases. `lane_db_name` in `scripts/test-db-names.sh`
+ * mirrors it.
  */
 export function laneDbName(
 	dbname: string,
 	cwd: string = process.cwd(),
 ): string {
-	const worktree = worktreeNameFromCwd(cwd);
+	const worktree = worktreeFromCwd(cwd);
 	if (!isCloudSession() || !worktree || !dbname.startsWith("questlog_test")) {
 		return dbname;
 	}
-	const hash = rollingHash32(worktree).toString(16).padStart(8, "0");
+	const hash = rollingHash32(worktree.path).toString(16).padStart(8, "0");
 	const laneName = `${dbname}_lane_${hash}`;
 	if (laneName.length > DB_NAME_MAX) {
 		throw new Error(
@@ -94,7 +100,7 @@ export function laneDbName(
 export function resolveWorktreePort(
 	cwd: string = process.cwd(),
 ): number | null {
-	const name = worktreeNameFromCwd(cwd);
+	const name = worktreeFromCwd(cwd)?.name;
 	if (!name) return null;
 	return DEFAULT_PORT + (rollingHash32(name) % PORT_RANGE) + 1;
 }

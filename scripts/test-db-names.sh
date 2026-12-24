@@ -9,26 +9,33 @@
 # rolling hash, port range and lane suffix. Can't share code across bash/TS, so
 # change both together; test-db-url.test.ts checks that they agree.
 #
-# worktree_hash: $1 = a project dir. Prints nothing outside a worktree.
+# worktree_hash: $1 = a project dir. Hashes the worktree's name, or with
+# $2 = "path" its path from the primary checkout. Prints nothing outside a worktree.
 worktree_hash() {
 	node -e '
 		const markers = ["/tmp/worktrees/", "/.claude/worktrees/"];
 		const dir = process.argv[1];
+		const starts = markers.map((marker) => dir.indexOf(marker));
+		const start = Math.min(...starts.filter((idx) => idx !== -1));
 		let name = null;
-		for (const marker of markers) {
-			const idx = dir.indexOf(marker);
-			if (idx === -1) continue;
-			const rest = dir.slice(idx + marker.length);
-			const candidate = rest.split("/")[0];
-			if (candidate) { name = candidate; break; }
+		let path = null;
+		for (let i = 0; i < markers.length; i++) {
+			if (starts[i] === -1) continue;
+			const nameAt = starts[i] + markers[i].length;
+			const candidate = dir.slice(nameAt).split("/")[0];
+			if (!candidate) continue;
+			name = candidate;
+			path = dir.slice(start + 1, nameAt + candidate.length);
+			break;
 		}
 		if (!name) process.exit(0);
+		const input = process.argv[2] === "path" ? path : name;
 		let hash = 0;
-		for (let i = 0; i < name.length; i++) {
-			hash = (Math.imul(hash, 31) + name.charCodeAt(i)) >>> 0;
+		for (let i = 0; i < input.length; i++) {
+			hash = (Math.imul(hash, 31) + input.charCodeAt(i)) >>> 0;
 		}
 		process.stdout.write(String(hash));
-	' "$1"
+	' "$1" "${2:-name}"
 }
 
 # resolveWorktreePort(). Prints nothing outside a worktree.
@@ -42,7 +49,7 @@ worktree_port() {
 lane_suffix() {
 	[ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || return 0
 	local hash
-	hash="$(worktree_hash "$1")" || return 1
+	hash="$(worktree_hash "$1" path)" || return 1
 	[ -z "$hash" ] || printf '_lane_%08x' "$hash"
 }
 

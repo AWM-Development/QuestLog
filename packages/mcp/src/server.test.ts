@@ -63,6 +63,8 @@ describe("global-setup DB truncation wiring (T-052)", () => {
 				cwd: mcpPackageDir,
 				env: { ...subprocessEnv, QUESTLOG_T052_SUBPROCESS_GUARD: "1" },
 				maxBuffer: 64 * 1024 * 1024,
+				// Under the test's own limit, so a hung run is killed, not orphaned.
+				timeout: 170_000,
 			});
 
 			const checkClient = postgres(testDbUrl("questlog_test_mcp"), {

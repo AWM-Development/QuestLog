@@ -220,6 +220,18 @@ describe("database names by environment", () => {
 		);
 	});
 
+	it("tells apart the same directory name under the two layouts", () => {
+		vi.stubEnv("CLAUDE_CODE_REMOTE", "true");
+		const primary = "/home/user/QuestLog";
+		const names = [
+			`${primary}/tmp/worktrees/x`,
+			`${primary}/.claude/worktrees/x`,
+			`${primary}/.claude/worktrees/a/tmp/worktrees/x`,
+		].map((dir) => laneDbName("questlog_test_core", dir));
+
+		expect(new Set(names).size).toBe(3);
+	});
+
 	it("leaves the development databases shared", () => {
 		vi.stubEnv("CLAUDE_CODE_REMOTE", "true");
 
@@ -267,6 +279,8 @@ describe("parity with scripts/test-db-names.sh", () => {
 		NESTED_WORKTREE_CWD,
 		ENV_REDESIGN_CWD,
 		"/home/user/QuestLog/.claude/worktrees/a-long-agent-worktree-name-0123",
+		"/home/user/QuestLog/.claude/worktrees/T-109",
+		"/home/user/QuestLog/.claude/worktrees/a/tmp/worktrees/x/packages/core",
 	];
 
 	it.each(dirs)("same port for %s", (dir) => {

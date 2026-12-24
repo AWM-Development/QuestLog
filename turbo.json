@@ -14,7 +14,11 @@
     },
     "@questlog/core#test": {
       "passThroughEnv": ["QUESTLOG_PG_PORT", "CLAUDE_CODE_REMOTE"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test-db-names.sh"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/test-db-names.sh",
+        "$TURBO_ROOT$/packages/ci/src/test-setup.ts"
+      ]
     },
     "@questlog/ci#test": {
       "inputs": [

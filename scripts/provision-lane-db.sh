@@ -8,6 +8,9 @@ CLAUDE_PROJECT_DIR="$(git rev-parse --show-toplevel)"
 export CLAUDE_PROJECT_DIR
 cd "$CLAUDE_PROJECT_DIR"
 
+# libpq lets these override or redirect -h localhost.
+unset PGHOSTADDR PGHOST PGSERVICE PGSERVICEFILE
+
 source scripts/test-db-names.sh
 source scripts/db-readiness.sh
 

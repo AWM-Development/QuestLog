@@ -321,6 +321,8 @@ describe("factory controls rule", () => {
 		"Docs/tickets/GATE_SPEC.md",
 		"turbo.json",
 		"scripts/db-readiness.sh",
+		"scripts/provision-lane-db.sh",
+		"scripts/reap-worktree.sh",
 		"scripts/test-db-names.sh",
 		"scripts/hook-timing.sh",
 		"packages/mcp/src/contract/snapshot.ts",

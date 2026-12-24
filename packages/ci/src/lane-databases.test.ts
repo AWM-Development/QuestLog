@@ -2,9 +2,11 @@ import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -76,7 +78,8 @@ describe("scripts that act on a lane's databases", () => {
 	const calls = () => readFileSync(log, "utf8");
 
 	beforeEach(() => {
-		fixture = mkdtempSync(join(tmpdir(), "lane-test-"));
+		// git reports real paths, and macOS's tmpdir is a symlink.
+		fixture = realpathSync(mkdtempSync(join(tmpdir(), "lane-test-")));
 		stubs = join(fixture, "stubs");
 		log = join(fixture, "calls.log");
 		mkdirSync(stubs);
@@ -91,35 +94,54 @@ describe("scripts that act on a lane's databases", () => {
 	afterEach(() => rmSync(fixture, { recursive: true, force: true }));
 
 	describe("reap-worktree.sh", () => {
-		let worktree: string;
-		let mine: string[];
-		let others: string[];
+		const shared = ["questlog", "postgres", "questlog_test_core"];
+		let dbs: string;
+
+		const git = (...args: string[]) => {
+			const result = spawnSync(
+				"git",
+				["-c", "user.name=t", "-c", "user.email=t@t", ...args],
+				{ cwd: fixture, encoding: "utf8" },
+			);
+			expect(result.status).toBe(0);
+		};
+		const addWorktree = (path: string) => {
+			git("worktree", "add", "-q", "--detach", path);
+			return join(fixture, path);
+		};
+		const databasesOf = (dir: string) => [
+			laneName("questlog_test_core", dir),
+			laneName("questlog_test_web", dir),
+		];
+		const existing = () => readFileSync(dbs, "utf8").split("\n").filter(Boolean);
+		const seed = (...names: string[]) =>
+			writeFileSync(dbs, `${[...shared, ...names].join("\n")}\n`);
 
 		beforeEach(() => {
-			worktree = join(fixture, "tmp/worktrees/T-900");
-			mkdirSync(worktree, { recursive: true });
-			mine = [
-				laneName("questlog_test_core", worktree),
-				laneName("questlog_test_web", worktree),
-			];
-			others = [
-				"questlog",
-				"postgres",
-				"questlog_test_core",
-				"questlog_test_web",
-				laneName("questlog_test_core", join(fixture, "tmp/worktrees/T-901")),
-				`${mine[0]}x`,
-				`other${mine[0]}`,
-			];
+			writeFileSync(join(fixture, ".gitignore"), "*\n");
+			git("init", "-q");
+			git("add", "-f", ".gitignore");
+			git("commit", "-qm", "base");
+			dbs = join(fixture, "databases");
+			// A server whose databases are the lines of one file.
 			stub(
 				"psql",
-				`echo "psql $*" >> "${log}"
-case "$*" in *"FROM pg_database"*) printf '%s\\n' ${[...others, ...mine].join(" ")} ;; esac`,
+				`echo "psql host=[\${PGHOST-}\${PGHOSTADDR-}\${PGSERVICE-}\${PGSERVICEFILE-}] $*" >> "${log}"
+query="\${@: -1}"
+case "$query" in
+  *"FROM pg_database"*) [ -z "\${STUB_LOOKUP_FAILS:-}" ] || exit 2; cat "${dbs}" ;;
+  "DROP DATABASE"*)
+    name="\${query#*\\"}"; name="\${name%%\\"*}"
+    [ "$name" != "\${STUB_DROP_FAILS:-}" ] || exit 1
+    grep -vx "$name" "${dbs}" > "${dbs}.new"; mv "${dbs}.new" "${dbs}" ;;
+esac`,
 			);
-			stub("git", 'case "$*" in *status*) echo "$STUB_DIRTY" ;; esac');
 		});
 
-		const reap = (env: Record<string, string>, name = "T-900") =>
+		const reap = (
+			name: string,
+			env: Record<string, string> = { CLAUDE_CODE_REMOTE: "true" },
+		) =>
 			spawnSync("bash", ["scripts/reap-worktree.sh", name], {
 				cwd: fixture,
 				encoding: "utf8",
@@ -128,28 +150,124 @@ case "$*" in *"FROM pg_database"*) printf '%s\\n' ${[...others, ...mine].join(" 
 					...env,
 				},
 			});
-		const dropped = () =>
-			[...calls().matchAll(/DROP DATABASE IF EXISTS "([^"]+)"/g)].map(
-				(m) => m[1],
-			);
 
 		it("drops the lane's databases and no others", () => {
-			expect(reap({ CLAUDE_CODE_REMOTE: "true" }).status).toBe(0);
+			const mine = databasesOf(addWorktree("tmp/worktrees/T-900"));
+			const other = databasesOf(addWorktree("tmp/worktrees/T-901"));
+			const lookalikes = [`${mine[0]}x`, `other${mine[0]}`];
+			seed(...mine, ...other, ...lookalikes);
 
-			expect(dropped()).toEqual(mine);
+			expect(reap("T-900").status).toBe(0);
+
+			expect(existing()).toEqual([...shared, ...other, ...lookalikes]);
+		});
+
+		it.each([
+			"T-901/../T-900",
+			"../worktrees/T-900",
+			".",
+			"..",
+			"",
+			"a b",
+		])("refuses the name %j", (name) => {
+			const mine = databasesOf(addWorktree("tmp/worktrees/T-900"));
+			const other = databasesOf(addWorktree("tmp/worktrees/T-901"));
+			seed(...mine, ...other);
+
+			expect(reap(name).status).toBe(1);
+
+			expect(existing()).toEqual([...shared, ...mine, ...other]);
+			expect(existsSync(join(fixture, "tmp/worktrees/T-900"))).toBe(true);
+		});
+
+		it("refuses a directory that is not a registered worktree", () => {
+			const dir = join(fixture, "tmp/worktrees/stray");
+			mkdirSync(dir, { recursive: true });
+			seed(...databasesOf(dir));
+
+			expect(reap("stray").status).toBe(1);
+
+			expect(existing()).toEqual([...shared, ...databasesOf(dir)]);
+		});
+
+		it("reaps a worktree under .claude/worktrees", () => {
+			const dir = addWorktree(".claude/worktrees/agent");
+			seed(...databasesOf(dir));
+
+			expect(reap("agent").status).toBe(0);
+
+			expect(existsSync(dir)).toBe(false);
+			expect(existing()).toEqual(shared);
 		});
 
 		it("drops nothing locally, where the container goes instead", () => {
-			expect(reap({}).status).toBe(0);
+			addWorktree("tmp/worktrees/T-900");
+
+			expect(reap("T-900", {}).status).toBe(0);
 
 			expect(calls()).not.toContain("psql");
 		});
 
 		it("drops nothing when the worktree is kept", () => {
-			const result = reap({ CLAUDE_CODE_REMOTE: "true", STUB_DIRTY: " M a" });
+			const dir = addWorktree("tmp/worktrees/T-900");
+			writeFileSync(join(dir, ".gitignore"), "changed\n");
+			seed(...databasesOf(dir));
 
-			expect(result.status).toBe(1);
-			expect(dropped()).toEqual([]);
+			expect(reap("T-900").status).toBe(1);
+
+			expect(existing()).toEqual([...shared, ...databasesOf(dir)]);
+		});
+
+		it.each([
+			["lookup", () => ({ STUB_LOOKUP_FAILS: "1" }), 2, true],
+			["drop", (name: string) => ({ STUB_DROP_FAILS: name }), 1, false],
+		])(
+			"reports a failed %s and finishes on a rerun",
+			(_, failure, left, keptWorktree) => {
+				const mine = databasesOf(addWorktree("tmp/worktrees/T-900"));
+				seed(...mine);
+
+				const failed = reap("T-900", {
+					CLAUDE_CODE_REMOTE: "true",
+					...failure(mine[0] as string),
+				});
+
+				expect(failed.status).toBe(1);
+				for (const name of mine.slice(0, left)) {
+					expect(failed.stderr).toContain(name);
+				}
+				expect(existsSync(join(fixture, "tmp/worktrees/T-900"))).toBe(
+					keptWorktree,
+				);
+				expect(reap("T-900").status).toBe(0);
+				expect(existing()).toEqual(shared);
+			},
+		);
+
+		it("finishes a gone lane without reaping its namesake", () => {
+			const namesake = addWorktree(".claude/worktrees/T-900");
+			const gone = databasesOf(join(fixture, "tmp/worktrees/T-900"));
+			seed(...gone, ...databasesOf(namesake));
+
+			expect(reap("T-900").status).toBe(0);
+
+			expect(existsSync(namesake)).toBe(true);
+			expect(existing()).toEqual([...shared, ...databasesOf(namesake)]);
+		});
+
+		it("talks to localhost whatever the libpq variables say", () => {
+			seed(...databasesOf(addWorktree("tmp/worktrees/T-900")));
+
+			reap("T-900", {
+				CLAUDE_CODE_REMOTE: "true",
+				PGHOST: "db.example.com",
+				PGHOSTADDR: "203.0.113.9",
+				PGSERVICE: "prod",
+				PGSERVICEFILE: "/tmp/services",
+			});
+
+			expect(calls()).toContain("psql host=[] -h localhost");
+			expect(calls()).not.toMatch(/host=\[[^\]]/);
 		});
 	});
 
@@ -177,7 +295,7 @@ case "$*" in *"FROM pg_database"*) printf '%s\\n' ${[...others, ...mine].join(" 
 			// Every database exists, and is empty until something migrates it.
 			stub(
 				"psql",
-				`echo "psql $*" >> "${log}"
+				`echo "psql host=[\${PGHOST-}\${PGHOSTADDR-}\${PGSERVICE-}\${PGSERVICEFILE-}] $*" >> "${log}"
 query="\${@: -1}"
 db=""; prev=""
 for arg in "$@"; do [ "$prev" = "-d" ] && db="$arg"; prev="$arg"; done
@@ -205,7 +323,11 @@ esac`,
 			const result = provision(dir, {
 				CLAUDE_CODE_REMOTE: "true",
 				QUESTLOG_PG_PORT: "7001",
+				PGHOSTADDR: "203.0.113.9",
+				PGSERVICE: "prod",
 			});
+
+			expect(calls()).not.toMatch(/host=\[[^\]]/);
 
 			expect(result.stderr).toBe("");
 			expect(result.status).toBe(0);
