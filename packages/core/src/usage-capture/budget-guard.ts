@@ -8,7 +8,9 @@ import {
 	type BudgetMode,
 	type ShiftFile,
 	findShiftFile,
+	primaryCheckout,
 	readShiftFile,
+	readStartedShifts,
 } from "./shift-file.js";
 import { type ShiftRecord, readShiftRecords } from "./shift-record.js";
 import {
@@ -130,6 +132,8 @@ export function shiftSpend({
 	unpricedModels: string[];
 	/** Only the agents launched with `Ticket T-###:`; the rest of the spend isn't split. */
 	byTicket: Map<string, number>;
+	/** Tickets whose figure leaves out a model with no price. */
+	unpricedTickets: Set<string>;
 } {
 	const messages = new Map<string, MessageUsage>();
 	const ticketOfMessage = new Map<string, string>();
@@ -152,17 +156,31 @@ export function shiftSpend({
 	);
 	const inShift = counted.map(([, message]) => message);
 	const byTicket = new Map<string, number>();
-	for (const [id, { tokens }] of counted) {
+	const unpricedTickets = new Set<string>();
+	for (const [id, { tokens, unpriced }] of counted) {
 		const ticket = ticketOfMessage.get(id);
 		if (ticket) {
 			byTicket.set(ticket, (byTicket.get(ticket) ?? 0) + tokens.costUsd);
+			if (unpriced) unpricedTickets.add(ticket);
 		}
 	}
 	return {
 		byTicket,
+		unpricedTickets,
 		spentUsd: inShift.reduce((sum, m) => sum + m.tokens.costUsd, 0),
 		unpricedModels: unpricedModels(inShift),
 	};
+}
+
+/** The records, and the noted starts that have none: a deleted branch takes its record with it. */
+function earlierShifts(projectDir: string, claudeHomeDir: string) {
+	const records = readShiftRecords(projectDir).map((stored) => stored.record);
+	const recorded = new Set(records.map((r) => r.shiftId));
+	const noted = readStartedShifts(claudeHomeDir, primaryCheckout(projectDir))
+		.filter((note) => !recorded.has(note.shiftId))
+		// When it ended is lost with the record: the deadline is the latest.
+		.map((note) => ({ ...note, started: true, endedAt: note.deadline }));
+	return [...records, ...noted];
 }
 
 export interface BudgetVerdict {
@@ -222,7 +240,7 @@ export function evaluateBudget({
 		return stop(`shift ${shift.shiftId} is past its deadline`);
 	}
 	const tooSoon = checkBudget({
-		records: readShiftRecords(projectDir).map((stored) => stored.record),
+		records: earlierShifts(projectDir, claudeHomeDir),
 		limits,
 		now,
 		currentShiftId: shift?.shiftId,

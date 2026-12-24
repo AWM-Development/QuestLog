@@ -1,4 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	readdirSync,
+	writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 export const BUDGET_MODES = ["trial", "holiday", "normal"] as const;
@@ -54,4 +61,44 @@ export function readShiftFile(path: string): ShiftFile {
 	} catch (error) {
 		throw new Error(`bad shift.json (${path}): ${(error as Error).message}`);
 	}
+}
+
+/** Where the shift hook keeps its pins: outside the repo. */
+export const pinDir = (home = homedir()) =>
+	join(home, ".claude", "questlog-shift");
+
+/** A shift that started, kept in case its unmerged record is deleted. */
+export interface StartedShift {
+	shiftId: string;
+	/** The primary checkout. */
+	root: string;
+	startedAt: string;
+	deadline: string;
+}
+
+const startedDir = (home: string) => join(pinDir(home), "started");
+
+export function noteStartedShift(home: string, note: StartedShift): void {
+	mkdirSync(startedDir(home), { recursive: true });
+	writeFileSync(
+		join(startedDir(home), `${encodeURIComponent(note.shiftId)}.json`),
+		JSON.stringify(note),
+	);
+}
+
+/** Throws on a note it can't read, as a record would. */
+export function readStartedShifts(home: string, root: string): StartedShift[] {
+	const dir = startedDir(home);
+	if (!existsSync(dir)) return [];
+	return readdirSync(dir)
+		.filter((name) => name.endsWith(".json"))
+		.map((name) => {
+			const path = join(dir, name);
+			const note = JSON.parse(readFileSync(path, "utf-8")) as StartedShift;
+			if (![note.startedAt, note.deadline].every(isZonedTime)) {
+				throw new Error(`bad started-shift note ${path}`);
+			}
+			return note;
+		})
+		.filter((note) => note.root === root);
 }

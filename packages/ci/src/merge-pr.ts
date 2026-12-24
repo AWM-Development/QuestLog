@@ -94,7 +94,7 @@ const skippedExtra = (r: CheckRun) =>
 
 // Every run counts: one name can have a run from each PR on the commit. A re-run
 // stays in its own suite, where `filter=latest` leaves out the earlier attempt.
-function checkState(runs: CheckRun[]) {
+export function checkState(runs: CheckRun[]) {
 	const counted = runs.filter(
 		(r) =>
 			r.app?.slug === "github-actions" && !redoneHere(r) && !skippedExtra(r),

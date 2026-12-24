@@ -9,13 +9,18 @@
 import { parseArgs } from "node:util";
 import {
 	type StoredRecord,
+	plansBranch,
 	readShiftRecords,
 } from "../../core/src/usage-capture/shift-record.js";
 import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
 import {
+	type ReviewSources,
+	readiness,
+	reviewSources,
+} from "./pr-readiness.js";
+import {
 	type PullDetails,
 	commandLines,
-	ghList,
 	listPulls,
 	ticketOf,
 } from "./pulls.js";
@@ -23,31 +28,23 @@ import {
 const BASE = "origin/develop";
 const BLOB_URL = "https://github.com/AWM-Development/QuestLog/blob/develop";
 const DOCS_SHOWN = 3;
-const HUMAN_LIST_CHECK = "Human-list guard";
 const HOUR_MS = 3_600_000;
 const SHIFT_BRANCH_RE = /^chore\/(shift-(\d{8})T(\d{6})Z-[0-9a-f]+)/;
 
-export interface FactsDeps {
+export interface FactsDeps extends ReviewSources {
 	now: Date;
-	records: () => StoredRecord[];
+	records: (warn?: (message: string) => void) => StoredRecord[];
 	pulls: () => PullDetails[];
-	/** The login this runs as: Alex's. */
-	me: () => string;
-	comments: (pr: number) => { author: string; body: string }[];
-	/** Names of the checks that failed on a commit. */
-	failedChecks: (sha: string) => string[];
 	/** The files directly in a folder on develop. */
 	developFiles: (dir: string) => { path: string; content: string }[];
 	/** Contents of the ticket files added to develop since then. */
 	addedTickets: (since: Date) => string[];
 	shiftBranches: () => string[];
-	trialsPassed: () => boolean;
 }
 
 const WAITING = [
 	"ready to merge",
 	"needs your approval",
-	"yours to merge",
 	"yours to review: not opened by you",
 ] as const;
 type Waiting = (typeof WAITING)[number];
@@ -86,45 +83,56 @@ function strategyDocs(deps: FactsDeps) {
 	};
 }
 
-/** The last thing this account said about a PR's head: a verdict or the ready marker. */
-function reviewState(pr: PullDetails, me: string | null, deps: FactsDeps) {
-	const mine = deps.comments(pr.number).filter((c) => c.author === me);
-	for (const { body } of mine.reverse()) {
-		const marker = body.match(/^Ready to merge: ([0-9a-f]{40}|\w+)/m)?.[1];
-		if (marker === pr.sha) return "ready";
-		if (/(^|\n)FAIL\s*$/.test(body)) return "failed";
-		if (/(^|\n)PASS(-WITH-NOTES)?\s*$/.test(body)) return "passed";
-	}
-	return null;
-}
-
-export function gatherFacts(deps: FactsDeps, hours: number) {
+export function gatherFacts(
+	deps: FactsDeps,
+	hours: number,
+	{ fetchFailed = false } = {},
+) {
 	const since = new Date(deps.now.getTime() - hours * HOUR_MS);
 	const isRecent = (time: string) => Date.parse(time) >= since.getTime();
 	const errors: string[] = [];
-	const attempt = <T>(what: string, fallback: T, read: () => T): T => {
+	// What "Needs you" can't vouch for.
+	const unknown: string[] = [];
+	if (fetchFailed) {
+		unknown.push("git fetch");
+		errors.push("git fetch: failed, so git may be out of date");
+	}
+	const attempt = <T>(
+		what: string,
+		fallback: T,
+		read: () => T,
+		{ needed = true } = {},
+	): T => {
 		try {
 			return read();
 		} catch (error) {
+			if (needed) unknown.push(what);
 			errors.push(`${what}: ${(error as Error).message}`);
 			return fallback;
 		}
 	};
 
 	const me = attempt<string | null>("account", null, deps.me);
+	const ignored: string[] = [];
 	const allRecords = attempt<StoredRecord[] | null>(
 		"shift records",
 		null,
-		deps.records,
+		() => deps.records((warning) => ignored.push(warning)),
 	);
+	errors.push(...ignored);
 	const recent = (allRecords ?? []).filter((r) => isRecent(r.record.endedAt));
-	const pulls = attempt<PullDetails[]>("pull requests", [], deps.pulls).filter(
-		(pr) => pr.base === "develop",
+	const listed = attempt<PullDetails[] | null>(
+		"pull requests",
+		null,
+		deps.pulls,
 	);
-	const changelogs = attempt("changelog", [], () =>
-		deps.developFiles("Docs/changelog.d"),
+	const pulls = (listed ?? []).filter((pr) => pr.base === "develop");
+	const changelogs = attempt(
+		"changelog",
+		[],
+		() => deps.developFiles("Docs/changelog.d"),
+		{ needed: false },
 	);
-	const trial = !attempt("budget", false, deps.trialsPassed);
 
 	const brief = (pr: PullDetails) => ({
 		number: pr.number,
@@ -134,42 +142,42 @@ export function gatherFacts(deps: FactsDeps, hours: number) {
 
 	const waiting: (ReturnType<typeof brief> & { waiting: Waiting })[] = [];
 	const unfinished: (ReturnType<typeof brief> & { state: string })[] = [];
+	const ready = new Set<number>();
 	for (const pr of pulls.filter((p) => p.state === "open")) {
 		if (pr.draft) {
 			unfinished.push({ ...brief(pr), state: "draft" });
 			continue;
 		}
 		if (pr.author !== me || !pr.sameRepo) {
-			waiting.push({ ...brief(pr), waiting: WAITING[3] });
+			waiting.push({ ...brief(pr), waiting: "yours to review: not opened by you" });
 			continue;
 		}
-		const review = attempt(`PR #${pr.number} comments`, null, () =>
-			reviewState(pr, me, deps),
+		const found = attempt(`PR #${pr.number} review or checks`, null, () =>
+			readiness(pr, me, deps),
 		);
-		if (review === "failed") {
-			unfinished.push({ ...brief(pr), state: "review failed" });
-		} else if (review === "ready") {
-			waiting.push({ ...brief(pr), waiting: "ready to merge" });
-		} else if (
-			attempt(`PR #${pr.number} checks`, [], () =>
-				deps.failedChecks(pr.sha),
-			).includes(HUMAN_LIST_CHECK)
-		) {
-			waiting.push({ ...brief(pr), waiting: "needs your approval" });
-		} else if (trial) {
-			waiting.push({ ...brief(pr), waiting: "yours to merge" });
+		if (found?.ready) {
+			ready.add(pr.number);
+			waiting.push({
+				...brief(pr),
+				waiting: found.held ? "needs your approval" : "ready to merge",
+			});
 		} else {
-			unfinished.push({ ...brief(pr), state: "not reviewed" });
+			unfinished.push({ ...brief(pr), state: found?.reason ?? "unknown" });
 		}
 	}
 	waiting.sort(
 		(a, b) => WAITING.indexOf(a.waiting) - WAITING.indexOf(b.waiting),
 	);
 
+	const started = new Set(
+		recent.flatMap((r) => r.record.tickets.map((t) => t.id)),
+	);
 	const mergedPulls = pulls.filter(
 		(pr) => pr.mergedAt && isRecent(pr.mergedAt),
 	);
-	const merged = mergedPulls.map((pr) => {
+	const byShift = (pr: PullDetails) =>
+		started.has(ticketOf(pr) ?? "") || SHIFT_BRANCH_RE.test(pr.head);
+	const shipped = (pr: PullDetails) => {
 		const entry = changelogs.find((f) =>
 			f.path.endsWith(`/${ticketOf(pr)}.md`),
 		);
@@ -177,7 +185,7 @@ export function gatherFacts(deps: FactsDeps, hours: number) {
 			...brief(pr),
 			changelog: entry ? clip(entry.content.replace(/^#.*$/gm, ""), 400) : null,
 		};
-	});
+	};
 
 	const shifts = recent.map(({ path, record, body }) => ({
 		file: path,
@@ -191,33 +199,47 @@ export function gatherFacts(deps: FactsDeps, hours: number) {
 	const reverts = [
 		...new Set([
 			...shifts.flatMap((s) => s.reverts),
-			...pulls
-				.filter((pr) => /^Revert\b/.test(pr.title) && isRecent(pr.createdAt))
+			...mergedPulls
+				.filter((pr) => pr.sameRepo && /^Revert\b/.test(pr.title))
 				.map((pr) => pr.number),
 		]),
 	];
+	// One unknown part makes the sum unknown.
 	const total = (values: (number | null)[]) => {
 		const known = values.filter((v): v is number => v !== null);
-		return known.length
+		return known.length && known.length === values.length
 			? Math.round(known.reduce((a, b) => a + b, 0) * 100) / 100
 			: null;
 	};
-	const open = new Set(
-		pulls.filter((p) => p.state === "open").map((p) => p.number),
-	);
 	const recorded = new Set((allRecords ?? []).map((r) => r.record.shiftId));
+	// Ticket PRs wait for their shift's plans PR, so it must be ready too.
+	const blockedByPlans = (shiftId: string) =>
+		pulls.some(
+			(pr) =>
+				pr.state === "open" &&
+				pr.head === plansBranch(shiftId) &&
+				!ready.has(pr.number),
+		);
+	const mergeOrder = shifts.flatMap((s) => {
+		// With no list of PRs, nothing can be struck off.
+		if (listed === null) return s.mergeOrder;
+		return blockedByPlans(s.shiftId)
+			? []
+			: s.mergeOrder.filter((n) => ready.has(n));
+	});
 
 	return {
 		generatedAt: deps.now.toISOString(),
 		since: since.toISOString(),
 		noRecord: allRecords !== null && shifts.length === 0,
-		shiftsWithoutRecord: attempt(
-			"shift branches",
-			[],
-			deps.shiftBranches,
+		// Unread records can't show that a shift has none.
+		shiftsWithoutRecord: (allRecords === null
+			? []
+			: attempt("shift branches", [], deps.shiftBranches, { needed: false })
 		).filter((branch) => {
 			const [, id, day, time] = branch.match(SHIFT_BRANCH_RE) ?? [];
 			if (!id || recorded.has(id)) return false;
+			if (ignored.some((warning) => warning.includes(id))) return false;
 			return isRecent(
 				`${day}T${time}Z`.replace(
 					/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/,
@@ -227,15 +249,15 @@ export function gatherFacts(deps: FactsDeps, hours: number) {
 		}),
 		shifts,
 		needsYou: {
-			mergeOrder: [...new Set(shifts.flatMap((s) => s.mergeOrder))].filter(
-				(n) => open.has(n),
-			),
+			unknown,
+			mergeOrder: [...new Set(mergeOrder)],
 			strategyDocs: attempt("strategy docs", { top: [], more: 0 }, () =>
 				strategyDocs(deps),
 			),
 			pullRequests: waiting,
 		},
-		merged,
+		merged: mergedPulls.filter(byShift).map(shipped),
+		mergedByDay: mergedPulls.filter((pr) => !byShift(pr)).map(shipped),
 		unfinished,
 		problems: {
 			reverts,
@@ -245,15 +267,21 @@ export function gatherFacts(deps: FactsDeps, hours: number) {
 		numbers: {
 			shifts: shifts.filter((s) => s.started).length,
 			ticketsStarted: tickets.length,
-			ticketsMerged: mergedPulls.filter((pr) => ticketOf(pr)).length,
+			ticketsMerged: new Set(
+				mergedPulls.map(ticketOf).filter((id) => started.has(id ?? "")),
+			).size,
 			minutes: total(shifts.map((s) => s.minutes)),
 			spentUsd: total(shifts.map((s) => s.spentUsd)),
 			capUsd: total(shifts.map((s) => s.capUsd)),
 			reverts: reverts.length,
-			bugsFiled: attempt("bug tickets", null, () =>
-				deps
-					.addedTickets(since)
-					.filter((content) => /^Self-filed:\s*bug\b/m.test(content)),
+			bugsFiled: attempt(
+				"bug tickets",
+				null,
+				() =>
+					deps
+						.addedTickets(since)
+						.filter((content) => /^Self-filed:\s*bug\b/m.test(content)),
+				{ needed: false },
 			)?.length,
 		},
 		errors,
@@ -269,11 +297,15 @@ export function runMorningFacts(
 	try {
 		const { values } = parseArgs({
 			args: argv,
-			options: { hours: { type: "string", default: "24" } },
+			options: {
+				hours: { type: "string", default: "24" },
+				"fetch-failed": { type: "boolean", default: false },
+			},
 		});
 		const hours = Number(values.hours);
 		if (!(hours > 0)) throw new Error("--hours must be a positive number");
-		print(JSON.stringify(gatherFacts(deps, hours)));
+		const fetchFailed = values["fetch-failed"] === true;
+		print(JSON.stringify(gatherFacts(deps, hours, { fetchFailed })));
 		return 0;
 	} catch (error) {
 		print(`FACTS_FAILED: ${(error as Error).message}`);
@@ -286,21 +318,9 @@ function realDeps(repoRoot: string): FactsDeps {
 	const read = (path: string) => readFileAtRef(repoRoot, BASE, path) ?? "";
 	return {
 		now: new Date(),
-		records: () => readShiftRecords(repoRoot),
+		records: (warn) => readShiftRecords(repoRoot, warn),
 		pulls: () => listPulls(repoRoot),
-		me: () => run("gh", ["api", "user", "--jq", ".login"])[0] as string,
-		comments: (pr) =>
-			ghList(
-				repoRoot,
-				`repos/{owner}/{repo}/issues/${pr}/comments?per_page=100`,
-				".[] | {author:.user.login,body}",
-			),
-		failedChecks: (sha) =>
-			ghList(
-				repoRoot,
-				`repos/{owner}/{repo}/commits/${sha}/check-runs?per_page=100`,
-				'.check_runs[] | select(.conclusion == "failure") | .name | @json',
-			),
+		...reviewSources(repoRoot),
 		developFiles: (dir) =>
 			run("git", ["ls-tree", BASE, `${dir}/`])
 				.map((line) => line.match(/^\d+ blob \S+\t(.*)$/)?.[1])
@@ -322,8 +342,6 @@ function realDeps(repoRoot: string): FactsDeps {
 			run("git", ["ls-remote", "--heads", "origin", "chore/shift-*"]).map(
 				(line) => line.replace(/^.*refs\/heads\//, ""),
 			),
-		trialsPassed: () =>
-			JSON.parse(read("Docs/tickets/budget.json")).trialsPassed === true,
 	};
 }
 

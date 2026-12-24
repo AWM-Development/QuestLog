@@ -18,6 +18,7 @@
 // or an unusual quoting gets past them, and so does anything that launches work
 // without the launch tools below (a forked skill, a new `claude` process).
 
+import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	linkSync,
@@ -42,6 +43,7 @@ import {
 } from "./budget-guard.js";
 import {
 	type ShiftFile,
+	pinDir,
 	primaryCheckout,
 	readShiftFile,
 } from "./shift-file.js";
@@ -60,6 +62,12 @@ const SILENT_AGENT_MS = 30 * 60_000;
 const SAVE_MS = 5 * 60_000;
 const REVIEWER = "reviewer";
 const RECORD_SCRIPT = "scripts/shift-record.sh";
+/** What the record script runs. */
+const RECORD_SOURCES = [
+	"scripts",
+	"packages/ci/src",
+	"packages/core/src/usage-capture",
+];
 
 /** All that may be written from minute 105. Paths are relative to a checkout; a trailing slash means the whole folder. */
 const WRITABLE_AFTER_WRAP_UP = [
@@ -130,6 +138,8 @@ interface Context {
 	root: string;
 	cwd: string;
 	now: Date;
+	/** develop's commit when the shift was first seen. */
+	developCommit?: string;
 }
 
 /** `tmp/shift-lanes.json`: times are when an agent was last heard from. */
@@ -157,8 +167,6 @@ function isWritable(relative: string): boolean {
 		entry.endsWith("/") ? `${relative}/`.startsWith(entry) : relative === entry,
 	);
 }
-
-const pinDir = () => join(homedir(), ".claude", "questlog-shift");
 
 function isHookState(path: string, context: Context): boolean {
 	const expanded = path.replace(/^(~|\$HOME|\$\{HOME\})(?=\/|$)/, homedir());
@@ -522,6 +530,54 @@ function isHandoverRequest(args: string[]): boolean {
 	return usual === expected && fields.has("body") && only("body");
 }
 
+function gitOutput(dir: string, args: string[]): string {
+	return execFileSync("git", args, {
+		cwd: dir,
+		encoding: "utf-8",
+		stdio: ["ignore", "pipe", "pipe"],
+	}).trim();
+}
+
+/** Whether the record script's code is as it was at shift start, uncommitted and new files included. */
+function recordSourcesUnchanged({ root, developCommit }: Context): boolean {
+	if (!developCommit) return false;
+	try {
+		gitOutput(root, [
+			"diff",
+			"--quiet",
+			"--no-ext-diff",
+			developCommit,
+			"--",
+			...RECORD_SOURCES,
+		]);
+		// Ignored files count: an untracked .js can stand in for a .ts.
+		return (
+			gitOutput(root, [
+				"ls-files",
+				"--others",
+				"--",
+				...RECORD_SOURCES,
+				":(exclude)**/.DS_Store",
+			]) === ""
+		);
+	} catch {
+		return false;
+	}
+}
+
+/** Why the record script may not run, or null. Nothing may come before, after or around it. */
+function recordScriptDenial(command: string, context: Context): string | null {
+	const segments = shellSegments(command);
+	const alone =
+		segments.length === 1 &&
+		/^\s*bash\s/.test(command) &&
+		segments[0]?.words[1] === RECORD_SCRIPT;
+	if (!alone) return `run \`bash ${RECORD_SCRIPT}\` as a command of its own`;
+	return recordSourcesUnchanged(context)
+		? null
+		: `${RECORD_SOURCES.join(", ")} are not as they were at shift start`;
+}
+
 /** Reading, pushing, handing over and writing the shift record; also committing while `saving`. */
 function allowedAfterDeadline(
 	words: string[],
@@ -631,7 +687,15 @@ function shellDenial(
 	context: Context,
 ): string | null {
 	let { cwd } = context;
-	for (const segment of shellSegments(command)) {
+	const segments = shellSegments(command);
+	if (deadline.past && segments.some((s) => s.words.includes(RECORD_SCRIPT))) {
+		const running = segments.some(
+			(s) => basename(commandWords(s.words)[0] ?? "") === "bash",
+		);
+		const why = running ? recordScriptDenial(command, context) : null;
+		if (why !== null) return why;
+	}
+	for (const segment of segments) {
 		const words = commandWords(segment.words);
 		const here = { ...context, cwd };
 		const [program = "", ...args] = words;
@@ -721,6 +785,7 @@ function denialFor(
 /** A shift as it was first seen, kept outside the repo. */
 interface Pin extends ShiftFile {
 	root: string;
+	developCommit?: string;
 	pinnedAt: number;
 }
 
@@ -740,6 +805,15 @@ function loadPins(): Pin[] {
 function createPin(root: string, shift: ShiftFile, now: Date): Pin {
 	const path = pinPath(shift.shiftId);
 	const pin: Pin = { ...shift, root, pinnedAt: now.getTime() };
+	try {
+		pin.developCommit = gitOutput(root, [
+			"rev-parse",
+			"--verify",
+			"refs/remotes/origin/develop",
+		]);
+	} catch {
+		// Without it the record script is refused after the deadline.
+	}
 	mkdirSync(pinDir(), { recursive: true });
 	writeFileSync(`${path}.${process.pid}`, JSON.stringify(pin));
 	try {
@@ -832,7 +906,7 @@ export function runShiftLimitsCli(
 	markActive(root, live);
 
 	const input = JSON.parse(raw) as HookInput;
-	const context = { root, cwd: input.cwd ?? projectDir, now };
+	const context: Context = { root, cwd: input.cwd ?? projectDir, now };
 	const deny = (reason: string) => {
 		print(
 			`Shift limit: ${reason} If no shift is running, a person can clear this by deleting the file ${shiftPath} and the folder ${pinDir()}.`,
@@ -887,7 +961,8 @@ export function runShiftLimitsCli(
 			: 0;
 	}
 
-	const { root: _, pinnedAt: __, ...shift } = pin;
+	const { root: _, pinnedAt: __, developCommit, ...shift } = pin;
+	context.developCommit = developCommit;
 	if (!deciding) {
 		record(input, shift, context);
 		return 0;

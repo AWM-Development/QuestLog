@@ -31,9 +31,16 @@ import {
 	type ShiftRecord,
 	formatRecord,
 	parseRecord,
+	plansBranch,
 	recordPath,
 } from "../../core/src/usage-capture/shift-record.js";
 import { isEntryPoint, resolveRepoRoot } from "./guard-utils.js";
+import {
+	type Readiness,
+	type ReviewSources,
+	readiness,
+	reviewSources,
+} from "./pr-readiness.js";
 import { type PullDetails, ghList, listPulls, ticketOf } from "./pulls.js";
 
 const PROSE = `## Unfinished and next command
@@ -45,7 +52,7 @@ const PROSE = `## Unfinished and next command
 ## Notes
 `;
 
-export interface WriteDeps {
+export interface WriteDeps extends ReviewSources {
 	/** The primary checkout. */
 	root: string;
 	claudeHomeDir: string;
@@ -56,32 +63,72 @@ export interface WriteDeps {
 	runIds: (sha: string) => number[];
 }
 
-/** What Alex does after a trial shift. The script owns this block, so the morning report can repeat it. */
-function forAlex(
-	record: ShiftRecord,
+type Judged = PullDetails & { state_: Readiness };
+
+/** The open PRs a trial leaves to Alex, the plans first, each judged. */
+function judged(
+	shiftId: string,
+	tickets: string[],
 	pulls: PullDetails[],
 	deps: WriteDeps,
 	print: (line: string) => void,
-): string {
-	const open = record.mergeOrder.flatMap(
-		(n) => pulls.find((pr) => pr.number === n) ?? [],
+): { plans: Judged | undefined; tickets: Judged[] } {
+	const open = pulls.filter((pr) => pr.state === "open" && !pr.draft);
+	const judge = (pr: PullDetails): Judged => ({
+		...pr,
+		state_: attempt(print, `review of PR #${pr.number}`, () =>
+			readiness(pr, deps.me(), deps),
+		) ?? { ready: false, reason: "review or checks unknown" },
+	});
+	const plans = open.find((pr) => pr.head === plansBranch(shiftId));
+	return {
+		plans: plans && judge(plans),
+		tickets: tickets
+			.flatMap((id) => open.filter((pr) => ticketOf(pr) === id))
+			.map(judge),
+	};
+}
+
+/** What may be merged, in order: nothing while the plans wait. */
+function mergeable({ plans, tickets }: ReturnType<typeof judged>): Judged[] {
+	if (plans && !plans.state_.ready) return [];
+	return [...(plans ? [plans] : []), ...tickets].filter(
+		(pr) => pr.state_.ready,
 	);
-	const plans = open.find((pr) => pr.head === `chore/${record.shiftId}-plans`);
-	const tickets = open.filter((pr) => pr !== plans);
+}
+
+/** What Alex does after a trial shift. The script owns this block, so the morning report can repeat it. */
+function forAlex(
+	found: ReturnType<typeof judged>,
+	deps: WriteDeps,
+	print: (line: string) => void,
+): string {
+	const offered = mergeable(found);
+	const { plans } = found;
+	const tickets = offered.filter((pr) => pr.number !== plans?.number);
 	const reruns = tickets.flatMap((pr) => {
 		const ids = attempt(print, "check runs", () => deps.runIds(pr.sha));
 		return ids?.length
 			? ids.map((id) => `\`gh run rerun ${id}\``)
 			: [`\`gh run rerun <run-id>\` for ${pr.url}`];
 	});
+	const held = offered.filter((pr) => pr.state_.ready && pr.state_.held);
+	const urls = (list: Judged[]) => list.map((pr) => pr.url).join(", ");
+	const left = found.tickets.flatMap(({ url, state_ }) =>
+		state_.ready ? [] : [`${url} (${state_.reason})`],
+	);
 	const steps = [
-		plans && `Merge the plans PR first: ${plans.url}`,
 		plans &&
+			(plans.state_.ready
+				? `Merge the plans PR first: ${plans.url}`
+				: `Merge nothing yet: the plans PR is not ready (${plans.state_.reason}): ${plans.url}`),
+		plans?.state_.ready &&
 			reruns.length > 0 &&
 			`Then re-run ALL checks on each ticket PR, not only the failed ones (the scope check passed without a plan): ${reruns.join(", ")}`,
-		tickets.length > 0 && "Add `alex-approved` where `human-list` holds a PR.",
-		tickets.length > 0 &&
-			`Merge in this order: ${tickets.map((pr) => pr.url).join(", ")}`,
+		held.length > 0 &&
+			`Add \`alex-approved\` to what only the must-approve list holds: ${urls(held)}`,
+		tickets.length > 0 && `Merge in this order: ${urls(tickets)}`,
+		left.length > 0 && `Not ready, so leave: ${left.join(", ")}`,
 		"Merge this record PR last.",
 	].filter((step): step is string => Boolean(step));
 	return `## For Alex\n\n${steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}\n`;
@@ -179,7 +226,7 @@ function ran(
 	{ stop, securityFinding }: { stop?: string; securityFinding: boolean },
 	deps: WriteDeps,
 	print: (line: string) => void,
-): ShiftRecord {
+): Omit<ShiftRecord, "mergeOrder"> {
 	const { now } = deps;
 	const deadline = Date.parse(shift.deadline);
 	const spend = attempt(print, "spend", () =>
@@ -197,12 +244,10 @@ function ran(
 	]);
 	const tickets = [...ids].map((id) => ({
 		...recordedTicket(id, pulls, blocked),
-		usd: cents(spend?.byTicket.get(id)),
+		usd: spend?.unpricedTickets.has(id)
+			? null
+			: cents(spend?.byTicket.get(id)),
 	}));
-	const openNumbers = (matches: (pr: PullDetails) => boolean) =>
-		(pulls ?? [])
-			.filter((pr) => pr.state === "open" && !pr.draft && matches(pr))
-			.map((pr) => pr.number);
 
 	return {
 		shiftId: shift.shiftId,
@@ -211,7 +256,8 @@ function ran(
 		started: true,
 		startedAt: shift.startedAt,
 		endedAt: new Date(Math.min(now.getTime(), deadline)).toISOString(),
-		spentUsd: cents(spend?.spentUsd),
+		// A total that leaves a model out is not the spend.
+		spentUsd: spend?.unpricedModels.length ? null : cents(spend?.spentUsd),
 		capUsd:
 			attempt(
 				print,
@@ -219,20 +265,11 @@ function ran(
 				() => budgetAt(deps.root, new Date(shift.startedAt)).capUsd,
 			) ?? null,
 		tickets,
-		// The plans first: each ticket PR's guards read them from develop.
-		mergeOrder:
-			shift.mode === "trial"
-				? [
-						...openNumbers((pr) => pr.head === `chore/${shift.shiftId}-plans`),
-						...tickets.flatMap((t) =>
-							openNumbers((pr) => ticketOf(pr) === t.id),
-						),
-					]
-				: [],
 		reverts: (pulls ?? [])
 			.filter(
 				(pr) =>
 					/^Revert\b/.test(pr.title) &&
+					pr.mergedAt &&
 					Date.parse(pr.createdAt) >= Date.parse(shift.startedAt),
 			)
 			.map((pr) => pr.number),
@@ -276,13 +313,14 @@ export function runWriteShiftRecord(
 		};
 		let pulls: PullDetails[] | null = null;
 		let record: ShiftRecord;
+		let found: ReturnType<typeof judged> = { plans: undefined, tickets: [] };
 		if (shift === null) {
 			record = neverStarted(notStarted ?? "", values.id, deps, print);
 		} else {
 			pulls = attempt(print, "pull requests", () =>
 				deps.pulls().filter((pr) => pr.sameRepo && pr.base === "develop"),
 			);
-			record = ran(
+			const machine = ran(
 				shift,
 				inWorktree(shift.shiftId),
 				pulls,
@@ -293,6 +331,19 @@ export function runWriteShiftRecord(
 				deps,
 				print,
 			);
+			if (machine.mode === "trial") {
+				found = judged(
+					machine.shiftId,
+					machine.tickets.map((t) => t.id),
+					pulls ?? [],
+					deps,
+					print,
+				);
+			}
+			record = {
+				...machine,
+				mergeOrder: mergeable(found).map((pr) => pr.number),
+			};
 		}
 		const dir = inWorktree(record.shiftId);
 
@@ -307,7 +358,7 @@ export function runWriteShiftRecord(
 			formatRecord(
 				record,
 				trial
-					? withForAlex(body, forAlex(record, pulls ?? [], deps, print))
+					? withForAlex(body, forAlex(found, deps, print))
 					: body,
 			),
 		);
@@ -327,6 +378,7 @@ if (isEntryPoint(import.meta.url)) {
 		now: new Date(),
 		sessionId: process.env.CLAUDE_CODE_SESSION_ID,
 		pulls: () => listPulls(root),
+		...reviewSources(root),
 		runIds: (sha) =>
 			ghList<number>(
 				root,

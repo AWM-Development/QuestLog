@@ -8,6 +8,13 @@ import { join } from "node:path";
 import { BUDGET_MODES, type BudgetMode, isZonedTime } from "./shift-file.js";
 
 const RECORDS_DIR = "Docs/tickets/shift-records";
+/** A broken record on a branch untouched for longer than this is a leftover. */
+const LIVE_BRANCH_MS = 24 * 3_600_000;
+
+/** The routine's two branches for a shift (Docs/tickets/EXECUTOR_ROUTINE.md § 4, § 6). */
+export const plansBranch = (shiftId: string) => `chore/${shiftId}`;
+export const recordBranch = (shiftId: string) =>
+	`${plansBranch(shiftId)}-record`;
 
 export type TicketOutcome =
 	| "merged"
@@ -96,8 +103,17 @@ const RECORD_REFS = [
 	"refs/heads/chore/shift-*",
 ];
 
-/** Every record file's content by path and content, from the refs already fetched. */
-function recordsAtRefs(dir: string): [path: string, content: string][] {
+interface RecordFile {
+	path: string;
+	content: string;
+	/** Where it was read from. */
+	ref: string;
+	/** Whether failing to read it must stop the caller. */
+	live: boolean;
+}
+
+/** Every record file, once per content, from the refs already fetched. */
+function recordsAtRefs(dir: string): RecordFile[] {
 	const git = (...args: string[]) =>
 		execFileSync("git", args, {
 			cwd: dir,
@@ -106,37 +122,71 @@ function recordsAtRefs(dir: string): [path: string, content: string][] {
 		});
 	const lines = (text: string) => text.split("\n").filter(Boolean);
 
-	const blobs = new Map<string, string>();
-	for (const ref of lines(
-		git("for-each-ref", "--format=%(refname)", ...RECORD_REFS),
+	const blobs = new Map<string, Omit<RecordFile, "content">>();
+	for (const entry of lines(
+		git(
+			"for-each-ref",
+			"--format=%(refname) %(committerdate:unix)",
+			...RECORD_REFS,
+		),
 	)) {
+		const [ref = "", committed] = entry.split(" ");
+		const live =
+			ref === "refs/remotes/origin/develop" ||
+			Date.now() - Number(committed) * 1000 < LIVE_BRANCH_MS;
 		for (const line of lines(git("ls-tree", "-r", ref, "--", RECORDS_DIR))) {
 			const [, sha, path] =
 				line.match(/^\d+ blob ([0-9a-f]+)\t(.*\.md)$/) ?? [];
-			if (sha && path) blobs.set(sha, path);
+			// A live ref's claim on a file outranks a leftover's.
+			if (sha && path && !blobs.get(sha)?.live) {
+				blobs.set(sha, {
+					path,
+					ref: ref.replace(/^refs\/(remotes|heads)\//, ""),
+					live,
+				});
+			}
 		}
 	}
-	return [...blobs].map(([sha, path]) => [path, git("cat-file", "blob", sha)]);
+	return [...blobs].map(([sha, file]) => ({
+		...file,
+		content: git("cat-file", "blob", sha),
+	}));
 }
 
-/** One record a shift, the latest copy of it, from the working folder and, in a repository, from develop and the shift branches. */
-export function readShiftRecords(dir: string): StoredRecord[] {
+/**
+ * One record a shift, the latest copy of it, from the working folder and, in a
+ * repository, from develop and the shift branches. Throws on an unreadable one,
+ * unless it is only on a branch left alone for a day, which is warned about.
+ */
+export function readShiftRecords(
+	dir: string,
+	warn: (message: string) => void = console.warn,
+): StoredRecord[] {
 	const folder = join(dir, RECORDS_DIR);
-	const files: [string, string][] = existsSync(folder)
+	const files: RecordFile[] = existsSync(folder)
 		? readdirSync(folder)
 				.filter((name) => name.endsWith(".md"))
-				.map((name) => [
-					`${RECORDS_DIR}/${name}`,
-					readFileSync(join(folder, name), "utf-8"),
-				])
+				.map((name) => ({
+					path: `${RECORDS_DIR}/${name}`,
+					content: readFileSync(join(folder, name), "utf-8"),
+					ref: "the working folder",
+					live: true,
+				}))
 		: [];
 	if (existsSync(join(dir, ".git"))) files.push(...recordsAtRefs(dir));
 
 	const byShift = new Map<string, StoredRecord>();
-	for (const [path, content] of files) {
+	for (const { path, content, ref, live } of files) {
 		// The folder may hold a README.
 		if (!/\/\d{4}-\d{2}-\d{2}-/.test(path)) continue;
-		const stored = { path, ...parseRecord(content, path) };
+		let stored: StoredRecord;
+		try {
+			stored = { path, ...parseRecord(content, `${path} on ${ref}`) };
+		} catch (error) {
+			if (live) throw error;
+			warn(`${(error as Error).message} (an old branch, so ignored)`);
+			continue;
+		}
 		const known = byShift.get(stored.record.shiftId);
 		if (
 			!known ||

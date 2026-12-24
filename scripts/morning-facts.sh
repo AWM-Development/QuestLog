@@ -7,6 +7,7 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$root" || exit 2
 
-bash scripts/fetch-shift-refs.sh ||
-	echo "morning-facts: git fetch failed, so this may be out of date" >&2
-exec packages/ci/node_modules/.bin/tsx packages/ci/src/morning-facts.ts "$@"
+fetched=""
+bash scripts/fetch-shift-refs.sh || fetched="--fetch-failed"
+# shellcheck disable=SC2086
+exec packages/ci/node_modules/.bin/tsx packages/ci/src/morning-facts.ts $fetched "$@"

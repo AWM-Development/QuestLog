@@ -91,7 +91,7 @@ When the implementer finishes, launch a fresh `reviewer` with the same `git show
 | 115-120 | Record, commit, push, PR, delete the shift file |
 Close as soon as there is nothing left to do; don't wait for the minute.
 
-From the primary checkout, run the record script. It works after the deadline, and writes `Docs/tickets/shift-records/<date>-<shiftId>.md` in the shift worktree: spend, tickets and their PRs, reverts, merge order and, in a trial, the `## For Alex` block. Never edit either of those.
+From the primary checkout, run the record script, as a command of its own. It works after the deadline while `scripts/`, `packages/ci/src` and `packages/core/src/usage-capture` are as they were at shift start, and writes `Docs/tickets/shift-records/<date>-<shiftId>.md` in the shift worktree: spend, tickets and their PRs, reverts, merge order and, in a trial, the `## For Alex` block. Never edit either of those.
 ```bash
 bash scripts/shift-record.sh --stop '<why the shift ended>'
 ```
@@ -102,6 +102,7 @@ git -C tmp/worktrees/<shiftId> push origin HEAD:refs/heads/chore/<shiftId>-recor
 gh api 'repos/{owner}/{repo}/pulls' -f title='chore: shift <shiftId>' -f head=chore/<shiftId>-record -f base=develop -F body=@tmp/worktrees/<shiftId>/Docs/tickets/shift-records/<date>-<shiftId>.md --jq .html_url
 rm tmp/shift.json
 ```
+If the git proxy rejects the record's branch name, push to the session's `claude/*` branch instead (another `claude/*` name if that would not fast-forward) and use it as `head`.
 The next shift's step 2 sends that PR to a reviewer. End with a summary for Alex.
 ## Sandbox facts
 - Cloud sessions can't pull from Docker Hub. Don't `docker build`: run the bundled `dist/*.js` under `node`, simulate `COPY` steps by hand, and say so.

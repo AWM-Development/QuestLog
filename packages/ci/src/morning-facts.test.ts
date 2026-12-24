@@ -278,7 +278,8 @@ describe("gatherFacts", () => {
 		expect(none.noRecord).toBe(true);
 		expect(none.numbers.spentUsd).toBeNull();
 		expect(none.needsYou.mergeOrder).toEqual([]);
-		expect(none.merged).toHaveLength(1);
+		// Nothing shows a shift started them.
+		expect(none.mergedByDay).toHaveLength(1);
 	});
 
 	it("doesn't call a shift unrecorded when the records can't be read", () => {

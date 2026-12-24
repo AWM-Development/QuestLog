@@ -276,7 +276,9 @@ describe("write-shift-record", () => {
 		for (const branch of [plansBranch("<shiftId>"), recordBranch("<shiftId>")]) {
 			expect(routine).toContain(`HEAD:refs/heads/${branch}\n`);
 		}
-		expect(routine).toMatch(/record.*\n.*`claude\/\*`|`claude\/\*`.*record/i);
+		expect(routine).toContain(
+			"rejects the record's branch name, push to the session's `claude/*` branch",
+		);
 	});
 
 	it("still records a crashed shift when GitHub and the transcripts are gone", () => {
