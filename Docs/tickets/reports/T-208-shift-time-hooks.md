@@ -11,7 +11,7 @@ A hook that reads `tmp/shift.json` and refuses calls that break the shift's time
 
 ## Test evidence
 
-Red, with the hook script moved aside: the shift-limits suite failed (see the PR description for totals).
+Red, with the hook script moved aside: `Test Files 1 failed (1)`, `Tests 80 failed | 2 passed (82)`.
 
 ```
 pnpm lint       9 successful, 9 total
@@ -19,6 +19,12 @@ pnpm typecheck  9 successful, 9 total
 pnpm build      4 successful, 4 total
 packages/core   Test Files 38 passed (38), Tests 519 passed (519)
 packages/ci     Test Files 8 passed (8), Tests 283 passed (283)
+
+ ✓ |core| src/usage-capture/shift-limits.test.ts > new agent launches > are allowed at minute 84, by either tool name
+ ✓ |core| src/usage-capture/shift-limits.test.ts > new agent launches > are denied from minute 85, except a reviewer
+ ✓ |core| src/usage-capture/shift-limits.test.ts > new agent launches > still allow a reviewer at minute 104 but not at 105
+ ✓ |core| src/usage-capture/shift-limits.test.ts > lanes > deny a launch when full and allow it once freed
+ ✓ |core| src/usage-capture/shift-limits.test.ts > continuing an agent > at minute 104 exits 0
 ```
 
 Server, MCP, observability and web suites were not run: nothing they import changed.
