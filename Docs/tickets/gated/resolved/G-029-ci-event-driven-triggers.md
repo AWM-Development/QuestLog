@@ -66,3 +66,5 @@ cadence, not a permanent verdict.
 
 No tickets to draft or promote — `Blocks:` was "none yet" and stays that
 way; `M-ROBUST.4` is not being drafted as a result of this resolution.
+
+**Amended 2026-12-24 (T-218, mandate § 11):** reopened for the factory's own PRs and reverts on `develop`, which the reviewer agent may now merge through `scripts/merge-pr.sh`.
