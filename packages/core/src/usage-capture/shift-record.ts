@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { BUDGET_MODES, type BudgetMode, isZonedTime } from "./shift-file.js";
 
-export const RECORDS_DIR = "Docs/tickets/shift-records";
+const RECORDS_DIR = "Docs/tickets/shift-records";
 
 export type TicketOutcome =
 	| "merged"
@@ -116,10 +116,7 @@ function recordsAtRefs(dir: string): [path: string, content: string][] {
 			if (sha && path) blobs.set(sha, path);
 		}
 	}
-	return [...blobs].map(([sha, path]) => [
-		path,
-		git("cat-file", "blob", sha),
-	]);
+	return [...blobs].map(([sha, path]) => [path, git("cat-file", "blob", sha)]);
 }
 
 /** One record a shift, the latest copy of it, from the working folder and, in a repository, from develop and the shift branches. */
@@ -149,7 +146,6 @@ export function readShiftRecords(dir: string): StoredRecord[] {
 		}
 	}
 	return [...byShift.values()].sort(
-		(a, b) =>
-			Date.parse(a.record.startedAt) - Date.parse(b.record.startedAt),
+		(a, b) => Date.parse(a.record.startedAt) - Date.parse(b.record.startedAt),
 	);
 }

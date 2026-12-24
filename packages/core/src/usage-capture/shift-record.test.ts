@@ -88,7 +88,8 @@ describe("the record file", () => {
 	});
 });
 
-describe("readShiftRecords", () => {
+// Each test spawns git many times, which is slow beside the other suites.
+describe("readShiftRecords", { timeout: 30_000 }, () => {
 	it("reads the folder of a directory that is not a repository", () => {
 		save(record);
 		expect(readShiftRecords(root).map((r) => r.record.shiftId)).toEqual([

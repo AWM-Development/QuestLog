@@ -11,11 +11,7 @@ import {
 	type StoredRecord,
 	readShiftRecords,
 } from "../../core/src/usage-capture/shift-record.js";
-import {
-	isEntryPoint,
-	readFileAtRef,
-	resolveRepoRoot,
-} from "./guard-utils.js";
+import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
 import {
 	type PullDetails,
 	commandLines,
@@ -179,9 +175,7 @@ export function gatherFacts(deps: FactsDeps, hours: number) {
 		);
 		return {
 			...brief(pr),
-			changelog: entry
-				? clip(entry.content.replace(/^#.*$/gm, ""), 400)
-				: null,
+			changelog: entry ? clip(entry.content.replace(/^#.*$/gm, ""), 400) : null,
 		};
 	});
 
@@ -217,23 +211,25 @@ export function gatherFacts(deps: FactsDeps, hours: number) {
 		generatedAt: deps.now.toISOString(),
 		since: since.toISOString(),
 		noRecord: allRecords !== null && shifts.length === 0,
-		shiftsWithoutRecord: attempt("shift branches", [], deps.shiftBranches).filter(
-			(branch) => {
-				const [, id, day, time] = branch.match(SHIFT_BRANCH_RE) ?? [];
-				if (!id || recorded.has(id)) return false;
-				return isRecent(
-					`${day}T${time}Z`.replace(
-						/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/,
-						"$1-$2-$3T$4:$5:$6",
-					),
-				);
-			},
-		),
+		shiftsWithoutRecord: attempt(
+			"shift branches",
+			[],
+			deps.shiftBranches,
+		).filter((branch) => {
+			const [, id, day, time] = branch.match(SHIFT_BRANCH_RE) ?? [];
+			if (!id || recorded.has(id)) return false;
+			return isRecent(
+				`${day}T${time}Z`.replace(
+					/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/,
+					"$1-$2-$3T$4:$5:$6",
+				),
+			);
+		}),
 		shifts,
 		needsYou: {
-			mergeOrder: [
-				...new Set(shifts.flatMap((s) => s.mergeOrder)),
-			].filter((n) => open.has(n)),
+			mergeOrder: [...new Set(shifts.flatMap((s) => s.mergeOrder))].filter(
+				(n) => open.has(n),
+			),
 			strategyDocs: attempt("strategy docs", { top: [], more: 0 }, () =>
 				strategyDocs(deps),
 			),

@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseRecord } from "../../core/src/usage-capture/shift-record.js";
 import type { PullDetails } from "./pulls.js";
-import { pull } from "./test-pulls.js";
+import { pull } from "./test-helpers.js";
 import { runWriteShiftRecord } from "./write-shift-record.js";
 
 const START = "2026-12-24T09:00:00.000Z";
@@ -122,10 +122,7 @@ describe("write-shift-record", () => {
 	it("records a full shift from the shift file, spend and GitHub", () => {
 		shiftFile(["T-001", "T-002", "T-003"]);
 		transcripts();
-		put(
-			join(root, `${WORKTREE}/Docs/tickets/blocked/T-003-x.md`),
-			"# T-003",
-		);
+		put(join(root, `${WORKTREE}/Docs/tickets/blocked/T-003-x.md`), "# T-003");
 		const code = run(["--stop", "nothing left to pick"], {
 			pulls: [
 				pull({

@@ -80,10 +80,7 @@ export function checkBudget({
 	now,
 	currentShiftId,
 }: {
-	records: Pick<
-		ShiftRecord,
-		"shiftId" | "started" | "startedAt" | "endedAt"
-	>[];
+	records: Pick<ShiftRecord, "shiftId" | "started" | "startedAt" | "endedAt">[];
 	limits: ModeLimits;
 	now: Date;
 	currentShiftId?: string;

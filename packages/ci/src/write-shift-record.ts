@@ -79,8 +79,7 @@ function forAlex(
 		plans &&
 			reruns.length > 0 &&
 			`Then re-run ALL checks on each ticket PR, not only the failed ones (the scope check passed without a plan): ${reruns.join(", ")}`,
-		tickets.length > 0 &&
-			"Add `alex-approved` where `human-list` holds a PR.",
+		tickets.length > 0 && "Add `alex-approved` where `human-list` holds a PR.",
 		tickets.length > 0 &&
 			`Merge in this order: ${tickets.map((pr) => pr.url).join(", ")}`,
 		"Merge this record PR last.",
