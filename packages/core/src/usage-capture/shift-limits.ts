@@ -458,6 +458,49 @@ const HANDOVER_GIT = new Set(
 	),
 );
 
+const REST_PATH_RE =
+	/^repos\/(\{owner\}\/\{repo\}|AWM-Development\/QuestLog)\/(pulls|pulls\/\d+|issues\/\d+\/comments)$/;
+
+/** The writing `gh api` calls a handover needs, and nothing else: open a PR into develop, edit a PR's body, comment on a PR. */
+function isHandoverRequest(args: string[]): boolean {
+	const fields = new Map<string, string>();
+	const paths: string[] = [];
+	let method: string | undefined;
+	for (let i = 0; i < args.length; i++) {
+		const [, flag, inline] = /^(--[\w-]+|-\w)(?:=(.*))?$/.exec(args[i] ?? "") ?? [];
+		if (flag === undefined) {
+			paths.push(args[i] ?? "");
+			continue;
+		}
+		const value = inline ?? args[++i] ?? "";
+		if (["-f", "-F", "--field", "--raw-field"].includes(flag)) {
+			const [key = "", ...rest] = value.split("=");
+			if (fields.has(key) || rest.length === 0) return false;
+			fields.set(key, rest.join("="));
+		} else if (flag === "-X" || flag === "--method") {
+			method = value;
+		} else if (flag !== "-q" && flag !== "--jq") {
+			return false;
+		}
+	}
+
+	const [path = "", ...others] = paths;
+	const kind = REST_PATH_RE.exec(path)?.[2];
+	if (kind === undefined || others.length > 0) return false;
+	const only = (...names: string[]) =>
+		[...fields.keys()].every((key) => names.includes(key));
+	if (kind === "pulls") {
+		return (
+			(method ?? "POST") === "POST" &&
+			fields.get("base") === "develop" &&
+			only("title", "head", "base", "body", "draft")
+		);
+	}
+	const expected = kind.startsWith("issues") ? "POST" : "PATCH";
+	const usual = expected === "POST" ? (method ?? "POST") : method;
+	return usual === expected && fields.has("body") && only("body");
+}
+
 /** Reading, pushing, handing over and writing the shift record; also committing while `saving`. */
 function allowedAfterDeadline(
 	words: string[],
@@ -486,9 +529,10 @@ function allowedAfterDeadline(
 	if (program === "gh") {
 		const [group, verb] = args;
 		if (group === "api") {
-			return !args.some((a) =>
+			const writes = args.some((a) =>
 				/^(-X|-f|-F|--method|--input|--(raw-)?field)/.test(a),
 			);
+			return !writes || isHandoverRequest(args.slice(1));
 		}
 		return (
 			["pr", "issue", "run", "auth"].includes(group ?? "") &&

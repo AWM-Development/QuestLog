@@ -510,6 +510,53 @@ describe("past the deadline", () => {
 	});
 });
 
+describe("handing over by REST", () => {
+	const api = "gh api";
+	const pulls = "'repos/{owner}/{repo}/pulls'";
+	const create = `${api} ${pulls} -f title='T-1: x (y)' -f head=feat/m/t-1-x -f base=develop`;
+	const allowed = [
+		`${create} -F body=@tmp/handoff/b.md --jq .html_url`,
+		`${create} -F draft=true -f body="$(cat tmp/handoff/b.md)"`,
+		`${api} -X PATCH 'repos/{owner}/{repo}/pulls/7' -F body=@tmp/handoff/b.md`,
+		`${api} --method=PATCH repos/AWM-Development/QuestLog/pulls/7 --field=body=done`,
+		`${api} 'repos/{owner}/{repo}/issues/7/comments' -F body=@tmp/handoff/b.md`,
+	];
+	const denied = [
+		`${api} ${pulls} -f title=x -f head=y -f base=main`,
+		`${api} ${pulls} -f title=x -f head=y`,
+		`${create} -f base=main`,
+		`${create} -F maintainer_can_modify=true`,
+		`${api} -X PUT 'repos/{owner}/{repo}/pulls/7/merge' -f merge_method=squash`,
+		`${api} -X PATCH 'repos/{owner}/{repo}/pulls/7' -f state=closed`,
+		`${api} -X PATCH 'repos/{owner}/{repo}/pulls/7' -f body=x -f base=main`,
+		`${api} 'repos/{owner}/{repo}/pulls/7' -f body=x`,
+		`${api} 'repos/{owner}/{repo}/issues/7/labels' -f 'labels[]=x'`,
+		`${api} -X DELETE 'repos/{owner}/{repo}/issues/7/comments' -f body=x`,
+		`${api} 'repos/other/repo/issues/7/comments' -f body=x`,
+		`${api} 'repos/{owner}/{repo}/issues/7/comments' --input c.json`,
+		`${api} 'repos/{owner}/{repo}/issues/7/comments' -f body=x --hostname example.com`,
+		`${api} graphql -f query=x`,
+		`${api} 'repos/{owner}/{repo}/git/refs' -f ref=refs/heads/x -f sha=abc`,
+	];
+
+	// Minute 105 to the deadline, the save window, and the hour after it.
+	describe.each([110, 122, 140])("at minute %i", (minute) => {
+		beforeEach(() => startShift(minute));
+
+		it.each(allowed)("allows %s", (command) => {
+			expect(bash(command)).toEqual({ status: 0, stderr: "" });
+		});
+	});
+
+	describe.each([122, 140])("at minute %i", (minute) => {
+		beforeEach(() => startShift(minute));
+
+		it.each(denied)("denies %s", (command) => {
+			expect(bash(command).status).toBe(2);
+		});
+	});
+});
+
 describe("a shift file that can't be read, with nothing pinned", () => {
 	beforeEach(() => writeFileSync(join(root, "tmp/shift.json"), "{"));
 
