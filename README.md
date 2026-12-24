@@ -147,7 +147,7 @@ QuestLog is also an experiment in working *with* an AI coding agent (Claude Code
 2. **AI as a guided executor.** `CLAUDE.md` is the entry point for the agent every session. It enforces a startup sequence: read implementation notes → development guide → milestones → relevant PRD section → design system. This prevents context loss between sessions.
 3. **Human gates on ambiguity.** Tasks are tagged 🎨 *Visual spec required* or 🧠 *Strategy discussion required*. When the agent hits one of these, it **stops and asks** instead of guessing. Ambiguity is the failure mode I'm guarding against.
 4. **Automated enforcement.** TDD is non-negotiable (Red → Green → Refactor). CI runs typecheck, lint, and tests. A code-review protocol (`Docs/DEVELOPMENT_GUIDE.md §10`) runs after every task with a fixed prompt, organized by severity, with known false positives explicitly listed so the agent doesn't re-flag them.
-5. **Closed feedback loop.** Every session ends with mandatory doc updates: check off the milestone, append to `IMPLEMENTATION_NOTES.md` for non-obvious decisions, update `CHANGELOG.md`, and update the PRD if implementation diverged. **The spec must always match reality.**
+5. **Closed feedback loop.** Every session ends with mandatory doc updates: check off the milestone, add an implementation note for non-obvious decisions and a changelog file (`Docs/changelog.d/`), and update the PRD if implementation diverged. **The spec must always match reality.**
 
 ### Where to look
 
@@ -156,7 +156,7 @@ QuestLog is also an experiment in working *with* an AI coding agent (Claude Code
 - **`Docs/milestones/MILESTONES_V1_MCP.md` / `MILESTONES_V1_1_MCP.md` / `MILESTONES_V1_2_MCP.md` / `MILESTONES_V1_3_MCP.md`** — the ordered task list with branches and gates. `Docs/milestones/MILESTONES_V2.md` holds v2 detail, deferred until Alex opens v2 planning.
 - **`Docs/DEVELOPMENT_GUIDE.md`** — coding conventions, TDD discipline, the §10 review protocol, and the full SAAD writeup in §11.
 - **`Docs/DESIGN_SYSTEM.md`** — visual tokens and component patterns; supersedes the PRD on visual details.
-- **`Docs/IMPLEMENTATION_NOTES.md`** — the running log of non-obvious decisions, so future sessions don't re-litigate them.
+- **`Docs/IMPLEMENTATION_NOTES.md`** and **`Docs/implementation-notes.d/`** — the running log of non-obvious decisions, so future sessions don't re-litigate them.
 
 If you want to see the methodology in practice, read `CLAUDE.md` first — it's the most concentrated expression of how this repo expects to be worked on.
 

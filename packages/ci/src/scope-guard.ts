@@ -72,9 +72,15 @@ const STANDARD_WRAPUP_FILES = new Set([
 	"Docs/IMPLEMENTATION_NOTES.md",
 ]);
 const MILESTONE_DOC_RE = /^Docs\/milestones\/.*\.md$/;
+const FRAGMENT_RE =
+	/^Docs\/(changelog|implementation-notes)\.d\/(?!README\.md$)[^/]+\.md$/;
 
 function isStandardWrapupFile(path: string): boolean {
-	return STANDARD_WRAPUP_FILES.has(path) || MILESTONE_DOC_RE.test(path);
+	return (
+		STANDARD_WRAPUP_FILES.has(path) ||
+		MILESTONE_DOC_RE.test(path) ||
+		FRAGMENT_RE.test(path)
+	);
 }
 
 /** The CI job's real entry function — everything `main()` does besides argv/exit wiring. Called directly by tests with synthetic-diff deps, and by `main()` with real git deps. */

@@ -42,9 +42,9 @@
 ## Documentation
 
 - [ ] `Docs/PRD.md` updated if behaviour changed or spec was wrong
-- [ ] `Docs/IMPLEMENTATION_NOTES.md` updated if a non-obvious decision was made
-- [ ] `Docs/milestones/MILESTONES_V1_MCP.md` task checked off
-- [ ] `CHANGELOG.md` entry added under `[Unreleased]`
+- [ ] `Docs/implementation-notes.d/T-###.md` written if a non-obvious decision was made
+- [ ] `Docs/milestones/MILESTONES_V1_MCP.md` task checked off (in an orchestrated shift, left to the orchestrator)
+- [ ] `Docs/changelog.d/T-###.md` written
 
 ## Migration Guard
 

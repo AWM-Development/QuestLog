@@ -10,8 +10,8 @@ QuestLog is a single-user AI campaign manager for tabletop RPG DMs. v1's primary
 - **Thin routers → services → Drizzle.** Routers validate (Zod) and delegate; business logic lives in services.
 - **Zod at every boundary.** All tRPC input is validated. `packages/shared` is the single source of truth for cross-app types.
 - **DRY, no sprawl.** Reuse existing services/components before writing new ones. Watch for the same pattern (a resolve-then-guard pair, a repeated literal/fixture, a near-identical helper) reappearing across files over the course of one ticket — generated code tends to reinstantiate logic at each new call site instead of consolidating it. Extract on the second occurrence, not the fifth.
-- **Comments: WHY only, once.** Write a comment only for a non-obvious WHY (hidden constraint, workaround, tradeoff) — never restate WHAT. If the same rationale applies at multiple call sites, write it once in `Docs/IMPLEMENTATION_NOTES.md` and leave a one-line pointer at each site, not a duplicated paragraph.
-- **Cite, don't restate.** This "write it once" rule isn't limited to code comments. Once a piece of rationale is captured in full in `Docs/IMPLEMENTATION_NOTES.md`, `.claude/rules/*.md` files, `CLAUDE.md`/`AGENTS.md` itself, and future ticket files must cite it with a one-line pointer (e.g. "see `IMPLEMENTATION_NOTES.md` § T-034") instead of restating it — even at a single call site. Tickets and reports already in `Docs/tickets/done/`/`archive/`/`reports/` are exempt: they're point-in-time records of what was true when written, not living documentation (`G-013`).
+- **Comments: WHY only, once.** Write a comment only for a non-obvious WHY (hidden constraint, workaround, tradeoff) — never restate WHAT. If the same rationale applies at multiple call sites, write it once in an implementation note (see "Wrap-up files" below) and leave a one-line pointer at each site, not a duplicated paragraph.
+- **Cite, don't restate.** This "write it once" rule isn't limited to code comments. Once a piece of rationale is captured in full in an implementation note, `.claude/rules/*.md` files, `CLAUDE.md`/`AGENTS.md` itself, and future ticket files must cite it with a one-line pointer (e.g. "see `IMPLEMENTATION_NOTES.md` § T-034") instead of restating it — even at a single call site. Tickets and reports already in `Docs/tickets/done/`/`archive/`/`reports/` are exempt: they're point-in-time records of what was true when written, not living documentation (`G-013`).
 - **Never claim done without showing output.** Paste actual lint/typecheck/test output, not a description of it.
 - **Squash-merge, short-lived branches.** One ticket, one branch, one PR.
 
@@ -47,12 +47,18 @@ cd tmp/worktrees/<short-slug>
 Then do all work there — commits, pushes, everything. Skip this only for
 genuinely read-only sessions that make no edits.
 
+## Wrap-up files
+
+- Changelog entries and implementation notes are one file per ticket: `Docs/changelog.d/T-###.md` and `Docs/implementation-notes.d/T-###.md` (a short slug without a ticket). Don't add to `CHANGELOG.md` or `Docs/IMPLEMENTATION_NOTES.md`. Format: each folder's `README.md`.
+- Older tickets that name `CHANGELOG.md`, `[Unreleased]` or `IMPLEMENTATION_NOTES.md` mean these per-ticket files.
+- Ticket files and milestone checkboxes: in an orchestrated shift (`Docs/AUTOPILOT_MANDATE.md` § 4), the implementer leaves both alone and the orchestrator moves and ticks them in one bookkeeping PR per shift. An ordinary single-ticket PR (the nightly executor, `/executor`, an interactive session) does both itself.
+
 ## Pointer map — load only when the ticket directs you to
 
 - Lost in the repo tree / "where does X live" → `Docs/ARCHITECTURE.md`
 - Conventions detail → `Docs/DEVELOPMENT_GUIDE.md`
 - About to build something: which file to copy → `Docs/PATTERNS.md`
-- Non-obvious gotchas → `Docs/IMPLEMENTATION_NOTES.md`
+- Non-obvious gotchas → `Docs/IMPLEMENTATION_NOTES.md` and `Docs/implementation-notes.d/`. A `§ T-###` citation may be in either: `grep -rn "T-###" Docs/IMPLEMENTATION_NOTES.md Docs/implementation-notes.d/`
 - Pipeline commands quick reference → `Docs/tickets/COMMANDS.md` (or run `/command-help`)
 - Visual reference → `Docs/mockups/` + `Docs/DESIGN_SYSTEM.md`
 - Path-scoped patterns → `.claude/rules/` (loads automatically when matching files are touched)
