@@ -16,6 +16,7 @@ import {
 	type HumanListDeps,
 	decideApproval,
 	destructiveSql,
+	mcpContractMatches,
 	runHumanListGuard,
 } from "./human-list-guard.js";
 
@@ -252,6 +253,46 @@ describe("breaking MCP rule", () => {
 				deps([], {}, { mcpContractBreakingChanges: () => [extra] }),
 			).matches,
 		).toEqual([extra]);
+	});
+});
+
+describe("MCP contract snapshot rule", () => {
+	const PATH = "packages/mcp/src/contract/tools.snapshot.json";
+	const snapshot = (...names: string[]) =>
+		JSON.stringify(
+			names.map((name) => ({ name, inputSchema: { type: "object" } })),
+		);
+	const matches = (base: string | null, head: string | null) =>
+		mcpContractMatches(
+			(path) => (path === PATH ? base : null),
+			(path) => (path === PATH ? head : null),
+		);
+
+	it("matches a breaking change between base and head", () => {
+		expect(matches(snapshot("help", "gone"), snapshot("help"))).toEqual([
+			{
+				rule: "mcp-breaking",
+				file: PATH,
+				detail: 'tool "gone": tool removed or renamed',
+			},
+		]);
+	});
+
+	it("ignores an additive change", () => {
+		expect(matches(snapshot("help"), snapshot("help", "new"))).toEqual([]);
+	});
+
+	it("has nothing to compare when the base has no snapshot", () => {
+		expect(matches(null, snapshot("help"))).toEqual([]);
+	});
+
+	it.each([
+		["deleted", null, "snapshot removed"],
+		["unreadable", "not json", "snapshot could not be read"],
+	])("matches a %s snapshot", (_label, head, detail) => {
+		expect(matches(snapshot("help"), head)).toEqual([
+			{ rule: "mcp-breaking", file: PATH, detail },
+		]);
 	});
 });
 
