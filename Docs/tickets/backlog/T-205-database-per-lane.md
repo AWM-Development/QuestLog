@@ -2,7 +2,7 @@
 
 Milestone ref: M-AUTOPILOT.11 (`Docs/milestones/MILESTONES_V1_6_MCP.md`)
 
-Blocked on: T-192 — must be merged into develop first
+Blocked on: T-192, T-227 — must be merged into develop first
 
 Complexity tier: M
 
