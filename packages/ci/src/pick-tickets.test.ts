@@ -256,6 +256,19 @@ describe("shared files", () => {
 		expect(result.picks[0]?.files).toEqual(["src/a.ts"]);
 	});
 
+	it("matches a plan's globs, and counts one over the schema as a migration", () => {
+		const one = ticket(1);
+		one.content += plan("packages/core/src/db/**");
+		const two = ticket(2);
+		two.content += plan("packages/core/src/db/test-helpers.ts");
+		const three = ticket(3, {
+			files: ["packages/observability/src/db/schema.ts"],
+		});
+		const result = pick([one, two, three]);
+		expect(reason(result, "T-2")).toContain("with T-1");
+		expect(reason(result, "T-3")).toContain("migration");
+	});
+
 	it("without a plan, ignores reference-only documents", () => {
 		const files = [
 			"Docs/AUTOPILOT_MANDATE.md § 4",

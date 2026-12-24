@@ -26,7 +26,7 @@ You implement one ticket. Your prompt says where to read it. Its `## Plan` is yo
 
 1. Lint, typecheck, build and the affected test suites pass.
 2. Write `Docs/changelog.d/T-###.md`, a report in `Docs/tickets/reports/` per `REPORT_TEMPLATE.md` (reviewer verdict: `Pending: reviewed on the PR`), and `Docs/implementation-notes.d/T-###.md` for a non-obvious decision. Ticket files and milestone boxes are the orchestrator's: leave them.
-3. Commit, then run `scripts/ci-gate-guard.sh`, `scripts/ci-report-guard.sh` and `scripts/ci-scope-guard.sh` as `scripts/ci-run.sh` calls them, and fix what they report.
+3. Commit, then run the guards `scripts/ci-run.sh` lists (all but `red-check` and `human-list`) as it calls them, and fix what they report. Check `git diff --name-only origin/develop...HEAD` against `Files in scope` yourself: CI reads the plan from `develop`, and it may not be there yet. A new import-boundary exception can't ride in your PR: stop and report it.
 4. Push `HEAD:refs/heads/<branch>` only, never with force. Set the PR body: what changed, how it was tested, the searches.
 5. Mark it ready: `gh pr ready <n>`. Cloud sessions reject that; there, close the draft (`gh api -X PATCH 'repos/{owner}/{repo}/pulls/<n>' -f state=closed`) and open a PR from the same branch that isn't a draft.
 6. Stop your database container.

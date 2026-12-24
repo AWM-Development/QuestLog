@@ -43,4 +43,4 @@ git fetch origin develop && git show origin/develop:scripts/merge-pr.sh | bash -
 
 Exit 0 is merged. Exit 1 is refused: report the reasons, and don't merge any other way. If the only reason is that merging is off (a trial), comment `Ready to merge: <reviewed-sha>` on the PR. Exit 2 is an error. Exit 3 means CI is still running: run it again later.
 
-After a merge, run `scripts/watch-dev.sh <merge-sha>` in the background; it can take 20 minutes. Exit 0 is healthy. On exit 1, follow the revert steps it prints, then tell the orchestrator so the revert gets its own reviewer and a bug ticket. On exit 4 (unknown) or 2, report what it said; never call dev healthy.
+After a merge (skip this for a PR that changes only `Docs/`), run `scripts/watch-dev.sh <merge-sha>` in the background; it can take 20 minutes. Exit 0 is healthy. On exit 1, follow the revert steps it prints, then tell the orchestrator so the revert gets its own reviewer and a bug ticket. On exit 4 (unknown) or 2, report what it said; never call dev healthy.

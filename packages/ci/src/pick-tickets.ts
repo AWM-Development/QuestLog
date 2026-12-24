@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { parseBlockedOn, parseGatedOn } from "./gate-guard.js";
 import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
+import { inScope, parseFilesInScope } from "./plan-scope.js";
 import { parseContextFiles } from "./scope-guard.js";
 
 const TICKET_DIRS = ["in-progress", "queue", "backlog"] as const;
@@ -76,16 +77,10 @@ const number = (id: string) => Number(id.slice(2));
 const plan = (content: string) =>
 	content.match(/^## Plan\b[\s\S]*/m)?.[0].trim() ?? null;
 
-function planFiles(content: string): string[] {
-	const section = content.split(/^\*\*Files in scope:\*\*.*$/m)[1] ?? "";
-	const list = section.split(/^(\*\*|## )/m)[0] ?? "";
-	return [...list.matchAll(/^\s*-\s*`?([^\s`]+)/gm)].map((m) => m[1] as string);
-}
-
 /** The plan's files; before there is one, everything the ticket reads that it might change. */
 function ticketFiles(content: string): string[] {
-	const planned = planFiles(content);
-	if (planned.length > 0) return planned;
+	const planned = parseFilesInScope(content);
+	if (planned?.length) return planned;
 	return parseContextFiles(content)
 		.map((path) => path.replace(/^`+|[`,;:)]+$/g, ""))
 		.filter((path) => /[./]/.test(path) && !REFERENCE_RE.test(path));
@@ -97,12 +92,18 @@ const isMigrationPath = (path: string) =>
 // A migration can't be made without the schema, and every existing file a ticket
 // changes is in its lists, so the paths decide; the word "migration" doesn't.
 const isMigrationTicket = (content: string) =>
-	ticketFiles(content).some(isMigrationPath);
+	ticketFiles(content).some(
+		(entry) =>
+			isMigrationPath(entry) ||
+			// A glob or directory in a plan can cover them without naming them.
+			inScope("packages/core/src/db/schema/tables.ts", [entry]) ||
+			inScope("packages/core/src/db/migrations/next.sql", [entry]),
+	);
 
-/** The first path in `files` that is, holds or sits under one in `others`. */
+/** The first path in `files` that is, holds, sits under or matches one in `others`. */
 function sharedFile(files: string[], others: string[]): string | undefined {
 	const within = (a: string, b: string) =>
-		a === b || a.startsWith(b.endsWith("/") ? b : `${b}/`);
+		inScope(a, [b]) || a.startsWith(b.endsWith("/") ? b : `${b}/`);
 	return files.find((a) => others.some((b) => within(a, b) || within(b, a)));
 }
 
