@@ -412,5 +412,11 @@
     "prNumber": 345,
     "branch": "feat/m-autopilot/t-213-ledger-off-develop",
     "mergedAt": "2026-12-24T16:26:28Z"
+  },
+  {
+    "ticketId": "T-215",
+    "prNumber": 344,
+    "branch": "feat/m-autopilot/t-215-mcp-e2e-upload-token",
+    "mergedAt": "2026-12-24T16:21:34Z"
   }
 ]
