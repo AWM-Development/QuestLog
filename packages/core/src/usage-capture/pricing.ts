@@ -1,4 +1,4 @@
-import type { TokenTotals } from "./usage-summary.js";
+import type { TokenCounts } from "./usage-summary.js";
 
 export interface PricingRates {
 	inputPerMTok: number;
@@ -8,36 +8,37 @@ export interface PricingRates {
 	cacheReadMultiplier: number;
 }
 
-export interface TheoreticalCostResult {
-	appliesRate: "intro" | "standard";
-	introUsd: number;
-	standardUsd: number;
+// USD per MTok from https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-24.
+// A theoretical cost estimate for a Pro-plan account, not a real charge.
+function rates(
+	inputPerMTok: number,
+	outputPerMTok: number,
+	cacheReadMultiplier = 0.1,
+): PricingRates {
+	return {
+		inputPerMTok,
+		outputPerMTok,
+		cacheWrite5mMultiplier: 1.25,
+		cacheWrite1hMultiplier: 2,
+		cacheReadMultiplier,
+	};
 }
 
-// Sonnet 5 metered rates as of T-046 (2026-07-27), per Anthropic's published
-// pricing. Standard applies from 2026-09-01; the intro rate is a limited-time
-// launch discount through 2026-08-31 (INTRO_PRICING_EXPIRY below). These are
-// a theoretical cost estimate for a Pro-plan account, not a real charge.
-export const SONNET_5_STANDARD_RATES: PricingRates = {
-	inputPerMTok: 3,
-	outputPerMTok: 15,
-	cacheWrite5mMultiplier: 1.25,
-	cacheWrite1hMultiplier: 2,
-	cacheReadMultiplier: 0.1,
+const MODEL_RATES: Record<string, PricingRates> = {
+	"claude-opus-5-6": rates(4, 20, 0.05),
+	"claude-sonnet-5-6": rates(2, 10, 0.05),
+	"claude-sonnet-5": rates(2, 10),
+	"claude-haiku-5-5": rates(0.1, 0.5),
 };
 
-export const SONNET_5_INTRO_RATES: PricingRates = {
-	inputPerMTok: 2,
-	outputPerMTok: 10,
-	cacheWrite5mMultiplier: 1.25,
-	cacheWrite1hMultiplier: 2,
-	cacheReadMultiplier: 0.1,
+/** Haiku 5.5 charges a request whose whole prompt, cached parts included, is over the threshold at these. */
+const LONG_PROMPT_RATES: Record<string, PricingRates> = {
+	"claude-haiku-5-5": rates(0.5, 2.5),
 };
-
-export const INTRO_PRICING_EXPIRY = new Date("2026-08-31T23:59:59.999Z");
+const LONG_PROMPT_TOKENS = 100_000;
 
 /** Prices each cache-write bucket at its own TTL multiplier — the transcript's own ephemeral_5m/1h split (see usage-summary.ts), not a guessed default. */
-export function computeCost(tokens: TokenTotals, rates: PricingRates): number {
+function computeCost(tokens: TokenCounts, rates: PricingRates): number {
 	const inputCost = (tokens.inputTokens / 1_000_000) * rates.inputPerMTok;
 	const outputCost = (tokens.outputTokens / 1_000_000) * rates.outputPerMTok;
 	const cacheWriteCost =
@@ -55,16 +56,21 @@ export function computeCost(tokens: TokenTotals, rates: PricingRates): number {
 	return inputCost + outputCost + cacheWriteCost + cacheReadCost;
 }
 
-/** Computes cost under both rate tables, plus which one actually applies as of the given date (defaults to now). */
-export function computeTheoreticalCost(
-	tokens: TokenTotals,
-	asOf: Date = new Date(),
-): TheoreticalCostResult {
-	const appliesRate =
-		asOf.getTime() <= INTRO_PRICING_EXPIRY.getTime() ? "intro" : "standard";
-	return {
-		appliesRate,
-		introUsd: computeCost(tokens, SONNET_5_INTRO_RATES),
-		standardUsd: computeCost(tokens, SONNET_5_STANDARD_RATES),
-	};
+/** One request's cost in USD. Null for a model with no rate here — never approximated by another model's. */
+export function priceMessage(
+	tokens: TokenCounts,
+	model: string | null,
+): number | null {
+	const base = MODEL_RATES[model ?? ""];
+	if (!base) return null;
+	const promptTokens =
+		tokens.inputTokens +
+		tokens.cacheCreation5mTokens +
+		tokens.cacheCreation1hTokens +
+		tokens.cacheReadInputTokens;
+	const long =
+		promptTokens > LONG_PROMPT_TOKENS
+			? LONG_PROMPT_RATES[model ?? ""]
+			: undefined;
+	return computeCost(tokens, long ?? base);
 }

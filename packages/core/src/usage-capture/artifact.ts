@@ -1,12 +1,4 @@
-import {
-	type TheoreticalCostResult,
-	computeTheoreticalCost,
-} from "./pricing.js";
-import {
-	type TokenTotals,
-	type UsageSummary,
-	addTokenTotals,
-} from "./usage-summary.js";
+import type { TokenTotals, UsageSummary } from "./usage-summary.js";
 
 interface CostArtifact {
 	applies_rate: "intro" | "standard";
@@ -37,14 +29,15 @@ export interface UsageArtifact extends TokenTotalsArtifactFields {
 	total_system_cost_usd: CostArtifact;
 	/** Optional so every pre-T-109 fixture/artifact (no runner concept yet) stays a valid UsageArtifact unchanged. Absent means "unknown" — ingest-side defaulting to 'claude-code' happens in upsertTicketRun, not here (T-108). */
 	runner?: string;
+	/** Absent on artifacts written before T-193; the budget guard ignores those. */
+	captured_at?: string;
+	/** Set only when captured inside a shift (`tmp/shift.json`). */
+	shift_id?: string;
 }
 
-function toCostArtifact(cost: TheoreticalCostResult): CostArtifact {
-	return {
-		applies_rate: cost.appliesRate,
-		intro_usd: cost.introUsd,
-		standard_usd: cost.standardUsd,
-	};
+/** Both figures carry the same number: no priced model has an introductory rate any more. The two fields stay for the artifact's readers. */
+function toCostArtifact(usd: number): CostArtifact {
+	return { applies_rate: "standard", intro_usd: usd, standard_usd: usd };
 }
 
 function toTokenTotalsArtifact(totals: TokenTotals): TokenTotalsArtifactFields {
@@ -65,21 +58,17 @@ export function buildUsageArtifact(params: {
 	runner?: string;
 }): UsageArtifact {
 	const asOf = params.asOf ?? new Date();
-	const mainCostArtifact = toCostArtifact(
-		computeTheoreticalCost(params.main, asOf),
-	);
+	const mainCostArtifact = toCostArtifact(params.main.costUsd);
 
 	let reviewerArtifact: ReviewerSubagentArtifact | null = null;
 	let totalCostArtifact = mainCostArtifact;
 	if (params.reviewerSubagent) {
-		const reviewerCost = computeTheoreticalCost(params.reviewerSubagent, asOf);
 		reviewerArtifact = {
 			...toTokenTotalsArtifact(params.reviewerSubagent),
-			theoretical_cost_usd: toCostArtifact(reviewerCost),
+			theoretical_cost_usd: toCostArtifact(params.reviewerSubagent.costUsd),
 		};
-		const totalTokens = addTokenTotals(params.main, params.reviewerSubagent);
 		totalCostArtifact = toCostArtifact(
-			computeTheoreticalCost(totalTokens, asOf),
+			params.main.costUsd + params.reviewerSubagent.costUsd,
 		);
 	}
 
@@ -95,5 +84,6 @@ export function buildUsageArtifact(params: {
 		reviewer_subagent: reviewerArtifact,
 		total_system_cost_usd: totalCostArtifact,
 		runner: params.runner,
+		captured_at: asOf.toISOString(),
 	};
 }

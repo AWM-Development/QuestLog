@@ -160,6 +160,7 @@ describe("addTokenTotals", () => {
 			cacheCreation5mTokens: 1,
 			cacheCreation1hTokens: 2,
 			cacheReadInputTokens: 4,
+			costUsd: 0.5,
 		};
 		const b = {
 			inputTokens: 10,
@@ -168,6 +169,7 @@ describe("addTokenTotals", () => {
 			cacheCreation5mTokens: 10,
 			cacheCreation1hTokens: 20,
 			cacheReadInputTokens: 40,
+			costUsd: 2,
 		};
 		expect(addTokenTotals(a, b)).toEqual({
 			inputTokens: 11,
@@ -176,6 +178,7 @@ describe("addTokenTotals", () => {
 			cacheCreation5mTokens: 11,
 			cacheCreation1hTokens: 22,
 			cacheReadInputTokens: 44,
+			costUsd: 2.5,
 		});
 	});
 });
@@ -205,5 +208,40 @@ describe("resolveArtifactPath", () => {
 
 	it("returns null for an unresolved run — no ticket, no artifact", () => {
 		expect(resolveArtifactPath(null)).toBeNull();
+	});
+});
+
+describe("summarizeUsage — repeated message lines", () => {
+	it("counts a message's usage once when it is split across lines", () => {
+		const line = JSON.stringify({
+			type: "assistant",
+			message: { id: "msg_1", usage: { output_tokens: 7 } },
+		});
+
+		const summary = summarizeUsage(`${line}\n${line}\n`);
+
+		expect(summary.outputTokens).toBe(7);
+		expect(summary.turnCount).toBe(1);
+	});
+});
+
+describe("summarizeUsage — cost", () => {
+	const line = (id: string, model: string) =>
+		JSON.stringify({
+			type: "assistant",
+			message: { id, model, usage: { output_tokens: 1_000_000 } },
+		});
+
+	it("prices each message by its own model and names the unpriced ones", () => {
+		const summary = summarizeUsage(
+			[
+				line("a", "claude-opus-5-6"),
+				line("b", "claude-sonnet-5-6"),
+				line("c", "claude-opus-4-8"),
+			].join("\n"),
+		);
+
+		expect(summary.costUsd).toBeCloseTo(30);
+		expect(summary.unpricedModels).toEqual(["claude-opus-4-8"]);
 	});
 });
