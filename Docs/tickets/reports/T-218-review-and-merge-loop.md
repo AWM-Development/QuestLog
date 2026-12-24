@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-autopilot/t-218-review-and-merge-loop
-**Diff:** 19 files (scripts, `packages/ci`, review docs)
+**Diff:** 20 files (scripts, `packages/ci`, review docs)
 **Complexity tier:** M
 **Strategy-gate flag:** no
 
