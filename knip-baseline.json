@@ -21,6 +21,7 @@
 	{"type":"exports","file":"apps/web/src/features/sources/components/library/index.ts","name":"EmberPlaceholder"},
 	{"type":"exports","file":"apps/web/src/features/sources/components/library/index.ts","name":"SourceListItem"},
 	{"type":"exports","file":"apps/web/src/test-utils.tsx","name":"TrpcTestProvider"},
+	{"type":"exports","file":"packages/ci/src/watch-dev.ts","name":"EXIT"},
 	{"type":"exports","file":"packages/core/src/services/board.service.ts","name":"runGh"},
 	{"type":"exports","file":"packages/core/src/services/entity.service.ts","name":"ENCOUNTER_EXTRACTION_TEXT_MARKER"},
 	{"type":"exports","file":"packages/core/src/services/voyage.client.ts","name":"EMBEDDING_MODEL"},
