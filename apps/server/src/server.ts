@@ -13,6 +13,7 @@ import { sourceService } from "@questlog/core/services/source.service.js";
 import {
 	type StorageProvider,
 	createLocalFilesystemStorage,
+	sourceStorageKey,
 } from "@questlog/core/services/storage.service.js";
 import type { Database as ObservabilityDatabase } from "@questlog/observability/db/index.js";
 import {
@@ -225,11 +226,8 @@ export function buildApp({
 				hash,
 			});
 
-			// Store file: uploads/{campaignId}/{sourceId}/{filename}
-			const ext = file.filename.includes(".")
-				? file.filename.slice(file.filename.lastIndexOf("."))
-				: "";
-			const storageKey = `${campaignId}/${source.id}${ext}`;
+			// Store file: uploads/{campaignId}/{sourceId}{ext}
+			const storageKey = sourceStorageKey(campaignId, source.id, file.filename);
 			await storage.saveFile({ storageKey, content });
 			await sourceService.setStorageKey(db, source.id, storageKey);
 
