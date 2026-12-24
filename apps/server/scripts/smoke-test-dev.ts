@@ -6,8 +6,10 @@ import {
 	migrationsFolder,
 } from "@questlog/core/db/migrate.js";
 import * as schema from "@questlog/core/db/schema/index.js";
+import { mcpOauthService } from "@questlog/core/services/mcp-oauth.service.js";
+import { makePkcePair } from "@questlog/shared/testing/mcp-verification.js";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
-import { is, sql } from "drizzle-orm";
+import { eq, is, sql } from "drizzle-orm";
 import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
 import superjson from "superjson";
 import type { AppRouter } from "../src/routers/_app.js";
@@ -72,6 +74,37 @@ async function checkSchemaAndExtensions() {
 	console.log(`  extensions OK (${EXPECTED_EXTENSIONS.join(", ")})`);
 }
 
+/** Issues a one-hour access token through the direct Postgres connection this script already holds, so the workflow needs no extra secret. */
+async function issueSmokeToken() {
+	const { clientId } = await mcpOauthService.registerClient(db, {
+		redirectUri: "https://example.com/callback",
+	});
+	const { codeVerifier, codeChallenge } = makePkcePair();
+	const resource = "smoke-test";
+	const { code } = await mcpOauthService.createAuthorizationCode(db, {
+		clientId,
+		codeChallenge,
+		resource,
+	});
+	const { accessToken } = await mcpOauthService.exchangeAuthorizationCode(db, {
+		code,
+		clientId,
+		codeVerifier,
+		resource,
+	});
+	return { accessToken, clientId };
+}
+
+/** Deletes only the rows issueSmokeToken created, children before the client they reference. */
+async function removeSmokeToken(clientId: string) {
+	const { mcpOauthClients, mcpOauthCodes, mcpOauthTokens } = schema;
+	await db.delete(mcpOauthTokens).where(eq(mcpOauthTokens.clientId, clientId));
+	await db.delete(mcpOauthCodes).where(eq(mcpOauthCodes.clientId, clientId));
+	await db
+		.delete(mcpOauthClients)
+		.where(eq(mcpOauthClients.clientId, clientId));
+}
+
 async function main() {
 	const rawArgs = process.argv.slice(2);
 	const readOnly = rawArgs.includes("--read-only");
@@ -109,54 +142,65 @@ async function main() {
 		return;
 	}
 
-	// 2. campaign.create -> campaign.list through the real, live tRPC API.
-	const client = createTRPCClient<AppRouter>({
-		links: [httpBatchLink({ url: `${baseUrl}/trpc`, transformer: superjson })],
-	});
-
-	const campaign = await client.campaign.create.mutate({
-		name: `T-036 smoke-test-dev ${new Date().toISOString()}`,
-		theme: "fantasy",
-	});
-	console.log(`  campaign.create OK (${campaign.id})`);
-
+	const { accessToken, clientId } = await issueSmokeToken();
 	try {
-		const campaigns = await client.campaign.list.query();
-		if (!campaigns.some((c) => c.id === campaign.id)) {
-			throw new Error(
-				"campaign.list did not include the campaign just created",
-			);
-		}
-		console.log("  campaign.list OK");
+		// 2. campaign.create -> campaign.list through the real, live tRPC API.
+		const client = createTRPCClient<AppRouter>({
+			links: [
+				httpBatchLink({
+					url: `${baseUrl}/trpc`,
+					transformer: superjson,
+					headers: { authorization: `Bearer ${accessToken}` },
+				}),
+			],
+		});
 
-		// 3. Schema + extensions check.
-		await checkSchemaAndExtensions();
+		const campaign = await client.campaign.create.mutate({
+			name: `T-036 smoke-test-dev ${new Date().toISOString()}`,
+			theme: "fantasy",
+		});
+		console.log(`  campaign.create OK (${campaign.id})`);
 
-		// 4. Migration drift check — every migration in the journal actually
-		// applied to this database, not just that `migrate.ts` exited 0 at
-		// some point in the past. Compares counts rather than re-deriving
-		// drizzle-orm's internal hash scheme, so it needs no maintenance as
-		// migrations are added.
-		const journal = JSON.parse(
-			readFileSync(join(migrationsFolder, "meta", "_journal.json"), "utf-8"),
-		) as { entries: unknown[] };
-		const appliedRows = await db.execute(
-			sql`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`,
-		);
-		const appliedCount = (appliedRows[0] as { count: number }).count;
-		if (appliedCount < journal.entries.length) {
-			throw new Error(
-				`Migration drift: journal has ${journal.entries.length} entries, only ${appliedCount} applied to this database`,
+		try {
+			const campaigns = await client.campaign.list.query();
+			if (!campaigns.some((c) => c.id === campaign.id)) {
+				throw new Error(
+					"campaign.list did not include the campaign just created",
+				);
+			}
+			console.log("  campaign.list OK");
+
+			// 3. Schema + extensions check.
+			await checkSchemaAndExtensions();
+
+			// 4. Migration drift check — every migration in the journal actually
+			// applied to this database, not just that `migrate.ts` exited 0 at
+			// some point in the past. Compares counts rather than re-deriving
+			// drizzle-orm's internal hash scheme, so it needs no maintenance as
+			// migrations are added.
+			const journal = JSON.parse(
+				readFileSync(join(migrationsFolder, "meta", "_journal.json"), "utf-8"),
+			) as { entries: unknown[] };
+			const appliedRows = await db.execute(
+				sql`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`,
 			);
+			const appliedCount = (appliedRows[0] as { count: number }).count;
+			if (appliedCount < journal.entries.length) {
+				throw new Error(
+					`Migration drift: journal has ${journal.entries.length} entries, only ${appliedCount} applied to this database`,
+				);
+			}
+			console.log(
+				`  migrations OK (${appliedCount}/${journal.entries.length} applied)`,
+			);
+		} finally {
+			// 5. Clean up — scoped delete by the exact id this script created,
+			// never an unscoped delete.
+			await db.execute(sql`DELETE FROM campaigns WHERE id = ${campaign.id}`);
+			console.log(`  cleaned up campaign ${campaign.id}`);
 		}
-		console.log(
-			`  migrations OK (${appliedCount}/${journal.entries.length} applied)`,
-		);
 	} finally {
-		// 5. Clean up — scoped delete by the exact id this script created,
-		// never an unscoped delete.
-		await db.execute(sql`DELETE FROM campaigns WHERE id = ${campaign.id}`);
-		console.log(`  cleaned up campaign ${campaign.id}`);
+		await removeSmokeToken(clientId);
 	}
 
 	console.log(

@@ -10,11 +10,13 @@ import {
 	it,
 } from "vitest";
 import { buildApp } from "../server.js";
+import { authenticateTrpcRequests } from "../test-helpers.js";
 
 const { db, close } = createTestDb();
 const app = buildApp({ db });
 
 beforeAll(async () => {
+	await authenticateTrpcRequests(app, db);
 	await app.ready();
 });
 
