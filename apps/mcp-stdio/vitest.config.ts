@@ -11,13 +11,8 @@ export default defineConfig({
 	test: {
 		globals: true,
 		sequence: { concurrent: false },
-		// T-028 relocated apps/mcp's only default-tier suite (server.test.ts)
-		// into apps/server, then T-042 relocated it again into packages/mcp —
-		// apps/mcp-stdio is a thin stdio wrapper covered by its e2e tier and
-		// scripts/smoke.ts, so the default tier legitimately has zero test
-		// files. No @questlog/server alias needed here (unlike the e2e config):
-		// nothing in this tier imports it.
-		passWithNoTests: true,
+		// The default tier covers this wrapper: startup handling and the stdio
+		// contract. The tools themselves are tested in packages/mcp.
 		// Relative path required, not an alias — Vitest's globalSetup loader
 		// bypasses Vite's resolver. Cross-package import is intentional. Why:
 		// Docs/IMPLEMENTATION_NOTES.md § T-027.

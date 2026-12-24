@@ -32,6 +32,7 @@ function deps(
 		readFile: (path) => head[path] ?? null,
 		readBaseFile: () => null,
 		changedLines: () => [],
+		linkedPaths: () => [],
 		mcpContractBreakingChanges: () => [],
 		headSha: "head",
 		prNumber: "7",
@@ -319,22 +320,59 @@ describe("factory controls rule", () => {
 		"scripts/db-readiness.sh",
 		"scripts/test-db-names.sh",
 		"scripts/hook-timing.sh",
+		"packages/mcp/src/contract/snapshot.ts",
+		"packages/mcp/src/contract/contract.test.ts",
+		"apps/mcp-stdio/src/contract.test.ts",
+		"packages/mcp/vitest.config.ts",
+		"apps/mcp-stdio/vitest.config.ts",
+		".gitattributes",
+		"packages/core/src/db/.gitattributes",
+		".gitmodules",
 	])("matches %s", (path) => {
 		expect(rules(deps([modified(path)]))).toEqual(["factory-controls"]);
 	});
+
+	it("matches an added symlink or submodule", () => {
+		const linked = deps(
+			[added("docs/link")],
+			{},
+			{
+				linkedPaths: () => ["docs/link"],
+			},
+		);
+		expect(rules(linked)).toEqual(["factory-controls"]);
+	});
+
+	it("passes a regenerated contract snapshot", () => {
+		const path = "packages/mcp/src/contract/tools.snapshot.json";
+		expect(rules(deps([modified(path)]))).toEqual([]);
+	});
 });
 
-describe("root package.json", () => {
+describe("package.json scripts", () => {
 	const pkg = (test: string, dep: string) =>
 		JSON.stringify({ scripts: { test }, devDependencies: { turbo: dep } });
-	const change = (base: string, head: string) =>
+	const change = (base: string, head: string, file = "package.json") =>
 		rules(
-			deps(
-				[modified("package.json")],
-				{ "package.json": head },
-				{ readBaseFile: () => base },
-			),
+			deps([modified(file)], { [file]: head }, { readBaseFile: () => base }),
 		);
+
+	it("matches a workspace package's scripts change, not its dependencies", () => {
+		const file = "packages/mcp/package.json";
+		expect(change(pkg("vitest run", "1"), pkg("true", "1"), file)).toEqual([
+			"factory-controls",
+		]);
+		expect(
+			change(pkg("vitest run", "1"), pkg("vitest run", "2"), file),
+		).toEqual([]);
+	});
+
+	it("matches an app's scripts change", () => {
+		const file = "apps/server/package.json";
+		expect(change(pkg("vitest run", "1"), pkg("true", "1"), file)).toEqual([
+			"factory-controls",
+		]);
+	});
 
 	it("matches a scripts change", () => {
 		expect(change(pkg("turbo test", "1"), pkg("true", "1"))).toEqual([
@@ -631,6 +669,21 @@ esac
 				APPROVED_SHA: approvedSha,
 			},
 		});
+
+	it("reads changed lines whatever .gitattributes says about the file", () => {
+		repo = mkdtempSync(join(tmpdir(), "human-list-"));
+		git("init", "-q");
+		write("apps/server/src/server.ts", "a\ntrustProxy: true,\n");
+		commit();
+		git("branch", "base");
+		write(".gitattributes", "*.ts -diff\n");
+		write("apps/server/src/server.ts", "a\n");
+		commit();
+
+		expect(runCli("[]").stderr).toContain(
+			"auth-and-secrets: apps/server/src/server.ts",
+		);
+	}, 30_000);
 
 	it("catches a protected file moved elsewhere and a removed tool, then clears on the label", () => {
 		repo = mkdtempSync(join(tmpdir(), "human-list-"));

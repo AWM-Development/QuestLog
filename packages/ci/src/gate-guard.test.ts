@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	type GateGuardDeps,
 	parseBlockedOn,
@@ -194,4 +198,38 @@ describe("runGateGuard", () => {
 		);
 		expect(result.ok).toBe(true);
 	});
+});
+
+describe("gate-guard CLI against a real git repo", () => {
+	let repo = "";
+	afterEach(() => rmSync(repo, { recursive: true, force: true }));
+
+	const git = (...args: string[]) =>
+		execFileSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
+			{ cwd: repo, stdio: "pipe" },
+		);
+
+	it("reads a ticket whose name is not ASCII", () => {
+		repo = mkdtempSync(join(tmpdir(), "gate-guard-"));
+		git("init", "-q");
+		git("commit", "-qm", "base", "--allow-empty");
+		git("branch", "base");
+		mkdirSync(join(repo, "Docs/tickets/queue"), { recursive: true });
+		writeFileSync(
+			join(repo, "Docs/tickets/queue/T-999-caf\u00e9.md"),
+			"Blocked on: T-998\n",
+		);
+		git("add", "-A");
+		git("commit", "-qm", "head");
+
+		const result = spawnSync(
+			resolve(__dirname, "../node_modules/.bin/tsx"),
+			[resolve(__dirname, "gate-guard.ts"), "base"],
+			{ encoding: "utf-8", env: { ...process.env, GUARD_REPO_ROOT: repo } },
+		);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain("Blocked on: T-998");
+	}, 30_000);
 });

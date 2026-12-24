@@ -69,7 +69,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [ ] **M-AUTOPILOT.13 — Prove merging, commenting, email and built-in commands work unattended** (T-207)
 - [x] **M-AUTOPILOT.14 — Hooks that enforce the shift's time limits** (T-208)
 - [x] **M-AUTOPILOT.15 — Enforce Alex's must-approve list in CI** (T-209)
-- [ ] **M-AUTOPILOT.16 — Run CI guards from develop's copy** (T-210)
+- [x] **M-AUTOPILOT.16 — Run CI guards from develop's copy** (T-210)
 - [x] **M-AUTOPILOT.17 — MCP contract test for stdio and HTTP** (T-211)
 - [ ] **M-AUTOPILOT.18 — One changelog and one notes file per ticket** (T-212)
 - [x] **M-AUTOPILOT.19 — Stop the ledger pushing to develop with [skip ci]** (T-213)
