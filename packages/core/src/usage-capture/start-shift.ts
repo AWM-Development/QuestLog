@@ -47,7 +47,10 @@ function limitsAt(projectDir: string, at: Date) {
 
 function write(path: string, shift: ShiftFile): void {
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(`${path}.${process.pid}`, `${JSON.stringify(shift, null, 2)}\n`);
+	writeFileSync(
+		`${path}.${process.pid}`,
+		`${JSON.stringify(shift, null, 2)}\n`,
+	);
 	renameSync(`${path}.${process.pid}`, path);
 }
 

@@ -163,11 +163,14 @@ describe("add-ticket", () => {
 		expect(readShiftFile(shiftPath()).ticketsStarted).toEqual(["T-7"]);
 	});
 
-	it.each([[["add-ticket", "seven"]], [["add-ticket"]]])("refuses %j", (args) => {
-		run(["start"]);
-		expect(run(args)).toBe(1);
-		expect(readShiftFile(shiftPath()).ticketsStarted).toEqual([]);
-	});
+	it.each([[["add-ticket", "seven"]], [["add-ticket"]]])(
+		"refuses %j",
+		(args) => {
+			run(["start"]);
+			expect(run(args)).toBe(1);
+			expect(readShiftFile(shiftPath()).ticketsStarted).toEqual([]);
+		},
+	);
 
 	it("fails with no shift running", () => {
 		expect(run(["add-ticket", "T-7"])).toBe(1);
@@ -199,16 +202,16 @@ describe("scripts/start-shift.sh", () => {
 			join(root, "Docs/tickets/budget.json"),
 			join(origin, "Docs/tickets/budget.json"),
 		);
-		writeFileSync(
-			join(origin, "scripts/executor-env-preflight.sh"),
-			preflight,
-		);
+		writeFileSync(join(origin, "scripts/executor-env-preflight.sh"), preflight);
 		cpSync(
 			join(repo, "packages/core/src/usage-capture"),
 			join(origin, "packages/core/src/usage-capture"),
 			{ recursive: true },
 		);
-		writeFileSync(join(origin, "packages/core/package.json"), '{"type":"module"}');
+		writeFileSync(
+			join(origin, "packages/core/package.json"),
+			'{"type":"module"}',
+		);
 		writeFileSync(join(origin, ".gitignore"), "node_modules\ntmp/\n");
 		git(origin, "init", "-q", "-b", "develop");
 		git(origin, "add", "-A");

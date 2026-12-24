@@ -151,9 +151,7 @@ describe("eligibility", () => {
 
 	it("skips a merged ticket still in queue/ and lists it for the move", () => {
 		const result = pick([ticket(2)], {
-			prs: [
-				pr(4, "chore/m-x/t-2-slug", { state: "closed", mergedAt: "2026" }),
-			],
+			prs: [pr(4, "chore/m-x/t-2-slug", { state: "closed", mergedAt: "2026" })],
 		});
 		expect(reason(result, "T-2")).toContain("merged (PR #4)");
 		expect(result.toClose).toEqual(["T-2 (PR #4)"]);
@@ -198,9 +196,9 @@ describe("unfinished work", () => {
 		expect(reason(pick([ticket(2)], { prs }), "T-2")).toContain(
 			"closed without merge",
 		);
-		expect(
-			picked(pick([ticket(2)], { prs, named: new Set(["T-2"]) })),
-		).toEqual(["T-2"]);
+		expect(picked(pick([ticket(2)], { prs, named: new Set(["T-2"]) }))).toEqual(
+			["T-2"],
+		);
 	});
 });
 
@@ -274,9 +272,10 @@ describe("shared files", () => {
 			"Docs/AUTOPILOT_MANDATE.md § 4",
 			"Docs/mockups/x/index.html",
 		];
-		expect(
-			picked(pick([ticket(1, { files }), ticket(2, { files })])),
-		).toEqual(["T-1", "T-2"]);
+		expect(picked(pick([ticket(1, { files }), ticket(2, { files })]))).toEqual([
+			"T-1",
+			"T-2",
+		]);
 	});
 });
 
@@ -311,12 +310,10 @@ describe("P0 and self-filed", () => {
 	});
 
 	it("never runs a self-filed P0", () => {
-		const tickets = [
-			ticket(1, { priority: "P0", extra: "Self-filed: bug" }),
-		];
-		expect(
-			reason(pick(tickets, { named: new Set(["T-1"]) }), "T-1"),
-		).toContain("never P0");
+		const tickets = [ticket(1, { priority: "P0", extra: "Self-filed: bug" })];
+		expect(reason(pick(tickets, { named: new Set(["T-1"]) }), "T-1")).toContain(
+			"never P0",
+		);
 	});
 
 	it("takes one self-filed cleanup in four, counting those already started", () => {
@@ -409,9 +406,7 @@ describe("the CLI", () => {
 		expect(code).toBe(0);
 		expect(out).toContain("pick  T-1  P1  sonnet  title 1");
 		expect(out).toContain("plan: none yet");
-		expect(out).toContain(
-			"skip  T-2  branch feat/m-x/t-2-slug has no open PR",
-		);
+		expect(out).toContain("skip  T-2  branch feat/m-x/t-2-slug has no open PR");
 	});
 
 	it("fails, picking nothing, when GitHub can't be read", () => {

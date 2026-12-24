@@ -69,8 +69,7 @@ export interface PickResult {
 
 const field = (content: string, name: string) =>
 	content.match(new RegExp(`^${name}:\\s*([\\w-]+)`, "m"))?.[1];
-const priority = ({ content }: TicketDoc) =>
-	field(content, "Priority") ?? "P1";
+const priority = ({ content }: TicketDoc) => field(content, "Priority") ?? "P1";
 const isCleanup = (ticket: TicketDoc) =>
 	field(ticket.content, "Self-filed") === "cleanup";
 const number = (id: string) => Number(id.slice(2));
@@ -121,8 +120,7 @@ export function pickTickets(input: PickInput): PickResult {
 		const id = branch.match(TICKET_BRANCH_RE)?.[1];
 		return id === undefined ? undefined : `T-${id}`;
 	};
-	const branchOf = (t: TicketDoc) =>
-		t.content.match(/^Branch:\s*(\S+)/m)?.[1];
+	const branchOf = (t: TicketDoc) => t.content.match(/^Branch:\s*(\S+)/m)?.[1];
 	const isFor = (branch: string, t: TicketDoc) =>
 		headId(branch) === t.id || branch === branchOf(t);
 
@@ -134,8 +132,7 @@ export function pickTickets(input: PickInput): PickResult {
 	]);
 	const openFor = (t: TicketDoc) =>
 		open.find(
-			(pr) =>
-				isFor(pr.head, t) || new RegExp(`^${t.id}\\b`).test(pr.title),
+			(pr) => isFor(pr.head, t) || new RegExp(`^${t.id}\\b`).test(pr.title),
 		);
 	const claimedBranch = (t: TicketDoc) =>
 		input.branches.find((branch) => isFor(branch, t));
@@ -312,7 +309,11 @@ export function realDeps(repoRoot: string): (ref: string) => Repo {
 				),
 			branchFiles: (branch) => {
 				run("git", ["fetch", "-q", "origin", branch]);
-				return run("git", ["diff", "--name-only", "origin/develop...FETCH_HEAD"]);
+				return run("git", [
+					"diff",
+					"--name-only",
+					"origin/develop...FETCH_HEAD",
+				]);
 			},
 		};
 	};

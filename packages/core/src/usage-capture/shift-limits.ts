@@ -467,7 +467,8 @@ function isHandoverRequest(args: string[]): boolean {
 	const paths: string[] = [];
 	let method: string | undefined;
 	for (let i = 0; i < args.length; i++) {
-		const [, flag, inline] = /^(--[\w-]+|-\w)(?:=(.*))?$/.exec(args[i] ?? "") ?? [];
+		const [, flag, inline] =
+			/^(--[\w-]+|-\w)(?:=(.*))?$/.exec(args[i] ?? "") ?? [];
 		if (flag === undefined) {
 			paths.push(args[i] ?? "");
 			continue;
