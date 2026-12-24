@@ -1,0 +1,34 @@
+name: Check out the base branch's guards
+description: >-
+  Puts the base branch's copy of the repo outside the workspace, installs what
+  its guards need, and exports its path as GUARD_BASE_DIR. The job checks out
+  the PR first; run guards with run-guard.sh beside this file. Why:
+  Docs/IMPLEMENTATION_NOTES.md § T-210.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v5
+      with:
+        ref: ${{ github.base_ref }}
+        path: .guard-base
+        persist-credentials: false
+
+    - uses: pnpm/action-setup@v5
+      with:
+        package_json_file: .guard-base/package.json
+
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 20
+        cache: pnpm
+        cache-dependency-path: .guard-base/pnpm-lock.yaml
+
+    - name: Install the base copy's guard dependencies
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/guard-base"
+        mv "$GITHUB_WORKSPACE/.guard-base" "$dir"
+        cd "$dir"
+        pnpm install --frozen-lockfile --filter "@questlog/ci..."
+        echo "GUARD_BASE_DIR=$dir" >> "$GITHUB_ENV"

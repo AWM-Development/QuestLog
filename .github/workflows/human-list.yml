@@ -24,9 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup-repo
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/checkout-guard-base
 
       - name: "Human-list guard — PRs on Alex's must-approve list need his label"
         env:
@@ -37,4 +37,4 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           GH_TOKEN: ${{ github.token }}
-        run: scripts/ci-human-list-guard.sh "origin/$BASE_BRANCH" "$BASE_BRANCH"
+        run: .github/actions/checkout-guard-base/run-guard.sh human-list

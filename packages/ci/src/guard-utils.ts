@@ -7,8 +7,10 @@ import { join } from "node:path";
 
 // pnpm --filter shifts cwd off the repo root; every guard resolves paths
 // against this instead. Full rationale: Docs/IMPLEMENTATION_NOTES.md:1010.
+// GUARD_REPO_ROOT names the repo to judge when the guard code is another copy.
 export function resolveRepoRoot(): string {
 	return execFileSync("git", ["rev-parse", "--show-toplevel"], {
+		cwd: process.env.GUARD_REPO_ROOT || undefined,
 		encoding: "utf-8",
 	}).trim();
 }

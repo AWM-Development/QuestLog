@@ -139,6 +139,10 @@ const FACTORY_PATHS: RegExp[] = [
 	/^\.github\//,
 	/^\.claude\/(?!rules\/)/,
 	/^packages\/ci\//,
+	// The MCP contract tests. The snapshot is left out: the contract check
+	// itself judges what changes in it.
+	/^packages\/mcp\/src\/contract\/(?!tools\.snapshot\.json$)/,
+	/^apps\/mcp-stdio\/src\/contract\.test\.ts$/,
 	/^scripts\/(ci-|.*(shift|budget))/,
 	/^scripts\/(db-readiness|test-db-names|hook-timing)\.sh$/,
 	/^turbo\.json$/,
@@ -196,8 +200,10 @@ function wiringMatches(
 		}));
 }
 
-// Dependency edits in the root package.json merge on their own; scripts run CI.
-function rootScriptsMatches(
+// Dependency edits in these package.json files merge on their own; scripts run CI.
+const SCRIPTS_PACKAGE_RE = /^(packages\/[^/]+\/)?package\.json$/;
+
+function scriptsMatches(
 	changed: ChangedFile[],
 	deps: HumanListDeps,
 ): RuleMatch[] {
@@ -208,11 +214,13 @@ function rootScriptsMatches(
 			return null;
 		}
 	};
-	const file = "package.json";
-	if (!changed.some((f) => f.path === file)) return [];
-	const head = scripts(deps.readFile(file));
-	if (head !== null && head === scripts(deps.readBaseFile(file))) return [];
-	return [{ rule: "factory-controls", file, detail: '"scripts" changed' }];
+	return changed
+		.filter((f) => SCRIPTS_PACKAGE_RE.test(f.path))
+		.flatMap(({ path: file }): RuleMatch[] => {
+			const head = scripts(deps.readFile(file));
+			if (head !== null && head === scripts(deps.readBaseFile(file))) return [];
+			return [{ rule: "factory-controls", file, detail: '"scripts" changed' }];
+		});
 }
 
 // Compared across all changed files, so moving a tool between files is fine.
@@ -333,7 +341,7 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 		...mcpMatches(changed, deps),
 		...deps.mcpContractBreakingChanges(),
 		...pathMatches(changed, "factory-controls", FACTORY_PATHS),
-		...rootScriptsMatches(changed, deps),
+		...scriptsMatches(changed, deps),
 		...p0Matches(changed, deps),
 	];
 	if (matches.length === 0 || !deps.labels.includes(APPROVAL_LABEL)) {

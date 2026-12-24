@@ -3,12 +3,13 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	gitChangedFiles,
 	readFileAtRef,
@@ -17,6 +18,19 @@ import {
 } from "./guard-utils.js";
 
 describe("resolveRepoRoot", () => {
+	afterEach(() => vi.unstubAllEnvs());
+
+	it("returns the repo named by GUARD_REPO_ROOT, not the one it runs in", () => {
+		const target = mkdtempSync(join(tmpdir(), "guard-target-"));
+		try {
+			execFileSync("git", ["init", "-q"], { cwd: target });
+			vi.stubEnv("GUARD_REPO_ROOT", target);
+			expect(resolveRepoRoot()).toBe(realpathSync(target));
+		} finally {
+			rmSync(target, { recursive: true, force: true });
+		}
+	});
+
 	it("returns this repo's real root", () => {
 		const root = resolveRepoRoot();
 		expect(existsSync(join(root, "pnpm-workspace.yaml"))).toBe(true);

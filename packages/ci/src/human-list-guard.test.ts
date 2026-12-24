@@ -278,22 +278,36 @@ describe("factory controls rule", () => {
 		"scripts/db-readiness.sh",
 		"scripts/test-db-names.sh",
 		"scripts/hook-timing.sh",
+		"packages/mcp/src/contract/snapshot.ts",
+		"packages/mcp/src/contract/contract.test.ts",
+		"apps/mcp-stdio/src/contract.test.ts",
 	])("matches %s", (path) => {
 		expect(rules(deps([modified(path)]))).toEqual(["factory-controls"]);
 	});
+
+	it("passes a regenerated contract snapshot", () => {
+		const path = "packages/mcp/src/contract/tools.snapshot.json";
+		expect(rules(deps([modified(path)]))).toEqual([]);
+	});
 });
 
-describe("root package.json", () => {
+describe("package.json scripts", () => {
 	const pkg = (test: string, dep: string) =>
 		JSON.stringify({ scripts: { test }, devDependencies: { turbo: dep } });
-	const change = (base: string, head: string) =>
+	const change = (base: string, head: string, file = "package.json") =>
 		rules(
-			deps(
-				[modified("package.json")],
-				{ "package.json": head },
-				{ readBaseFile: () => base },
-			),
+			deps([modified(file)], { [file]: head }, { readBaseFile: () => base }),
 		);
+
+	it("matches a workspace package's scripts change, not its dependencies", () => {
+		const file = "packages/mcp/package.json";
+		expect(change(pkg("vitest run", "1"), pkg("true", "1"), file)).toEqual([
+			"factory-controls",
+		]);
+		expect(
+			change(pkg("vitest run", "1"), pkg("vitest run", "2"), file),
+		).toEqual([]);
+	});
 
 	it("matches a scripts change", () => {
 		expect(change(pkg("turbo test", "1"), pkg("true", "1"))).toEqual([
