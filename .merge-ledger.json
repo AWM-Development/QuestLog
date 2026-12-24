@@ -444,6 +444,12 @@
     "mergedAt": "2026-12-24T16:21:34Z"
   },
   {
+    "ticketId": "T-216",
+    "prNumber": 349,
+    "branch": "feat/m-autopilot/t-216-patterns-doc",
+    "mergedAt": "2026-12-24T16:44:23Z"
+  },
+  {
     "ticketId": "T-227",
     "prNumber": 347,
     "branch": "fix/m-bug/t-227-database-readiness-check",
