@@ -75,6 +75,15 @@ describe("/trpc bearer token", () => {
 		expect(response.statusCode).toBe(401);
 	});
 
+	it("rejects a batch long enough to reach the path length limit", async () => {
+		const path = Array(100).fill("comment.list").join(",");
+		const response = await app.inject({
+			method: "GET",
+			url: `/trpc/${path}?batch=1`,
+		});
+		expect(response.statusCode).toBe(401);
+	});
+
 	it("does not run the procedure behind a rejected call", async () => {
 		const chat = vi.spyOn(conversationService, "chat");
 		const name = `rejected-${crypto.randomUUID()}`;
