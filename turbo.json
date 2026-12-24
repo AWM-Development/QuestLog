@@ -16,6 +16,16 @@
       "passThroughEnv": ["QUESTLOG_PG_PORT"],
       "dependsOn": ["@questlog/observability#test"]
     },
+    "@questlog/ci#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/.claude/hooks/**",
+        "$TURBO_ROOT$/.claude/settings.json",
+        "$TURBO_ROOT$/docker-compose.yml",
+        "$TURBO_ROOT$/packages/core/src/db/migrate.ts"
+      ]
+    },
     "test:e2e": {
       "cache": false,
       "passThroughEnv": ["ANTHROPIC_API_KEY", "VOYAGE_API_KEY", "QUESTLOG_PG_PORT"]

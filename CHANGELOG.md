@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added — T-192
+
+- **Cloud executor environment preflight.** New `scripts/executor-env-preflight.sh` checks `node_modules`/`pnpm`, Postgres, that every test database exists and has at least one applied migration (not that all are applied), the pgvector version against the pinned one, git-remote reachability and free disk, printing `ENV_OK` or a single `ENV_UNHEALTHY: <class>: <detail>` line; `EXECUTOR_ROUTINE.md` Step 0 runs it and stops before claiming any ticket on failure. The three `SessionStart` hooks now end with `<script>: completed in <N>s`, and `EXECUTOR_ROUTINE.md` documents the manual caching re-test for re-enabling the paused cloud routine.
+
 ### Added — T-058
 
 - **Observability dashboard: Log view + comments.** New `/log` route on `apps/observability-dashboard` (T-057's app shell): a reverse-chronological ticket-run feed fetched from `observability.feed` (T-054) joined client-side against `observability.trends` for each ticket's cost/tokens/tier, since neither read endpoint's shape changed for this ticket. Each entry shows outcome and reviewer-verdict badges, a one-line summary, an always-visible "Efficiency notes" aside, and cost/tokens, and expands (`<details>`, matching the mockup) into the full report — test evidence, exit-condition checks, the reviewer's verbatim verdict, and efficiency notes (including the retry log), all extracted from the report's markdown via a new `features/log/utils/parseReport.ts`. A blocked entry renders with distinct styling and swaps in the blocked-report shape (what was attempted, why it stopped) plus an "Exact question for Alex" callout, open by default. A functional outcome filter (all/shipped/blocked) narrows the rendered list against the fetched data. Every entry carries a comment thread (T-059's `comment.list`/`comment.add` endpoints) — existing comments plus an add-comment form that appends the new comment on success without a full page reload. Alex-authored comments only for v1; agent-authored comments remain deferred. Completes `M-OBS.5`.

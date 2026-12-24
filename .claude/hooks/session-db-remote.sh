@@ -16,8 +16,11 @@ set -euo pipefail
 
 cd "$CLAUDE_PROJECT_DIR"
 
+source "$CLAUDE_PROJECT_DIR/scripts/hook-timing.sh"
+hook_timing_install session-db-remote.sh
+
 if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
-  exit 0
+  hook_exit_ok
 fi
 
 # Canonical DB name list + the shared "is this database actually ready"
@@ -190,3 +193,5 @@ fi
 pgvector_version=$(sudo -u postgres psql -p "$PGPORT" -d "$TEST_DB_NAME_DEV" -tAc \
   "SELECT extversion FROM pg_extension WHERE extname='vector'")
 echo "session-db-remote.sh: remote sandbox DB provisioned OK — pgvector ${pgvector_version}, ${#TEST_DB_NAMES[@]} database(s) migrated"
+
+hook_exit_ok
