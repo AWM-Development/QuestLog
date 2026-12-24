@@ -24,6 +24,7 @@ import {
 import {
 	type ShiftFile,
 	findShiftFile,
+	noteStartedShift,
 	primaryCheckout,
 	readShiftFile,
 } from "./shift-file.js";
@@ -78,6 +79,12 @@ function start(options: Options): string[] {
 	};
 	const verdict = evaluateBudget({ ...options, shift });
 	if (!verdict.ok) throw new Error(verdict.line);
+	noteStartedShift(options.claudeHomeDir, {
+		shiftId: shift.shiftId,
+		root: primaryCheckout(projectDir),
+		startedAt: shift.startedAt,
+		deadline: shift.deadline,
+	});
 	write(path, shift);
 	return [
 		`SHIFT_STARTED ${shift.shiftId} mode ${shift.mode}, deadline ${shift.deadline}`,

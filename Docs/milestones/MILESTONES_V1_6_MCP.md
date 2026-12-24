@@ -79,7 +79,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [x] **M-AUTOPILOT.23 — REVIEW.md, a slimmer reviewer, and the fix and merge loop** (T-218)
 - [x] **M-AUTOPILOT.24 — Ticket plan format, Haiku option and one-page strategy docs** (T-219)
 - [x] **M-AUTOPILOT.25 — Orchestrator routine and agents** (T-220)
-- [ ] **M-AUTOPILOT.26 — Shift record and emailed morning report** (T-221)
+- [x] **M-AUTOPILOT.26 — Shift record and emailed morning report** (T-221)
 - [x] **M-AUTOPILOT.27 — The health check says which commit is running** (T-228)
 - [ ] **M-AUTOPILOT.28 — Agents merge only through the merge script** (T-229)
 - [ ] **M-AUTOPILOT.29 — Clean up the known drift in PATTERNS.md** (T-232)

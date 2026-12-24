@@ -25,7 +25,7 @@ The closing bookkeeping (milestone checkbox, changelog, notes, report, the move 
 
 ## Output
 
-Each finding: blocking or note, `file:line`, what is wrong, and how you know. End with exactly one verdict line:
+Each finding: blocking or note, `file:line`, what is wrong, and how you know. With a PR number, the line before the verdict is `Reviewed commit: <full head SHA>`: the morning report offers a PR for merging only when the verdict names its head. End with exactly one verdict line:
 
 - `PASS`: nothing to report.
 - `PASS-WITH-NOTES`: notes only.

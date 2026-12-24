@@ -557,6 +557,34 @@ describe("P0 rule, by the ticket on the base branch", () => {
 		expect(rules(deps([code], {}, overrides))).toEqual(["p0-ticket"]);
 	});
 
+	it.each([
+		"T-184",
+		"t184",
+		"t-184_x",
+		"feat(T-184): x",
+		"T-184 — x",
+		"T-001 then T-184",
+	])("finds a P0 ticket written %j in the title or branch", (name) => {
+		const base = {
+			baseTickets: (id: string) =>
+				id === "T-184" ? [{ path: "t.md", content: "Priority: P0\n" }] : [],
+		};
+		for (const where of [{ prTitle: name }, { headBranch: `claude/${name}` }]) {
+			expect(rules(deps([code], {}, { ...base, ...where }))).toEqual([
+				"p0-ticket",
+			]);
+		}
+	});
+
+	it.each(["gpt-184 support", "T-1840: x", "part184"])(
+		"reads no ticket in %j",
+		(prTitle) => {
+			const baseTickets = (id: string) =>
+				id === "T-184" ? [{ path: "t.md", content: "Priority: P0\n" }] : [];
+			expect(rules(deps([code], {}, { prTitle, baseTickets }))).toEqual([]);
+		},
+	);
+
 	it("passes a P1 ticket, and a P0 branch that changes only docs", () => {
 		expect(
 			rules(deps([code], {}, { ...branch, ...onBase("Priority: P1\n") })),

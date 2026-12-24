@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readShiftFile } from "./shift-file.js";
+import { formatRecord } from "./shift-record.js";
 import { runShiftCli } from "./start-shift.js";
 
 const repo = resolve(__dirname, "../../../..");
@@ -62,6 +63,16 @@ const run = (
 const shiftPath = () => join(root, "tmp/shift.json");
 
 describe("start", () => {
+	it("still counts a shift whose unmerged record was deleted", () => {
+		const first = new Date("2026-12-24T01:00:00Z");
+		const second = new Date("2026-12-24T12:00:00Z");
+		expect(run(["start"], { now: first })).toBe(0);
+		expect(run(["start"], { now: second })).toBe(0);
+
+		expect(run(["start"], { now: NOW })).toBe(1);
+		expect(lines.join("\n")).toContain("already ran 2 shifts");
+	});
+
 	it("writes a 120 minute shift file for this session", () => {
 		expect(run(["start"])).toBe(0);
 		const shift = readShiftFile(shiftPath());
@@ -97,14 +108,28 @@ describe("start", () => {
 	});
 
 	it("refuses when the budget says stop", () => {
-		const reports = join(root, "Docs/tickets/cost-reports");
-		mkdirSync(reports);
+		const records = join(root, "Docs/tickets/shift-records");
+		mkdirSync(records);
 		writeFileSync(
-			join(reports, "T-1.usage.json"),
-			JSON.stringify({
-				shift_id: "earlier",
-				captured_at: "2026-12-24T21:00:00Z",
-			}),
+			join(records, "2026-12-24-earlier.md"),
+			formatRecord(
+				{
+					shiftId: "earlier",
+					sessionId: "other",
+					mode: "trial",
+					started: true,
+					startedAt: "2026-12-24T20:00:00Z",
+					endedAt: "2026-12-24T21:00:00Z",
+					spentUsd: 1,
+					capUsd: 15,
+					tickets: [],
+					mergeOrder: [],
+					reverts: [],
+					securityFinding: false,
+					stopReason: "done",
+				},
+				"",
+			),
 		);
 		expect(run(["start"])).toBe(1);
 		expect(existsSync(shiftPath())).toBe(false);

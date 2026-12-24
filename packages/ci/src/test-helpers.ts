@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { type CheckRun, EXPECTED_CHECKS } from "./merge-pr.js";
+import type { PullDetails } from "./pulls.js";
 
 /** A throwaway repo. `commit` writes the files (null deletes one) and returns the commit's sha. */
 export function gitFixture() {
@@ -31,3 +33,39 @@ export function gitFixture() {
 		remove: () => rmSync(dir, { recursive: true, force: true }),
 	};
 }
+
+/** An open PR into develop by Alex, with whatever a test changes. */
+export function pull(
+	fields: Partial<PullDetails> & { number: number },
+): PullDetails {
+	return {
+		title: `T-000: pr ${fields.number}`,
+		head: "feat/m/x",
+		base: "develop",
+		state: "open",
+		mergedAt: null,
+		sameRepo: true,
+		draft: false,
+		author: "alex",
+		createdAt: "2026-12-24T09:05:00Z",
+		sha: `sha${fields.number}`,
+		url: `https://github.com/o/r/pull/${fields.number}`,
+		...fields,
+	};
+}
+
+/** Every job CI runs on a PR, green but for those named. */
+export function checkRuns(changes: Record<string, string> = {}): CheckRun[] {
+	return EXPECTED_CHECKS.map((name) => ({
+		name,
+		status: "completed",
+		conclusion: changes[name] ?? "success",
+		app: { slug: "github-actions" },
+	}));
+}
+
+/** The reviewer's comment on a commit (.claude/agents/reviewer.md). */
+export const verdict = (sha: string, word = "PASS") => ({
+	author: "alex",
+	body: `Findings.\n\nReviewed commit: ${sha}\n${word}\n`,
+});

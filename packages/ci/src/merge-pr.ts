@@ -30,6 +30,7 @@ export interface PullRequest {
 	base: { ref: string; repo: { full_name: string } };
 	head: { sha: string; ref: string; repo: { full_name: string } | null };
 	labels: { name: string }[];
+	title: string;
 }
 
 export interface CheckRun {
@@ -93,7 +94,7 @@ const skippedExtra = (r: CheckRun) =>
 
 // Every run counts: one name can have a run from each PR on the commit. A re-run
 // stays in its own suite, where `filter=latest` leaves out the earlier attempt.
-function checkState(runs: CheckRun[]) {
+export function checkState(runs: CheckRun[]) {
 	const counted = runs.filter(
 		(r) =>
 			r.app?.slug === "github-actions" && !redoneHere(r) && !skippedExtra(r),
@@ -241,6 +242,8 @@ function realDeps(number: string, sha: string, workDir: string): MergeDeps {
 						BASE_BRANCH: "develop",
 						PR_LABELS: JSON.stringify(pr.labels.map((l) => l.name)),
 						PR_NUMBER: number,
+						// A claude/* branch names its ticket only here.
+						PR_TITLE: pr.title,
 						HEAD_SHA: sha,
 						HEAD_REF: pr.head.ref,
 						HEAD_REPO: pr.head.repo?.full_name ?? "",

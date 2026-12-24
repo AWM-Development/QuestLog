@@ -23,7 +23,7 @@ Read-only report. This command never commits, pushes, promotes, or mutates any t
      - No `(T-###)` tag at all → **"unticketed"**.
      Report a corrected "N tasks actually remaining" count (excluding shipped/parked) alongside the raw per-checkbox count, so the drift itself is visible. If every task in every in-progress doc is checked off, say so explicitly rather than showing an empty list.
 
-5. **Open PRs awaiting review** — the "open PRs into develop" call in `Docs/tickets/COMMANDS.md` § "GitHub calls". For each, resolve the ticket id from its branch/title (`feat/<group>/t-###-<slug>`), read that ticket's `Priority:` and a one-line scope summary. Alex or the reviewer agent can merge these (`AGENTS.md`); those on the must-approve list (`Docs/AUTOPILOT_MANDATE.md` § 6) are Alex's alone.
+5. **Open PRs** — run `bash scripts/morning-facts.sh` and take `needsYou.pullRequests` (with what each waits for) and `unfinished` (with its `state`). A null `title` is someone else's PR: don't look it up. For a ticket PR (`T-###` in the title), add the ticket's `Priority:`.
 
 6. **Full backlog snapshot** — every ticket currently in `Docs/tickets/queue/`, `Docs/tickets/backlog/`, and `Docs/tickets/in-progress/` (including the ones already surfaced above — this section is the complete picture, not just the leftovers), sorted by priority tier, then ticket id. For each: ticket id, one-line summary (first sentence of Scope, or the title if Scope is long-form prose), `Priority:` tier, and its `Blocked on:`/`Gated on:` state (name what it's waiting on, or "none").
 
@@ -76,11 +76,11 @@ Read-only report. This command never commits, pushes, promotes, or mutates any t
 
 ## 🔍 Open PRs Awaiting Review
 
-| Ticket | PR | Priority | Summary |
-|---|---|---|---|
-| T-### | [#<n>](<url>) `<branch>` | P# | <one-line summary> |
+| Ticket | PR | Priority | Summary | Waiting for |
+|---|---|---|---|---|
+| T-### | [#<n>](<url>) | P# | <one-line summary> | <`waiting` or `state`> |
 
-*<N> open PRs. Must-approve ones wait for you.*
+*<N> open PRs.*
 
 (If none: "No open PRs against `develop` right now.")
 
