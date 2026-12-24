@@ -522,6 +522,12 @@
     "mergedAt": "2026-12-24T21:04:34Z"
   },
   {
+    "ticketId": "T-221",
+    "prNumber": 368,
+    "branch": "feat/m-autopilot/t-221-shift-record-and-morning-email",
+    "mergedAt": "2026-12-24T21:52:49Z"
+  },
+  {
     "ticketId": "T-225",
     "prNumber": 355,
     "branch": "feat/m-autopilot/t-225-cloud-setup-script",
