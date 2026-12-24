@@ -1,0 +1,67 @@
+#!/bin/bash
+# The night shift's one script (Docs/tickets/EXECUTOR_ROUTINE.md).
+#   start-shift.sh                          preflight, budget check, write tmp/shift.json
+#   start-shift.sh --dry-run [pick options] mode, limits, picks and skips; changes no file
+#   start-shift.sh --pick [pick options]    picks and skips for the running shift
+#   start-shift.sh --ticket-started T-###   after that ticket's implementer launched
+# Pick options: --ref <git ref>, --named T-### (Alex named it), --only T-###.
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$root" || exit 2
+
+# Not through pnpm, which would add its own output and replace the exit code.
+shift_cli() {
+	packages/core/node_modules/.bin/tsx packages/core/src/usage-capture/start-shift.ts "$@"
+}
+
+pick() {
+	local room left cap started
+	room="$(shift_cli room)" || {
+		echo "$room"
+		return 1
+	}
+	read -r left cap started <<<"$room"
+	packages/ci/node_modules/.bin/tsx packages/ci/src/pick-tickets.ts \
+		--room "$left" --cap "$cap" --started "$started" "$@"
+}
+
+refuse() {
+	echo "SHIFT_NOT_STARTED: $1"
+	exit 1
+}
+
+# What enforces the limits runs from this checkout, so it must be develop's.
+CONTROLS=(.claude/settings.json .claude/hooks scripts Docs/tickets/budget.json
+	packages/core/src/usage-capture packages/ci/src)
+
+case "${1:-}" in
+"")
+	[ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ] ||
+		refuse "run this from the primary checkout, not a worktree"
+	git fetch -q origin develop || refuse "git fetch origin develop failed"
+	git diff --quiet origin/develop -- "${CONTROLS[@]}" ||
+		refuse "this checkout's hooks, scripts or budget differs from origin/develop: update it first"
+	preflight="$(bash scripts/executor-env-preflight.sh)" || refuse "$preflight"
+	echo "$preflight"
+	shift_cli start
+	;;
+--dry-run)
+	shift
+	git fetch -q origin develop || refuse "git fetch origin develop failed"
+	shift_cli describe || exit 1
+	pick "$@"
+	;;
+--pick)
+	shift
+	git fetch -q origin develop || exit 1
+	pick "$@"
+	;;
+--ticket-started)
+	shift_cli add-ticket "${2:-}"
+	;;
+*)
+	echo "Usage: start-shift.sh [--dry-run | --pick | --ticket-started T-###]" >&2
+	exit 2
+	;;
+esac

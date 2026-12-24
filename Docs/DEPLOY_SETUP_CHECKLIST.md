@@ -69,3 +69,13 @@ Resolved decisions this checklist assumes (see `Docs/DEPLOY_READINESS.md` §2 fo
 ## 5. Local `apps/mcp-stdio` client — unaffected by any of the above
 
 - [ ] Nothing to do here. Per `Docs/DEPLOY_READINESS.md` §0/§2.2, `apps/mcp-stdio` stays stdio-only, spawned locally by Claude Desktop, pointed at whichever `DATABASE_URL`/API keys Alex puts in its own config (`apps/mcp-stdio/README.md`) — unaffected by the Fly/Neon setup above unless Alex chooses to point his local MCP client at the hosted dev or prod database instead of his local docker-compose Postgres, which is an existing, already-documented config choice, not a new one this ticket introduces.
+
+## Cloud environment for the night shift (Alex only)
+
+The environment's **Setup script** field holds:
+
+```
+cd "$(git rev-parse --show-toplevel 2>/dev/null || echo /home/user/QuestLog)" && bash scripts/cloud-setup.sh --setup || true
+```
+
+Also allow `cdn.playwright.dev`. To test caching (paused since `G-035`), start two sessions a few minutes apart: both must print `cloud-setup: ran at setup at` with the same time. Anything else, leave the trigger off and copy both lines into `Docs/implementation-notes.d/T-192.md`. `FAILED` in the hook output means an install failed; a cached environment keeps it until the setup field is edited.

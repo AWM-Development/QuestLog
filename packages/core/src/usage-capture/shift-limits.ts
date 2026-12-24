@@ -458,6 +458,69 @@ const HANDOVER_GIT = new Set(
 	),
 );
 
+const REST_PATH_RE =
+	/^repos\/(\{owner\}\/\{repo\}|AWM-Development\/QuestLog)\/(pulls|pulls\/\d+|issues\/\d+\/comments)$/;
+
+/** All a read may carry. Any other flag, joined short ones included, could set the method or send a body. */
+const READ_FLAG_RE =
+	/^(-[iqt]|--(paginate|slurp|include|silent)|--(jq|template|cache)(=.*)?)$/;
+const TAKES_VALUE_RE = /^(-[qt]|--(jq|template|cache))$/;
+
+/** A `gh api` GET of one path. */
+function isPlainRead(args: string[]): boolean {
+	const paths: string[] = [];
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i] ?? "";
+		if (!arg.startsWith("-")) paths.push(arg);
+		else if (!READ_FLAG_RE.test(arg)) return false;
+		else if (TAKES_VALUE_RE.test(arg)) i++;
+	}
+	// GraphQL is a POST whatever the flags say.
+	return paths.length === 1 && paths[0] !== "graphql";
+}
+
+/** The writing `gh api` calls a handover needs, and nothing else: open a PR into develop, edit a PR's body, comment on a PR. */
+function isHandoverRequest(args: string[]): boolean {
+	const fields = new Map<string, string>();
+	const paths: string[] = [];
+	let method: string | undefined;
+	for (let i = 0; i < args.length; i++) {
+		const [, flag, inline] =
+			/^(--[\w-]+|-\w)(?:=(.*))?$/.exec(args[i] ?? "") ?? [];
+		if (flag === undefined) {
+			if (args[i]?.startsWith("-")) return false;
+			paths.push(args[i] ?? "");
+			continue;
+		}
+		const value = inline ?? args[++i] ?? "";
+		if (["-f", "-F", "--field", "--raw-field"].includes(flag)) {
+			const [key = "", ...rest] = value.split("=");
+			if (fields.has(key) || rest.length === 0) return false;
+			fields.set(key, rest.join("="));
+		} else if (flag === "-X" || flag === "--method") {
+			method = value;
+		} else if (flag !== "-q" && flag !== "--jq") {
+			return false;
+		}
+	}
+
+	const [path = "", ...others] = paths;
+	const kind = REST_PATH_RE.exec(path)?.[2];
+	if (kind === undefined || others.length > 0) return false;
+	const only = (...names: string[]) =>
+		[...fields.keys()].every((key) => names.includes(key));
+	if (kind === "pulls") {
+		return (
+			(method ?? "POST") === "POST" &&
+			fields.get("base") === "develop" &&
+			only("title", "head", "base", "body", "draft")
+		);
+	}
+	const expected = kind.startsWith("issues") ? "POST" : "PATCH";
+	const usual = expected === "POST" ? (method ?? "POST") : method;
+	return usual === expected && fields.has("body") && only("body");
+}
+
 /** Reading, pushing, handing over and writing the shift record; also committing while `saving`. */
 function allowedAfterDeadline(
 	words: string[],
@@ -486,9 +549,8 @@ function allowedAfterDeadline(
 	if (program === "gh") {
 		const [group, verb] = args;
 		if (group === "api") {
-			return !args.some((a) =>
-				/^(-X|-f|-F|--method|--input|--(raw-)?field)/.test(a),
-			);
+			const rest = args.slice(1);
+			return isPlainRead(rest) || isHandoverRequest(rest);
 		}
 		return (
 			["pr", "issue", "run", "auth"].includes(group ?? "") &&

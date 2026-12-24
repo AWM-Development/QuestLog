@@ -5,7 +5,7 @@ argument-hint: [T-### | PR number | branch name]
 
 Resolve the review target from `$ARGUMENTS` (may be empty):
 - Empty → the most recently opened PR with base branch `develop` (prefer the most recently created **open** PR; if none is open, fall back to the most recently updated closed one and say so).
-- A ticket id (`T-023`) → find its PR the same way `Docs/tickets/EXECUTOR_ROUTINE.md` Step 1 does: search `T-023 in:title` (state: all), base `develop`.
+- A ticket id (`T-023`) → find its PR: search `T-023 in:title` (state: all), base `develop`.
 - A bare number → treat it as a PR number directly.
 - Anything else → treat it as a head branch name and find the PR whose head matches it.
 
@@ -25,7 +25,7 @@ Then:
    ```
    This never touches the shared primary directory, so a concurrent session's uncommitted work there is never at risk (previously this stashed (`-u`) before checking out in place, which could sweep up a *different* session's uncommitted changes — see `Docs/IMPLEMENTATION_NOTES.md` § T-070). This is a read-only review — do not commit, push, or edit files as part of this command.
 2. Look for the ticket file this PR belongs to (`Docs/tickets/done/T-###-*.md` or `Docs/tickets/blocked/T-###-*.md`) and its report (`Docs/tickets/reports/T-###-*.md`). If neither exists — this PR isn't ticket-shaped — say so and use the PR description/diff for section 1 instead.
-3. Look for a usage artifact at `Docs/tickets/cost-reports/T-###.usage.json` (produced by the executor's `Stop` hook per `Docs/tickets/done/T-046-executor-usage-capture-hook.md`, committed as part of Step 7 wrap-up). It may not exist — the hook only started capturing data going forward from when T-046 shipped, so PRs from before that (or non-ticket-shaped PRs) won't have one.
+3. Look for a usage artifact at `Docs/tickets/cost-reports/T-###.usage.json` (produced by the executor's `Stop` hook per `Docs/tickets/done/T-046-executor-usage-capture-hook.md`, committed with the ticket's wrap-up). It may not exist — the hook only started capturing data going forward from when T-046 shipped, so PRs from before that (or non-ticket-shaped PRs) won't have one.
 
 4. Resolve milestone context for the reviewed ticket. Skip this step entirely if the PR isn't ticket-shaped (step 2's existing branch) — section 3 below reads "N/A" in that case instead.
    - Read the ticket's `Milestone ref:` field (e.g. `M-MCP.1 (Docs/milestones/MILESTONES_V1_MCP.md)` — the exact format `Docs/tickets/TICKET_SPEC.md` specifies).
@@ -37,7 +37,7 @@ Then:
      - `backlog/` → show its `Blocked on:`/`Gated on:` state
      - No `(T-###)` tag at all → "unticketed"
      Include the same one-sentence stub extraction described above for each remaining task.
-   - Scan `Docs/tickets/backlog/` (same `origin/develop` git-show-only read every other step in this file already uses, never a working tree) for any ticket whose `Blocked on:` field names the reviewed ticket's own id. For each match, check whether every other id on that same `Blocked on:` line (if more than one) also has a file under `Docs/tickets/done/` — reusing `.claude/commands/lineup.md` Step 2's promotability check, scoped here to "is this specific merge what completes the set." List each newly-unblocked ticket with a one-sentence stub of its own scope (first sentence of its `Scope:` field).
+   - Scan `Docs/tickets/backlog/` (same `origin/develop` git-show-only read every other step in this file already uses, never a working tree) for any ticket whose `Blocked on:` field names the reviewed ticket's own id. For each match, check whether every other id on that same `Blocked on:` line (if more than one) also has a file under `Docs/tickets/done/` — to answer "is this specific merge what completes the set." List each newly-unblocked ticket with a one-sentence stub of its own scope (first sentence of its `Scope:` field).
 
 Reply with exactly five sections, in this order:
 

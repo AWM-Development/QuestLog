@@ -128,6 +128,27 @@ export function readFileAtRef(
 	}
 }
 
+/**
+ * A ticket's "P0" to "P2": "P1" when its header says nothing, null when what it
+ * says can't be read, so no caller takes an odd spelling for the default.
+ */
+export function ticketPriority(content: string): string | null {
+	const header = content.split(/^## (?![ \t]*priority)/im)[0] ?? "";
+	const lines = header.match(/^[ \t#>*_|-]*priority\b.*$/gim) ?? [];
+	const values = new Set(
+		lines.map((line) =>
+			line
+				.match(
+					/^[ \t>*_-]*priority[*_]*[ \t]*:[ \t*_]*(P[0-2])[*_]*\s*(#.*)?$/i,
+				)?.[1]
+				?.toUpperCase(),
+		),
+	);
+	if (values.size === 0) return "P1";
+	const [value] = values;
+	return values.size === 1 ? (value ?? null) : null;
+}
+
 export function gitMergeBase(repoRoot: string, baseRef: string): string {
 	return execFileSync("git", ["merge-base", baseRef, "HEAD"], {
 		cwd: repoRoot,

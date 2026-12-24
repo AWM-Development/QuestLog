@@ -79,7 +79,7 @@ if ! bash "$CLOUD_SETUP" --check; then
     fi
   fi
 fi
-# The line the re-test in EXECUTOR_ROUTINE.md reads.
+# The line the re-test in Docs/DEPLOY_SETUP_CHECKLIST.md reads.
 bash "$CLOUD_SETUP" --status "$installed"
 [ -z "$database_missing" ] || exit 1
 [ -z "$playwright_failed" ] || echo "session-db-remote.sh: continuing without Playwright"

@@ -32,6 +32,9 @@ function deps(
 		readFile: (path) => head[path] ?? null,
 		readBaseFile: () => null,
 		changedLines: () => [],
+		headBranch: "",
+		prTitle: "",
+		baseTickets: () => [],
 		linkedPaths: () => [],
 		mcpContractBreakingChanges: () => [],
 		headSha: "head",
@@ -513,6 +516,60 @@ describe("P0 rule", () => {
 		expect(p0([code, added(report)], { [report]: "Priority: P0\n" })).toEqual(
 			[],
 		);
+	});
+});
+
+describe("P0 rule, by the ticket on the base branch", () => {
+	const code = modified("apps/web/src/App.tsx");
+	const onBase = (content: string, path = "Docs/tickets/queue/T-999-x.md") => ({
+		baseTickets: (id: string) => (id === "T-999" ? [{ path, content }] : []),
+	});
+	const branch = { headBranch: "feat/m-x/t-999-slug" };
+
+	it.each([
+		"Docs/tickets/queue/T-999-x.md",
+		"Docs/tickets/backlog/T-999-x.md",
+		"Docs/tickets/done/T-999-x.md",
+	])("holds code on a P0 ticket's branch, filed at %s", (path) => {
+		const result = runHumanListGuard(
+			deps([code], {}, { ...branch, ...onBase("Priority: P0\n", path) }),
+		);
+		expect(result.matches).toEqual([
+			expect.objectContaining({ rule: "p0-ticket", file: path }),
+		]);
+	});
+
+	it.each(["**Priority:** P0\n", "Priority: p0\n", "Priority: urgent\n"])(
+		"holds it when the ticket says %j",
+		(content) => {
+			expect(
+				rules(deps([code], {}, { ...branch, ...onBase(content) })),
+			).toEqual(["p0-ticket"]);
+		},
+	);
+
+	it("finds the ticket by title when the branch doesn't name it", () => {
+		const overrides = {
+			headBranch: "claude/abc",
+			prTitle: "T-999: thing",
+			...onBase("Priority: P0\n"),
+		};
+		expect(rules(deps([code], {}, overrides))).toEqual(["p0-ticket"]);
+	});
+
+	it("passes a P1 ticket, and a P0 branch that changes only docs", () => {
+		expect(
+			rules(deps([code], {}, { ...branch, ...onBase("Priority: P1\n") })),
+		).toEqual([]);
+		expect(
+			rules(
+				deps(
+					[modified("Docs/a.md")],
+					{},
+					{ ...branch, ...onBase("Priority: P0\n") },
+				),
+			),
+		).toEqual([]);
 	});
 });
 
