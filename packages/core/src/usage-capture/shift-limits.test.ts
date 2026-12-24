@@ -10,6 +10,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+// Spawns the real hook on every test.
+import "../../../ci/src/test-setup.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const repo = resolve(__dirname, "../../../..");

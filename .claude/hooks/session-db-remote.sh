@@ -130,15 +130,21 @@ remote_create_database() {
   sudo -u postgres psql -p "$PGPORT" -c "CREATE DATABASE $1 OWNER ${DB_USER}"
 }
 
+# A session opened inside a worktree provisions that lane's names.
+db_names=()
+for dbname in "${TEST_DB_NAMES[@]}"; do
+  db_names+=("$(lane_db_name "$dbname" "$CLAUDE_PROJECT_DIR")")
+done
+
 # Fast-path (T-125): skip the per-package db:migrate loop entirely when
-# every TEST_DB_NAMES database already satisfies the same criteria the
+# every lane database already satisfies the same criteria the
 # verification gate below checks anyway — a warm sandbox re-running this
 # hook shouldn't pay N `db:migrate` invocations' cost just to no-op every
 # time. Falls through to the unchanged loop on ANY unmet criterion (first
 # reason wins, remaining databases aren't checked), so a genuinely fresh or
 # partially-migrated database always still runs the full loop below.
 all_databases_ready=true
-for dbname in "${TEST_DB_NAMES[@]}"; do
+for dbname in "${db_names[@]}"; do
   if [ -n "$(db_readiness_issue remote_psql_query "$dbname")" ]; then
     all_databases_ready=false
     break
@@ -146,9 +152,9 @@ for dbname in "${TEST_DB_NAMES[@]}"; do
 done
 
 if [ "$all_databases_ready" = true ]; then
-  echo "session-db-remote.sh: fast-path — all ${#TEST_DB_NAMES[@]} database(s) already satisfy the verification gate's criteria, skipping per-package db:migrate loop"
+  echo "session-db-remote.sh: fast-path — all ${#db_names[@]} database(s) already satisfy the verification gate's criteria, skipping per-package db:migrate loop"
 else
-  for dbname in "${TEST_DB_NAMES[@]}"; do
+  for dbname in "${db_names[@]}"; do
     ensure_database_provisioned remote_psql_query remote_create_database \
       "postgresql://${DB_USER}:${DB_PASSWORD}@localhost:${PGPORT}/${dbname}" "$dbname"
   done
@@ -171,7 +177,7 @@ if ! pg_isready -h localhost -p "$PGPORT" -q; then
 fi
 
 if [ -z "$failed" ]; then
-  for dbname in "${TEST_DB_NAMES[@]}"; do
+  for dbname in "${db_names[@]}"; do
     issue="$(db_readiness_issue remote_psql_query "$dbname")"
     if [ -n "$issue" ]; then
       failed="$issue"
@@ -187,6 +193,6 @@ fi
 
 pgvector_version=$(sudo -u postgres psql -p "$PGPORT" -d "$TEST_DB_NAME_DEV" -tAc \
   "SELECT extversion FROM pg_extension WHERE extname='vector'")
-echo "session-db-remote.sh: remote sandbox DB provisioned OK — pgvector ${pgvector_version}, ${#TEST_DB_NAMES[@]} database(s) migrated"
+echo "session-db-remote.sh: remote sandbox DB provisioned OK — pgvector ${pgvector_version}, ${#db_names[@]} database(s) migrated"
 
 hook_exit_ok

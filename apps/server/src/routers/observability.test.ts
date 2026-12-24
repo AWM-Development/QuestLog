@@ -3,20 +3,12 @@ import { NotFoundError } from "@questlog/core/lib/errors.js";
 import { createMemoryStorage } from "@questlog/core/services/storage.service.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-// Mocked, not a real DB — this router's own connection
-// (../observability-db.js) shares a physical local Postgres database with
-// packages/observability's own test suite (questlog_test_observability),
-// and turbo runs every package's `test` task with no ordering between them
-// (turbo.json's `test` task has no `dependsOn`), so a real-DB router test
-// here races that suite's own truncate/insert calls (confirmed live: this
-// exact test failed intermittently under `scripts/run-tests-quiet.sh`'s
-// full run, passed every time in isolation). The router is deliberately
-// thin (no business logic — see backend.md), so mocking the service layer
-// here only exercises wiring: input validation, that the right service
-// function is called with the parsed input, and that its return value (or
-// thrown `NotFoundError`, mapped to tRPC's NOT_FOUND) passes through
-// untouched. The query logic itself is covered against a real DB in
-// packages/observability/src/services/query.service.test.ts.
+// Mocked, not a real DB. The router is deliberately thin (no business logic —
+// see backend.md), so mocking the service layer here only exercises wiring:
+// input validation, that the right service function is called with the parsed
+// input, and that its return value (or thrown `NotFoundError`, mapped to tRPC's
+// NOT_FOUND) passes through untouched. The query logic itself is covered against
+// a real DB in packages/observability/src/services/query.service.test.ts.
 vi.mock("@questlog/observability/services/query.service.js", () => ({
 	observabilityQueryService: {
 		getTicketRun: vi.fn(),

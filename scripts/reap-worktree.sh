@@ -1,8 +1,9 @@
 #!/bin/bash
 # Tears down a worktree's per-worktree Postgres stack, if any, then removes
-# the git worktree itself. Uncommitted changes block removal (both steps)
-# unless --force is passed — see Docs/IMPLEMENTATION_NOTES.md § T-087. Safe
-# to run twice on an already-reaped name. Run from the primary checkout.
+# the git worktree itself, then, in a cloud session, drops its databases.
+# Uncommitted changes block removal (all steps) unless --force is passed — see
+# Docs/IMPLEMENTATION_NOTES.md § T-087. Safe to run twice on an already-reaped
+# name, and a rerun drops whatever databases a failed run left.
 set -uo pipefail
 
 WORKTREE_NAME="${1:-}"
@@ -11,24 +12,92 @@ if [ "${2:-}" = "--force" ]; then
   FORCE=true
 fi
 
-if [ -z "$WORKTREE_NAME" ]; then
-  echo "Usage: $0 <worktree-name> [--force]" >&2
+if ! [[ "$WORKTREE_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || [ "$WORKTREE_NAME" = "." ] || [ "$WORKTREE_NAME" = ".." ]; then
+  echo "Usage: $0 <worktree-name> [--force] — a plain directory name, not a path" >&2
   exit 1
 fi
 
-WORKTREE_PATH="tmp/worktrees/$WORKTREE_NAME"
+# libpq lets these override or redirect -h localhost.
+unset PGHOSTADDR PGHOST PGSERVICE PGSERVICEFILE
 
-if [ ! -d "$WORKTREE_PATH" ]; then
-  echo "reap-worktree: '$WORKTREE_PATH' not present — already reaped, nothing to do"
+source "$(dirname "${BASH_SOURCE[0]}")/test-db-names.sh"
+
+# Every registered worktree's path, the primary checkout first.
+worktrees="$(git worktree list --porcelain | sed -n 's/^worktree //p')" || exit 1
+primary="${worktrees%%$'\n'*}"
+[ -n "$primary" ] || { echo "reap-worktree: not in a git checkout" >&2; exit 1; }
+
+# The registered worktree of this name, and the paths where one is gone.
+path=""
+gone=()
+for layout in tmp/worktrees .claude/worktrees; do
+  candidate="$primary/$layout/$WORKTREE_NAME"
+  if grep -qxF -- "$candidate" <<< "$worktrees"; then
+    path="${path:-$candidate}"
+  elif [ -e "$candidate" ]; then
+    echo "reap-worktree: '$candidate' is not a registered worktree — refusing" >&2
+    exit 1
+  else
+    gone+=("$candidate")
+  fi
+done
+
+port="${QUESTLOG_PG_PORT:-5433}"
+psql_cmd=(psql -h localhost -p "$port" -U questlog -d "$TEST_DB_NAME_DEV")
+
+# Listed once, before anything is removed, so a failed lookup changes nothing.
+# Only a cloud session has databases to drop.
+databases=""
+if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] &&
+  ! databases="$(PGPASSWORD=questlog "${psql_cmd[@]}" -tAc "SELECT datname FROM pg_database")"; then
+  if [ -n "$path" ]; then lanes=("$path"); else lanes=("${gone[@]}"); fi
+  expected=()
+  for lane in "${lanes[@]}"; do
+    suffix="$(lane_suffix "$lane")" || exit 1
+    for dbname in "${TEST_DB_NAMES_CI[@]}" questlog_test_web; do
+      expected+=("$dbname$suffix")
+    done
+  done
+  echo "reap-worktree: could not list databases, nothing removed; rerun to drop any of: ${expected[*]}" >&2
+  exit 1
+fi
+
+# Drops the cloud databases of the worktree at $1, and no others; does nothing
+# locally. Sets `found` to how many there were. Fails naming what is left.
+drop_lane_databases() {
+  local suffix dbname left=()
+  found=0
+  suffix="$(lane_suffix "$1")" || return 1
+  [[ "$suffix" =~ ^_lane_[0-9a-f]{8}$ ]] || return 0
+  while IFS= read -r dbname; do
+    [[ "$dbname" =~ ^questlog_test[a-z_]*${suffix}$ ]] || continue
+    found=$((found + 1))
+    echo "reap-worktree: dropping database '$dbname'"
+    PGPASSWORD=questlog "${psql_cmd[@]}" -c "DROP DATABASE IF EXISTS \"$dbname\" WITH (FORCE)" || left+=("$dbname")
+  done <<< "$databases"
+  if [ "${#left[@]}" -gt 0 ]; then
+    echo "reap-worktree: left behind, rerun to drop: ${left[*]}" >&2
+    return 1
+  fi
+}
+
+# Finish an earlier reap first, and stop there: a live worktree of the same name
+# under the other layout is not what that rerun was for.
+finished=0
+for candidate in "${gone[@]+"${gone[@]}"}"; do
+  drop_lane_databases "$candidate" || exit 1
+  finished=$((finished + found))
+done
+if [ -z "$path" ] || [ "$finished" -gt 0 ]; then
+  echo "reap-worktree: '$WORKTREE_NAME' already reaped, dropped $finished leftover database(s)"
+  [ -z "$path" ] || echo "reap-worktree: run again to reap '$path'"
   exit 0
 fi
 
-if [ "$FORCE" != true ] && [ -n "$(git -C "$WORKTREE_PATH" status --porcelain 2>/dev/null)" ]; then
-  echo "reap-worktree: '$WORKTREE_PATH' has uncommitted changes — refusing (pass --force to override)" >&2
+if [ "$FORCE" != true ] && [ -n "$(git -C "$path" status --porcelain 2>/dev/null)" ]; then
+  echo "reap-worktree: '$path' has uncommitted changes — refusing (pass --force to override)" >&2
   exit 1
 fi
-
-set +e
 
 compose_project="questlog-$(printf '%s' "$WORKTREE_NAME" | tr '[:upper:]' '[:lower:]')"
 if [ -n "$(docker compose -p "$compose_project" ps -q 2>/dev/null)" ]; then
@@ -37,9 +106,10 @@ if [ -n "$(docker compose -p "$compose_project" ps -q 2>/dev/null)" ]; then
 fi
 
 if [ "$FORCE" = true ]; then
-  git worktree remove "$WORKTREE_PATH" --force
+  git worktree remove "$path" --force || exit 1
 else
-  git worktree remove "$WORKTREE_PATH"
+  git worktree remove "$path" || exit 1
 fi
+echo "reap-worktree: removed '$path'"
 
-echo "reap-worktree: removed '$WORKTREE_PATH'"
+drop_lane_databases "$path"
