@@ -9,6 +9,7 @@ import {
 	type Result,
 	ghApi,
 } from "./merge-pr.js";
+import { type Health, fetchHealth, namedCommit } from "./wait-for-deploy.js";
 
 export const EXIT = {
 	healthy: 0,
@@ -20,12 +21,6 @@ export const EXIT = {
 const HEALTH_URL = "https://questlog-dev.fly.dev/health";
 const WORKFLOW = `repos/${REPO}/actions/workflows/smoke-test-dev.yml`;
 const DEFAULT_POLLING: Polling = { attempts: 27, intervalMs: 20_000 };
-
-export interface Health {
-	status?: string;
-	/** The commit dev is running, if it says. */
-	commit?: string;
-}
 
 export interface SmokeRun {
 	id: number;
@@ -84,7 +79,7 @@ export async function watchDev(
 		polling,
 		deps.health,
 		// A healthy answer without a commit will never name one.
-		(h) => h?.commit === sha || (h?.status === "ok" && !h.commit),
+		(h) => h?.commit === sha || (h?.status === "ok" && !namedCommit(h)),
 	);
 	const deployed = health?.commit === sha;
 
@@ -155,16 +150,7 @@ function realDeps(sha: string): WatchDeps {
 			.filter(Boolean)
 			.map((line) => JSON.parse(line) as SmokeRun);
 	return {
-		health: async () => {
-			try {
-				const response = await fetch(HEALTH_URL, {
-					signal: AbortSignal.timeout(10_000),
-				});
-				return response.ok ? ((await response.json()) as Health) : null;
-			} catch {
-				return null;
-			}
-		},
+		health: () => fetchHealth(HEALTH_URL),
 		pushRuns: () => runs(`head_sha=${sha}&event=push`),
 		developRuns: () => runs("branch=develop&event=workflow_dispatch"),
 		dispatchSmoke: () => {

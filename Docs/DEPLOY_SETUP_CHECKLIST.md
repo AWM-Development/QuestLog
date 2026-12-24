@@ -58,6 +58,10 @@ Resolved decisions this checklist assumes (see `Docs/DEPLOY_READINESS.md` §2 fo
 - [ ] Confirm the connected app is configured to build via `fly.dev.toml` (which points at `apps/server/Dockerfile` and carries the `release_command` migration step) — Fly's GitHub integration deploys through the app's own `fly.toml`, so as long as `questlog-dev` was created from `fly.dev.toml` (§2 above), this should already be correct; just double-check in the dashboard before relying on it.
 - [ ] Trigger a real merge into `develop` (or Fly's "redeploy" button) once the above is confirmed, and verify it actually builds + runs the migration `release_command`, not just a bare `fly deploy` default.
 
+### 3.2 Check which commit is running (T-228)
+
+- [ ] Nothing to set in Fly's dashboard. After the next automatic deploy, run `curl https://questlog-dev.fly.dev/health`: `commit` should be the merged commit's full sha. `"unknown"` means Fly's builder didn't include `.git` in the build, and Fly passes no commit of its own; the alternative is deploying from a GitHub Actions workflow with `fly deploy --build-arg GIT_COMMIT=<sha>`. A manual `fly deploy` reports the checked-out commit even with uncommitted changes, and `"unknown"` from a git worktree unless you pass that build argument.
+
 ## 4. DNS (only if a custom domain is wanted)
 
 - [ ] Not required — Fly.io's `*.fly.dev` subdomains work out of the box for both apps. Skip unless Alex specifically wants `questlog.example.com`-style custom domains, in which case: add a CNAME/A record per Fly's custom-domain docs, then update `CORS_ORIGIN` in prod's secrets and `deploy/env.prod.example`'s placeholder to match.
