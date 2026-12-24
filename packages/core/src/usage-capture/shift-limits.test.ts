@@ -520,6 +520,9 @@ describe("handing over by REST", () => {
 		`${api} -X PATCH 'repos/{owner}/{repo}/pulls/7' -F body=@tmp/handoff/b.md`,
 		`${api} --method=PATCH repos/AWM-Development/QuestLog/pulls/7 --field=body=done`,
 		`${api} 'repos/{owner}/{repo}/issues/7/comments' -F body=@tmp/handoff/b.md`,
+		`${api} --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[]'`,
+		`${api} -i 'repos/{owner}/{repo}/pulls/7' -q .head.sha`,
+		`${api} --include rate_limit --silent`,
 	];
 	const denied = [
 		`${api} ${pulls} -f title=x -f head=y -f base=main`,
@@ -536,6 +539,16 @@ describe("handing over by REST", () => {
 		`${api} 'repos/{owner}/{repo}/issues/7/comments' --input c.json`,
 		`${api} 'repos/{owner}/{repo}/issues/7/comments' -f body=x --hostname example.com`,
 		`${api} graphql -f query=x`,
+		`${api} graphql`,
+		`${api} -iXPUT 'repos/{owner}/{repo}/pulls/7/merge'`,
+		`${api} -XPUT 'repos/{owner}/{repo}/pulls/7/merge'`,
+		`${api} 'repos/{owner}/{repo}/pulls/7/merge' -iX PUT`,
+		`${api} --method=PUT 'repos/{owner}/{repo}/pulls/7/merge'`,
+		`${api} -fbody=x 'repos/{owner}/{repo}/issues/7/labels'`,
+		`${api} -iF labels=x 'repos/{owner}/{repo}/issues/7/labels'`,
+		`${api} --field=ref=x 'repos/{owner}/{repo}/git/refs'`,
+		`${api} --raw-field=ref=x 'repos/{owner}/{repo}/git/refs'`,
+		`${api} --input=c.json 'repos/{owner}/{repo}/pulls/7/merge'`,
 		`${api} 'repos/{owner}/{repo}/git/refs' -f ref=refs/heads/x -f sha=abc`,
 	];
 

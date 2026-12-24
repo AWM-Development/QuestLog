@@ -224,7 +224,8 @@ has an answer to the blocked report's "Exact question for Alex"
 report and diff on the pushed-but-never-merged branch named in the ticket,
 append the resolution to the ticket file, and commit a fresh copy of it to
 `Docs/tickets/queue/` on `develop` (a normal, small, human-reviewed PR — this
-is exactly the kind of change that's fine to land that way). The abandoned
+is exactly the kind of change that's fine to land that way), removing the
+`blocked/` file in the same PR: the picker skips a ticket that has one. The abandoned
 branch should be deleted, or the picker treats the ticket as unfinished work.
 If it had a PR that was closed without merge, Alex names the ticket to run it.
 

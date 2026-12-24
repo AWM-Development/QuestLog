@@ -4,7 +4,12 @@
 
 import { execFileSync } from "node:child_process";
 import { parseBlockedOn, parseGatedOn } from "./gate-guard.js";
-import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
+import {
+	isEntryPoint,
+	readFileAtRef,
+	resolveRepoRoot,
+	ticketPriority,
+} from "./guard-utils.js";
 import { inScope, parseFilesInScope } from "./plan-scope.js";
 import { parseContextFiles } from "./scope-guard.js";
 
@@ -69,7 +74,7 @@ export interface PickResult {
 
 const field = (content: string, name: string) =>
 	content.match(new RegExp(`^${name}:\\s*([\\w-]+)`, "m"))?.[1];
-const priority = ({ content }: TicketDoc) => field(content, "Priority") ?? "P1";
+const priority = ({ content }: TicketDoc) => ticketPriority(content);
 const isCleanup = (ticket: TicketDoc) =>
 	field(ticket.content, "Self-filed") === "cleanup";
 const number = (id: string) => Number(id.slice(2));
@@ -99,11 +104,27 @@ const isMigrationTicket = (content: string) =>
 			inScope("packages/core/src/db/migrations/next.sql", [entry]),
 	);
 
-/** The first path in `files` that is, holds, sits under or matches one in `others`. */
+const GLOB_RE = /[*?{]/;
+const isFolder = (path: string) => !/\.[^/]*$/.test(path);
+const literalStart = (path: string) => path.split(GLOB_RE)[0] as string;
+
+/** Two globs, or a glob and a folder, can't be matched: they overlap unless their literal starts rule it out. */
+function mayOverlap(a: string, b: string): boolean {
+	const unsure = (x: string, y: string) =>
+		GLOB_RE.test(x) && (GLOB_RE.test(y) || isFolder(y));
+	const [x, y] = [literalStart(a), literalStart(b)];
+	return (
+		(unsure(a, b) || unsure(b, a)) && (x.startsWith(y) || y.startsWith(x))
+	);
+}
+
+/** The first path in `files` that is, holds, sits under or may match one in `others`. */
 function sharedFile(files: string[], others: string[]): string | undefined {
 	const within = (a: string, b: string) =>
 		inScope(a, [b]) || a.startsWith(b.endsWith("/") ? b : `${b}/`);
-	return files.find((a) => others.some((b) => within(a, b) || within(b, a)));
+	return files.find((a) =>
+		others.some((b) => within(a, b) || within(b, a) || mayOverlap(a, b)),
+	);
 }
 
 interface InFlight {
@@ -123,12 +144,17 @@ export function pickTickets(input: PickInput): PickResult {
 	const branchOf = (t: TicketDoc) => t.content.match(/^Branch:\s*(\S+)/m)?.[1];
 	const isFor = (branch: string, t: TicketDoc) =>
 		headId(branch) === t.id || branch === branchOf(t);
+	// The title stands in where the branch can't name the ticket (a claude/* one).
+	const titleId = (pr: PullRequest) => pr.title.match(/^(T-\d+):/)?.[1];
+	const prId = (pr: PullRequest) => headId(pr.head) ?? titleId(pr);
+	const isPrFor = (pr: PullRequest, t: TicketDoc) =>
+		isFor(pr.head, t) || titleId(pr) === t.id;
 
 	const merged = prs.filter((pr) => pr.mergedAt);
 	const open = prs.filter((pr) => pr.state === "open");
 	const cleared = new Set([
 		...doneIds,
-		...merged.flatMap((pr) => headId(pr.head) ?? []),
+		...merged.flatMap((pr) => prId(pr) ?? []),
 	]);
 	const openFor = (t: TicketDoc) =>
 		open.find(
@@ -147,7 +173,7 @@ export function pickTickets(input: PickInput): PickResult {
 	};
 	const inFlight: InFlight[] = [
 		...open.map((pr) =>
-			flight(`PR #${pr.number}`, headId(pr.head), input.prFiles(pr.number)),
+			flight(`PR #${pr.number}`, prId(pr), input.prFiles(pr.number)),
 		),
 		...started.map((id) => flight(id, id, [])),
 		...tickets.flatMap((t) => {
@@ -168,7 +194,7 @@ export function pickTickets(input: PickInput): PickResult {
 
 	const whyNot = (t: TicketDoc): string | null => {
 		if (doneIds.has(t.id)) return "already in done/";
-		const done = merged.find((pr) => isFor(pr.head, t));
+		const done = merged.find((pr) => isPrFor(pr, t));
 		if (done) {
 			result.toClose.push(`${t.id} (PR #${done.number})`);
 			return `already merged (PR #${done.number}), still to be moved to done/`;
@@ -177,7 +203,7 @@ export function pickTickets(input: PickInput): PickResult {
 		if (started.includes(t.id)) return "already started this shift";
 		const pr = openFor(t);
 		if (pr) return `open PR #${pr.number}: unfinished work`;
-		const closed = prs.find((p) => p.state !== "open" && isFor(p.head, t));
+		const closed = prs.find((p) => p.state !== "open" && isPrFor(p, t));
 		if (closed && !named.has(t.id)) {
 			return `PR #${closed.number} was closed without merge; runs only when Alex names it`;
 		}
@@ -195,6 +221,9 @@ export function pickTickets(input: PickInput): PickResult {
 			(id) => !cleared.has(id),
 		);
 		if (unmet.length > 0) return `blocked on ${unmet.join(", ")}`;
+		if (priority(t) === null) {
+			return "its priority can't be read: write it as `Priority: P0`, `P1` or `P2`";
+		}
 		if (priority(t) === "P0") {
 			if (field(t.content, "Self-filed")) return "self-filed: never P0";
 			if (!named.has(t.id)) return "P0: runs only when Alex names it";
@@ -221,7 +250,8 @@ export function pickTickets(input: PickInput): PickResult {
 		.filter((t) => only.size === 0 || only.has(t.id))
 		.sort(
 			(a, b) =>
-				priority(a).localeCompare(priority(b)) || number(a.id) - number(b.id),
+				String(priority(a)).localeCompare(String(priority(b))) ||
+				number(a.id) - number(b.id),
 		);
 	for (const t of candidates) {
 		const reason = whyNot(t);
@@ -232,7 +262,7 @@ export function pickTickets(input: PickInput): PickResult {
 		const files = ticketFiles(t.content);
 		result.picks.push({
 			id: t.id,
-			priority: priority(t),
+			priority: priority(t) as string,
 			model: field(t.content, "Model") ?? "sonnet",
 			title: t.content.match(/^# T-\d+ — (.*)$/m)?.[1] ?? "",
 			files,

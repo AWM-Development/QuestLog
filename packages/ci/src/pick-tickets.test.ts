@@ -172,6 +172,78 @@ describe("eligibility", () => {
 	});
 });
 
+describe("a merged PR known only by its title", () => {
+	const merged = pr(9, "claude/abc", {
+		title: "T-1: thing",
+		state: "closed",
+		mergedAt: "2026-12-24T00:00:00Z",
+	});
+
+	it("counts as merged, for itself and what it blocks", () => {
+		const result = pick(
+			[
+				ticket(1),
+				ticket(2, { dir: "backlog", extra: "Blocked on: T-1 — merged first" }),
+			],
+			{ prs: [merged] },
+		);
+		expect(picked(result)).toEqual(["T-2"]);
+		expect(result.toClose).toEqual(["T-1 (PR #9)"]);
+	});
+});
+
+describe("priority spellings", () => {
+	it.each([
+		"**Priority:** P0",
+		"**Priority**: P0",
+		"Priority: p0",
+		"- priority: **P0**",
+		"Priority: P0   # urgent",
+	])("reads %s as P0", (line) => {
+		const t = ticket(1);
+		t.content = t.content.replace("Priority: P1", line);
+		expect(reason(pick([t]), "T-1")).toContain("P0");
+	});
+
+	it.each([
+		"Priority: high",
+		"Priority: P0/P1",
+		"Priority - P0",
+		"## Priority\n\nP0",
+		"Priority: P1\nPriority: P0",
+		"| Priority | P0 |",
+	])("refuses to pick on %j", (line) => {
+		const t = ticket(1);
+		t.content = t.content.replace("Priority: P1", line);
+		const result = pick([t], { named: new Set(["T-1"]) });
+		expect(picked(result)).toEqual([]);
+		expect(reason(result, "T-1")).toContain("priority");
+	});
+});
+
+describe("overlapping globs", () => {
+	it.each([
+		["src/a/*.ts", "src/a/x*"],
+		["src/**/*.ts", "src/a/*.tsx"],
+		["src/**/x.ts", "src/a/"],
+		["src/{a,b}.ts", "src/b*"],
+	])("treats %s and %s as overlapping", (one, other) => {
+		const result = pick([
+			ticket(1, { extra: "", files: [one] }),
+			ticket(2, { files: [other] }),
+		]);
+		expect(picked(result)).toEqual(["T-1"]);
+	});
+
+	it("keeps globs apart when their folders are", () => {
+		const result = pick([
+			ticket(1, { files: ["src/a/*.ts"] }),
+			ticket(2, { files: ["src/b/*.ts"] }),
+		]);
+		expect(picked(result)).toEqual(["T-1", "T-2"]);
+	});
+});
+
 describe("unfinished work", () => {
 	it.each([
 		["an open PR", { prs: [pr(4, "feat/m-x/t-2-slug")] }, "open PR #4"],

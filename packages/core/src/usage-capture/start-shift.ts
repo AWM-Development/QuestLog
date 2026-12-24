@@ -107,12 +107,18 @@ function room({ projectDir, now }: Options): string[] {
 	return [[left, limits.ticketCap, started.join(",")].join(" ").trim()];
 }
 
-function addTicket({ projectDir }: Options, ticket = ""): string[] {
+function addTicket(
+	{ projectDir, sessionId }: Options,
+	ticket = "",
+): string[] {
 	if (!/^T-\d+$/.test(ticket))
 		throw new Error(`"${ticket}" is not a ticket id`);
 	const path = findShiftFile(projectDir);
 	if (path === null) throw new Error("no shift is running");
 	const shift = readShiftFile(path);
+	if (sessionId !== shift.sessionId) {
+		throw new Error(`shift ${shift.shiftId} belongs to another session`);
+	}
 	const ticketsStarted = [...new Set([...shift.ticketsStarted, ticket])];
 	write(path, { ...shift, ticketsStarted });
 	return [`tickets started: ${ticketsStarted.join(", ")}`];

@@ -11,6 +11,7 @@ import {
 	readFileAtRef,
 	readRepoFile,
 	resolveRepoRoot,
+	ticketPriority,
 } from "./guard-utils.js";
 import { breakingChanges } from "./mcp-contract.js";
 
@@ -55,6 +56,10 @@ export interface HumanListDeps {
 	linkedPaths: () => string[];
 	headSha: string;
 	prNumber: string;
+	headBranch: string;
+	prTitle: string;
+	/** A ticket's files on the base branch, in whichever folder. */
+	baseTickets: (id: string) => { path: string; content: string }[];
 	/** Throws if the API can't answer. */
 	approvalEvidence: () => ApprovalEvidence;
 	/** Breaking changes to the committed MCP contract snapshot. */
@@ -299,11 +304,28 @@ export function mcpContractMatches(
 const TICKET_RE =
 	/^Docs\/tickets\/(?!reports\/)(?:.*\/)?([A-Z]-\d+[a-z]?)[^/]*\.md$/;
 
+// A shift's implementer leaves the ticket file alone, so a code PR is also
+// matched to its ticket by branch, or by title where the branch can't name it.
+function ownTicketMatches(deps: HumanListDeps): RuleMatch[] {
+	const ids = [
+		deps.headBranch.match(/(?:^|\/)t-(\d+[a-z]?)(?=-|$)/i)?.[1],
+		deps.prTitle.match(/^T-(\d+[a-z]?):/)?.[1],
+	].flatMap((n) => (n ? `T-${n}` : []));
+	return [...new Set(ids)]
+		.flatMap((id) => deps.baseTickets(id))
+		.flatMap(({ path, content }): RuleMatch[] => {
+			const priority = ticketPriority(content);
+			if (priority !== "P0" && priority !== null) return [];
+			const detail = priority ? "Priority: P0" : "Priority can't be read";
+			return [{ rule: "p0-ticket", file: path, detail }];
+		});
+}
+
 // Grouped by ticket id, because without rename detection a moved ticket is a
 // delete plus an add.
 function p0Matches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 	const isP0 = (content: string | null) =>
-		/^Priority:\s*P0\b/m.test(content ?? "");
+		content !== null && ticketPriority(content) === "P0";
 	const hasCode = changed.some(
 		(f) => !f.path.startsWith("Docs/") && !f.path.endsWith(".md"),
 	);
@@ -321,7 +343,7 @@ function p0Matches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 		tickets.set(id, ticket);
 	}
 
-	return [...tickets.values()].flatMap(({ head, base }): RuleMatch[] => {
+	const touched = [...tickets.values()].flatMap(({ head, base }): RuleMatch[] => {
 		if (base && !head) {
 			return [{ rule: "p0-ticket", file: base, detail: "P0 lowered" }];
 		}
@@ -330,6 +352,11 @@ function p0Matches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 			? [{ rule: "p0-ticket", file, detail: "Priority: P0" }]
 			: [];
 	});
+	if (!hasCode) return touched;
+	const own = ownTicketMatches(deps).filter(
+		(match) => !touched.some((t) => t.file === match.file),
+	);
+	return [...touched, ...own];
 }
 
 /**
@@ -495,6 +522,24 @@ function realDeps(
 		linkedPaths: () => gitLinkedPaths(repoRoot, baseRef),
 		headSha: process.env.HEAD_SHA ?? "",
 		prNumber: process.env.PR_NUMBER ?? "",
+		headBranch: process.env.HEAD_REF ?? "",
+		prTitle: process.env.PR_TITLE ?? "",
+		// The base's tip, not the merge base: a ticket raised to P0 since counts.
+		baseTickets: (id) =>
+			gitOutput(repoRoot, [
+				"ls-tree",
+				"-r",
+				"--name-only",
+				baseRef,
+				"--",
+				"Docs/tickets",
+			])
+				.split("\n")
+				.filter((path) => path.match(TICKET_RE)?.[1] === id)
+				.map((path) => ({
+					path,
+					content: readFileAtRef(repoRoot, baseRef, path) ?? "",
+				})),
 		approvalEvidence: fetchApprovalEvidence,
 		mcpContractBreakingChanges: () =>
 			mcpContractMatches(readBaseFile, readFile),
