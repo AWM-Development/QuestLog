@@ -75,6 +75,8 @@ describe("global-setup DB truncation wiring (T-052)", () => {
 				await checkClient.end();
 			}
 		},
-		60_000,
+		// The nested run is the whole suite, several times slower when another
+		// lane's suites are running.
+		180_000,
 	);
 });
