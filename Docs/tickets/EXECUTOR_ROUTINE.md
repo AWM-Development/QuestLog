@@ -29,7 +29,7 @@ Notes §1: `/lineup`'s procedure ran correctly end-to-end under a
 non-Claude agent, including Step 1's dedup classification). Two points in
 this routine assume Claude Code specifically:
 
-- The CRITICAL BRANCH RULES block's `Model: sonnet, always` line. A
+- The CRITICAL BRANCH RULES block's `Model:` line. A
   different runner should follow whatever runner/model its own ticket
   names instead, once `TICKET_SPEC.md`'s `Runner:` field lands (`T-107`)
   — until then, this line only binds a Claude Code run.
@@ -52,7 +52,7 @@ CRITICAL BRANCH RULES — NEVER VIOLATE:
 - Ticket branches are cut from `develop` and PR'd back into `develop`. `develop` → `main` is a separate release step only Alex performs.
 - NEVER merge any branch — not into `develop`, not into `main`. You open a PR against `develop`; you never merge it.
 - The only ref you ever push is the current ticket's feature branch — its nominal `Branch:` name, or your session's harness-assigned branch as Step 2's fallback (or, when resuming per Step 1 case 4, the branch that ticket's prior work actually lives on). Never push `develop`, `main`, or any other existing branch: the git proxy blocks those pushes mechanically, and you must never attempt them regardless.
-- Model: sonnet, always. Never opus/fable for execution.
+- Model: the ticket's `Model:`, sonnet or haiku (`TICKET_SPEC.md`). Never opus/fable for execution.
 
 ## Known sandbox constraint: no real Docker builds
 This sandbox cannot pull images from Docker Hub (blob-layer CDN returns `403 Forbidden` — confirmed repeatedly across T-023/T-024/T-042, see `Docs/IMPLEMENTATION_NOTES.md`). If a ticket's exit condition calls for `docker build`/`docker pull`, do not attempt it — go straight to the established substitute: run the bundled `dist/*.js` output directly under plain `node`, and manually simulate any Dockerfile `COPY` step whose behavior needs confirming. State in the report that the substitute was used and why (citing this note), rather than re-discovering and re-documenting the same restriction from scratch. A real `docker build` outside this sandbox is still the correct final check before an actual deploy — that's `Docs/DEPLOY_SETUP_CHECKLIST.md`'s job, not this routine's.
@@ -186,7 +186,16 @@ Step 5's reviewer subagent still runs for every tier except `XS` and `D` regardl
 ## Re-enabling the cloud routine (T-192)
 The nightly cloud routine has been paused since `G-035` (cloud-environment caching didn't fire — see `Docs/tickets/gated/resolved/G-035-prewarmed-sandbox-environment-investigation.md` § Resolution). **Alex runs this re-test, never the executor, and Alex alone enables or disables the trigger.**
 
-1. Fire the routine twice against one environment, ~3 minutes apart.
-2. Compare the two runs' `SessionStart` hook output (the `<script>: completed in <N>s` lines and the `fast-path` line).
-3. **PASS** — the second run's hooks show the fast-path and total setup under 60s, with no `apt` re-install: re-enable the trigger.
-4. **FAIL** — the second run re-ran the full setup (same as the 2026-08-05 finding): leave the trigger paused and record the measured cold-start seconds (the first run's three `completed in` lines, summed) in `Docs/implementation-notes.d/T-192.md`, so the budget/schedule tickets (`T-193`, `T-194`) can size a cold-start-tolerant cadence.
+Paste this one line into the environment's **Setup script** field:
+
+```
+cd "$(git rev-parse --show-toplevel 2>/dev/null || echo /home/user/QuestLog)" && bash scripts/cloud-setup.sh --setup || true
+```
+
+The `|| true` means a failed install never stops a session; the session hook tries it again. Once the repo depends on Playwright (`T-206`), also add `cdn.playwright.dev` to the environment's allowed domains, keeping the default package-manager list.
+
+**The re-test.** Start two new sessions in that environment, a few minutes apart. In each, find the line in the `SessionStart` hook output that starts with `cloud-setup: ran at setup` or `cloud-setup: not cached`.
+
+- **PASS:** both say `ran at setup at` with the **same** time. The second session reused the first setup's disk, so caching works: re-enable the trigger.
+- **FAIL:** anything else (two different times, or `not cached`). Leave the trigger paused and copy both lines into `Docs/implementation-notes.d/T-192.md`. `not cached` in both can also mean the setup line did not run, so check the field and the session's setup step first. Different times with the setup under 300s is the `G-035` caching fault again.
+- **`FAILED` anywhere in the hook output** means an install failed, at setup or just now. The setup step's output, or the lines above in the hook output, show the log. The session still starts if only Playwright failed. A cached environment keeps the failed result, so after fixing the cause, edit the setup field to rebuild it.

@@ -70,6 +70,7 @@ describe("scripts/executor-env-preflight.sh", () => {
 			"scripts/executor-env-preflight.sh",
 			"scripts/test-db-names.sh",
 			"scripts/db-readiness.sh",
+			"scripts/pgvector-version.sh",
 			"packages/core/src/db/migrate.ts",
 		]) {
 			mkdirSync(dirname(join(fixture, f)), { recursive: true });

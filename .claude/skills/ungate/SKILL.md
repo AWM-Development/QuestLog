@@ -1,24 +1,24 @@
 ---
 name: ungate
-description: Resolve the earliest open gate-stub in Docs/tickets/gated/ — an interactive session with Alex to make the 🎨/🧠 decision it's blocked on — then generate real tickets into the automated pipeline and clear anything waiting on it. Invoked as "/ungate".
+description: Resolve one open gate-stub (the lowest Rank, or the one Alex names) in Docs/tickets/gated/ — an interactive session with Alex to make the 🎨/🧠 decision it's blocked on — then generate real tickets into the automated pipeline and clear anything waiting on it. Invoked as "/ungate" or "/ungate G-###".
 ---
 
 # Ungate
 
-Resolves exactly one gate-stub: the earliest `G-###` under `Docs/tickets/gated/`. This is an interactive-session skill, run with Alex present — never picked up by the automated nightly executor, since the whole point is that a 🎨/🧠 decision needs Alex, not an agent guessing. Sonnet is fine for this by default, same as everything else; switch to a heavier model yourself if a specific gate's decision warrants it. Where `ticket-writer` turns a resolved milestone task into tickets, `/ungate` turns an *unresolved* gate into a resolved one, then does the same ticket-drafting `ticket-writer` would have done at the time, now that the decision exists.
+Resolves exactly one gate-stub under `Docs/tickets/gated/`. This is an interactive-session skill, run with Alex present — never picked up by the automated nightly executor, since the whole point is that a 🎨/🧠 decision needs Alex, not an agent guessing. Sonnet is fine for this by default, same as everything else; switch to a heavier model yourself if a specific gate's decision warrants it. Where `ticket-writer` turns a resolved milestone task into tickets, `/ungate` turns an *unresolved* gate into a resolved one, then does the same ticket-drafting `ticket-writer` would have done at the time, now that the decision exists.
 
 ## Inputs you need before starting
 
-1. `Docs/tickets/gated/*.md` — list it and pick the lowest `G-###`. If empty, report `NO_GATE_OPEN` and stop; do not read anything else.
+1. `Docs/tickets/gated/*.md` — list it (step 1 picks one). If empty, report `NO_GATE_OPEN` and stop; do not read anything else.
 2. `Docs/tickets/GATE_SPEC.md` — the format you're reading and (at the end) rewriting. Its "Claiming a number" section is the canonical claim-**by-push** convention every gate-stub filer — `ticket-writer` step 3, the executor's `EXECUTOR_ROUTINE.md` Step 3, and this skill's own ticket-drafting path below (step 4) — follows to keep two concurrent sessions from computing the same `G-###`/`T-###`.
 3. `Docs/tickets/TICKET_SPEC.md` — the format for whatever ticket(s) this resolution produces.
 
 ## Procedure
 
 0. Create this session's own worktree for the gate-resolution branch — never cut it in the shared primary directory (`Docs/IMPLEMENTATION_NOTES.md` § T-069/T-070): `git fetch origin develop && git worktree add tmp/worktrees/<gate-slug>/ -b gates/<gate-slug> origin/develop` (e.g. `gates/g-004-ocr-approach`), then `cd` into it. Docs-only (plus a mockup, for a 🎨 gate) — PR'd into `develop` like ticket-creation branches, using a distinct `gates/*` prefix for the same reason `tickets/*` is distinct from `feat/*`: a `git branch -a` scan should show gate-resolution PRs apart from both ticket-planning and ticket-implementation PRs at a glance. Only where the branch is cut has changed — the `gates/*` prefix itself is unchanged.
-1. List `Docs/tickets/gated/*.md`, sort by `G-###` numerically, pick the lowest. **Always the earliest — never cherry-pick a later one**: gates have no priority tier (unlike tickets since `G-010` — see `TICKET_SPEC.md`'s `Priority` field), so this stays pure oldest-first: predictable order, no incentive to dodge the oldest open question.
+1. Take the gate Alex names. Otherwise take the lowest `Rank:` number (`grep -H '^Rank:' Docs/tickets/gated/*.md`), per `GATE_SPEC.md` § Lifecycle. Never skip to another on your own.
 2. Read the gate-stub in full, then exactly its `Context files:` list. Read the `Blocks:` field to know which milestone tasks and/or tickets are waiting.
-3. Work the `Open question:` to an actual decision, together with Alex. This is the reason the gate exists — do not invent an answer and do not proceed past this step without one.
+3. Work the `Open question:` to an actual decision, together with Alex. This is the reason the gate exists — do not invent an answer and do not proceed past this step without one. The doc's recommendation is not a decision.
    - **🎨 gate**: produce (or confirm an already-drafted) mockup at `Docs/mockups/<view>/` (index.html + screenshot.png + NOTES.md), per the usual mockup convention. The mockup *is* the resolution — once it exists, the gate is cleared the same way a ticket referencing a mockup is never visually gated (`AGENTS.md`).
    - **🧠 gate**: record the decision and its rationale in this conversation plainly enough to draft real Scope/Exit-condition fields from it. If Alex isn't ready to decide this session either, stop here — leave the gate-stub untouched in `gated/`, report `G-### still open — <why>`, and do not proceed to step 4.
 4. Now that the decision exists, resolve every consumer named in `Blocks:`:

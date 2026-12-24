@@ -2,6 +2,8 @@
 
 Gate type: 🧠 strategy
 
+Rank: 8
+
 Milestone ref: none — this is a cross-cutting architecture question about
   every existing and future LLM-integration call site, not an unticketed
   task belonging to one milestone (same framing G-013 used for a

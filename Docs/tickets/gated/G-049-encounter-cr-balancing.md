@@ -2,6 +2,8 @@
 
 Gate type: 🧠 strategy
 
+Rank: 7
+
 Milestone ref: `Docs/milestones/MILESTONES_V1_8_MCP.md` — Milestone M-GENERATE
 
 Opened: 2026-08-22 — by Alex during `G-038`'s resolution, split out at Alex's explicit request rather than folded into that gate's own decision.

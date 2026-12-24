@@ -5,7 +5,7 @@ argument-hint: T-###
 
 Resolve the ticket id from `$ARGUMENTS` (e.g. `T-050`). Required — if empty, ask Alex which ticket before doing anything else.
 
-This is an interactive-session command, run with Alex present, that then hands off into the same unattended execution loop the nightly executor uses. Model: sonnet, always, same as `EXECUTOR_ROUTINE.md`'s own rule — never opus/fable for execution.
+This is an interactive-session command, run with Alex present, that then hands off into the same unattended execution loop the nightly executor uses. Model: the ticket's `Model:` (`TICKET_SPEC.md`); never opus/fable for execution.
 
 ## Procedure
 
