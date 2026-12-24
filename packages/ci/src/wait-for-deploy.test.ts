@@ -21,7 +21,9 @@ function deps(answers: (Health | null)[]) {
 	let time = 0;
 	let i = 0;
 	return {
-		health: vi.fn(async () => answers[Math.min(i++, answers.length - 1)]),
+		health: vi.fn(
+			async () => answers[Math.min(i++, answers.length - 1)] ?? null,
+		),
 		includesTarget: vi.fn((running: string) => running === LATER),
 		now: () => time,
 		sleep: vi.fn(async (ms: number) => {
