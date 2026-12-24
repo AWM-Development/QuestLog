@@ -426,6 +426,12 @@
     "mergedAt": "2026-12-24T16:41:47Z"
   },
   {
+    "ticketId": "T-206",
+    "prNumber": 357,
+    "branch": "feat/m-autopilot/t-206-playwright-harness",
+    "mergedAt": "2026-12-24T19:38:15Z"
+  },
+  {
     "ticketId": "T-208",
     "prNumber": 353,
     "branch": "feat/m-autopilot/t-208-shift-time-hooks",
