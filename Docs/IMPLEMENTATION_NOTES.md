@@ -965,3 +965,11 @@ The label alone does not say which commit Alex saw. `human-list.yml` sets a `run
 - Shift history comes from usage artifacts in the current checkout, so a shift whose tickets have not merged, or that wrote no artifact, is not counted.
 - A model without a rate in `pricing.ts` stops the shift on purpose. Never approximate it with another model's rate. Capture, which must still write its artifact, leaves that model out of the cost and warns.
 - Claude Code writes one transcript line per content block, each repeating the message's usage. Count by `message.id`.
+
+## T-211 — MCP contract snapshot
+
+The snapshot tests only say "it differs"; whether a difference is breaking is decided by the human-list guard, which compares the snapshot at the PR's merge base with its head. So regenerating the snapshot turns the tests green but not the guard.
+
+The comparison lives in `packages/ci/src/mcp-contract.ts`, not beside the snapshot: `packages/ci` is on the must-approve list, so weakening it needs approval, and it gains no dependency on the server. It fails closed on an input keyword it has no rule for.
+
+`packages/shared/src/testing/mcp-verification.ts` imports the snapshot by relative path because `@questlog/mcp` depends on `@questlog/shared`, not the reverse.

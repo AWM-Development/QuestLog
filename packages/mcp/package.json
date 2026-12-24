@@ -11,6 +11,7 @@
 	},
 	"scripts": {
 		"test": "vitest run",
+		"contract:update": "UPDATE_MCP_CONTRACT=1 vitest run --config vitest.contract.config.ts",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check ."
 	},
