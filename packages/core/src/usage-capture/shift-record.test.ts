@@ -73,10 +73,16 @@ describe("the record file", () => {
 		});
 	});
 
+	it("hides the machine part, whatever it says", () => {
+		const content = formatRecord({ ...record, stopReason: "a --> b" }, "x\n");
+		expect(content.split("-->")).toHaveLength(2);
+		expect(parseRecord(content, "r.md").record.stopReason).toBe("a --> b");
+	});
+
 	it.each([
 		["no front part", "# Shift\n"],
-		["broken JSON", "---\n{nope\n---\n"],
-		["a missing field", '---\n{"shiftId":"s"}\n---\n'],
+		["broken JSON", "<!-- shift-record\n{nope\n-->\n"],
+		["a missing field", '<!-- shift-record\n{"shiftId":"s"}\n-->\n'],
 	])("throws on %s, naming the file", (_label, content) => {
 		expect(() => parseRecord(content, "r.md")).toThrow(/r\.md/);
 	});

@@ -101,7 +101,7 @@ describe("scripts/start-shift.sh", () => {
 		mkdirSync(join(origin, "Docs/tickets/shift-records"));
 		writeFileSync(
 			join(origin, "Docs/tickets/shift-records/2026-12-24-earlier.md"),
-			`---\n${JSON.stringify({
+			`<!-- shift-record\n${JSON.stringify({
 				shiftId: "earlier",
 				mode: "trial",
 				started: true,
@@ -110,7 +110,7 @@ describe("scripts/start-shift.sh", () => {
 				tickets: [],
 				mergeOrder: [],
 				reverts: [],
-			})}\n---\n`,
+			})}\n-->\n`,
 		);
 		git(origin, "add", "-A");
 		git(origin, "commit", "-qm", "record");

@@ -183,6 +183,13 @@ describe("add-ticket", () => {
 		},
 	);
 
+	it("is refused from any session but the shift's own", () => {
+		run(["start"]);
+		expect(run(["add-ticket", "T-7"], { sessionId: "other" })).toBe(1);
+		expect(run(["add-ticket", "T-7"], { sessionId: "" })).toBe(1);
+		expect(readShiftFile(shiftPath()).ticketsStarted).toEqual([]);
+	});
+
 	it("fails with no shift running", () => {
 		expect(run(["add-ticket", "T-7"])).toBe(1);
 		expect(existsSync(shiftPath())).toBe(false);

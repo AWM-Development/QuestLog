@@ -1,5 +1,5 @@
-// The shift record: one file a shift, a machine part between `---` lines and
-// prose after it. `packages/ci` writes it; the budget guard and the morning
+// The shift record: one file a shift, a machine part in an HTML comment, so a PR
+// body opens with the prose, and the prose after it. `packages/ci` writes it; the budget guard and the morning
 // report read it.
 
 import { execFileSync } from "node:child_process";
@@ -58,7 +58,9 @@ export function recordPath({ shiftId, startedAt }: ShiftRecord): string {
 }
 
 export function formatRecord(record: ShiftRecord, body: string): string {
-	return `---\n${JSON.stringify(record, null, "\t")}\n---\n${body}`;
+	// Escaped so nothing in a value can close the comment.
+	const json = JSON.stringify(record, null, "\t").replaceAll(">", "\\u003e");
+	return `<!-- shift-record\n${json}\n-->\n${body}`;
 }
 
 /** Throws on a file it can't read: a limit must not be skipped quietly. */
@@ -68,8 +70,8 @@ export function parseRecord(
 ): { record: ShiftRecord; body: string } {
 	try {
 		const [, json, body = ""] =
-			content.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/) ?? [];
-		if (json === undefined) throw new Error("no front part between --- lines");
+			content.match(/^<!-- shift-record\n([\s\S]*?)\n-->\n?([\s\S]*)$/) ?? [];
+		if (json === undefined) throw new Error("no machine part at the top");
 		const record = JSON.parse(json) as ShiftRecord;
 		const valid =
 			typeof record.shiftId === "string" &&

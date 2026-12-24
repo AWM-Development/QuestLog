@@ -16,6 +16,7 @@ import { runWriteShiftRecord } from "./write-shift-record.js";
 
 const START = "2026-12-24T09:00:00.000Z";
 const RECORD = "Docs/tickets/shift-records/2026-12-24-shift-1.md";
+const WORKTREE = "tmp/worktrees/shift-1";
 const limits = {
 	lanes: 1,
 	usdCap: 15,
@@ -40,7 +41,7 @@ beforeEach(() => {
 			modes: { trial: limits, holiday: limits, normal: limits },
 		}),
 	);
-	mkdirSync(join(root, "tmp/worktrees/shift/Docs/tickets"), {
+	mkdirSync(join(root, `${WORKTREE}/Docs/tickets`), {
 		recursive: true,
 	});
 });
@@ -108,12 +109,13 @@ function run(
 				if (fails) throw new Error("gh is down");
 				return pulls;
 			},
+			runIds: (sha) => (sha === "sha11" ? [501, 502] : []),
 		},
 		(line) => lines.push(line),
 	);
 }
 
-const read = (dir = "tmp/worktrees/shift") =>
+const read = (dir = WORKTREE) =>
 	parseRecord(readFileSync(join(root, dir, RECORD), "utf-8"), RECORD);
 
 describe("write-shift-record", () => {
@@ -121,7 +123,7 @@ describe("write-shift-record", () => {
 		shiftFile(["T-001", "T-002", "T-003"]);
 		transcripts();
 		put(
-			join(root, "tmp/worktrees/shift/Docs/tickets/blocked/T-003-x.md"),
+			join(root, `${WORKTREE}/Docs/tickets/blocked/T-003-x.md`),
 			"# T-003",
 		);
 		const code = run(["--stop", "nothing left to pick"], {
@@ -165,6 +167,16 @@ describe("write-shift-record", () => {
 			stopReason: "nothing left to pick",
 		});
 		expect(read().body).toContain("## Needs Alex");
+		expect(read().body.split("\n## ")[0]).toBe(
+			`## For Alex
+
+1. Merge the plans PR first: https://github.com/o/r/pull/9
+2. Then re-run ALL checks on each ticket PR, not only the failed ones (the scope check passed without a plan): \`gh run rerun 501\`, \`gh run rerun 502\`
+3. Add \`alex-approved\` where \`human-list\` holds a PR.
+4. Merge in this order: https://github.com/o/r/pull/11
+5. Merge this record PR last.
+`,
+		);
 	});
 
 	it("still records a crashed shift when GitHub and the transcripts are gone", () => {
@@ -190,6 +202,8 @@ describe("write-shift-record", () => {
 		const code = run([
 			"--not-started",
 			"SHIFT_NOT_STARTED: ENV_UNHEALTHY: disk: full",
+			"--id",
+			"shift-20261224-0900",
 		]);
 
 		expect(code).toBe(0);
@@ -199,6 +213,7 @@ describe("write-shift-record", () => {
 			started: false,
 			tickets: [],
 			spentUsd: 0,
+			shiftId: "shift-20261224-0900",
 			stopReason: "SHIFT_NOT_STARTED: ENV_UNHEALTHY: disk: full",
 		});
 	});
@@ -206,15 +221,16 @@ describe("write-shift-record", () => {
 	it("keeps the prose when run again", () => {
 		shiftFile([]);
 		run();
-		const path = join(root, "tmp/worktrees/shift", RECORD);
+		const path = join(root, WORKTREE, RECORD);
 		writeFileSync(
 			path,
 			readFileSync(path, "utf-8").replace("## Needs Alex", "## Mine"),
 		);
+		const once = read().body;
 
 		run(["--security-finding", "--stop", "out of time"]);
 
-		expect(read().body).toContain("## Mine");
+		expect(read().body).toBe(once);
 		expect(read().record).toMatchObject({
 			securityFinding: true,
 			stopReason: "out of time",

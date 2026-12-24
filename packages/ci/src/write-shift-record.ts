@@ -2,7 +2,7 @@
 // guard's figures and GitHub. Run by `scripts/shift-record.sh`. A source that
 // can't be read is recorded as unknown: the record still gets written.
 //   [--stop <why>] [--security-finding]
-//   --not-started <the SHIFT_NOT_STARTED line>
+//   --not-started <the SHIFT_NOT_STARTED line> [--id <shiftId>]
 
 import { randomBytes } from "node:crypto";
 import {
@@ -34,10 +34,9 @@ import {
 	recordPath,
 } from "../../core/src/usage-capture/shift-record.js";
 import { isEntryPoint, resolveRepoRoot } from "./guard-utils.js";
-import { type PullDetails, listPulls, ticketOf } from "./pulls.js";
+import { type PullDetails, ghList, listPulls, ticketOf } from "./pulls.js";
 
-const PROSE = `
-## Unfinished and next command
+const PROSE = `## Unfinished and next command
 
 ## Problems
 
@@ -53,6 +52,46 @@ export interface WriteDeps {
 	now: Date;
 	sessionId: string | undefined;
 	pulls: () => PullDetails[];
+	/** The workflow runs on a commit, the latest of each workflow. */
+	runIds: (sha: string) => number[];
+}
+
+/** What Alex does after a trial shift. The script owns this block, so the morning report can repeat it. */
+function forAlex(
+	record: ShiftRecord,
+	pulls: PullDetails[],
+	deps: WriteDeps,
+	print: (line: string) => void,
+): string {
+	const open = record.mergeOrder.flatMap(
+		(n) => pulls.find((pr) => pr.number === n) ?? [],
+	);
+	const plans = open.find((pr) => pr.head === `chore/${record.shiftId}-plans`);
+	const tickets = open.filter((pr) => pr !== plans);
+	const reruns = tickets.flatMap((pr) => {
+		const ids = attempt(print, "check runs", () => deps.runIds(pr.sha));
+		return ids?.length
+			? ids.map((id) => `\`gh run rerun ${id}\``)
+			: [`\`gh run rerun <run-id>\` for ${pr.url}`];
+	});
+	const steps = [
+		plans && `Merge the plans PR first: ${plans.url}`,
+		plans &&
+			reruns.length > 0 &&
+			`Then re-run ALL checks on each ticket PR, not only the failed ones (the scope check passed without a plan): ${reruns.join(", ")}`,
+		tickets.length > 0 &&
+			"Add `alex-approved` where `human-list` holds a PR.",
+		tickets.length > 0 &&
+			`Merge in this order: ${tickets.map((pr) => pr.url).join(", ")}`,
+		"Merge this record PR last.",
+	].filter((step): step is string => Boolean(step));
+	return `## For Alex\n\n${steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}\n`;
+}
+
+/** The body with the script's block at the top, in place of an earlier one. */
+function withForAlex(body: string, block: string): string {
+	const rest = body.replace(/^## For Alex\n[\s\S]*?(?=^## |(?![\s\S]))/m, "");
+	return `${block}\n${rest.replace(/^\n+/, "")}`;
 }
 
 /** Null, with a warning, for a source that can't be read. */
@@ -110,6 +149,7 @@ function recordedTicket(
 
 function neverStarted(
 	line: string,
+	id: string | undefined,
 	deps: WriteDeps,
 	print: (line: string) => void,
 ): ShiftRecord {
@@ -117,7 +157,7 @@ function neverStarted(
 	const stamp = at.replace(/[-:]|\.\d+/g, "");
 	const budget = attempt(print, "budget", () => budgetAt(deps.root, deps.now));
 	return {
-		shiftId: `shift-${stamp}-${randomBytes(2).toString("hex")}`,
+		shiftId: id ?? `shift-${stamp}-${randomBytes(2).toString("hex")}`,
 		sessionId: deps.sessionId ?? null,
 		mode: budget?.mode ?? null,
 		started: false,
@@ -136,6 +176,7 @@ function neverStarted(
 function ran(
 	shift: ShiftFile,
 	dir: string,
+	pulls: PullDetails[] | null,
 	{ stop, securityFinding }: { stop?: string; securityFinding: boolean },
 	deps: WriteDeps,
 	print: (line: string) => void,
@@ -150,9 +191,6 @@ function ran(
 			`RECORD_WARNING: no price for ${spend.unpricedModels.join(", ")}: the spend leaves it out`,
 		);
 	}
-	const pulls = attempt(print, "pull requests", () =>
-		deps.pulls().filter((pr) => pr.sameRepo && pr.base === "develop"),
-	);
 	const blocked = blockedIds(dir);
 	const ids = new Set([
 		...shift.ticketsStarted,
@@ -223,33 +261,57 @@ export function runWriteShiftRecord(
 			options: {
 				stop: { type: "string" },
 				"not-started": { type: "string" },
+				id: { type: "string" },
 				"security-finding": { type: "boolean", default: false },
 			},
 		});
-		// The shift's worktree, so the record is committed with its bookkeeping.
-		const worktree = join(deps.root, "tmp/worktrees/shift");
-		const dir = existsSync(worktree) ? worktree : deps.root;
 		const notStarted = values["not-started"];
-		const record =
+		const shift =
 			notStarted === undefined
-				? ran(
-						readShiftFile(join(deps.root, "tmp/shift.json")),
-						dir,
-						{
-							stop: values.stop,
-							securityFinding: values["security-finding"] === true,
-						},
-						deps,
-						print,
-					)
-				: neverStarted(notStarted, deps, print);
+				? readShiftFile(join(deps.root, "tmp/shift.json"))
+				: null;
+		// The shift's worktree, so the record is committed with its bookkeeping.
+		const inWorktree = (id: string) => {
+			const worktree = join(deps.root, "tmp/worktrees", id);
+			return existsSync(worktree) ? worktree : deps.root;
+		};
+		let pulls: PullDetails[] | null = null;
+		let record: ShiftRecord;
+		if (shift === null) {
+			record = neverStarted(notStarted ?? "", values.id, deps, print);
+		} else {
+			pulls = attempt(print, "pull requests", () =>
+				deps.pulls().filter((pr) => pr.sameRepo && pr.base === "develop"),
+			);
+			record = ran(
+				shift,
+				inWorktree(shift.shiftId),
+				pulls,
+				{
+					stop: values.stop,
+					securityFinding: values["security-finding"] === true,
+				},
+				deps,
+				print,
+			);
+		}
+		const dir = inWorktree(record.shiftId);
 
 		const path = join(dir, recordPath(record));
 		const body = existsSync(path)
 			? parseRecord(readFileSync(path, "utf-8"), path).body
 			: PROSE;
 		mkdirSync(dirname(path), { recursive: true });
-		writeFileSync(path, formatRecord(record, body));
+		const trial = record.started && record.mode === "trial";
+		writeFileSync(
+			path,
+			formatRecord(
+				record,
+				trial
+					? withForAlex(body, forAlex(record, pulls ?? [], deps, print))
+					: body,
+			),
+		);
 		print(`RECORD_WRITTEN ${path}`);
 		return 0;
 	} catch (error) {
@@ -266,5 +328,11 @@ if (isEntryPoint(import.meta.url)) {
 		now: new Date(),
 		sessionId: process.env.CLAUDE_CODE_SESSION_ID,
 		pulls: () => listPulls(root),
+		runIds: (sha) =>
+			ghList<number>(
+				root,
+				`repos/{owner}/{repo}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`,
+				".workflow_runs | group_by(.name)[] | max_by(.id).id",
+			),
 	});
 }

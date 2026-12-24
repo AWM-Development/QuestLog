@@ -24,7 +24,7 @@ Plain text. Subject: `QuestLog <date>: <n> need you, <n> shipped`, or `QuestLog 
 - **Not started** (a shift with `started` false): the first line gives its `stopReason`.
 
 1. **Needs you**
-   - With a `mergeOrder`: "Merge in this order: #a, #b", then: after the first (the plans), re-run each ticket PR's checks.
+   - First, a trial record's `## For Alex` lines (in the shift's `prose`), as written: merge the plans, re-run ALL of each ticket PR's checks with the `gh run rerun` commands given (not only the failed ones: the scope check had passed without a plan), label, merge in order, the record PR last. Drop a step only when its PRs are no longer in `mergeOrder`.
    - Strategy docs in `strategyDocs.top`, in that order: the question in a short sentence. Then "and N more" for `more`.
    - `pullRequests`, in order: what `waiting` asks of Alex.
    - What a record's "Needs Alex" asks that the lines above don't cover.
