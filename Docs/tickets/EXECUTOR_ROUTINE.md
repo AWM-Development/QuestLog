@@ -47,7 +47,7 @@ In `tmp/worktrees/shift`, add a `## Plan` to each picked ticket (format and fiel
 ```bash
 bash scripts/start-shift.sh --pick --ref chore/<shiftId>
 ```
-Drop whatever it now skips and take its plan out. CI holds a ticket's PR to the plan on `develop`, so send the plans first: `git push origin HEAD:refs/heads/chore/<shiftId>-plans` and open its PR into `develop`. Unless this is a trial, have a `reviewer` merge it before launching any implementer. In a trial nothing merges it: the reviewer holds each PR to the plan on `chore/<shiftId>`, and the record tells Alex to merge the plans PR first, then re-run each ticket PR's guards.
+Drop whatever it now skips and take its plan out. CI holds a ticket's PR to the plan on `develop`, so send the plans first: `git push origin HEAD:refs/heads/chore/<shiftId>-plans` and open its PR into `develop`. Unless this is a trial, have a `reviewer` merge it before launching any implementer. In a trial, or if it can't merge: the reviewer holds each PR to the plan on `chore/<shiftId>`, and the record tells Alex to merge the plans PR first, then re-run each ticket PR's guards.
 
 If you can't write a plan because a decision is missing, file a gate (`GATE_SPEC.md`) in the same worktree and drop the ticket.
 
