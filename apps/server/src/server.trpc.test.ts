@@ -102,6 +102,34 @@ describe("/trpc bearer token", () => {
 		chat.mockRestore();
 	});
 
+	it("does not run the procedure when the reply is sent asynchronously", async () => {
+		const chat = vi
+			.spyOn(conversationService, "chat")
+			.mockRejectedValue(new Error("should not be called"));
+		const slowReplyApp = buildApp({ db, storage: createMemoryStorage() });
+		slowReplyApp.addHook("onSend", async () => {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		});
+
+		const response = await slowReplyApp.inject({
+			method: "POST",
+			url: "/trpc/conversation.chat",
+			headers: { "content-type": "application/json" },
+			payload: {
+				json: {
+					campaignId: crypto.randomUUID(),
+					conversationId: crypto.randomUUID(),
+					query: "hello",
+				},
+			},
+		});
+
+		expect(response.statusCode).toBe(401);
+		expect(chat).not.toHaveBeenCalled();
+		chat.mockRestore();
+		await slowReplyApp.close();
+	});
+
 	it("accepts a valid token", async () => {
 		const response = await call(
 			{ path: "campaign.list", method: "GET" },

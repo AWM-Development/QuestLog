@@ -75,10 +75,7 @@ async function checkSchemaAndExtensions() {
 }
 
 /** Issues a one-hour access token through the direct Postgres connection this script already holds, so the workflow needs no extra secret. */
-async function issueSmokeToken() {
-	const { clientId } = await mcpOauthService.registerClient(db, {
-		redirectUri: "https://example.com/callback",
-	});
+async function issueSmokeToken(clientId: string) {
 	const { codeVerifier, codeChallenge } = makePkcePair();
 	const resource = "smoke-test";
 	const { code } = await mcpOauthService.createAuthorizationCode(db, {
@@ -92,10 +89,10 @@ async function issueSmokeToken() {
 		codeVerifier,
 		resource,
 	});
-	return { accessToken, clientId };
+	return accessToken;
 }
 
-/** Deletes only the rows issueSmokeToken created, children before the client they reference. */
+/** Deletes only this run's client and the rows issued to it, children before the client they reference. */
 async function removeSmokeToken(clientId: string) {
 	const { mcpOauthClients, mcpOauthCodes, mcpOauthTokens } = schema;
 	await db.delete(mcpOauthTokens).where(eq(mcpOauthTokens.clientId, clientId));
@@ -142,8 +139,12 @@ async function main() {
 		return;
 	}
 
-	const { accessToken, clientId } = await issueSmokeToken();
+	const { clientId } = await mcpOauthService.registerClient(db, {
+		redirectUri: "https://example.com/callback",
+	});
 	try {
+		const accessToken = await issueSmokeToken(clientId);
+
 		// 2. campaign.create -> campaign.list through the real, live tRPC API.
 		const client = createTRPCClient<AppRouter>({
 			links: [

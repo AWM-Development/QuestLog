@@ -112,6 +112,7 @@ describe.skipIf(!process.env.VOYAGE_API_KEY)(
 					url: `/trpc/search.searchSources?input=${encodeURIComponent(
 						JSON.stringify({ json: { campaignId, query, limit: 3 } }),
 					)}`,
+					headers: { authorization: `Bearer ${accessToken}` },
 				});
 				expect(response.statusCode).toBe(200);
 				const results = response.json().result.data.json as Array<{
