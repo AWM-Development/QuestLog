@@ -253,7 +253,7 @@ describe("deny-direct-merge hook", () => {
 		'git -C "$WT" push origin HEAD',
 		'git -C "$WT" push -u origin main',
 		'cd "$VAR" && git push -u origin HEAD:develop',
-		'git checkout main && cd . && git push -u origin HEAD',
+		"git checkout main && cd . && git push -u origin HEAD",
 	])("denies where the directory can't be read: %s", (command) => {
 		expect(bash(command)).toBe(2);
 	});

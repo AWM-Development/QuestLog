@@ -19,8 +19,11 @@ dist/
 .env.local
 .env.*.local
 
-# VCS
-.git/
+# VCS. The build reads the commit from these three (apps/server/scripts/build.mjs).
+.git/*
+!.git/HEAD
+!.git/refs
+!.git/packed-refs
 .github/
 
 # IDE / OS
