@@ -544,5 +544,11 @@
     "prNumber": 367,
     "branch": "feat/m-autopilot/t-228-health-reports-commit",
     "mergedAt": "2026-12-24T21:14:41Z"
+  },
+  {
+    "ticketId": "T-229",
+    "prNumber": 369,
+    "branch": "feat/m-autopilot/t-229-merge-only-through-script",
+    "mergedAt": "2026-12-24T21:56:18Z"
   }
 ]
