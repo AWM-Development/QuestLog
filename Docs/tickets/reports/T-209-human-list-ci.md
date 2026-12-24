@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-autopilot/t-209-human-list-ci
-**Diff:** 14 files changed, about +890/-4 lines
+**Diff:** 14 files changed, about +880/-4 lines
 **Complexity tier:** M (from the ticket)
 **Strategy-gate flag:** no (from the ticket)
 
@@ -18,6 +18,8 @@ Red, before the implementation (`npx vitest run src/human-list-guard.test.ts src
  Test Files  2 failed (2)
       Tests  49 failed (49)
 ```
+
+The 49 are the hook tests; the guard test file failed to load because its module did not exist.
 
 Green (`pnpm turbo lint typecheck test --filter=@questlog/ci --force`):
 
