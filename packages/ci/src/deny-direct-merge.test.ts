@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -197,7 +204,6 @@ describe("deny-direct-merge hook", () => {
 		expect(bash(`cd ${onMain} && git push`)).toBe(2);
 		expect(bash(`git -C ${onMain} push`)).toBe(2);
 		expect(bash(`cd ${onFeature} && git push`, onMain)).toBe(0);
-		expect(bash('cd "$SOMEWHERE" && git push')).toBe(2);
 		expect(bash("git push origin feat/x", onMain)).toBe(0);
 	});
 
@@ -229,6 +235,152 @@ describe("deny-direct-merge hook", () => {
 		expect(call(name, input).status).toBe(0);
 	});
 
+	it.each([
+		'cd "$VAR" && git push -u origin HEAD',
+		'git -C "$WT" push -u origin HEAD',
+		'git -C "$WT" push --set-upstream origin HEAD',
+		'cd "$(git rev-parse --show-toplevel)" && git push -u origin HEAD',
+		"git worktree add ../w -b feat/w && cd ../w && git push -u origin HEAD",
+		'cd "$VAR" && git push origin feat/x',
+		'cd "$VAR" && git push origin "$BRANCH"',
+	])("allows where the directory can't be read: %s", (command) => {
+		expect(bash(command)).toBe(0);
+	});
+
+	it.each([
+		'cd "$VAR" && git push',
+		'git -C "$WT" push origin',
+		'git -C "$WT" push origin HEAD',
+		'git -C "$WT" push -u origin main',
+		'cd "$VAR" && git push -u origin HEAD:develop',
+		'git checkout main && cd . && git push -u origin HEAD',
+	])("denies where the directory can't be read: %s", (command) => {
+		expect(bash(command)).toBe(2);
+	});
+
+	it("says to name the branch when it can't tell which would be pushed", () => {
+		const { stderr } = call("Bash", { command: 'cd "$VAR" && git push' });
+		expect(stderr).toContain("Name the branch");
+	});
+
+	it.each([
+		'B=main; git push origin "$B"',
+		"B=develop && git push origin HEAD:$B",
+		"export B=main; git push origin ${B}",
+		'A=main; B=$A; git push origin "$B"',
+		"for B in feat/a main; do git push origin $B; done",
+		'B=main; bash -c "git push origin $B"',
+		"B=main; gh api -X PATCH repos/o/r/git/refs/heads/$B -f sha=a",
+	])("follows a variable set in the command: %s", (command) => {
+		expect(bash(command)).toBe(2);
+	});
+
+	it.each([
+		'B=feat/x; git push origin "$B"',
+		"B=main; B=feat/x; git push origin $B",
+		"B=main; B=$(cat f); git push origin HEAD:$B",
+		'git push origin "$UNKNOWN"',
+		"for B in feat/a feat/b; do git push origin $B; done",
+		"B=main git status && git push origin feat/x",
+		"(B=main); git push origin $B",
+	])("allows other variables: %s", (command) => {
+		expect(bash(command)).toBe(0);
+	});
+
+	it("restores the directory after a subshell", () => {
+		expect(bash(`(cd ${onFeature} && ls) && git push`, onMain)).toBe(2);
+		expect(bash(`(cd ${onMain} && ls) && git push`)).toBe(0);
+		expect(bash(`(cd ${onMain} && git push)`)).toBe(2);
+		expect(bash(`echo "$(cd ${onMain} && pwd)" && git push`)).toBe(0);
+	});
+
+	it.each([
+		"gh repo sync o/r",
+		"gh repo sync o/r --branch main",
+		"gh repo sync o/r -b develop --force",
+		"gh repo sync --source up/r o/r --branch=main",
+	])("denies a sync onto develop or main: %s", (command) => {
+		expect(bash(command)).toBe(2);
+	});
+
+	it.each([
+		"gh repo sync",
+		"gh repo sync --branch main",
+		"gh repo sync o/r --branch feat/x",
+		"gh repo sync o/r -b develop-fix",
+	])("allows another sync: %s", (command) => {
+		expect(bash(command)).toBe(0);
+	});
+
+	it.each([
+		["mcp__0a1b__push_files", { branch: "main" }],
+		["mcp__0a1b__create_or_update_file", { branch: "develop" }],
+		["mcp__0a1b__delete_file", { branch: "refs/heads/main" }],
+		["mcp__0a1b__merge", { branch: "main" }],
+	])("denies by shape %s", (name, input) => {
+		expect(call(name, input).status).toBe(2);
+	});
+
+	it.each([
+		["mcp__0a1b__push_files", { branch: "develop-fix" }],
+		["mcp__0a1b__create_branch", { branch: "main" }],
+		["mcp__0a1b__search_code", { query: "mutation updateRef" }],
+		["mcp__0a1b__SearchCode", { query: "updateRef" }],
+		["mcp__0a1b__docs_search", { query: "how does mergeBranch work" }],
+		["mcp__0a1b__web_search", { query: "updateRef mutation" }],
+	])("allows by shape %s", (name, input) => {
+		expect(call(name, input).status).toBe(0);
+	});
+
+	describe.each(["missing", "crashing"])("with node %s", (state) => {
+		let path: string;
+		beforeAll(() => {
+			path = join(tmp, `bin-${state}`);
+			mkdirSync(path);
+			for (const tool of ["cat", "tr", "grep"]) {
+				const found = execFileSync("sh", ["-c", `command -v ${tool}`]);
+				symlinkSync(found.toString().trim(), join(path, tool));
+			}
+			if (state === "crashing") {
+				writeFileSync(join(path, "node"), "#!/bin/sh\nexit 1\n", {
+					mode: 0o755,
+				});
+			}
+		});
+
+		const without = (tool_name: string, command?: string) =>
+			run(JSON.stringify({ tool_name, tool_input: { command } }), {
+				PATH: path,
+			});
+
+		it.each([
+			"gh pr merge 1",
+			"cd /x && gh pr merge 1 --squash",
+			"git push origin main",
+			"git push -u origin develop",
+			"git push origin HEAD:main",
+		])("denies %s, saying how to fix the check", (command) => {
+			const { status, stderr } = without("Bash", command);
+			expect(status).toBe(2);
+			expect(stderr).toMatch(/node.*direct-merge\.cjs/);
+		});
+
+		it("denies a merge tool", () => {
+			expect(without("mcp__github__merge_pull_request").status).toBe(2);
+		});
+
+		it.each([
+			"git push origin develop-fix",
+			"git push origin main:feat/copy",
+			"git push origin feat/main",
+			"git push",
+			'git commit -m "no gh pr merge"',
+			"grep -rn 'git push origin main' .",
+		])("allows %s", (command) => {
+			expect(without("Bash", command).status).toBe(0);
+		});
+	});
+
 	it("names the script and whose a listed PR is", () => {
 		const { stderr } = call("Bash", { command: "gh pr merge 1" });
 		expect(stderr).toContain("scripts/merge-pr.sh");
@@ -258,8 +410,9 @@ describe("deny-direct-merge hook", () => {
 		["null", 0],
 		['{"tool_name":"Bash"}', 0],
 		['{"tool_name":"Bash","tool_input":{"command":5}}', 0],
+		['{"command":"git push origin develop-fix"', 0],
 		["not json, but merge and push are mentioned", 0],
-		["not json: gh pr merge 1", 2],
+		['{"command":"gh pr merge 1"', 2],
 	])("odd input %j exits %i", (input, status) => {
 		expect(run(input).status).toBe(status);
 	});

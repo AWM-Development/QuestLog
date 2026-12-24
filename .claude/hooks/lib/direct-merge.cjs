@@ -1,5 +1,5 @@
 // The check behind ../deny-direct-merge.sh: reads the hook payload on stdin and
-// exits 1 to deny.
+// exits 10 to deny. Any other failure is a crash, which the script handles.
 const { execFileSync } = require("node:child_process");
 const { resolve } = require("node:path");
 const { homedir } = require("node:os");
@@ -23,10 +23,12 @@ function closing(text, from) {
 	return i;
 }
 
+const bare = (branch) => branch.replace(/^(refs\/)?heads\//, "");
+
 /**
  * Splits shell text into simple commands: their words without quotes, and any
  * heredoc or here-string fed to them. Substitutions inside double quotes become
- * commands of their own.
+ * commands of their own. `{ paren }` entries mark where subshells open and close.
  */
 function parse(text, commands = []) {
 	let command = { words: [], stdin: [] };
@@ -48,14 +50,22 @@ function parse(text, commands = []) {
 			commands.push(command);
 			command = { words: [], stdin: [] };
 		}
+		if (separator === "(" || separator === ")") {
+			commands.push({ paren: separator });
+		}
 		redirected = false;
+	};
+	const substitution = (body) => {
+		commands.push({ paren: "(" });
+		parse(body, commands);
+		commands.push({ paren: ")" });
 	};
 	const substitutions = (quoted) => {
 		for (const match of quoted.matchAll(/\$\(|`([^`]*)`/g)) {
-			if (match[1] !== undefined) parse(match[1], commands);
+			if (match[1] !== undefined) substitution(match[1]);
 			else {
 				const from = match.index + 2;
-				parse(quoted.slice(from, closing(quoted, from) - 1), commands);
+				substitution(quoted.slice(from, closing(quoted, from) - 1));
 			}
 		}
 	};
@@ -152,16 +162,19 @@ function moveTo(dir, to = "~") {
 	return dir && resolve(dir, path);
 }
 
-/** Whether pushing the current branch would reach develop or main. */
+/**
+ * Whether pushing the current branch would reach develop or main; null when the
+ * directory can't be read.
+ */
 function currentBranchProtected({ dir, branch }) {
 	if (branch) return PROTECTED.test(branch);
-	if (!dir) return true;
+	if (!dir) return null;
 	try {
 		if (PROTECTED.test(git(dir, "rev-parse", "--abbrev-ref", "HEAD"))) {
 			return true;
 		}
 	} catch {
-		return true;
+		return null;
 	}
 	try {
 		// Follows push.default, for a branch that tracks develop.
@@ -172,22 +185,33 @@ function currentBranchProtected({ dir, branch }) {
 	}
 }
 
+let hint = "";
+
+/** For a push that leaves the branch to git: `upstream` is -u HEAD. */
+function deniedImplicit(state, upstream) {
+	const protect = currentBranchProtected(state);
+	if (protect !== null) return protect;
+	if (upstream) return false;
+	hint = "Name the branch: git push origin <branch>.";
+	return true;
+}
+
 function deniedPush(args, state) {
 	const positional = [];
 	let repoFlag = false;
 	let tagsOnly = false;
+	let upstream = false;
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i];
 		if (/^--(all|mirror|branches)$/.test(arg)) return true;
 		if (arg === "--tags") tagsOnly = true;
+		if (/^(-[a-z]*u[a-z]*|--set-upstream)$/.test(arg)) upstream = true;
 		if (arg.startsWith("--repo")) repoFlag = true;
 		if (/^(-o|--repo|--push-option|--receive-pack|--exec)$/.test(arg)) i++;
 		else if (!arg.startsWith("-")) positional.push(arg);
 	}
 	const refspecs = positional.slice(repoFlag ? 0 : 1);
-	if (refspecs.length === 0) {
-		return !tagsOnly && currentBranchProtected(state);
-	}
+	if (refspecs.length === 0) return !tagsOnly && deniedImplicit(state, false);
 	for (let i = 0; i < refspecs.length; i++) {
 		if (refspecs[i] === "tag") {
 			i++;
@@ -196,10 +220,11 @@ function deniedPush(args, state) {
 		const spec = refspecs[i].replace(/^\+/, "");
 		if (spec === ":") return true;
 		const colon = spec.lastIndexOf(":");
-		const to = spec.slice(colon + 1).replace(/^(refs\/)?heads\//, "");
+		const to = bare(spec.slice(colon + 1));
 		if (PROTECTED.test(to)) return true;
-		if (colon < 0 && /^(HEAD$|@$|\$)/.test(to)) {
-			if (currentBranchProtected(state)) return true;
+		// HEAD, or a command substitution (`$` alone when it was unquoted).
+		if (colon < 0 && /^(HEAD$|@$|\$(\(|$))/.test(to)) {
+			if (deniedImplicit(state, upstream)) return true;
 		} else if (to.includes("*") && !spec.includes("refs/tags/")) return true;
 	}
 	return false;
@@ -224,8 +249,8 @@ function checkout(args, state) {
 
 function ghArgs(args) {
 	const positional = [];
-	for (let i = 0; i < args.length && positional.length < 2; i++) {
-		if (/^(-R|--repo|--hostname)$/.test(args[i])) i++;
+	for (let i = 0; i < args.length; i++) {
+		if (/^(-R|--repo|--hostname|-s|--source|-b|--branch)$/.test(args[i])) i++;
 		else if (!args[i].startsWith("-")) positional.push(args[i]);
 	}
 	return positional;
@@ -273,72 +298,150 @@ function deniedRequest(tool, args, stdin) {
 	});
 }
 
-function deniedShell(source, cwd) {
+/** A sync with a destination writes to GitHub; without one, only locally. */
+function deniedSync(args) {
+	if (!ghArgs(args)[2]) return false;
+	const at = args.findIndex((a) => /^(-b|--branch)/.test(a));
+	if (at < 0) return true;
+	const attached = args[at].replace(/^(--branch=?|-b=?)/, "");
+	return PROTECTED.test(bare(attached || (args[at + 1] ?? "")));
+}
+
+const VARIABLE = /\$(?:\{(\w+)\}|(\w+))/g;
+
+/** The words under each value the command gave the variables they use. */
+function expand(words, vars) {
+	const used = new Set(
+		words.flatMap((w) => [...w.matchAll(VARIABLE)].map((m) => m[1] ?? m[2])),
+	);
+	let variants = [{}];
+	for (const key of used) {
+		if (!vars.has(key)) continue;
+		variants = variants
+			.flatMap((v) => vars.get(key).map((value) => ({ ...v, [key]: value })))
+			.slice(0, 64);
+	}
+	return variants.map((values) =>
+		words.map((w) => w.replace(VARIABLE, (all, a, b) => values[a ?? b] ?? all)),
+	);
+}
+
+/** Records `NAME=value` commands and `for` lists whose values are literal. */
+function assign(words, vars) {
+	const literal = (values) => values.filter((v) => !/[$`]/.test(v));
+	const set = (key, values) => {
+		if (values.length > 0) vars.set(key, values);
+		else vars.delete(key);
+	};
+	const rest = words.slice(
+		words.findIndex((w) => !/^(then|do|else|\{)$/.test(w)),
+	);
+	if (rest[0] === "for" && rest[2] === "in") {
+		set(rest[1], literal(expand(rest.slice(3), vars).flat()));
+		return;
+	}
+	if (/^(export|declare|local|readonly|typeset)$/.test(rest[0])) rest.shift();
+	const pairs = rest.filter((w) => !w.startsWith("-"));
+	if (!pairs.every((w) => /^\w+=/.test(w))) return;
+	for (const pair of pairs) {
+		const at = pair.indexOf("=");
+		const values = expand([pair.slice(at + 1)], vars).flat();
+		set(pair.slice(0, at), literal(values));
+	}
+}
+
+function deniedShell(source, cwd, vars = new Map()) {
 	const commands = parse(withoutProse(source));
-	const state = { dir: cwd, branch: null };
-	for (const [index, { words, stdin }] of commands.entries()) {
-		if (words[0] === "cd" || words[0] === "pushd") {
-			state.dir = moveTo(state.dir, words[1]);
-			state.branch = null;
-			continue;
+	const state = { dir: cwd, branch: null, vars: new Map(vars) };
+	const outer = [];
+	for (const [index, command] of commands.entries()) {
+		if (command.paren === "(") {
+			outer.push({ ...state, vars: new Map(state.vars) });
+		} else if (command.paren) {
+			const saved = outer.pop();
+			if (!saved) continue;
+			state.vars = saved.vars;
+			// A checkout in the same directory outlasts the subshell.
+			if (saved.dir !== state.dir) {
+				state.dir = saved.dir;
+				state.branch = saved.branch;
+			}
+		} else {
+			const from = commands[index - 1];
+			for (const words of expand(command.words, state.vars)) {
+				if (deniedCommand(words, command.stdin, from, state)) return true;
+			}
+			assign(command.words, state.vars);
 		}
-		for (let i = 0; i < words.length; i++) {
-			const tool = name(words[i]);
-			const args = words.slice(i + 1);
-			if (tool === "git") {
-				const { verb, rest, dir } = gitCommand(args, state.dir);
-				const at = dir === state.dir ? state : { dir, branch: null };
-				if (verb === "push" && deniedPush(rest, at)) return true;
-				if (verb === "checkout" || verb === "switch") checkout(rest, at);
-			} else if (tool === "gh") {
-				const [group, verb] = ghArgs(args);
-				if (group === "pr" && verb === "merge") return true;
-				if (group === "api" && deniedRequest("gh", args, stdin)) return true;
-			} else if (tool === "curl" || tool === "wget") {
-				if (deniedRequest(tool, args, stdin)) return true;
-			} else if (tool === "eval") {
-				if (deniedShell(args.join(" "), state.dir)) return true;
-			} else if (SHELL.test(tool)) {
-				const c = args.findIndex((a) => /^-[a-z]*c$/.test(a));
-				const scripts = c >= 0 ? [args[c + 1] ?? ""] : [...stdin];
-				// A shell given no script runs what is piped into it.
-				const from = commands[index - 1];
-				if (c < 0 && from?.piped) scripts.push(...from.words, ...from.stdin);
-				if (scripts.some((s) => deniedShell(s, state.dir))) return true;
+	}
+	return false;
+}
+
+function deniedCommand(words, stdin, from, state) {
+	if (words[0] === "cd" || words[0] === "pushd") {
+		const to = moveTo(state.dir, words[1]);
+		if (to !== state.dir) state.branch = null;
+		state.dir = to;
+		return false;
+	}
+	for (let i = 0; i < words.length; i++) {
+		const tool = name(words[i]);
+		const args = words.slice(i + 1);
+		if (tool === "git") {
+			const { verb, rest, dir } = gitCommand(args, state.dir);
+			const at = dir === state.dir ? state : { dir, branch: null };
+			if (verb === "push" && deniedPush(rest, at)) return true;
+			if (verb === "checkout" || verb === "switch") checkout(rest, at);
+		} else if (tool === "gh") {
+			const [group, verb] = ghArgs(args);
+			if (group === "pr" && verb === "merge") return true;
+			if (group === "repo" && verb === "sync" && deniedSync(args)) return true;
+			if (group === "api" && deniedRequest("gh", args, stdin)) return true;
+		} else if (tool === "curl" || tool === "wget") {
+			if (deniedRequest(tool, args, stdin)) return true;
+		} else if (tool === "eval") {
+			if (deniedShell(args.join(" "), state.dir, state.vars)) return true;
+		} else if (SHELL.test(tool)) {
+			const c = args.findIndex((a) => /^-[a-z]*c$/.test(a));
+			const scripts = c >= 0 ? [args[c + 1] ?? ""] : [...stdin];
+			// A shell given no script runs what is piped into it.
+			if (c < 0 && from?.piped) scripts.push(...from.words, ...from.stdin);
+			if (scripts.some((s) => deniedShell(s, state.dir, state.vars))) {
+				return true;
 			}
 		}
 	}
 	return false;
 }
 
-function deniedTool(tool, input, cwd) {
+function deniedTool(tool, input) {
 	const [, server = "", ...rest] = tool.split("__");
 	const verb = rest.join("__");
-	if (/^(get|list|search|read)(_|$)/.test(verb)) return false;
-	if (MUTATION.test(String(input.query ?? input.mutation ?? ""))) return true;
+	const parts = verb
+		.replace(/([a-z])([A-Z])/g, "$1_$2")
+		.toLowerCase()
+		.split("_");
+	const has = (...words) => words.some((w) => parts.includes(w));
+	if (has("get", "list", "search", "read")) return false;
+	const query = String(input.query ?? input.mutation ?? "");
+	if (/\bmutation\b/i.test(query) && MUTATION.test(query)) return true;
 	if (/merge_?pull_?request|auto_?merge|merge_?branch/i.test(verb)) return true;
-	if (!/github/i.test(server)) return false;
-	if (/merge/i.test(verb)) return true;
+	if (/github/i.test(server) && has("merge")) return true;
+	const branch = input.branch ?? input.branchName ?? input.branch_name;
 	return (
-		/^(push_files|create_or_update_file|delete_file)$/.test(verb) &&
-		PROTECTED.test(input.branch ?? "main")
+		PROTECTED.test(bare(String(branch ?? ""))) &&
+		has("merge", "push", "commit", "file", "files", "contents")
 	);
 }
 
-const raw = require("node:fs").readFileSync(0, "utf8");
-let denied;
-try {
-	const {
-		tool_name: tool = "",
-		tool_input: input = {},
-		cwd = process.cwd(),
-	} = JSON.parse(raw);
-	if (typeof input.command === "string") {
-		denied = deniedShell(input.command, cwd);
-	} else denied = tool.startsWith("mcp__") && deniedTool(tool, input, cwd);
-} catch {
-	// Not a payload this reads: deny only what plainly merges.
-	denied =
-		/gh pr merge|mergePullRequest|git push[^\n"]*\b(main|develop)\b/.test(raw);
-}
-process.exit(denied ? 1 : 0);
+const {
+	tool_name: tool = "",
+	tool_input: input = {},
+	cwd = process.cwd(),
+} = JSON.parse(require("node:fs").readFileSync(0, "utf8")) ?? {};
+let denied = false;
+if (typeof input.command === "string") {
+	denied = deniedShell(input.command, cwd);
+} else if (tool.startsWith("mcp__")) denied = deniedTool(tool, input);
+if (denied && hint) console.error(hint);
+process.exit(denied ? 10 : 0);
