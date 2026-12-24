@@ -474,6 +474,12 @@
     "mergedAt": "2026-12-24T16:44:23Z"
   },
   {
+    "ticketId": "T-219",
+    "prNumber": 356,
+    "branch": "feat/m-autopilot/t-219-plan-format-and-strategy-docs",
+    "mergedAt": "2026-12-24T17:34:51Z"
+  },
+  {
     "ticketId": "T-227",
     "prNumber": 347,
     "branch": "fix/m-bug/t-227-database-readiness-check",
