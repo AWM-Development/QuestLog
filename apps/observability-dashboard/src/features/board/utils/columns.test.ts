@@ -84,4 +84,31 @@ describe("extractDependencyChips", () => {
 			{ kind: "gated", label: "G-043" },
 		]);
 	});
+
+	it.each([
+		[
+			"T-184 — must be merged into develop first (T-183 and T-184 both rewrite `getByName`)",
+			["T-184"],
+		],
+		[
+			"T-057, T-165 — stands up the shell, which T-157 — already shipped",
+			["T-057", "T-165"],
+		],
+		["T-175 and T-176 (needs T-183's column)", ["T-175", "T-176"]],
+	])(
+		"takes blocked ids only from the leading list: %s",
+		(blockedOn, expected) => {
+			expect(
+				extractDependencyChips(card({ blockedOn })).map((c) => c.label),
+			).toEqual(expected);
+		},
+	);
+
+	it("takes gated ids only from the leading list", () => {
+		const gatedOn =
+			"G-041, G-042 — must be resolved via /ungate first (see G-004)";
+		expect(
+			extractDependencyChips(card({ gatedOn })).map((c) => c.label),
+		).toEqual(["G-041", "G-042"]);
+	});
 });

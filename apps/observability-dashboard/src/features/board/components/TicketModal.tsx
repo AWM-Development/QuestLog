@@ -1,4 +1,5 @@
 import type { TicketCard } from "@questlog/shared";
+import { useEffect, useRef } from "react";
 import { BOARD_COLUMNS, extractDependencyChips } from "../utils/columns.js";
 import { ChipView } from "./DependencyChips.js";
 import { priorityClass, tierClass } from "./TicketCardView.js";
@@ -13,21 +14,29 @@ export function TicketModal({
 	const chips = extractDependencyChips(card);
 	const columnName =
 		BOARD_COLUMNS.find((c) => c.status === card.status)?.name ?? card.status;
+	const dialogRef = useRef<HTMLDialogElement>(null);
+	const closeRef = useRef<HTMLButtonElement>(null);
+
+	// showModal() is what gives Escape-to-close and keeps focus in the dialog.
+	useEffect(() => {
+		const dialog = dialogRef.current;
+		if (dialog && !dialog.open) dialog.showModal();
+		closeRef.current?.focus();
+	}, []);
 	return (
-		// biome-ignore lint/a11y/useKeyWithClickEvents: backdrop click is a pointer convenience; keyboard users close via the × button
-		<div
+		// biome-ignore lint/a11y/useKeyWithClickEvents: backdrop click is a pointer convenience; keyboard users close with Escape or the × button
+		<dialog
+			ref={dialogRef}
 			className="modal-backdrop"
 			data-testid="modal-backdrop"
-			onClick={onClose}
+			aria-modal="true"
+			aria-label={card.title}
+			onClose={onClose}
+			onClick={(e) => {
+				if (e.target === e.currentTarget) onClose();
+			}}
 		>
-			{/* biome-ignore lint/a11y/useKeyWithClickEvents: stops backdrop-close from firing on in-modal clicks */}
-			<dialog
-				open
-				className="modal"
-				aria-modal="true"
-				aria-label={card.title}
-				onClick={(e) => e.stopPropagation()}
-			>
+			<div className="modal">
 				<div className="modal-head">
 					<div>
 						<div className="id-row">
@@ -46,6 +55,7 @@ export function TicketModal({
 						<h2>{card.title}</h2>
 					</div>
 					<button
+						ref={closeRef}
 						type="button"
 						className="modal-close"
 						aria-label="Close"
@@ -95,7 +105,7 @@ export function TicketModal({
 						<div className="v">{card.scopeExcerpt}</div>
 					</div>
 				)}
-			</dialog>
-		</div>
+			</div>
+		</dialog>
 	);
 }

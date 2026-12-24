@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import css from "../../../index.css?raw";
 
 vi.mock("@/lib/trpc.js", () => ({
 	trpc: { board: { list: { useQuery: vi.fn() } } },
@@ -7,7 +8,7 @@ vi.mock("@/lib/trpc.js", () => ({
 }));
 
 import { trpc } from "@/lib/trpc.js";
-import { BOARD_COLUMN_STYLE, BoardPage } from "./BoardPage.js";
+import { BoardPage } from "./BoardPage.js";
 
 const mockList = trpc.board.list.useQuery as ReturnType<typeof vi.fn>;
 
@@ -67,12 +68,21 @@ const FIXTURE = [
 	},
 ];
 
+// jsdom has no modal dialog support; this covers the part the tests observe.
+const showModal = vi.fn(function (this: HTMLDialogElement) {
+	this.setAttribute("open", "");
+});
+HTMLDialogElement.prototype.showModal = showModal;
+
 function column(name: string) {
 	return screen.getByTestId(`column-${name}`);
 }
 
 describe("BoardPage", () => {
-	beforeEach(() => mockList.mockReset());
+	beforeEach(() => {
+		mockList.mockReset();
+		showModal.mockClear();
+	});
 
 	it("places each ticket in its status column, with chips only where the data has them", () => {
 		mockList.mockReturnValue({
@@ -123,7 +133,7 @@ describe("BoardPage", () => {
 		).toBeInTheDocument();
 	});
 
-	it("gives every column the identical fixed-width style (no per-column layout drift)", () => {
+	it("sizes every column from the one fixed-width .column rule", () => {
 		mockList.mockReturnValue({
 			data: FIXTURE,
 			isLoading: false,
@@ -133,9 +143,52 @@ describe("BoardPage", () => {
 		const cols = screen.getAllByTestId(/^column-/);
 		expect(cols).toHaveLength(6);
 		for (const c of cols) {
-			expect(c.style.flex).toBe(BOARD_COLUMN_STYLE.flex);
-			expect(c.style.width).toBe(BOARD_COLUMN_STYLE.width);
+			expect(c).toHaveClass("column");
+			expect(c.getAttribute("style")).toBeNull();
 		}
+		const rule = css.match(/^\.column \{([^}]*)\}/m)?.[1];
+		expect(rule).toContain("flex: 0 0 240px;");
+		expect(rule).toContain("width: 240px;");
+	});
+
+	it("keeps showing a loaded board when a background refetch fails", () => {
+		mockList.mockReturnValue({
+			data: FIXTURE,
+			isLoading: false,
+			isError: true,
+		});
+		render(<BoardPage />);
+		expect(screen.getByText("Queue one")).toBeInTheDocument();
+		expect(screen.queryByText("Couldn't load the board")).toBeNull();
+	});
+
+	it("opens the details as a modal dialog with focus inside it", () => {
+		mockList.mockReturnValue({
+			data: FIXTURE,
+			isLoading: false,
+			isError: false,
+		});
+		render(<BoardPage />);
+		fireEvent.click(screen.getByText("Queue one"));
+
+		expect(showModal).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole("dialog")).toContainElement(
+			document.activeElement as HTMLElement,
+		);
+	});
+
+	it("closes the modal when the dialog closes itself (Escape)", () => {
+		mockList.mockReturnValue({
+			data: FIXTURE,
+			isLoading: false,
+			isError: false,
+		});
+		render(<BoardPage />);
+		fireEvent.click(screen.getByText("Queue one"));
+
+		// Escape on a modal dialog closes it natively, then fires `close`.
+		fireEvent(screen.getByRole("dialog"), new Event("close"));
+		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
 	it("renders skeletons while loading", () => {

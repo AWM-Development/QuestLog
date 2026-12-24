@@ -5,18 +5,6 @@ import { BOARD_COLUMNS, groupByStatus } from "../utils/columns.js";
 import { TicketCardView } from "./TicketCardView.js";
 import { TicketModal } from "./TicketModal.js";
 
-/**
- * One shared fixed-width style for every column, so no column can size
- * itself independently of the others — the same structural guard
- * DrillDownGridRow.tsx's shared template gives the Trends drill-down
- * (T-057). The board row scrolls horizontally when the viewport is narrower
- * than six columns rather than wrapping.
- */
-export const BOARD_COLUMN_STYLE = {
-	flex: "0 0 240px",
-	width: "240px",
-} as const;
-
 function BoardError({ onRetry }: { onRetry: () => void }) {
 	return (
 		<div className="board-error">
@@ -37,7 +25,7 @@ export function BoardPage() {
 	const [selected, setSelected] = useState<TicketCard | null>(null);
 
 	let body: React.ReactNode;
-	if (isError) {
+	if (isError && !data) {
 		body = <BoardError onRetry={() => refetch()} />;
 	} else if (isLoading || !data) {
 		body = (
@@ -46,7 +34,6 @@ export function BoardPage() {
 					<div
 						key={col.status}
 						className="column"
-						style={BOARD_COLUMN_STYLE}
 						data-testid={`column-${col.status}`}
 					>
 						<div className="column-head">
@@ -75,7 +62,6 @@ export function BoardPage() {
 						<div
 							key={col.status}
 							className="column"
-							style={BOARD_COLUMN_STYLE}
 							data-col={col.status}
 							data-testid={`column-${col.status}`}
 						>

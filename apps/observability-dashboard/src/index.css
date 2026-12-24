@@ -352,6 +352,8 @@ a {
 	padding-bottom: var(--space-2);
 }
 .column {
+	flex: 0 0 240px;
+	width: 240px;
 	display: flex;
 	flex-direction: column;
 	background: var(--bg-surface);
@@ -552,8 +554,10 @@ a {
 	background: var(--bg-focal);
 	border: 0.5px solid var(--border);
 	border-left: 3px solid var(--status-error);
-	border-radius: var(--r-md);
-	padding: var(--space-6);
+	border-radius: var(--r-lg);
+	padding: var(--space-8) var(--space-6);
+	max-width: 420px;
+	margin: var(--space-8) auto;
 }
 .board-error .headline {
 	font-family: var(--font-display);
@@ -576,6 +580,19 @@ a {
 	justify-content: center;
 	z-index: 50;
 	padding: var(--space-6);
+}
+/* The backdrop is a modal <dialog>: undo the browser's own dialog box. */
+dialog.modal-backdrop {
+	width: 100%;
+	height: 100%;
+	max-width: 100%;
+	max-height: 100%;
+	margin: 0;
+	border: none;
+	color: inherit;
+}
+dialog.modal-backdrop::backdrop {
+	background: transparent;
 }
 .modal {
 	background: var(--bg-elevated);

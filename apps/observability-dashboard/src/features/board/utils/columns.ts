@@ -63,13 +63,16 @@ export interface DependencyChip {
 	label: string;
 }
 
-const ID_PATTERN = /\b[TG]-\d+\b/g;
+const LEADING_LIST_PATTERN =
+	/^\s*[TG]-\d+(?:(?:\s*[,&+]\s*(?:and\s+)?|\s+and\s+)[TG]-\d+)*/;
 
+/** Ids from the list the line opens with; ids mentioned in the prose after it are not dependencies. */
 function ids(text: string | null): string[] {
-	return [...new Set(text?.match(ID_PATTERN) ?? [])];
+	const list = text?.match(LEADING_LIST_PATTERN)?.[0];
+	return [...new Set(list?.match(/[TG]-\d+/g) ?? [])];
 }
 
-/** `Blocked on:` is free prose after the ids (T-057's own is a paragraph), so chips are the ids only. */
+/** `Blocked on:` and `Gated on:` are free prose after the ids (T-057's own is a paragraph), so chips are the leading ids only. */
 export function extractDependencyChips(card: TicketCard): DependencyChip[] {
 	return [
 		...ids(card.blockedOn).map((label) => ({
