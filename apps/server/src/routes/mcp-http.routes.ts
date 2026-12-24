@@ -20,7 +20,7 @@ function protectedResourceMetadataUrl(request: {
 
 /** 401 + WWW-Authenticate per the MCP Authorization spec's discovery flow (RFC 9728 §5.1). */
 function sendUnauthorized(request: FastifyRequest, reply: FastifyReply) {
-	reply
+	return reply
 		.status(401)
 		.header(
 			"WWW-Authenticate",
@@ -38,13 +38,14 @@ export async function requireBearerToken(
 	const authHeader = request.headers.authorization;
 	const [type, token] = (authHeader ?? "").split(" ");
 	if (type?.toLowerCase() !== "bearer" || !token) {
-		sendUnauthorized(request, reply);
-		return;
+		// Returned, not just called: Fastify only skips the handler for certain
+		// when an async hook resolves to the reply it sent.
+		return sendUnauthorized(request, reply);
 	}
 
 	const validated = await mcpOauthService.validateAccessToken(db, token);
 	if (!validated) {
-		sendUnauthorized(request, reply);
+		return sendUnauthorized(request, reply);
 	}
 }
 
