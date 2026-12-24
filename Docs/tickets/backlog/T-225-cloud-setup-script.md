@@ -1,4 +1,4 @@
-# T-203 — Cloud environment setup script, timed
+# T-225 — Cloud environment setup script, timed
 
 Milestone ref: M-AUTOPILOT.9 (`Docs/milestones/MILESTONES_V1_6_MCP.md`)
 
@@ -10,7 +10,7 @@ Strategy-gate flag: no
 
 Priority: P1
 
-Branch: feat/m-autopilot/t-203-cloud-setup-script
+Branch: feat/m-autopilot/t-225-cloud-setup-script
 
 Context files (load ONLY these):
   - Docs/AUTOPILOT_MANDATE.md § 8 (item 1)
