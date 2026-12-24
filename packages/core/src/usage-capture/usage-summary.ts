@@ -67,7 +67,7 @@ export interface MessageUsage {
 	timestamp: number | null;
 }
 
-const ZERO_TOTALS: TokenTotals = {
+export const ZERO_TOTALS: TokenTotals = {
 	inputTokens: 0,
 	outputTokens: 0,
 	cacheCreationInputTokens: 0,

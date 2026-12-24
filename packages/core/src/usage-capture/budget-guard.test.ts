@@ -88,10 +88,10 @@ function artifact(name: string, fields: Record<string, unknown>) {
 	);
 }
 
-function run(now = NOW) {
+function run(now = NOW, sessionId: string | undefined = "sess-1") {
 	const lines: string[] = [];
 	const exitCode = runBudgetCheckCli(
-		{ projectDir: root, claudeHomeDir: home, now },
+		{ projectDir: root, claudeHomeDir: home, now, sessionId },
 		(l) => lines.push(l),
 	);
 	return { exitCode, output: lines.join("\n") };
@@ -102,6 +102,10 @@ describe("resolveMode", () => {
 
 	it("is trial until trials pass, even during the holiday", () => {
 		expect(resolveMode(config, NOW)).toBe("trial");
+	});
+
+	it("is already normal at the exact cutoff instant", () => {
+		expect(resolveMode(passed, new Date(passed.holidayUntil))).toBe("normal");
 	});
 
 	it("switches from holiday to normal at the cutoff", () => {
@@ -153,6 +157,15 @@ describe("shiftSpend", () => {
 	it("counts a message once however many lines or files repeat it", () => {
 		transcript("sess-1.jsonl", line("a", 100_000).repeat(3));
 		transcript("sess-1/subagents/agent-1.jsonl", line("a", 100_000));
+
+		expect(shiftSpend({ shift, claudeHomeDir: home }).spentUsd).toBeCloseTo(1);
+	});
+
+	it("takes the last line's usage when a message's output grows", () => {
+		transcript(
+			"sess-1.jsonl",
+			line("a", 1) + line("a", 50_000) + line("a", 100_000),
+		);
 
 		expect(shiftSpend({ shift, claudeHomeDir: home }).spentUsd).toBeCloseTo(1);
 	});
@@ -268,6 +281,124 @@ describe("runBudgetCheckCli", () => {
 		});
 	});
 
+	it("stops at spend exactly equal to the cap", () => {
+		writeShift();
+		transcript("sess-1.jsonl", line("a", 1_500_000));
+
+		expect(run()).toEqual({
+			exitCode: 1,
+			output: "BUDGET_EXHAUSTED: spent 15.00 of 15 USD",
+		});
+	});
+
+	it.each(["startedAt", "deadline"] as const)(
+		"stops when %s has no time zone",
+		(field) => {
+			writeShift({ ...shift, [field]: shift[field].replace("Z", "") });
+			transcript("sess-1.jsonl", line("a", 1));
+
+			expect(run().output).toMatch(/^BUDGET_EXHAUSTED: bad shift\.json/);
+		},
+	);
+
+	it("accepts an explicit offset", () => {
+		writeShift({ ...shift, startedAt: "2026-12-24T01:00:00-08:00" });
+		transcript("sess-1.jsonl", line("a", 100_000));
+
+		expect(run().output).toContain("1.00/15 USD");
+	});
+
+	it("stops when the shift starts in the future", () => {
+		writeShift({ ...shift, startedAt: "2026-12-24T10:00:01Z" });
+		transcript("sess-1.jsonl", line("a", 1));
+
+		const result = run();
+
+		expect(result.exitCode).toBe(1);
+		expect(result.output).toContain("in the future");
+	});
+
+	it("stops when called from a session other than the shift's", () => {
+		writeShift();
+		transcript("sess-1.jsonl", line("a", 1));
+
+		const result = run(NOW, "sess-resumed");
+
+		expect(result.exitCode).toBe(1);
+		expect(result.output).toContain("sess-resumed");
+	});
+
+	it("skips the session check outside Claude Code", () => {
+		writeShift();
+		transcript("sess-1.jsonl", line("a", 1));
+		const verdict = evaluateBudget({
+			projectDir: root,
+			claudeHomeDir: home,
+			now: NOW,
+			sessionId: undefined,
+		});
+
+		expect(verdict.ok).toBe(true);
+	});
+
+	it("keeps the mode the shift started in across the cutoff", () => {
+		write(
+			join(root, "Docs/tickets/budget.json"),
+			JSON.stringify({ ...config, trialsPassed: true }),
+		);
+		writeShift({
+			...shift,
+			startedAt: "2027-01-03T23:00:00Z",
+			deadline: "2027-01-04T01:00:00Z",
+		});
+		transcript("sess-1.jsonl", line("a", 1));
+
+		expect(run(new Date("2027-01-04T00:30:00Z")).output).toContain(
+			"/30 USD, 1/8 tickets, mode holiday",
+		);
+	});
+
+	it("still reports the spend cap when a model is unpriced", () => {
+		writeShift();
+		transcript(
+			"sess-1.jsonl",
+			line("a", 2_000_000) +
+				line("b", 10, "2026-12-24T09:30:00Z", "claude-opus-4-8"),
+		);
+		const verdict = evaluateBudget({
+			projectDir: root,
+			claudeHomeDir: home,
+			now: NOW,
+			sessionId: "sess-1",
+		});
+
+		expect(verdict.line).toContain("no price for model claude-opus-4-8");
+		expect(verdict.spendCapHit).toBe(true);
+	});
+
+	it.each(["tmp/worktrees/T-001", ".claude/worktrees/some-name"])(
+		"finds the primary checkout's shift file from %s",
+		(path) => {
+			const worktree = join(root, path);
+			write(join(worktree, "Docs/tickets/budget.json"), JSON.stringify(config));
+			writeShift();
+			transcript("sess-1.jsonl", line("a", 100_000));
+			const lines: string[] = [];
+
+			runBudgetCheckCli(
+				{
+					projectDir: worktree,
+					claudeHomeDir: home,
+					now: NOW,
+					sessionId: "sess-1",
+				},
+				(l) => lines.push(l),
+			);
+
+			expect(lines[0]).toContain("1.00/15 USD");
+		},
+	);
+
 	it("stops at the ticket cap independently of spend", () => {
 		writeShift({ ...shift, ticketsStarted: ["1", "2", "3", "4"] });
 		transcript("sess-1.jsonl", line("a", 1));
@@ -282,7 +413,12 @@ describe("runBudgetCheckCli", () => {
 		writeShift({ ...shift, ticketsStarted: ["1", "2", "3", "4"] });
 		transcript("sess-1.jsonl", line("a", 100_000));
 		const evaluate = () =>
-			evaluateBudget({ projectDir: root, claudeHomeDir: home, now: NOW });
+			evaluateBudget({
+				projectDir: root,
+				claudeHomeDir: home,
+				now: NOW,
+				sessionId: "sess-1",
+			});
 
 		expect(evaluate()).toMatchObject({
 			ok: false,
@@ -340,21 +476,6 @@ describe("runBudgetCheckCli", () => {
 
 		expect(result.exitCode).toBe(1);
 		expect(result.output).toMatch(new RegExp(`^BUDGET_EXHAUSTED: .*${name}`));
-	});
-
-	it("finds the primary checkout's shift file from a worktree", () => {
-		const worktree = join(root, "tmp/worktrees/T-001");
-		write(join(worktree, "Docs/tickets/budget.json"), JSON.stringify(config));
-		writeShift();
-		transcript("sess-1.jsonl", line("a", 100_000));
-		const lines: string[] = [];
-
-		runBudgetCheckCli(
-			{ projectDir: worktree, claudeHomeDir: home, now: NOW },
-			(l) => lines.push(l),
-		);
-
-		expect(lines[0]).toContain("1.00/15 USD");
 	});
 });
 

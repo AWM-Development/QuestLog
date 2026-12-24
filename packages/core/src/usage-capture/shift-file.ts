@@ -15,9 +15,21 @@ export interface ShiftFile {
 	ticketsStarted: string[];
 }
 
-/** The shift file lives in the primary checkout, so a `tmp/worktrees/*` directory falls back to it. */
+/** A time without a zone parses as local time, which moves the shift by the machine's offset. */
+function isZonedTime(value: unknown): boolean {
+	return (
+		typeof value === "string" &&
+		/T.*(Z|[+-]\d\d:?\d\d)$/.test(value) &&
+		!Number.isNaN(Date.parse(value))
+	);
+}
+
+/** The shift file lives in the primary checkout, so a worktree under it falls back to that. */
 export function findShiftFile(projectDir: string): string | null {
-	const roots = [projectDir, projectDir.replace(/\/tmp\/worktrees\/.*$/, "")];
+	const roots = [
+		projectDir,
+		projectDir.replace(/\/(tmp|\.claude)\/worktrees\/.*$/, ""),
+	];
 	for (const root of roots) {
 		const path = join(root, "tmp", "shift.json");
 		if (existsSync(path)) return path;
@@ -32,9 +44,7 @@ export function readShiftFile(path: string): ShiftFile {
 			[shift.shiftId, shift.sessionId].every(
 				(v) => typeof v === "string" && v !== "",
 			) &&
-			[shift.startedAt, shift.deadline].every(
-				(v) => !Number.isNaN(Date.parse(v)),
-			) &&
+			[shift.startedAt, shift.deadline].every(isZonedTime) &&
 			BUDGET_MODES.includes(shift.mode) &&
 			Array.isArray(shift.ticketsStarted) &&
 			shift.ticketsStarted.every((v) => typeof v === "string");

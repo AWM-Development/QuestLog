@@ -17,6 +17,7 @@ import { findShiftFile, readShiftFile } from "./shift-file.js";
 import {
 	type TokenTotals,
 	type UsageSummary,
+	ZERO_TOTALS,
 	addTokenTotals,
 	resolveArtifactPath,
 	resolveTicketId,
@@ -32,16 +33,6 @@ export interface CaptureUsageDeps {
 	/** Resolves the ticket id this run processed, or null (no active ticket — nothing gets written). Injected so tests never shell out to git. */
 	resolveTicketId: () => string | null;
 }
-
-const ZERO_TOTALS: TokenTotals = {
-	inputTokens: 0,
-	outputTokens: 0,
-	cacheCreationInputTokens: 0,
-	cacheCreation5mTokens: 0,
-	cacheCreation1hTokens: 0,
-	cacheReadInputTokens: 0,
-	costUsd: 0,
-};
 
 /** Claude Code writes subagent transcripts to `<session id>/subagents/` beside the main one; the flat `subagents/` sibling is the older layout. */
 export function listSubagentTranscripts(transcriptPath: string): string[] {

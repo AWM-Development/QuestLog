@@ -16,7 +16,7 @@
 pnpm lint       9 successful, 9 total
 pnpm typecheck  9 successful, 9 total
 pnpm build      4 successful, 4 total
-core            Test Files 37 passed (37)   Tests 425 passed (425)
+core            Test Files 37 passed (37)   Tests 437 passed (437)
 observability   Test Files 11 passed (11)   Tests 54 passed (54)
 
 $ pnpm --filter @questlog/core budget-check
@@ -26,18 +26,20 @@ BUDGET_OK 0.00/15 USD, 0/4 tickets, mode trial    (0.45s)
 ```
 $ pnpm exec vitest run usage-capture
  ✓ |core| src/usage-capture/pricing.test.ts (7 tests) 2ms
- ✓ |core| src/usage-capture/artifact.test.ts (3 tests) 3ms
+ ✓ |core| src/usage-capture/artifact.test.ts (3 tests) 2ms
  ✓ |core| src/usage-capture/usage-summary.test.ts (11 tests) 3ms
- ✓ |core| src/usage-capture/runner-adapter.test.ts (3 tests) 4ms
- ✓ |core| src/usage-capture/capture-usage.test.ts (11 tests) 14ms
- ✓ |core| src/usage-capture/budget-guard.test.ts (28 tests) 62ms
+ ✓ |core| src/usage-capture/runner-adapter.test.ts (3 tests) 3ms
+ ✓ |core| src/usage-capture/capture-usage.test.ts (11 tests) 13ms
+ ✓ |core| src/usage-capture/budget-guard.test.ts (40 tests) 89ms
  Test Files  6 passed (6)
-      Tests  63 passed (63)
+      Tests  75 passed (75)
 ```
 
 Red first: the two new assertions on existing files failed (`expected 14 to be 7`; missing `listSubagentTranscripts`) and `budget-guard.test.ts` could not import its module.
 
 A second round added per-model rates. Its new tests failed first (19 failed, 44 passed).
+
+Review fixes (zoned and past start time, calling session, spend cap with an unpriced model, `.claude/worktrees`): 6 new tests failed first (6 failed, 69 passed).
 
 Against a real local session through a temporary shift file (0.7s):
 

@@ -151,10 +151,13 @@ export function evaluateBudget({
 	projectDir,
 	claudeHomeDir,
 	now,
+	sessionId,
 }: {
 	projectDir: string;
 	claudeHomeDir: string;
 	now: Date;
+	/** The calling session: `CLAUDE_CODE_SESSION_ID`, or a hook input's `session_id`. Subagents share their parent's. */
+	sessionId: string | undefined;
 }): BudgetVerdict {
 	const stop = (
 		reason: string,
@@ -174,6 +177,15 @@ export function evaluateBudget({
 	const mode = resolveMode(config, shift ? new Date(shift.startedAt) : now);
 	const limits = config.modes[mode];
 
+	if (shift && Date.parse(shift.startedAt) > now.getTime()) {
+		return stop(`shift ${shift.shiftId} starts in the future`);
+	}
+	// A resumed or forked session writes transcripts the shift's spend would not include.
+	if (shift && sessionId && sessionId !== shift.sessionId) {
+		return stop(
+			`session ${sessionId} is not shift ${shift.shiftId}'s session ${shift.sessionId}`,
+		);
+	}
 	if (shift && now.getTime() > Date.parse(shift.deadline)) {
 		return stop(`shift ${shift.shiftId} is past its deadline`);
 	}
@@ -188,15 +200,14 @@ export function evaluateBudget({
 	const { spentUsd, unpricedModels: unpriced } = shift
 		? shiftSpend({ shift, claudeHomeDir })
 		: { spentUsd: 0, unpricedModels: [] };
-	if (unpriced.length > 0) {
-		return stop(`no price for model ${unpriced.join(", ")}`);
-	}
-
 	const tickets = shift?.ticketsStarted.length ?? 0;
 	const caps = {
 		spendCapHit: spentUsd >= limits.usdCap,
 		ticketCapHit: tickets >= limits.ticketCap,
 	};
+	if (unpriced.length > 0) {
+		return stop(`no price for model ${unpriced.join(", ")}`, caps);
+	}
 	if (caps.spendCapHit) {
 		return stop(`spent ${spentUsd.toFixed(2)} of ${limits.usdCap} USD`, caps);
 	}
@@ -215,19 +226,11 @@ export function evaluateBudget({
 
 /** Prints the verdict and returns the exit code. Anything that can't be read stops the shift. */
 export function runBudgetCheckCli(
-	{
-		projectDir,
-		claudeHomeDir,
-		now,
-	}: { projectDir: string; claudeHomeDir: string; now: Date },
+	options: Parameters<typeof evaluateBudget>[0],
 	print: (line: string) => void = console.log,
 ): number {
 	try {
-		const { ok, line } = evaluateBudget({
-			projectDir,
-			claudeHomeDir,
-			now,
-		});
+		const { ok, line } = evaluateBudget(options);
 		print(line);
 		return ok ? 0 : 1;
 	} catch (error) {
@@ -247,5 +250,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			),
 		claudeHomeDir: homedir(),
 		now: new Date(),
+		sessionId: process.env.CLAUDE_CODE_SESSION_ID,
 	});
 }
