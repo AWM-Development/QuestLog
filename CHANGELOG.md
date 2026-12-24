@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Fixed — T-215
+
+- **MCP end-to-end test upload now sends a bearer token.** `apps/mcp-stdio/src/query-lore.e2e.test.ts` uploaded its fixture without auth and got 401 on the E2E Release Check. It now creates a test access token with `createAccessToken` and sends `authorization: Bearer <token>`, matching `apps/server/src/search.e2e.test.ts`. No other change to the test.
+
 ### Added — T-173
 
 - **Saved encounters: schema + manual `save_encounter` path.** New campaign-scoped `encounters`/`encounter_members` tables (mirroring `inventoryItems`'s shape — an `(entityId, count)` pair per roster row, e.g. "goblin x 2" is one row, not two) and a new `encounter.service.ts` (`save`/`list`/`getById`). Three new MCP tools: `save_encounter` (direct write, additive-only — no preview/confirm), `list_encounters` (member-count summary), `get_encounter` (full roster, each member resolved to `{ entityId, name, type, count }`). A DM can hand-assemble a roster via `get_entity`/`list_entities` and persist it directly, no LLM step required — natural-language generation is `T-174`, built on top of this.
