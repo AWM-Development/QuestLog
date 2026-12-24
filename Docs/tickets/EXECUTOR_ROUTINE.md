@@ -15,13 +15,15 @@ git fetch origin develop
 bash scripts/start-shift.sh
 git worktree add --no-track tmp/worktrees/shift -b chore/<shiftId> origin/develop
 ```
+A `tmp/shift.json` left over from a shift past its deadline means it crashed. Before starting, `bash scripts/shift-record.sh --stop crashed`, then commit and push it as in step 6 and remove `tmp/worktrees/shift`.
+
 `start-shift.sh` runs the environment preflight and the budget check, then writes `tmp/shift.json`. Never write that file yourself. The worktree is for the shift's own commits; create it now, because it can't be created after the deadline.
 
 If it prints `SHIFT_NOT_STARTED`:
 - A shift is already running: stop. Write nothing.
 - The checkout differs from `origin/develop`: in a cloud session, `git merge --ff-only origin/develop` and run it once more.
 - Preflight failed because nothing is set up: run the hooks (last section), then once more.
-- Still failing: create the worktree (`-b chore/shift-<date>-<time>`), write the shift record with the printed line (step 6), open its PR, stop.
+- Still failing: create the worktree (`-b chore/shift-<date>-<time>`), run `bash scripts/shift-record.sh --not-started '<the printed line>'`, commit, push and open its PR (step 6), stop.
 ## 2. Unfinished work first (minute 10)
 ```bash
 gh api --paginate 'repos/{owner}/{repo}/pulls?state=open&base=develop&per_page=100' --jq '.[] | {number,draft,title,head:.head.ref,fork:(.head.repo.full_name != .base.repo.full_name)}'
@@ -81,11 +83,15 @@ When the implementer finishes, launch a fresh `reviewer` with the same `git show
 | 115-120 | Record, commit, push, PR, delete the shift file |
 Close as soon as there is nothing left to do; don't wait for the minute.
 
-The shift record is `Docs/tickets/shift-records/<shiftId>.md` in the shift worktree: start and end, mode, the preflight and budget lines; each ticket with its outcome, PR and reviewed SHA; what is unfinished and the next command; skips worth knowing; reverts and unverified deploys; what needs Alex.
+From the primary checkout, run the record script. It works after the deadline, and writes `Docs/tickets/shift-records/<date>-<shiftId>.md` in the shift worktree: spend, tickets and their PRs, reverts, merge order. Never edit the part between the `---` lines.
+```bash
+bash scripts/shift-record.sh --stop '<why the shift ended>'
+```
+Then write the prose under its headings, briefly: what is unfinished and the next command; unverified deploys, failed checks and skips worth knowing; what needs Alex. Add `--security-finding` if you have one to report, and nothing about it in the prose. Running the script again keeps the prose.
 ```bash
 git -C tmp/worktrees/shift add -A && git -C tmp/worktrees/shift commit -m "chore: shift record <shiftId>"
 git -C tmp/worktrees/shift push origin HEAD:refs/heads/chore/<shiftId>
-gh api 'repos/{owner}/{repo}/pulls' -f title='chore: shift <shiftId>' -f head=chore/<shiftId> -f base=develop -F body=@tmp/worktrees/shift/Docs/tickets/shift-records/<shiftId>.md --jq .html_url
+gh api 'repos/{owner}/{repo}/pulls' -f title='chore: shift <shiftId>' -f head=chore/<shiftId> -f base=develop -F body=@tmp/worktrees/shift/Docs/tickets/shift-records/<date>-<shiftId>.md --jq .html_url
 rm tmp/shift.json
 ```
 The next shift's step 2 sends that PR to a reviewer. End with a summary for Alex.

@@ -263,10 +263,9 @@ You are the QuestLog night-shift orchestrator. Follow that file exactly. Hard st
 **Morning report routine** (Sonnet; Gmail only; schedule at least 30 minutes after the shift must end)
 
 ```
-Read the latest shift record on origin/develop and any open shift bookkeeping PR. Email me the
-morning report in the format in section 10 of Docs/AUTOPILOT_MANDATE.md. If there is no record for
-last night, say so and report what the open PRs and recent merges show. Send only to <ALEX_EMAIL>.
-Do not change the repository.
+git fetch origin develop && git show origin/develop:Docs/tickets/MORNING_REPORT.md
+You are the QuestLog morning reporter. Follow that file exactly.
+Send the report only to <ALEX_EMAIL>. Do not change the repository.
 ```
 
 Fill in the email address when creating the routine. Don't commit it.

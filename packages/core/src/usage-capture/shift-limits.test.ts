@@ -555,9 +555,10 @@ describe("handing over by REST", () => {
 		);
 		const commands = [...routine.matchAll(/^```bash\n([\s\S]*?)^```/gm)]
 			.map((block) => block[1] as string)
-			.filter((block) => block.includes("rm tmp/shift.json"))
+			.filter((block) => /shift-record\.sh|rm tmp\/shift\.json/.test(block))
 			.join("")
 			.replaceAll("<shiftId>", "s1")
+			.replaceAll("<date>", "2026-12-24")
 			.trim()
 			.split("\n");
 		expect(commands).toHaveLength(5);
