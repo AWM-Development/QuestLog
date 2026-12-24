@@ -906,3 +906,11 @@ Both FKs are `ON DELETE no action`, not cascade: the manual path is create/list/
 ## G-041 — Freeform-text detection generalizes now, via a pluggable registry (2026-08-25)
 
 `G-041` was raised as a "wait for a second consumer" question (`log_session`'s entity-mention scan was the only shipped detector); Alex's call was to generalize now anyway — build the pluggable registry and retrofit `log_session`'s existing path onto it, rather than waiting for inventory/loot detection to be designed first. See `Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md` § Resolution for the full rationale; `T-200` builds the registry itself.
+
+## T-183 — `getByName` only treats a tie as ambiguous across different parents; `AMBIGUOUS_ENTITY` mapping shipped ahead of T-184 (2026-08-27)
+
+`AmbiguousEntityError` is thrown only when the lookup is unscoped and the top-scoring candidates have more than one distinct `parentEntityId` (`null` counts as a value). A tie under one shared parent, or any tie in a lookup already scoped by `parentEntityId`, still returns the first row: the case `G-053` resolves is "which parent did you mean", not de-duplicating identically scoped entities.
+
+`withToolErrors` (`packages/mcp/src/tools/errors.ts`) already maps the error to an `AMBIGUOUS_ENTITY` result carrying the candidates, although the rest of the MCP tool surface is `T-184`'s. Review added it here so that `get_entity` does not throw unhandled once `T-184` exposes parents.
+
+`createSeeded` checks the parent itself, although `create` checks it again, so that a bad `parentEntityId` fails before the paid embedding search runs.
