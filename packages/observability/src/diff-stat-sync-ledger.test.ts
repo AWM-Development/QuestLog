@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readLedger } from "./diff-stat-sync.js";
 
 const entry = {
@@ -11,6 +11,10 @@ const entry = {
 	branch: "feat/m-obs/t-055-pr-diff-stat-sync",
 	mergedAt: "2026-08-16T23:27:10Z",
 };
+
+// Each test runs real git, which passes 5s when another lane's suites are
+// running on the same machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 let root: string;
 

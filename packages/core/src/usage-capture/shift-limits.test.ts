@@ -13,8 +13,10 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Each test spawns the real hook, which passes 5s when another lane's suites are
-// running on the same machine.
+// running on the same machine. The yield lets Vitest's own messages through,
+// which back-to-back spawnSync tests otherwise starve.
 vi.setConfig({ testTimeout: 30_000 });
+afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
 const repo = resolve(__dirname, "../../../..");
 const hook = join(repo, ".claude/hooks/shift-limits.sh");
