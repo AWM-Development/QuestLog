@@ -10,6 +10,104 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-24
+
+### Added — T-136
+
+- A dead-code check in CI: `knip` across the workspace, failing on unused files, exports or dependencies that `knip-baseline.json` doesn't list, and on listed ones that are gone. Run it with `pnpm dead-code:check`; `--update` removes entries that no longer occur. A PR that adds a baseline entry or changes `knip.jsonc` waits for Alex.
+
+### Changed — T-204
+
+- **The ticket pipeline reads and opens PRs through GitHub's REST API.** Cloud sessions reject the GraphQL that `gh pr` uses. The shared `gh api` calls are in `Docs/tickets/COMMANDS.md` § "GitHub calls", and the diff-stat sync uses the same API.
+
+### Changed — T-205
+
+- Two lanes can run the test suites at once. In a cloud session, where every worktree shares one Postgres, a worktree's test databases carry a `_lane_<hash>` suffix; local worktrees still get their own port, and the primary checkout and CI are unchanged.
+- `apps/server` has its own observability test database, `questlog_test_server_observability`, and `turbo.json` no longer orders its tests after `packages/observability`'s.
+- Script-spawning tests have longer timeouts, so a loaded machine does not fail them.
+
+### Added — T-205
+
+- `scripts/provision-lane-db.sh` creates and migrates the databases of the worktree it is run in.
+- `scripts/reap-worktree.sh` drops a reaped lane's cloud databases.
+
+### Added — T-206
+
+- `pnpm --filter @questlog/web test:ui`: a Playwright run that boots the API and web app on seeded local data, screenshots the sources page at 375, 768 and 1280 px, fails on new serious or critical accessibility findings, and checks that a production build holds no access token.
+
+### Changed — T-212
+
+- **Each ticket now writes its own changelog and implementation-note files**, in `Docs/changelog.d/` and `Docs/implementation-notes.d/`, so tickets finishing together no longer conflict. CI accepts a note in either place.
+- **`scripts/fold-changelog.sh <X.Y.Z> [--dry-run]` folds the changelog files into `CHANGELOG.md` for a release.**
+
+### Added — T-217
+
+- CI fails a PR that adds a duplicated block of code (9 lines, or 12 between two test files) and names both places. Duplication already there never fails, and release PRs into main are not checked.
+- CI fails on an app importing another app, a package importing an app, or product code importing `packages/ci`.
+
+### Changed — T-217
+
+- For a ticket with a `## Plan`, the scope guard now fails a PR that changes a file outside its Files in scope, reading the plan from the base branch by the `t-###` in the branch name. Without a plan it still only warns.
+
+### Added — T-218
+
+- `REVIEW.md`: what blocks a merge and how findings go back and forth. The reviewer agent keeps only its own inputs, checks and merge step.
+- `scripts/merge-pr.sh`: the reviewer's squash-merge into `develop`, pinned to the reviewed commit. It refuses on a red or missing check, a moved head, a must-approve match, or while `trialsPassed` is false.
+- `scripts/watch-dev.sh`: after a merge, reports dev as healthy, failed (with revert steps) or unknown.
+
+### Changed — T-218
+
+- `AGENTS.md`: the reviewer may merge into `develop`, only through `scripts/merge-pr.sh`.
+- The must-approve list's factory controls include both scripts and `Docs/tickets/budget.json`.
+
+### Changed — T-219
+
+- Tickets may name `haiku` as their model, and get a `## Plan` section written before work starts.
+- Strategy docs fit one page and carry a `Rank:`; `/ungate` takes the lowest rank, or the gate you name, instead of the oldest.
+
+### Changed — T-220
+
+- **The nightly routine is now a night shift.** One orchestrator finishes unfinished work, picks tickets, writes plans, runs implementers and reviewers within the shift's time and budget, and records what happened.
+- `scripts/start-shift.sh` starts a shift; `--dry-run` shows what it would pick and why it skips the rest.
+- New `implementer` and `orchestrator` agents. `/executor` and `/promote-execute` run the shift loop.
+- After the deadline a shift can still open a PR, edit its body and comment on it by REST.
+- Tickets an agent files itself carry a `Self-filed: bug | cleanup` line.
+- CI holds a code PR for Alex when its ticket is P0 on `develop`, found by branch or title.
+
+### Added — T-221
+
+- **Every shift leaves a record**, `Docs/tickets/shift-records/<date>-<shiftId>.md`: spend against the cap, tickets and their PRs, reverts, merge order and why it stopped. `scripts/shift-record.sh` writes it, also after the deadline, for a shift that never started, and for one that crashed.
+- **A morning report by email.** `Docs/tickets/MORNING_REPORT.md` is what the reporter routine follows; `scripts/morning-facts.sh` gathers its facts and writes nothing.
+
+### Fixed — T-221
+
+- The shifts-per-day and hours-between-shifts limits now count shift records, merged or not. Before, nothing wrote the data they read.
+
+### Changed — T-221
+
+- `/lineup` and `/morning-review` take open PRs and shift costs from the same script.
+
+### Added — T-225
+
+- **Cloud environment setup script.** `scripts/cloud-setup.sh` installs the apt packages, builds pgvector (checking the tag against the commit pinned in `docker-compose.yml`) and, once the lockfile has Playwright, installs its Chromium, printing the seconds per part and in total. `session-db-remote.sh` now calls it only when something is missing, and prints whether the setup step's cached disk was reused.
+
+### Added — T-228
+
+- `/health` returns `commit`: the full sha the image was built from, or `"unknown"`. It comes from the `GIT_COMMIT` build argument, else from `.git` in the build context.
+
+### Changed — T-228
+
+- The smoke test waits up to 10 minutes for the server to run the pushed commit, or a later one on its branch, and fails with "the deploy did not happen" otherwise. An unknown commit is warned about and tested as before.
+- `watch-dev.sh` no longer waits for a commit when dev answers `"unknown"`.
+
+### Added — T-229
+
+A PreToolUse hook (`.claude/hooks/deny-direct-merge.sh`) refuses agent tool calls that merge a PR, or push to `develop` or `main`, any other way than `scripts/merge-pr.sh`. An interactive session started with `QUESTLOG_ALLOW_MERGE=1` is not restricted.
+
+### Added — role-skills
+
+- **One slash command per agent role.** `/investigate` answers a one-off question without changing anything, and runs `/ungate` when given none. `/orchestrate` triages, plans and assigns work in a daytime session. `/implement` covers everything else.
+
 ### Added — T-208
 
 - **Shift limit hooks.** While `tmp/shift.json` exists, `.claude/hooks/shift-limits.sh` refuses new agents from minute 85 (reviewers until 105), at the spend or ticket cap, or when the lanes are full; refuses code edits from minute 105 (commits until 5 minutes past the deadline); and after the deadline allows only reading, pushing and writing the shift record. The limits apply to the shift's own session, use the values first seen for the shift, and lift 60 minutes after its deadline. Without a shift file it does nothing.
