@@ -151,7 +151,7 @@ describe("room", () => {
 		run(["start"]);
 		run(["add-ticket", "T-7"]);
 		run(["room"]);
-		expect(lines.pop()).toBe("3 4");
+		expect(lines.pop()).toBe("3 4 T-7");
 	});
 });
 

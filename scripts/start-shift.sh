@@ -16,13 +16,14 @@ shift_cli() {
 }
 
 pick() {
-	local room
+	local room left cap started
 	room="$(shift_cli room)" || {
 		echo "$room"
 		return 1
 	}
+	read -r left cap started <<<"$room"
 	packages/ci/node_modules/.bin/tsx packages/ci/src/pick-tickets.ts \
-		--room "${room% *}" --cap "${room#* }" "$@"
+		--room "$left" --cap "$cap" --started "$started" "$@"
 }
 
 refuse() {

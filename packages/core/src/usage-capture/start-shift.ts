@@ -2,7 +2,7 @@
 // `tmp/shift.json` by hand.
 //   start               check the budget, then write the file
 //   describe            mode, limits and budget; writes nothing
-//   room                "<tickets left> <ticket cap>"
+//   room                "<tickets left> <ticket cap> <tickets started>"
 //   add-ticket <T-###>  record a ticket whose implementer has launched
 
 import { randomBytes } from "node:crypto";
@@ -99,8 +99,9 @@ function room({ projectDir, now }: Options): string[] {
 		projectDir,
 		shift ? new Date(shift.startedAt) : now,
 	);
-	const left = limits.ticketCap - (shift?.ticketsStarted.length ?? 0);
-	return [`${Math.max(0, left)} ${limits.ticketCap}`];
+	const started = shift?.ticketsStarted ?? [];
+	const left = Math.max(0, limits.ticketCap - started.length);
+	return [[left, limits.ticketCap, started.join(",")].join(" ").trim()];
 }
 
 function addTicket({ projectDir }: Options, ticket = ""): string[] {
