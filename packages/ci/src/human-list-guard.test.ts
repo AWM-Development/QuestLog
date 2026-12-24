@@ -3,6 +3,7 @@ import {
 	chmodSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -32,6 +33,7 @@ function deps(
 		changedLines: () => [],
 		mcpContractBreakingChanges: () => [],
 		headSha: "head",
+		prNumber: "7",
 		approvalEvidence: () => ({
 			labelEvents: [labeled("2026-01-01T00:00:00Z")],
 			runs: [run("head", "2026-01-01T00:00:05Z")],
@@ -45,10 +47,11 @@ const labeled = (created_at: string, name = APPROVAL_LABEL) => ({
 	created_at,
 	label: { name },
 });
-const run = (head_sha: string, created_at: string) => ({
-	head_sha,
-	created_at,
-});
+const run = (
+	head_sha: string,
+	created_at: string,
+	display_title = `human-list labeled ${APPROVAL_LABEL} #7`,
+) => ({ head_sha, created_at, display_title });
 
 const modified = (path: string): ChangedFile => ({ path, status: "modified" });
 const added = (path: string): ChangedFile => ({ path, status: "added" });
@@ -402,7 +405,7 @@ describe("approval and scope", () => {
 		);
 		expect(result.ok).toBe(false);
 		expect(result.approvalProblem).toContain(
-			"Remove the label and add it again",
+			"remove the label and add it again",
 		);
 	});
 
@@ -446,19 +449,28 @@ describe("approval and scope", () => {
 
 describe("decideApproval", () => {
 	const T = "2026-01-02T00:00:00Z";
+	const AT_LABEL = "2026-01-02T00:00:04Z";
+	const LATER = "2026-01-02T01:00:00Z";
+	const REDO = "remove the label and add it again once the PR has no conflicts";
+	const unlabeled = (created_at: string) => ({
+		...labeled(created_at),
+		event: "unlabeled",
+	});
+	const sync = (sha: string, at: string) =>
+		run(sha, at, "human-list synchronize  #7");
 	const decide = (
 		labelEvents: ReturnType<typeof labeled>[],
 		runs: ReturnType<typeof run>[],
-	) => decideApproval("head", { labelEvents, runs });
+	) => decideApproval("head", "7", { labelEvents, runs });
 
-	it("passes when the first run after labeling is the current head", () => {
+	it("passes when the labeled run is on the current head", () => {
 		expect(
 			decide(
 				[labeled(T)],
 				// Newest first, as the API returns them.
 				[
-					run("later", "2026-01-02T01:00:00Z"),
-					run("head", "2026-01-02T00:00:04Z"),
+					sync("head", LATER),
+					run("head", AT_LABEL),
 					run("old", "2026-01-01T23:00:00Z"),
 				],
 			),
@@ -470,35 +482,62 @@ describe("decideApproval", () => {
 			decide(
 				[
 					labeled("2026-01-01T00:00:00Z"),
+					unlabeled("2026-01-01T12:00:00Z"),
 					labeled(T),
 					labeled("2026-01-03T00:00:00Z", "bug"),
 				],
-				[run("head", "2026-01-02T00:00:04Z")],
+				[run("head", AT_LABEL)],
 			),
 		).toBeNull();
 	});
 
 	it("fails when commits were pushed after approval", () => {
 		expect(
-			decide(
-				[labeled(T)],
-				[
-					run("head", "2026-01-02T01:00:00Z"),
-					run("approved", "2026-01-02T00:00:04Z"),
-				],
-			),
-		).toContain("Remove the label and add it again");
+			decide([labeled(T)], [sync("head", LATER), run("approved", AT_LABEL)]),
+		).toContain(REDO);
 	});
 
-	it("fails when no run started soon after the label was added", () => {
+	it.each([
+		[
+			"the PR was conflicted when labeled, then pushed",
+			[sync("head", AT_LABEL)],
+		],
+		[
+			"a skip-ci head started no run",
+			[sync("head", LATER), run("head", "2026-01-01T00:00:00Z")],
+		],
+		["the labeled run was deleted", [sync("head", LATER)]],
+		[
+			"only another PR on the same branch name has a labeled run",
+			[run("head", AT_LABEL, `human-list labeled ${APPROVAL_LABEL} #77`)],
+		],
+		[
+			"the run is for another label",
+			[run("head", AT_LABEL, "human-list labeled bug #7")],
+		],
+	])("fails when %s", (_, runs) => {
+		expect(decide([labeled(T)], runs)).toContain(REDO);
+	});
+
+	it("fails after a removal, even on a rerun with the label still in its payload", () => {
 		expect(
-			decide([labeled(T)], [run("head", "2026-01-02T01:00:00Z")]),
-		).toContain("Remove the label and add it again");
-		expect(decide([labeled(T)], [])).not.toBeNull();
+			decide([labeled(T), unlabeled(LATER)], [run("head", AT_LABEL)]),
+		).toContain(REDO);
+		expect(decide([labeled(T), unlabeled(T)], [run("head", T)])).not.toBeNull();
 	});
 
 	it("fails without a labeled event", () => {
-		expect(decide([], [run("head", T)])).not.toBeNull();
+		expect(decide([], [run("head", T)])).toContain(REDO);
+	});
+
+	it("names its runs the way the workflow does", () => {
+		const workflow = readFileSync(
+			resolve(__dirname, "../../../.github/workflows/human-list.yml"),
+			"utf-8",
+		);
+		expect(workflow).toContain(
+			'run-name: "human-list ${{ github.event.action }} ${{ github.event.label.name }} #${{ github.event.pull_request.number }}"',
+		);
 	});
 });
 
@@ -531,7 +570,7 @@ describe("CLI against a real git repo", () => {
 	const FAKE_GH = `#!/bin/sh
 case "$*" in
 *issues/7/events*) echo '{"event":"labeled","created_at":"2026-01-01T00:00:00Z","label":{"name":"${APPROVAL_LABEL}"}}' ;;
-*human-list.yml/runs*) echo '{"head_sha":"'$APPROVED_SHA'","created_at":"2026-01-01T00:00:03Z","head_repository":{"full_name":"o/r"}}' ;;
+*human-list.yml/runs*) echo '{"head_sha":"'$APPROVED_SHA'","created_at":"2026-01-01T00:00:03Z","display_title":"human-list labeled ${APPROVAL_LABEL} #7","head_repository":{"full_name":"o/r"}}' ;;
 *) exit 1 ;;
 esac
 `;
@@ -579,6 +618,6 @@ esac
 		expect(runCli(`["${APPROVAL_LABEL}"]`).status).toBe(0);
 		const stale = runCli(`["${APPROVAL_LABEL}"]`, "old");
 		expect(stale.status).toBe(1);
-		expect(stale.stderr).toContain("Remove the label and add it again");
+		expect(stale.stderr).toContain("remove the label and add it again");
 	}, 30_000);
 });
