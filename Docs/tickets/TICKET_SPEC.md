@@ -239,7 +239,7 @@ The executor's pre-flight resolves this per candidate ticket, but not with a
 uniform live GitHub check for every run (`EXECUTOR_ROUTINE.md` Step 1,
 rewritten by T-116/`M-EFFICIENCY.6`). A merge-triggered GitHub Action
 (`.github/workflows/ticket-status-ledger.yml`) writes `{ ticketId, prNumber,
-branch, mergedAt }` into `Docs/tickets/.merge-ledger.json` the moment a
+branch, mergedAt }` into `.merge-ledger.json` on the `ticket-ledger` branch the moment a
 `(feat|chore|fix|refactor)/<group>/t-###-<slug>` branch merges, so the pre-flight can resolve the
 already-merged case for free by reading one small file instead of re-deriving
 it from GitHub's full PR history every night. The ledger is deliberately not

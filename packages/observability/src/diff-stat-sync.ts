@@ -1,5 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { eq, isNull } from "drizzle-orm";
 import type { Database } from "./db/index.js";
@@ -64,33 +63,41 @@ export interface LedgerEntry {
 	mergedAt: string;
 }
 
-/** Reads and parses `Docs/tickets/.merge-ledger.json` — injected so tests never touch the real repo file. */
+/** Reads and parses the merge ledger — injected so tests never touch the real one. */
 export type LedgerReader = () => Promise<LedgerEntry[]>;
 
+const LEDGER_BRANCH = "ticket-ledger";
+
 /**
- * `ticket-status-ledger.yml` (T-116) already records `{ticketId, prNumber}`
- * for every ticket merged since it shipped (2026-08-03) — built for the
- * same "find this ticket's PR without scanning GitHub's full history"
- * problem this file has. Reading it is an O(1) lookup against a known-good
- * mapping instead of a `gh pr list` search, so it's tried first. An absent
- * file (fresh checkout before any post-T-116 merge) reads as "no entries",
- * same as the ledger workflow's own empty-array start state — not an error.
+ * Tries the ledger `ticket-status-ledger.yml` keeps on the `ticket-ledger`
+ * branch (`Docs/IMPLEMENTATION_NOTES.md` § T-116, § T-213) before any `gh`
+ * search. The fetch is best-effort, so offline runs use the last fetched
+ * copy. A missing branch or file reads as "no entries", not an error.
  */
-export const readLedger: LedgerReader = async () => {
-	const repoRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], {
-		encoding: "utf-8",
-	}).trim();
+export async function readLedger(
+	cwd: string = process.cwd(),
+): Promise<LedgerEntry[]> {
+	await execFileAsync(
+		"git",
+		[
+			"fetch",
+			"origin",
+			`+${LEDGER_BRANCH}:refs/remotes/origin/${LEDGER_BRANCH}`,
+		],
+		{ cwd },
+	).catch(() => {});
+	let raw: string;
 	try {
-		const raw = await readFile(
-			`${repoRoot}/Docs/tickets/.merge-ledger.json`,
-			"utf-8",
-		);
-		return JSON.parse(raw) as LedgerEntry[];
-	} catch (err) {
-		if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-		throw err;
+		({ stdout: raw } = await execFileAsync(
+			"git",
+			["show", `origin/${LEDGER_BRANCH}:.merge-ledger.json`],
+			{ cwd },
+		));
+	} catch {
+		return [];
 	}
-};
+	return JSON.parse(raw) as LedgerEntry[];
+}
 
 /**
  * Resolves a ticket's merged PR number. Tries the ledger first (see
