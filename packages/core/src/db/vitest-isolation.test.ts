@@ -46,3 +46,14 @@ describe("T-099 QUESTLOG_PG_PORT under turbo", () => {
 		expect(passThrough).toContain("QUESTLOG_PG_PORT");
 	});
 });
+
+describe("T-205 CLAUDE_CODE_REMOTE under turbo", () => {
+	it.each(["test", "test:e2e", "@questlog/core#test"])(
+		"reaches %s, so a cloud lane opens its own databases",
+		(task) => {
+			expect(turboJson.tasks[task]?.passThroughEnv).toContain(
+				"CLAUDE_CODE_REMOTE",
+			);
+		},
+	);
+});

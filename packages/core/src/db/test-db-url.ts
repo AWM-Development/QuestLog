@@ -13,6 +13,8 @@ const WORKTREES_MARKERS = [
 // Mirrors the old checksum-derived-port design's own range (T-072), widened
 // from 500 for cheap extra collision margin — see resolveWorktreePort.
 const PORT_RANGE = 1000;
+// Postgres silently truncates a longer identifier, which would cut the suffix off.
+const DB_NAME_MAX = 63;
 
 /**
  * Deterministic rolling hash (`hash = hash*31 + charCode`, wrapped to 32
@@ -31,16 +33,50 @@ function rollingHash32(input: string): number {
 	return hash;
 }
 
-// Extracts the worktree name from either recognized layout; null outside one.
-function worktreeNameFromCwd(cwd: string): string | null {
-	for (const marker of WORKTREES_MARKERS) {
-		const idx = cwd.indexOf(marker);
+// The worktree's name from either recognized layout, and its path from the
+// primary checkout; null outside one.
+function worktreeFromCwd(cwd: string): { name: string; path: string } | null {
+	const starts = WORKTREES_MARKERS.map((marker) => cwd.indexOf(marker));
+	const start = Math.min(...starts.filter((idx) => idx !== -1));
+	for (const [i, marker] of WORKTREES_MARKERS.entries()) {
+		const idx = starts[i] as number;
 		if (idx === -1) continue;
-		const rest = cwd.slice(idx + marker.length);
-		const name = rest.split(sep)[0];
-		if (name) return name;
+		const nameAt = idx + marker.length;
+		const name = cwd.slice(nameAt).split(sep)[0];
+		if (!name) continue;
+		const path = cwd.slice(start + 1, nameAt + name.length);
+		return { name, path: path.split(sep).join("/") };
 	}
 	return null;
+}
+
+// A cloud sandbox serves one Postgres that every worktree shares.
+function isCloudSession(): boolean {
+	return process.env.CLAUDE_CODE_REMOTE === "true";
+}
+
+/**
+ * In a cloud session, a worktree's own name for a test database: the port's
+ * hash, over the worktree's path, as a suffix. Unchanged everywhere else, and for
+ * the development databases. `lane_db_name` in `scripts/test-db-names.sh`
+ * mirrors it.
+ */
+export function laneDbName(
+	dbname: string,
+	cwd: string = process.cwd(),
+): string {
+	const worktree = worktreeFromCwd(cwd);
+	if (!isCloudSession() || !worktree || !dbname.startsWith("questlog_test")) {
+		return dbname;
+	}
+	const hash = rollingHash32(worktree.path).toString(16).padStart(8, "0");
+	const laneName = `${dbname}_lane_${hash}`;
+	if (laneName.length > DB_NAME_MAX) {
+		throw new Error(
+			`Database name "${laneName}" is longer than Postgres's ${DB_NAME_MAX} characters.`,
+		);
+	}
+	return laneName;
 }
 
 /**
@@ -64,7 +100,7 @@ function worktreeNameFromCwd(cwd: string): string | null {
 export function resolveWorktreePort(
 	cwd: string = process.cwd(),
 ): number | null {
-	const name = worktreeNameFromCwd(cwd);
+	const name = worktreeFromCwd(cwd)?.name;
 	if (!name) return null;
 	return DEFAULT_PORT + (rollingHash32(name) % PORT_RANGE) + 1;
 }
@@ -79,6 +115,7 @@ function resolvePort(cwd?: string): number {
 		const parsed = Number(raw);
 		if (Number.isFinite(parsed)) return parsed;
 	}
+	if (isCloudSession()) return DEFAULT_PORT;
 	return resolveWorktreePort(cwd) ?? DEFAULT_PORT;
 }
 
@@ -90,10 +127,11 @@ function resolvePort(cwd?: string): number {
  * fallback, and migrate.ts's fallback — collapsed here so all of them stay
  * in sync if the local stack's host/port/credentials ever change. Resolves
  * the port from the worktree's own working directory (`resolveWorktreePort`)
- * — no call-site changes needed, and no env var to lose.
+ * — no call-site changes needed, and no env var to lose. In a cloud worktree the
+ * port is the default and the name is the lane's (`laneDbName`).
  */
 export function testDbUrl(dbname: string, cwd?: string): string {
-	return `postgresql://${USER}:${PASSWORD}@${HOST}:${resolvePort(cwd)}/${dbname}`;
+	return `postgresql://${USER}:${PASSWORD}@${HOST}:${resolvePort(cwd)}/${laneDbName(dbname, cwd)}`;
 }
 
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1"]);

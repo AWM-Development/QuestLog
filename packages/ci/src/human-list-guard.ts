@@ -155,7 +155,7 @@ const FACTORY_PATHS: RegExp[] = [
 	/^scripts\/(ci-|.*(shift|budget))/,
 	/^scripts\/(merge-pr|watch-dev)\.sh$/,
 	/^Docs\/tickets\/budget\.json$/,
-	/^scripts\/(db-readiness|test-db-names|hook-timing)\.sh$/,
+	/^scripts\/(db-readiness|test-db-names|hook-timing|provision-lane-db|reap-worktree)\.sh$/,
 	/^turbo\.json$/,
 	/^knip\.jsonc$/,
 	/^(Docs\/)?[^/]*budget[^/]*\.(json|ya?ml|toml|md)$/i,
