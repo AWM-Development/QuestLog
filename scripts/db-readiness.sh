@@ -20,7 +20,8 @@ QUESTLOG_DB_REQUIRED_EXTENSIONS=$(grep 'REQUIRED_EXTENSIONS' "$CLAUDE_PROJECT_DI
 # Returns (via stdout) the first unmet-readiness reason for a database, or
 # nothing if it's fully ready — existence, required extensions (skipped for
 # the observability db, which has its own independent schema with no
-# vector/pg_trgm columns — G-003), and at least one applied migration.
+# vector/pg_trgm columns — G-003), and exactly as many applied migrations as
+# its journal (test_db_journal_path) lists.
 #
 # $1 = the name of a function that runs a scalar `-tAc` query against a
 # given database and prints the result (or "none"/empty on error). The two
@@ -61,14 +62,21 @@ db_readiness_issue() {
 		done
 		;;
 	esac
-	local migration_count
-	migration_count=$("$run_query" "$dbname" "SELECT count(*) FROM drizzle.__drizzle_migrations")
-	if ! [[ "$migration_count" =~ ^[0-9]+$ ]]; then
-		migration_count=0
-	fi
-	if [ "$migration_count" -lt 1 ]; then
-		echo "database ${dbname} has no applied migrations (drizzle.__drizzle_migrations empty or missing)"
+	local journal expected applied
+	journal="$CLAUDE_PROJECT_DIR/$(test_db_journal_path "$dbname")"
+	expected=$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).entries.length))' "$journal" 2>/dev/null) || expected=""
+	if ! [[ "$expected" =~ ^[1-9][0-9]*$ ]]; then
+		echo "database ${dbname}: cannot read migration journal ${journal}"
 		return
+	fi
+	applied=$("$run_query" "$dbname" "SELECT count(*) FROM drizzle.__drizzle_migrations")
+	if ! [[ "$applied" =~ ^[0-9]+$ ]]; then
+		applied=0
+	fi
+	if [ "$applied" -lt "$expected" ]; then
+		echo "database ${dbname} has ${applied} of ${expected} migrations applied"
+	elif [ "$applied" -gt "$expected" ]; then
+		echo "database ${dbname} has ${applied} migrations applied, more than the ${expected} in ${journal} (migrated from another branch?)"
 	fi
 }
 
@@ -92,6 +100,11 @@ ensure_database_provisioned() {
 	if [ "$db_exists" != "1" ]; then
 		"$create_fn" "$dbname"
 	fi
+	# A database ahead of this checkout is left exactly as it is; the caller's
+	# verification gate reports it.
+	case "$(db_readiness_issue "$run_query" "$dbname")" in
+	*"migrations applied, more than"*) return ;;
+	esac
 	# Subshell so this never touches the calling hook script's own
 	# OBSERVABILITY_DATABASE_URL. Deliberately pre-SETS it (rather than
 	# unsetting it, as T-156's own ticket text originally proposed) to the
