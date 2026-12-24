@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readShiftFile } from "./shift-file.js";
+import { formatRecord } from "./shift-record.js";
 import { runShiftCli } from "./start-shift.js";
 
 const repo = resolve(__dirname, "../../../..");
@@ -97,14 +98,28 @@ describe("start", () => {
 	});
 
 	it("refuses when the budget says stop", () => {
-		const reports = join(root, "Docs/tickets/cost-reports");
-		mkdirSync(reports);
+		const records = join(root, "Docs/tickets/shift-records");
+		mkdirSync(records);
 		writeFileSync(
-			join(reports, "T-1.usage.json"),
-			JSON.stringify({
-				shift_id: "earlier",
-				captured_at: "2026-12-24T21:00:00Z",
-			}),
+			join(records, "2026-12-24-earlier.md"),
+			formatRecord(
+				{
+					shiftId: "earlier",
+					sessionId: "other",
+					mode: "trial",
+					started: true,
+					startedAt: "2026-12-24T20:00:00Z",
+					endedAt: "2026-12-24T21:00:00Z",
+					spentUsd: 1,
+					capUsd: 15,
+					tickets: [],
+					mergeOrder: [],
+					reverts: [],
+					securityFinding: false,
+					stopReason: "done",
+				},
+				"",
+			),
 		);
 		expect(run(["start"])).toBe(1);
 		expect(existsSync(shiftPath())).toBe(false);

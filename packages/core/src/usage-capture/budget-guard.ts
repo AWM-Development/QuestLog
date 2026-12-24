@@ -1,8 +1,7 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { UsageArtifact } from "./artifact.js";
 import { listSessionTranscripts } from "./capture-usage.js";
 import {
 	BUDGET_MODES,
@@ -11,6 +10,7 @@ import {
 	findShiftFile,
 	readShiftFile,
 } from "./shift-file.js";
+import { type ShiftRecord, readShiftRecords } from "./shift-record.js";
 import {
 	type MessageUsage,
 	collectMessageUsage,
@@ -73,44 +73,50 @@ export function resolveMode(config: BudgetConfig, now: Date): BudgetMode {
 	return now.getTime() < Date.parse(config.holidayUntil) ? "holiday" : "normal";
 }
 
-/** Whether earlier shifts leave room for this one: null if so, else why not. Only artifacts carrying both `captured_at` and `shift_id` count. */
+/** Whether earlier shifts leave room for this one: null if so, else why not. */
 export function checkBudget({
-	costReportsDir,
+	records,
 	limits,
 	now,
 	currentShiftId,
 }: {
-	costReportsDir: string;
+	records: Pick<
+		ShiftRecord,
+		"shiftId" | "started" | "startedAt" | "endedAt"
+	>[];
 	limits: ModeLimits;
 	now: Date;
 	currentShiftId?: string;
 }): string | null {
-	const firstCapture = new Map<string, number>();
-	let lastCapture: number | null = null;
-
-	const files = existsSync(costReportsDir) ? readdirSync(costReportsDir) : [];
-	for (const file of files.filter((f) => f.endsWith(".usage.json"))) {
-		const { shift_id: id, captured_at } = JSON.parse(
-			readFileSync(join(costReportsDir, file), "utf-8"),
-		) as UsageArtifact;
-		const at = Date.parse(captured_at ?? "");
-		if (!id || id === currentShiftId || Number.isNaN(at)) continue;
-
-		firstCapture.set(id, Math.min(at, firstCapture.get(id) ?? at));
-		lastCapture = Math.max(at, lastCapture ?? at);
-	}
-
-	const recent = [...firstCapture.values()].filter(
-		(at) => now.getTime() - at < 24 * HOUR_MS,
+	const earlier = records.filter(
+		(r) => r.started && r.shiftId !== currentShiftId,
+	);
+	const recent = earlier.filter(
+		(r) => now.getTime() - Date.parse(r.startedAt) < 24 * HOUR_MS,
 	).length;
 	if (recent >= limits.shiftsPerDay) {
 		return `already ran ${recent} shifts in the last 24h (cap ${limits.shiftsPerDay})`;
 	}
-	if (
-		lastCapture !== null &&
-		now.getTime() - lastCapture < limits.minHoursBetweenShifts * HOUR_MS
-	) {
-		return `last shift was less than ${limits.minHoursBetweenShifts}h ago (${new Date(lastCapture).toISOString()})`;
+	const lastEnd = Math.max(...earlier.map((r) => Date.parse(r.endedAt)));
+	if (now.getTime() - lastEnd < limits.minHoursBetweenShifts * HOUR_MS) {
+		return `last shift was less than ${limits.minHoursBetweenShifts}h ago (${new Date(lastEnd).toISOString()})`;
+	}
+	return null;
+}
+
+/** The ticket an agent was launched for: the routine starts its prompt `Ticket T-###:`. */
+function launchedFor(transcript: string): string | null {
+	for (const line of transcript.split("\n")) {
+		if (!line.includes('"user"')) continue;
+		try {
+			const entry = JSON.parse(line);
+			if (entry.type !== "user") continue;
+			const { content } = entry.message;
+			const text = typeof content === "string" ? content : content?.[0]?.text;
+			return String(text ?? "").match(/^Ticket (T-\d+):/)?.[1] ?? null;
+		} catch {
+			return null;
+		}
 	}
 	return null;
 }
@@ -122,18 +128,41 @@ export function shiftSpend({
 }: {
 	shift: ShiftFile;
 	claudeHomeDir: string;
-}): { spentUsd: number; unpricedModels: string[] } {
+}): {
+	spentUsd: number;
+	unpricedModels: string[];
+	/** Only the agents launched with `Ticket T-###:`; the rest of the spend isn't split. */
+	byTicket: Map<string, number>;
+} {
 	const messages = new Map<string, MessageUsage>();
+	const ticketOfMessage = new Map<string, string>();
 	for (const path of listSessionTranscripts(claudeHomeDir, shift.sessionId)) {
-		collectMessageUsage(readFileSync(path, "utf-8"), messages);
+		const content = readFileSync(path, "utf-8");
+		const known = messages.size;
+		collectMessageUsage(content, messages);
+		const ticket = launchedFor(content);
+		if (ticket === null) continue;
+		// A message copied from an earlier transcript stays with that one.
+		for (const id of [...messages.keys()].slice(known)) {
+			ticketOfMessage.set(id, ticket);
+		}
 	}
 
 	const startedAt = Date.parse(shift.startedAt);
 	// An undated message counts: over-reporting is the safe direction.
-	const inShift = [...messages.values()].filter(
-		({ timestamp }) => timestamp === null || timestamp >= startedAt,
+	const counted = [...messages].filter(
+		([, { timestamp }]) => timestamp === null || timestamp >= startedAt,
 	);
+	const inShift = counted.map(([, message]) => message);
+	const byTicket = new Map<string, number>();
+	for (const [id, { tokens }] of counted) {
+		const ticket = ticketOfMessage.get(id);
+		if (ticket) {
+			byTicket.set(ticket, (byTicket.get(ticket) ?? 0) + tokens.costUsd);
+		}
+	}
 	return {
+		byTicket,
 		spentUsd: inShift.reduce((sum, m) => sum + m.tokens.costUsd, 0),
 		unpricedModels: unpricedModels(inShift),
 	};
@@ -196,7 +225,7 @@ export function evaluateBudget({
 		return stop(`shift ${shift.shiftId} is past its deadline`);
 	}
 	const tooSoon = checkBudget({
-		costReportsDir: join(projectDir, "Docs/tickets/cost-reports"),
+		records: readShiftRecords(projectDir).map((stored) => stored.record),
 		limits,
 		now,
 		currentShiftId: shift?.shiftId,

@@ -16,7 +16,7 @@ export interface ShiftFile {
 }
 
 /** A time without a zone parses as local time, which moves the shift by the machine's offset. */
-function isZonedTime(value: unknown): boolean {
+export function isZonedTime(value: unknown): boolean {
 	return (
 		typeof value === "string" &&
 		/T.*(Z|[+-]\d\d:?\d\d)$/.test(value) &&
