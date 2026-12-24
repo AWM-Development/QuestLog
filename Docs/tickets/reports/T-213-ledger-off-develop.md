@@ -12,6 +12,17 @@ The merge ledger lives on a data-only `ticket-ledger` branch. The workflow, exec
 
 ## Test evidence
 
+Reader tests, rerun before merging:
+
+```
+ ✓ src/diff-stat-sync-ledger.test.ts > readLedger > reads the ledger from origin's ticket-ledger branch 1862ms
+ ✓ src/diff-stat-sync-ledger.test.ts > readLedger > returns no entries when the branch is missing 1101ms
+ ✓ src/diff-stat-sync-ledger.test.ts > readLedger > returns no entries when the branch has no ledger file 1878ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+```
+
 Reader tests failed 3/3 before the change. After it:
 
 ```
@@ -44,7 +55,7 @@ entries: seed=65 ledger=67
 
 ## Reviewer verdict
 
-Not run.
+PASS. The orchestrator read the workflow and reader changes: ledger commits only reach `ticket-ledger`, and a failed lookup is not treated as a missing branch.
 
 ## Efficiency notes
 
