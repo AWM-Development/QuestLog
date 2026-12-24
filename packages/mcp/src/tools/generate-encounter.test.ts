@@ -1,4 +1,8 @@
-import { entities } from "@questlog/core/db/schema/index.js";
+import {
+	encounters,
+	entities,
+	writeRequests,
+} from "@questlog/core/db/schema/index.js";
 import {
 	basisVector,
 	deleteCampaignTree,
@@ -8,7 +12,12 @@ import { entityService } from "@questlog/core/services/entity.service.js";
 import type { LlmService } from "@questlog/core/services/llm.service.js";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectedClient, createMockFetch, db } from "../test-helpers.js";
+import {
+	connectedClient,
+	createMockFetch,
+	db,
+	parse,
+} from "../test-helpers.js";
 
 /** Mock structured-extraction client returning a fixed creature list (mocks are the default per .claude/rules/backend.md). */
 function createCreatureLlmService(
@@ -20,11 +29,6 @@ function createCreatureLlmService(
 			usage: { inputTokens: 0, outputTokens: 0 },
 		}),
 	};
-}
-
-function parse(result: unknown) {
-	const content = (result as { content: Array<{ text: string }> }).content;
-	return JSON.parse(content[0]?.text ?? "{}");
 }
 
 // confirm opens its own db.transaction() — explicit FK-safe cleanup instead of
@@ -83,7 +87,13 @@ describe("generate_encounter / confirm_generate_encounter tools (T-174)", () => 
 		const { token, preview: payload } = parse(result);
 		expect(token).toEqual(expect.any(String));
 		expect(payload.matched).toEqual([
-			{ entityId: goblinId, name: "Goblin", type: "monster", count: 3 },
+			{
+				entityId: goblinId,
+				name: "Goblin",
+				type: "monster",
+				count: 3,
+				requestedNames: ["Goblin"],
+			},
 		]);
 		expect(payload.newMonsterCandidates).toEqual([
 			{ name: "Bugbear Chieftain", count: 1 },
@@ -135,7 +145,13 @@ describe("generate_encounter / confirm_generate_encounter tools (T-174)", () => 
 
 		const { preview: payload } = parse(result);
 		expect(payload.matched).toEqual([
-			{ entityId: goblinId, name: "Goblin", type: "monster", count: 3 },
+			{
+				entityId: goblinId,
+				name: "Goblin",
+				type: "monster",
+				count: 3,
+				requestedNames: ["Goblin", "goblin"],
+			},
 		]);
 		expect(payload.newMonsterCandidates).toEqual([{ name: "Ogre", count: 2 }]);
 	});
@@ -201,5 +217,166 @@ describe("generate_encounter / confirm_generate_encounter tools (T-174)", () => 
 			arguments: { token },
 		});
 		expect(again.isError).toBe(true);
+		const saved = await db
+			.select()
+			.from(encounters)
+			.where(eq(encounters.campaignId, campaignId));
+		expect(saved).toHaveLength(1);
+		const monsters = await db
+			.select()
+			.from(entities)
+			.where(
+				and(eq(entities.campaignId, campaignId), eq(entities.type, "monster")),
+			);
+		expect(monsters.map((m) => m.name).sort()).toEqual([
+			"Bugbear Chieftain",
+			"Goblin",
+		]);
+	});
+
+	async function monsterRows() {
+		return db
+			.select()
+			.from(entities)
+			.where(
+				and(eq(entities.campaignId, campaignId), eq(entities.type, "monster")),
+			);
+	}
+
+	async function pendingWrites() {
+		return db
+			.select()
+			.from(writeRequests)
+			.where(eq(writeRequests.campaignId, campaignId));
+	}
+
+	it("does not fold a hobgoblin, goblin boss or werewolf into roster monsters", async () => {
+		await entityService.create(db, {
+			campaignId,
+			name: "Wolf",
+			type: "monster",
+		});
+
+		const { result } = await preview(
+			createCreatureLlmService([
+				{ creatureName: "goblins", count: 3 },
+				{ creatureName: "hobgoblin", count: 1 },
+				{ creatureName: "goblin boss", count: 1 },
+				{ creatureName: "werewolf", count: 1 },
+			]),
+		);
+
+		const { preview: payload } = parse(result);
+		expect(payload.matched).toEqual([
+			{
+				entityId: goblinId,
+				name: "Goblin",
+				type: "monster",
+				count: 3,
+				requestedNames: ["goblins"],
+			},
+		]);
+		expect(payload.newMonsterCandidates).toEqual([
+			{ name: "hobgoblin", count: 1 },
+			{ name: "goblin boss", count: 1 },
+			{ name: "werewolf", count: 1 },
+		]);
+	});
+
+	it("merges singular and plural forms of one new creature", async () => {
+		const { result } = await preview(
+			createCreatureLlmService([
+				{ creatureName: "harpy", count: 1 },
+				{ creatureName: "Harpies", count: 2 },
+			]),
+		);
+
+		expect(parse(result).preview.newMonsterCandidates).toEqual([
+			{ name: "harpy", count: 3 },
+		]);
+	});
+
+	it("previews one of two same-named monsters under different parents as matched", async () => {
+		const ids: string[] = [];
+		for (const lair of ["North Warren", "South Warren"]) {
+			const parent = await entityService.create(db, {
+				campaignId,
+				name: lair,
+				type: "location",
+			});
+			const kobold = await entityService.create(db, {
+				campaignId,
+				name: "Kobold",
+				type: "monster",
+				parentEntityId: parent.id,
+			});
+			ids.push(kobold.id);
+		}
+
+		const { result } = await preview(
+			createCreatureLlmService([{ creatureName: "kobolds", count: 2 }]),
+		);
+
+		expect(result.isError).toBeFalsy();
+		const { preview: payload } = parse(result);
+		expect(payload.matched).toHaveLength(1);
+		expect(ids).toContain(payload.matched[0].entityId);
+		expect(payload.newMonsterCandidates).toEqual([]);
+	});
+
+	it.each([
+		["a zero count", [{ creatureName: "Ogre", count: 0 }]],
+		["a fractional count", [{ creatureName: "Ogre", count: 1.5 }]],
+		["a non-numeric count", [{ creatureName: "Ogre", count: "two" }]],
+		["a blank name", [{ creatureName: "  ", count: 1 }]],
+		["an over-cap count", [{ creatureName: "Ogre", count: 1001 }]],
+		[
+			"duplicates that merge past the cap",
+			[
+				{ creatureName: "Goblin", count: 600 },
+				{ creatureName: "goblins", count: 600 },
+			],
+		],
+		["no creatures", []],
+	])("rejects %s without staging a preview", async (_label, extracted) => {
+		const { result } = await preview(
+			createCreatureLlmService(
+				extracted as Array<{ creatureName: string; count: number }>,
+			),
+		);
+
+		expect(result.isError).toBe(true);
+		expect(parse(result).error.code).toBe("VALIDATION_ERROR");
+		expect(parse(result).token).toBeUndefined();
+		expect(await pendingWrites()).toHaveLength(0);
+	});
+
+	it("accepts a count at the cap", async () => {
+		const { result } = await preview(
+			createCreatureLlmService([{ creatureName: "Goblin", count: 1000 }]),
+		);
+
+		expect(parse(result).preview.matched[0].count).toBe(1000);
+	});
+
+	it("records createdEntityIds in the applied result", async () => {
+		const { client, result } = await preview();
+		const { token } = parse(result);
+
+		const confirmed = parse(
+			await client.callTool({
+				name: "confirm_generate_encounter",
+				arguments: { token },
+			}),
+		);
+
+		const bugbear = (await monsterRows()).find(
+			(m) => m.name === "Bugbear Chieftain",
+		);
+		expect(confirmed.createdEntityIds).toEqual([bugbear?.id]);
+		const [writeRequest] = await pendingWrites();
+		expect(writeRequest?.appliedResult).toMatchObject({
+			createdEntityIds: [bugbear?.id],
+		});
 	});
 });

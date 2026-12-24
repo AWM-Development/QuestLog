@@ -1,3 +1,4 @@
+import { ENCOUNTER_MEMBER_MAX_COUNT } from "@questlog/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database, Transaction } from "../db/index.js";
 import {
@@ -6,11 +7,12 @@ import {
 	encounters,
 	entities,
 } from "../db/schema/index.js";
-import { NotFoundError } from "../lib/errors.js";
+import { NotFoundError, ValidationError } from "../lib/errors.js";
 import { first } from "../lib/utils.js";
 import {
 	type ExtractedEncounterCreature,
 	entityService,
+	isSameCreatureName,
 } from "./entity.service.js";
 
 interface SaveEncounterInput {
@@ -25,6 +27,8 @@ export interface MatchedEncounterMember {
 	name: string;
 	type: string;
 	count: number;
+	/** The distinct creature names from the description that resolved to this monster. */
+	requestedNames: string[];
 }
 
 export interface NewMonsterCandidate {
@@ -39,15 +43,21 @@ export interface GeneratedEncounterPlan {
 
 export const encounterService = {
 	/**
-	 * Splits extracted creatures into roster monsters (fuzzy-matched by name, type "monster" only) and names with no roster match. Creatures resolving to the same entity / same name (case-insensitive) are merged and their counts summed. Read-only.
+	 * Splits extracted creatures into roster monsters (matched by name up to case, whitespace or a simple plural, type "monster" only) and names with no roster match. Creatures resolving to the same entity / same name are merged and their counts summed. Throws `ValidationError` when there are no creatures or a merged count exceeds what `save` accepts. Read-only.
 	 */
 	async planFromCreatures(
 		db: Database,
 		campaignId: string,
 		creatures: ExtractedEncounterCreature[],
 	): Promise<GeneratedEncounterPlan> {
+		if (creatures.length === 0) {
+			throw new ValidationError(
+				"No creatures found in the description. Name at least one creature or monster.",
+			);
+		}
+
 		const matched = new Map<string, MatchedEncounterMember>();
-		const unmatched = new Map<string, NewMonsterCandidate>();
+		const unmatched: NewMonsterCandidate[] = [];
 
 		for (const { creatureName, count } of creatures) {
 			const name = creatureName.trim();
@@ -59,26 +69,40 @@ export const encounterService = {
 			);
 			if (entity) {
 				const existing = matched.get(entity.id);
-				if (existing) existing.count += count;
-				else
+				if (existing) {
+					existing.count += count;
+					if (!existing.requestedNames.includes(name)) {
+						existing.requestedNames.push(name);
+					}
+				} else {
 					matched.set(entity.id, {
 						entityId: entity.id,
 						name: entity.name,
 						type: entity.type,
 						count,
+						requestedNames: [name],
 					});
+				}
 				continue;
 			}
-			const key = name.toLowerCase();
-			const existing = unmatched.get(key);
+			const existing = unmatched.find((c) => isSameCreatureName(c.name, name));
 			if (existing) existing.count += count;
-			else unmatched.set(key, { name, count });
+			else unmatched.push({ name, count });
 		}
 
-		return {
+		const plan = {
 			matched: [...matched.values()],
-			newMonsterCandidates: [...unmatched.values()],
+			newMonsterCandidates: unmatched,
 		};
+		const overCap = [...plan.matched, ...plan.newMonsterCandidates].find(
+			(member) => member.count > ENCOUNTER_MEMBER_MAX_COUNT,
+		);
+		if (overCap) {
+			throw new ValidationError(
+				`Too many of "${overCap.name}": ${overCap.count}. The most one encounter can hold of a creature is ${ENCOUNTER_MEMBER_MAX_COUNT}.`,
+			);
+		}
+		return plan;
 	},
 
 	/** Applies a `planFromCreatures` plan: creates each new monster (bare name, no stat data) then saves the encounter over matched + created members. Pass a transaction so the whole thing is atomic. */
@@ -94,20 +118,23 @@ export const encounterService = {
 			entityId,
 			count,
 		}));
+		const createdEntityIds: string[] = [];
 		for (const candidate of input.newMonsterCandidates) {
 			const entity = await entityService.create(db, {
 				campaignId: input.campaignId,
 				name: candidate.name,
 				type: "monster",
 			});
+			createdEntityIds.push(entity.id);
 			members.push({ entityId: entity.id, count: candidate.count });
 		}
-		return encounterService.save(db, {
+		const encounter = await encounterService.save(db, {
 			campaignId: input.campaignId,
 			name: input.name,
 			notes: input.notes,
 			members,
 		});
+		return { ...encounter, createdEntityIds };
 	},
 
 	/** Additive-only: never mutates an existing encounter. Campaign and member entities are validated with campaign-filtered queries (no *Unscoped call). */

@@ -36,6 +36,12 @@ export function createMockFetch(embedding: number[]): FetchFn {
 	})) as unknown as FetchFn;
 }
 
+/** Parses the JSON text payload of a tool call result. */
+export function parse(result: unknown) {
+	const content = (result as { content: Array<{ text: string }> }).content;
+	return JSON.parse(content[0]?.text ?? "{}");
+}
+
 export function createFailingFetch(): FetchFn {
 	return vi.fn().mockImplementation(async () => ({
 		ok: false,

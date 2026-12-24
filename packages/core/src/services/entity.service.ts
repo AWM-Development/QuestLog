@@ -1,9 +1,17 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { ENTITY_TYPES, type EntityType } from "@questlog/shared";
+import {
+	ENTITY_TYPES,
+	EncounterCreatureExtraction,
+	type EntityType,
+} from "@questlog/shared";
 import { and, eq, sql } from "drizzle-orm";
 import type { Database, Transaction } from "../db/index.js";
 import { entities } from "../db/schema/index.js";
-import { AmbiguousEntityError, NotFoundError } from "../lib/errors.js";
+import {
+	AmbiguousEntityError,
+	NotFoundError,
+	ValidationError,
+} from "../lib/errors.js";
 import { first } from "../lib/utils.js";
 import { CONTEXT_CONFIG, contextService } from "./context.service.js";
 import type { ContextCitation } from "./context.service.js";
@@ -111,14 +119,8 @@ function toCandidateEntityType(raw: string): EntityCandidateEntityType {
 }
 
 /** One creature group pulled from a DM's freeform encounter description. */
-export interface ExtractedEncounterCreature {
-	creatureName: string;
-	count: number;
-}
-
-interface EncounterCreatureExtractionResult {
-	creatures: ExtractedEncounterCreature[];
-}
+export type ExtractedEncounterCreature =
+	EncounterCreatureExtraction["creatures"][number];
 
 const ENCOUNTER_EXTRACTION_SCHEMA_NAME = "extract_encounter_creatures";
 
@@ -137,7 +139,7 @@ const ENCOUNTER_EXTRACTION_SCHEMA: Anthropic.Tool.InputSchema = {
 				type: "object",
 				properties: {
 					creatureName: { type: "string" },
-					count: { type: "number" },
+					count: { type: "integer" },
 				},
 				required: ["creatureName", "count"],
 			},
@@ -337,7 +339,7 @@ export function appendWithSeparator(
 /**
  * Every row tied at the top score, among rows scoring at or above
  * `FUZZY_THRESHOLD` — the scoring loop `getByName` and `findByNameAndType`
- * share. Empty when nothing clears the threshold.
+ * share (each with its own scoring). Empty when nothing clears the threshold.
  */
 function topScoringRows<T>(rows: T[], score: (row: T) => number): T[] {
 	let bestScore = -1;
@@ -353,6 +355,34 @@ function topScoringRows<T>(rows: T[], score: (row: T) => number): T[] {
 		}
 	}
 	return tied;
+}
+
+function normalizeName(name: string): string {
+	return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** The normalized name plus the singulars it could be a simple plural of. */
+function singularForms(name: string): string[] {
+	const normalized = normalizeName(name);
+	const forms = [normalized];
+	if (normalized.endsWith("ies")) forms.push(`${normalized.slice(0, -3)}y`);
+	if (normalized.endsWith("ves")) {
+		const stem = normalized.slice(0, -3);
+		forms.push(`${stem}f`, `${stem}fe`);
+	}
+	if (/(ch|sh|ss|x|z|o)es$/.test(normalized)) {
+		forms.push(normalized.slice(0, -2));
+	}
+	if (/[^s]s$/.test(normalized)) forms.push(normalized.slice(0, -1));
+	return forms;
+}
+
+/** True when two creature names differ only by case, whitespace or a simple plural. Deliberately not fuzzy: a "hobgoblin" is not a "goblin". */
+export function isSameCreatureName(a: string, b: string): boolean {
+	return (
+		singularForms(a).includes(normalizeName(b)) ||
+		singularForms(b).includes(normalizeName(a))
+	);
 }
 
 export const entityService = {
@@ -859,7 +889,7 @@ export const entityService = {
 		return match;
 	},
 
-	/** Same fuzzy match as `getByName`, restricted to one entity type and returning null instead of throwing — "no match" is an expected outcome for a caller deciding whether to create. */
+	/** Active entity of one type whose name is `name` up to case, whitespace or a simple plural (see `isSameCreatureName`), or null — "no match" is an expected outcome for a caller deciding whether to create. Never throws on ties. */
 	async findByNameAndType(
 		db: Database,
 		campaignId: string,
@@ -871,13 +901,16 @@ export const entityService = {
 			.from(entities)
 			.where(
 				and(
-					wordSimilarityCandidateFilter(campaignId, name, true),
+					eq(entities.campaignId, campaignId),
 					eq(entities.type, type),
+					eq(entities.status, "active"),
 				),
 			);
-		const [match] = topScoringRows(candidateRows, (row) =>
-			trigramSimilarity(name, row.name),
-		);
+		// An exact name outranks a plural form of it.
+		const [match] = topScoringRows(candidateRows, (row) => {
+			if (normalizeName(row.name) === normalizeName(name)) return 1;
+			return isSameCreatureName(row.name, name) ? 0.5 : 0;
+		});
 		return match ?? null;
 	},
 
@@ -888,18 +921,24 @@ export const entityService = {
 	): Promise<ExtractedEncounterCreature[]> {
 		if (!description.trim()) return [];
 
-		const { data } =
-			await llmService.callClaudeStructured<EncounterCreatureExtractionResult>({
-				prompt: `${ENCOUNTER_EXTRACTION_PROMPT_PREAMBLE}${ENCOUNTER_EXTRACTION_TEXT_MARKER}${description}`,
-				schemaName: ENCOUNTER_EXTRACTION_SCHEMA_NAME,
-				schema: ENCOUNTER_EXTRACTION_SCHEMA,
-				schemaDescription:
-					"Structured list of creature groups (name + count) extracted from an encounter description.",
-			});
+		const { data } = await llmService.callClaudeStructured<unknown>({
+			prompt: `${ENCOUNTER_EXTRACTION_PROMPT_PREAMBLE}${ENCOUNTER_EXTRACTION_TEXT_MARKER}${description}`,
+			schemaName: ENCOUNTER_EXTRACTION_SCHEMA_NAME,
+			schema: ENCOUNTER_EXTRACTION_SCHEMA,
+			schemaDescription:
+				"Structured list of creature groups (name + count) extracted from an encounter description.",
+		});
 
-		return (data.creatures ?? []).filter(
-			(c) => c.creatureName.trim() && Number.isFinite(c.count) && c.count >= 1,
-		);
+		const parsed = EncounterCreatureExtraction.safeParse(data);
+		if (!parsed.success) {
+			const reasons = parsed.error.issues.map(
+				(issue) => `${issue.path.join(".")}: ${issue.message}`,
+			);
+			throw new ValidationError(
+				`Could not read the creatures from that description (${reasons.join("; ")}). Rephrase it with a whole-number count for each creature.`,
+			);
+		}
+		return parsed.data.creatures;
 	},
 
 	async archive(

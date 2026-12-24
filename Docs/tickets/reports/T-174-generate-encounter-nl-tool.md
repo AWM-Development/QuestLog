@@ -35,6 +35,10 @@ PASS-WITH-NOTES. Notes: (1) confirm payload cast unvalidated — same as `confir
 
 Tight run. One lint autofix (`mechanical_lint_typecheck`), plus two test-side fixes: onboarding text edit initially missed the escaped backticks, and member-order assertion made order-insensitive (`genuine_bug_caught_by_test`-adjacent test fix). **Retry log:** 2 retries: 1 mechanical_lint_typecheck, 1 genuine_bug_caught_by_test.
 
+## Follow-up: review fixes and T-183 merge (2026-12-24)
+
+Merged `develop` (T-183, T-058); migration 0021 applied to this worktree's test databases. Roster matching is now exact up to case, spacing and simple plurals (it had folded "hobgoblin" into "Goblin"). Bad or over-cap counts and empty rosters are rejected; model output is Zod-validated; `matched` entries gained `requestedNames` and the confirm result `createdEntityIds`. Added T-183 tie tests and an `AmbiguousCandidate` type. New tests were red before the fix (core 4, mcp 12); the repeated-confirm, tie and different-parent tests passed on arrival (coverage only). See IMPLEMENTATION_NOTES § T-174.
+
 ## Anything Alex must decide
 
 None. Note: this run also promoted T-174 and T-191 from backlog (T-173 merged). T-158 was skipped as actively claimed (fresh branch, uncommitted wrap-up in another worktree).
