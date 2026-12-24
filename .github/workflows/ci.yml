@@ -261,7 +261,7 @@ jobs:
           BASE_BRANCH: ${{ github.base_ref }}
         run: .github/actions/checkout-guard-base/run-guard.sh gate
 
-      - name: "Scope Guard — check diff is confined to declared Context files:, base is develop"
+      - name: "Scope Guard — check diff is confined to the ticket's plan, base is develop"
         if: always()
         # github.head_ref is attacker-controlled (a fork's branch name) — pass
         # it through env, never interpolate it directly into the run: script,
@@ -277,6 +277,20 @@ jobs:
           HEAD_BRANCH: ${{ github.head_ref }}
           BASE_BRANCH: ${{ github.base_ref }}
         run: .github/actions/checkout-guard-base/run-guard.sh report
+
+      # Both from the base branch too, so a PR can't loosen the sizes or the
+      # exception list that judge it.
+      - name: "Duplicate Guard — the PR adds no duplicated block"
+        if: always()
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: .github/actions/checkout-guard-base/run-guard.sh duplicate
+
+      - name: "Boundary Guard — no forbidden import between apps and packages"
+        if: always()
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: .github/actions/checkout-guard-base/run-guard.sh boundary
 
   # ── Red-Check (TDD Enforcement) ──────────────────────────────────────────
   # For a ticket-implementation PR (head branch prefix `feat/*`, same

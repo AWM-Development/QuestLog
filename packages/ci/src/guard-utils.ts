@@ -127,3 +127,92 @@ export function readFileAtRef(
 		return null;
 	}
 }
+
+export function gitMergeBase(repoRoot: string, baseRef: string): string {
+	return execFileSync("git", ["merge-base", baseRef, "HEAD"], {
+		cwd: repoRoot,
+		encoding: "utf-8",
+	}).trim();
+}
+
+/** The line numbers in HEAD that `git diff <baseRef>...HEAD` adds, by path. */
+export function gitAddedLines(
+	repoRoot: string,
+	baseRef: string,
+): Map<string, Set<number>> {
+	const output = execFileSync(
+		"git",
+		[
+			"-c",
+			"core.quotePath=false",
+			"diff",
+			"-U0",
+			// Every file as text, whatever .gitattributes or the config says.
+			"--text",
+			"--no-textconv",
+			"--no-ext-diff",
+			"--src-prefix=a/",
+			"--dst-prefix=b/",
+			"--find-renames",
+			DIFF_ALL,
+			`${baseRef}...HEAD`,
+		],
+		{ cwd: repoRoot, encoding: "utf-8", maxBuffer: 256 * 1024 * 1024 },
+	);
+	const added = new Map<string, Set<number>>();
+	let path = "";
+	// An added line can itself start "++ ", so headers count only before a hunk.
+	let inHeader = false;
+	for (const line of output.split("\n")) {
+		if (line.startsWith("diff --git ")) {
+			inHeader = true;
+		} else if (inHeader && line.startsWith("+++ b/")) {
+			// git ends a name that has spaces with a tab.
+			path = line.slice("+++ b/".length).replace(/\t$/, "");
+		}
+		const hunk = line.match(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/);
+		if (!hunk) continue;
+		inHeader = false;
+		const start = Number(hunk[1]);
+		const lines = added.get(path) ?? new Set<number>();
+		for (let i = 0; i < Number(hunk[2] ?? 1); i++) lines.add(start + i);
+		if (lines.size > 0) added.set(path, lines);
+	}
+	return added;
+}
+
+/** The content at `ref` of every regular file `include` accepts, by path. */
+export function readFilesAtRef(
+	repoRoot: string,
+	ref: string,
+	include: (path: string) => boolean,
+): Map<string, string> {
+	const maxBuffer = 512 * 1024 * 1024;
+	const entries = execFileSync("git", ["ls-tree", "-r", "-z", ref], {
+		cwd: repoRoot,
+		encoding: "utf-8",
+		maxBuffer,
+	})
+		.split("\0")
+		.flatMap((entry) => {
+			// "<mode> blob <sha>\t<path>"
+			const [, sha, path] =
+				entry.match(/^100\d+ blob ([0-9a-f]+)\t([\s\S]+)$/) ?? [];
+			return sha && path && include(path) ? [{ sha, path }] : [];
+		});
+	const output = execFileSync("git", ["cat-file", "--batch"], {
+		cwd: repoRoot,
+		input: entries.map((e) => `${e.sha}\n`).join(""),
+		maxBuffer,
+	});
+	let at = 0;
+	return new Map(
+		entries.map(({ path }) => {
+			// "<sha> blob <size>\n<content>\n"
+			const start = output.indexOf("\n", at) + 1;
+			const size = Number(output.subarray(at, start).toString().split(" ")[2]);
+			at = start + size + 1;
+			return [path, output.subarray(start, start + size).toString("utf-8")];
+		}),
+	);
+}
