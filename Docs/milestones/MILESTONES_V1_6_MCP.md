@@ -54,7 +54,7 @@ No task here depends on another — each is gated independently and can resolve 
 
 ### Tasks
 
-- [ ] **M-AUTOPILOT.1 — Cloud executor environment preflight, timing, caching re-test procedure** (T-192)
+- [x] **M-AUTOPILOT.1 — Cloud executor environment preflight, timing, caching re-test procedure** (T-192)
 - [ ] **M-AUTOPILOT.2 — Executor usage budget guard (daily USD cap, session-limit stop)** (T-193)
 - [x] ~~**M-AUTOPILOT.3 — Multi-fire schedule + Context-file overlap rule**~~ (T-194, archived 2026-12-24: replaced by T-220)
 - [x] ~~**M-AUTOPILOT.4 — `/drain` continuous executor loop**~~ (T-195, archived 2026-12-24: replaced by T-220)
@@ -73,7 +73,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [ ] **M-AUTOPILOT.17 — MCP contract test for stdio and HTTP** (T-211)
 - [ ] **M-AUTOPILOT.18 — One changelog and one notes file per ticket** (T-212)
 - [ ] **M-AUTOPILOT.19 — Stop the ledger pushing to develop with [skip ci]** (T-213)
-- [ ] **M-AUTOPILOT.20 — Fix the MCP end-to-end test's upload call** (T-215)
+- [x] **M-AUTOPILOT.20 — Fix the MCP end-to-end test's upload call** (T-215)
 - [ ] **M-AUTOPILOT.21 — PATTERNS.md: what to copy for each kind of change** (T-216)
 - [ ] **M-AUTOPILOT.22 — Duplicate-code and import-boundary checks** (T-217)
 - [ ] **M-AUTOPILOT.23 — REVIEW.md, a slimmer reviewer, and the fix and merge loop** (T-218)

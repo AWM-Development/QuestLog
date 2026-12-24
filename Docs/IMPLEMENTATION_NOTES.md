@@ -910,6 +910,17 @@ Both FKs are `ON DELETE no action`, not cascade: the manual path is create/list/
 
 `SaveEncounterInput` caps `count` at 1000 and `members` at 100 entries — arbitrary guardrails (a count beyond int4 would otherwise surface as a raw Postgres overflow), raise them if a real encounter needs more. `list`/`getById` order by `createdAt` then `id` so roster order is deterministic.
 
+## T-192 — Cloud executor env preflight: fail before claiming, DB checks only where a shared Postgres exists (2026-10-17)
+
+`scripts/executor-env-preflight.sh` runs at `EXECUTOR_ROUTINE.md` Step 0 and prints `ENV_OK` or one `ENV_UNHEALTHY: <class>: <detail>` line. Per-database readiness reuses `db_readiness_issue` (§ T-130) — same definition as both hooks' verification gates, over `TEST_DB_NAMES` remotely and `TEST_DB_NAMES_CI` for a worktree, mirroring each hook's own gate. That check only proves that some migration was applied to each database, not that all of them are; a separate ticket fixes that. pgvector is compared (`sort -V`) against the `docker-compose.yml` image tag via `pg_available_extensions.default_version`, i.e. the installed binary, not what a given database happened to `CREATE EXTENSION` at. `CLAUDE_PROJECT_DIR` must be exported before sourcing `db-readiness.sh`: unset, its extension list silently comes back empty and the extension check is skipped.
+
+Database checks are skipped when neither `CLAUDE_CODE_REMOTE=true` nor a `tmp/worktrees/*` path applies (the shared primary checkout): a local session's Postgres is per-worktree (§ T-072) and doesn't exist until Step 2, so checking `:5433` there would false-fail every local run.
+
+`scripts/hook-timing.sh` (sourced by the three `SessionStart` hooks) installs an `EXIT` trap printing `<script>: completed in <N>s`, only after the hook calls `hook_exit_ok` (at its end and at each early no-op exit, so every successful hook's last line is the timing line). The trap does not trust `$?`: macOS's bash 3.2 reports 0 to it after an unbound variable or a failed `source` under `set -e`, so an unmarked exit is turned into a failure.
+
+**Cold-start cost — not yet measured.** The sandbox this ticket ran in was already warm, so only warm timings exist: `session-git-hygiene.sh` 4s, `session-db-local.sh` 0s (no-op remotely), `session-db-remote.sh` 1s (fast-path). A cold figure needs a fresh environment's first run; it comes from Alex's re-test (`EXECUTOR_ROUTINE.md` § "Re-enabling the cloud routine"), and belongs in this section once measured.
+
+
 ## G-041 — Freeform-text detection generalizes now, via a pluggable registry (2026-08-25)
 
 `G-041` was raised as a "wait for a second consumer" question (`log_session`'s entity-mention scan was the only shipped detector); Alex's call was to generalize now anyway — build the pluggable registry and retrofit `log_session`'s existing path onto it, rather than waiting for inventory/loot detection to be designed first. See `Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md` § Resolution for the full rationale; `T-200` builds the registry itself.
