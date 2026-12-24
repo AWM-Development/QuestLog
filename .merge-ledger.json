@@ -432,6 +432,12 @@
     "mergedAt": "2026-12-24T19:43:31Z"
   },
   {
+    "ticketId": "T-205",
+    "prNumber": 363,
+    "branch": "feat/m-autopilot/t-205-database-per-lane",
+    "mergedAt": "2026-12-24T20:22:49Z"
+  },
+  {
     "ticketId": "T-206",
     "prNumber": 357,
     "branch": "feat/m-autopilot/t-206-playwright-harness",
