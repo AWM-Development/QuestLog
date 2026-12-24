@@ -426,6 +426,12 @@
     "mergedAt": "2026-12-24T16:41:47Z"
   },
   {
+    "ticketId": "T-204",
+    "prNumber": 361,
+    "branch": "feat/m-autopilot/t-204-replace-gh-pr-with-rest",
+    "mergedAt": "2026-12-24T19:43:31Z"
+  },
+  {
     "ticketId": "T-206",
     "prNumber": 357,
     "branch": "feat/m-autopilot/t-206-playwright-harness",
