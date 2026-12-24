@@ -1,6 +1,12 @@
 // Folds Docs/changelog.d/*.md into CHANGELOG.md for a release. The folder's
 // rule is in its README.md. Dual-mode (.claude/rules/scripts.md Shape 1).
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	readFileSync,
+	readdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { isEntryPoint, resolveRepoRoot } from "./guard-utils.js";
 

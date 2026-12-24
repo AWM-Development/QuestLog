@@ -1,3 +1,4 @@
+import { execFileSync, spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -7,7 +8,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runFoldChangelog } from "./fold-changelog.js";
 
@@ -34,8 +35,7 @@ describe("runFoldChangelog", () => {
 	const dir = () => join(repoRoot, "Docs/changelog.d");
 	const add = (name: string, content: string) =>
 		writeFileSync(join(dir(), name), content);
-	const changelog = () =>
-		readFileSync(join(repoRoot, "CHANGELOG.md"), "utf-8");
+	const changelog = () => readFileSync(join(repoRoot, "CHANGELOG.md"), "utf-8");
 	const fold = (dryRun = false, version = "1.1.0") =>
 		runFoldChangelog({ repoRoot, version, date: "2026-02-03", dryRun });
 
@@ -149,4 +149,22 @@ describe("runFoldChangelog", () => {
 		expect(fold(false, "1.0.0").ok).toBe(false);
 		expect(changelog()).toBe(CHANGELOG);
 	});
+
+	it("runs through the wrapper script from outside this repo", () => {
+		execFileSync("git", ["init", "-q"], { cwd: repoRoot });
+		add("T-002.md", entry("T-002"));
+
+		const result = spawnSync(
+			resolve(__dirname, "../../../scripts/fold-changelog.sh"),
+			["1.1.0", "--dry-run"],
+			{
+				cwd: repoRoot,
+				encoding: "utf-8",
+				env: { ...process.env, GUARD_REPO_ROOT: repoRoot },
+			},
+		);
+
+		expect(result.status).toBe(0);
+		expect(result.stdout).toContain("- Entry for T-002.");
+	}, 30_000);
 });
