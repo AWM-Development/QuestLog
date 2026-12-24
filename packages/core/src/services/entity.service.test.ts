@@ -16,7 +16,11 @@ import {
 	deleteCampaignTree,
 	similarityVector,
 } from "../db/test-helpers.js";
-import { AmbiguousEntityError, NotFoundError } from "../lib/errors.js";
+import {
+	AmbiguousEntityError,
+	NotFoundError,
+	ValidationError,
+} from "../lib/errors.js";
 import { campaignService } from "./campaign.service.js";
 import { entityService, extractExcerpt } from "./entity.service.js";
 import type { LlmService } from "./llm.service.js";
@@ -1364,6 +1368,84 @@ describe("entityService parentEntityId (T-183, G-053)", () => {
 	});
 });
 
+describe("entityService.getByName ties (T-183 follow-up)", () => {
+	let campaignId: string;
+
+	beforeEach(async () => {
+		await db.execute(sql`BEGIN`);
+		const campaign = await campaignService.create(db, {
+			name: "Test Campaign",
+			theme: "fantasy",
+		});
+		campaignId = campaign.id;
+	});
+
+	afterEach(async () => {
+		await db.execute(sql`ROLLBACK`);
+	});
+
+	async function location(name: string, parentEntityId?: string) {
+		return entityService.create(db, {
+			campaignId,
+			name,
+			type: "location",
+			parentEntityId,
+		});
+	}
+
+	it("returns a row when tied entities share one parent", async () => {
+		const keep = await location("Ash Keep");
+		const first = await location("Entrance Hall", keep.id);
+		const second = await location("Entrance Hall", keep.id);
+
+		const found = await entityService.getByName(
+			db,
+			campaignId,
+			"Entrance Hall",
+		);
+
+		expect([first.id, second.id]).toContain(found.id);
+	});
+
+	it("returns a row when tied entities have no parent", async () => {
+		const first = await location("Entrance Hall");
+		const second = await location("Entrance Hall");
+
+		const found = await entityService.getByName(
+			db,
+			campaignId,
+			"Entrance Hall",
+		);
+
+		expect([first.id, second.id]).toContain(found.id);
+	});
+
+	it("throws AmbiguousEntityError when a top-level entity ties with a child", async () => {
+		const keep = await location("Ash Keep");
+		await location("Entrance Hall");
+		await location("Entrance Hall", keep.id);
+
+		await expect(
+			entityService.getByName(db, campaignId, "Entrance Hall"),
+		).rejects.toThrow(AmbiguousEntityError);
+	});
+
+	it("returns the unique higher score even under a different parent", async () => {
+		const keep = await location("Ash Keep");
+		const other = await location("Castle Ravenloft");
+		await location("Entrance Halls", other.id);
+		const exact = await location("Entrance Hall", keep.id);
+
+		const found = await entityService.getByName(
+			db,
+			campaignId,
+			"Entrance Hall",
+		);
+
+		expect(found.id).toBe(exact.id);
+	});
+});
+
 describe("entityService.detectCandidates", () => {
 	let campaignId: string;
 
@@ -1501,5 +1583,107 @@ describe("entityService.detectCandidates", () => {
 		});
 		expect(candidates).toEqual([]);
 		expect(llmService.callClaudeStructured).not.toHaveBeenCalled();
+	});
+});
+
+describe("entityService.findByNameAndType (T-174)", () => {
+	let campaignId: string;
+
+	beforeEach(async () => {
+		await db.execute(sql`BEGIN`);
+		const campaign = await campaignService.create(db, {
+			name: "Test Campaign",
+			theme: "fantasy",
+		});
+		campaignId = campaign.id;
+	});
+
+	afterEach(async () => {
+		await db.execute(sql`ROLLBACK`);
+	});
+
+	async function monster(name: string) {
+		return entityService.create(db, { campaignId, name, type: "monster" });
+	}
+
+	it.each([
+		["Goblin", "  GOBLIN "],
+		["Goblin", "goblins"],
+		["Goblins", "goblin"],
+		["Wolf", "wolves"],
+		["Harpy", "harpies"],
+		["Witch", "witches"],
+		["Goblin Boss", "goblin   bosses"],
+	])("matches %s from %j", async (stored, requested) => {
+		const entity = await monster(stored);
+		const found = await entityService.findByNameAndType(
+			db,
+			campaignId,
+			requested,
+			"monster",
+		);
+		expect(found?.id).toBe(entity.id);
+	});
+
+	it.each([
+		["Goblin", "hobgoblin"],
+		["Goblin", "goblin boss"],
+		["Goblin", "Goblinn"],
+		["Wolf", "werewolf"],
+	])("does not match %s from %j", async (stored, requested) => {
+		await monster(stored);
+		await expect(
+			entityService.findByNameAndType(db, campaignId, requested, "monster"),
+		).resolves.toBeNull();
+	});
+
+	it("returns null instead of throwing when the only name match has another type", async () => {
+		await entityService.create(db, {
+			campaignId,
+			name: "Goblin",
+			type: "npc",
+		});
+		await expect(
+			entityService.findByNameAndType(db, campaignId, "Goblin", "monster"),
+		).resolves.toBeNull();
+	});
+});
+
+describe("entityService.extractEncounterCreatures (T-174)", () => {
+	it("returns the structured creature list from the LLM response", async () => {
+		const callClaudeStructured = vi.fn().mockResolvedValue({
+			data: { creatures: [{ creatureName: "goblin", count: 3 }] },
+			usage: { inputTokens: 0, outputTokens: 0 },
+		});
+		const creatures = await entityService.extractEncounterCreatures(
+			"three goblins",
+			{ callClaudeStructured },
+		);
+		expect(creatures).toEqual([{ creatureName: "goblin", count: 3 }]);
+		expect(callClaudeStructured.mock.calls[0]?.[0].prompt).toContain(
+			"three goblins",
+		);
+	});
+
+	it.each([
+		["a blank name", { creatures: [{ creatureName: "  ", count: 2 }] }],
+		["a zero count", { creatures: [{ creatureName: "ogre", count: 0 }] }],
+		["a missing creature list", {}],
+	])("throws ValidationError on model output with %s", async (_label, data) => {
+		const callClaudeStructured = vi.fn().mockResolvedValue({
+			data,
+			usage: { inputTokens: 0, outputTokens: 0 },
+		});
+		await expect(
+			entityService.extractEncounterCreatures("x", { callClaudeStructured }),
+		).rejects.toThrow(ValidationError);
+	});
+
+	it("skips the LLM call for a blank description", async () => {
+		const callClaudeStructured = vi.fn();
+		await expect(
+			entityService.extractEncounterCreatures("   ", { callClaudeStructured }),
+		).resolves.toEqual([]);
+		expect(callClaudeStructured).not.toHaveBeenCalled();
 	});
 });

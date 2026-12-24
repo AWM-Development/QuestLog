@@ -5,7 +5,12 @@ import {
 import { campaignService } from "@questlog/core/services/campaign.service.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { connectedClient, createMockFetch, db } from "../test-helpers.js";
+import {
+	connectedClient,
+	createMockFetch,
+	db,
+	parse,
+} from "../test-helpers.js";
 
 // save_encounter opens its own db.transaction() — explicit FK-safe cleanup
 // instead of the raw BEGIN/ROLLBACK wrapper, same as add-item.test.ts.
@@ -30,11 +35,6 @@ describe("save_encounter / list_encounters / get_encounter tools", () => {
 	afterEach(async () => {
 		await deleteCampaignTree(db, campaignId);
 	});
-
-	function parse(result: unknown) {
-		const content = (result as { content: Array<{ text: string }> }).content;
-		return JSON.parse(content[0]?.text ?? "{}");
-	}
 
 	it("defaults a member's count to 1 and round-trips through list/get", async () => {
 		const client = await connectedClient(createMockFetch(basisVector(0)));

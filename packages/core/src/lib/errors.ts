@@ -5,6 +5,14 @@ export class NotFoundError extends Error {
 	}
 }
 
+/** One of the entities tied in an `AmbiguousEntityError`. */
+export interface AmbiguousCandidate {
+	id: string;
+	name: string;
+	type: string;
+	parentEntityId: string | null;
+}
+
 /**
  * Thrown by `entityService.getByName` when an unscoped fuzzy match ties for
  * top score across candidates with different `parentEntityId` values (G-053)
@@ -13,21 +21,9 @@ export class NotFoundError extends Error {
  * this into the MCP tool surface).
  */
 export class AmbiguousEntityError extends Error {
-	public readonly candidates: Array<{
-		id: string;
-		name: string;
-		type: string;
-		parentEntityId: string | null;
-	}>;
+	public readonly candidates: AmbiguousCandidate[];
 
-	constructor(
-		candidates: Array<{
-			id: string;
-			name: string;
-			type: string;
-			parentEntityId: string | null;
-		}>,
-	) {
+	constructor(candidates: AmbiguousCandidate[]) {
 		super("Ambiguous entity name: multiple matches under different parents");
 		this.name = "AmbiguousEntityError";
 		this.candidates = candidates;

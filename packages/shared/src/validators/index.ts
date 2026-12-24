@@ -59,6 +59,10 @@ export {
 	TransferItemInput,
 } from "./inventory.js";
 export {
+	ENCOUNTER_MEMBER_MAX_COUNT,
+	EncounterCreatureExtraction,
+	ConfirmGenerateEncounterInput,
+	GenerateEncounterInput,
 	GetEncounterInput,
 	ListEncountersInput,
 	SaveEncounterInput,
