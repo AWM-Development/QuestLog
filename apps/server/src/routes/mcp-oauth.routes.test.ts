@@ -372,3 +372,170 @@ describe("mcp-oauth routes", () => {
 		});
 	});
 });
+
+describe("POST /authorize attempt limit", () => {
+	const MINUTE = 60 * 1000;
+	const MESSAGE = "Too many attempts. Please try again later.";
+	const clock = { now: 0 };
+	let limited: ReturnType<typeof buildApp>;
+	let clientId: string;
+
+	beforeEach(async () => {
+		clock.now = 0;
+		limited = buildApp({
+			db,
+			accessPassphrase: ACCESS_PASSPHRASE,
+			signInClock: () => clock.now,
+		});
+		await limited.ready();
+		clientId = await registerClient();
+	});
+
+	afterEach(async () => {
+		await limited.close();
+	});
+
+	function attempt({
+		passphrase = "not-the-passphrase",
+		client = "203.0.113.1",
+		headers = { "fly-client-ip": client } as Record<string, string>,
+		remoteAddress = "127.0.0.1",
+		id = clientId,
+		codeChallenge = makePkcePair().codeChallenge,
+	} = {}) {
+		return limited.inject({
+			method: "POST",
+			url: "/authorize",
+			remoteAddress,
+			headers: {
+				"content-type": "application/x-www-form-urlencoded",
+				...headers,
+			},
+			payload: new URLSearchParams({
+				response_type: "code",
+				client_id: id,
+				redirect_uri: REDIRECT_URI,
+				code_challenge: codeChallenge,
+				code_challenge_method: "S256",
+				resource: RESOURCE,
+				passphrase,
+			}).toString(),
+		});
+	}
+
+	async function fail(times: number, options?: Parameters<typeof attempt>[0]) {
+		for (let i = 0; i < times; i++) {
+			expect((await attempt(options)).statusCode).toBe(401);
+		}
+	}
+
+	const correct = { passphrase: ACCESS_PASSPHRASE };
+
+	it("returns 429 with Retry-After and the form after 10 wrong passphrases, including for the right one", async () => {
+		await fail(10);
+
+		for (const options of [undefined, correct]) {
+			const response = await attempt(options);
+			expect(response.statusCode).toBe(429);
+			expect(response.headers["retry-after"]).toBe("900");
+			expect(response.headers["content-type"]).toMatch(/text\/html/);
+			expect(response.body).toContain(MESSAGE);
+			expect(response.body).toContain('name="passphrase"');
+			expect(response.headers.location).toBeUndefined();
+		}
+	});
+
+	it("accepts the passphrase again once the window has passed", async () => {
+		await fail(10);
+		clock.now = 15 * MINUTE;
+		expect((await attempt(correct)).statusCode).toBe(302);
+	});
+
+	it("clears the count after a correct passphrase", async () => {
+		await fail(9);
+		expect((await attempt(correct)).statusCode).toBe(302);
+		await fail(10);
+		expect((await attempt()).statusCode).toBe(429);
+	});
+
+	it("counts two clients separately", async () => {
+		await fail(10);
+		const other = { ...correct, client: "203.0.113.2" };
+		expect((await attempt(other)).statusCode).toBe(302);
+		expect((await attempt()).statusCode).toBe(429);
+	});
+
+	it("keeps the same count when X-Forwarded-For differs", async () => {
+		const forwarded = (i: number) => ({
+			headers: { "x-forwarded-for": `198.51.100.${i}` },
+		});
+		for (let i = 0; i < 10; i++) await fail(1, forwarded(i));
+		expect((await attempt(forwarded(10))).statusCode).toBe(429);
+	});
+
+	it("uses the socket address when Fly-Client-IP is absent", async () => {
+		const direct = { headers: {}, remoteAddress: "192.0.2.1" };
+		await fail(10, direct);
+		expect((await attempt(direct)).statusCode).toBe(429);
+		const other = { ...direct, ...correct, remoteAddress: "192.0.2.2" };
+		expect((await attempt(other)).statusCode).toBe(302);
+	});
+
+	it("counts an unknown client_id with the same responses", async () => {
+		const unknown = { ...correct, id: "unknown-client" };
+		await fail(10, unknown);
+		expect((await attempt(unknown)).statusCode).toBe(429);
+	});
+
+	it("holds the limit for requests sent at the same time", async () => {
+		const responses = await Promise.all(
+			Array.from({ length: 15 }, () => attempt()),
+		);
+		const statuses = responses.map((r) => r.statusCode).sort();
+		expect(statuses).toEqual([...Array(10).fill(401), ...Array(5).fill(429)]);
+	});
+
+	it("applies the total cap across clients", async () => {
+		for (let i = 0; i < 100; i++) {
+			await fail(1, { client: `10.0.0.${i}` });
+		}
+		const response = await attempt({ ...correct, client: "203.0.113.9" });
+		expect(response.statusCode).toBe(429);
+		expect(response.headers["retry-after"]).toBe("3600");
+		expect(response.body).toContain(MESSAGE);
+	});
+
+	it("keeps a separate count for each app instance", async () => {
+		await fail(10);
+		const response = await completeAuthorization({
+			clientId,
+			codeChallenge: makePkcePair().codeChallenge,
+			passphrase: ACCESS_PASSPHRASE,
+		});
+		expect(response.statusCode).toBe(302);
+	});
+
+	it("completes sign-in and token exchange after some wrong passphrases", async () => {
+		const { codeVerifier, codeChallenge } = makePkcePair();
+		await fail(3);
+		const signIn = await attempt({ ...correct, codeChallenge });
+		expect(signIn.statusCode).toBe(302);
+		const code = new URL(signIn.headers.location as string).searchParams.get(
+			"code",
+		) as string;
+
+		const token = await limited.inject({
+			method: "POST",
+			url: "/token",
+			headers: { "content-type": "application/x-www-form-urlencoded" },
+			payload: new URLSearchParams({
+				grant_type: "authorization_code",
+				code,
+				client_id: clientId,
+				code_verifier: codeVerifier,
+				resource: RESOURCE,
+			}).toString(),
+		});
+		expect(token.statusCode).toBe(200);
+	});
+});

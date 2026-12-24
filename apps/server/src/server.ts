@@ -20,6 +20,7 @@ import {
 	fastifyTRPCPlugin,
 } from "@trpc/server/adapters/fastify";
 import Fastify from "fastify";
+import { createAttemptLimiter } from "./lib/attempt-limiter.js";
 import { type AppRouter, appRouter } from "./routers/_app.js";
 import {
 	conversationStreamBodySchema,
@@ -72,6 +73,8 @@ export interface BuildAppOptions {
 	autoProcessOptions?: ProcessOptions;
 	/** Shared passphrase gating the MCP OAuth shim's `/authorize` screen. Defaults to `MCP_ACCESS_PASSPHRASE`; unset in most existing tests, which never hit those routes. */
 	accessPassphrase?: string;
+	/** Clock for the sign-in attempt limit. Defaults to `Date.now`. */
+	signInClock?: () => number;
 }
 
 /** Postgres SQLSTATE from driver-wrapped errors (42P01 = undefined_table). */
@@ -90,6 +93,7 @@ export function buildApp({
 	autoProcessUploads = false,
 	autoProcessOptions,
 	accessPassphrase: accessPassphraseOption,
+	signInClock,
 }: BuildAppOptions) {
 	const storage =
 		storageOption ??
@@ -113,7 +117,11 @@ export function buildApp({
 
 	app.register(formbody);
 
-	registerMcpOauthRoutes(app, { db, accessPassphrase });
+	registerMcpOauthRoutes(app, {
+		db,
+		accessPassphrase,
+		signInLimiter: createAttemptLimiter({ now: signInClock }),
+	});
 	registerMcpHttpRoutes(app, { db, storage });
 
 	app.get("/health", async () => {
