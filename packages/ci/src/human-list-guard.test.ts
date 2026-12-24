@@ -390,6 +390,57 @@ describe("package.json scripts", () => {
 	});
 });
 
+describe("dead-code settings", () => {
+	const BASELINE = "knip-baseline.json";
+	const entry = (name: string) => ({ type: "exports", file: "a.ts", name });
+	const list = (...names: string[]) => JSON.stringify(names.map(entry));
+
+	function judge(base: string | null, head: string | null) {
+		return runHumanListGuard(
+			deps([modified(BASELINE)], head === null ? {} : { [BASELINE]: head }, {
+				readBaseFile: () => base,
+			}),
+		);
+	}
+
+	it("holds a PR that adds a baseline entry, naming it", () => {
+		expect(judge(list("a"), list("a", "b")).matches).toEqual([
+			{
+				rule: "factory-controls",
+				file: BASELINE,
+				detail: "1 dead-code baseline entry added",
+			},
+		]);
+	});
+
+	it("holds a swap that keeps the count", () => {
+		expect(judge(list("a"), list("b")).ok).toBe(false);
+	});
+
+	it("passes removed and reordered entries", () => {
+		expect(judge(list("a", "b", "c"), list("c", "a")).ok).toBe(true);
+	});
+
+	it("passes a deleted baseline, which the check itself fails", () => {
+		expect(judge(list("a"), null).ok).toBe(true);
+	});
+
+	it("holds a baseline it can't read", () => {
+		expect(judge(list("a"), "nope").ok).toBe(false);
+	});
+
+	it("holds a new baseline with entries", () => {
+		expect(judge(null, list("a")).ok).toBe(false);
+	});
+
+	it.each([modified("knip.jsonc"), added("knip.jsonc")])(
+		"holds a knip.jsonc change (%j)",
+		(file) => {
+			expect(rules(deps([file]))).toEqual(["factory-controls"]);
+		},
+	);
+});
+
 describe("P0 rule", () => {
 	const DONE = "Docs/tickets/done/T-999-x.md";
 	const QUEUE = "Docs/tickets/queue/T-999-x.md";

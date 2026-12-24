@@ -2,6 +2,7 @@
 // (Docs/AUTOPILOT_MANDATE.md § 6) until Alex adds APPROVAL_LABEL.
 // Same layout as scope-guard.ts.
 import { execFileSync } from "node:child_process";
+import { BASELINE_FILE, baselineKeys } from "./dead-code-guard.js";
 import {
 	type ChangedFile,
 	gitChangedFiles,
@@ -156,6 +157,7 @@ const FACTORY_PATHS: RegExp[] = [
 	/^Docs\/tickets\/budget\.json$/,
 	/^scripts\/(db-readiness|test-db-names|hook-timing|provision-lane-db|reap-worktree)\.sh$/,
 	/^turbo\.json$/,
+	/^knip\.jsonc$/,
 	/^(Docs\/)?[^/]*budget[^/]*\.(json|ya?ml|toml|md)$/i,
 	/(^|\/)(AGENTS|CLAUDE|REVIEW|AUTOPILOT_MANDATE|EXECUTOR_ROUTINE|TICKET_SPEC|GATE_SPEC)\.md$/,
 ];
@@ -231,6 +233,25 @@ function scriptsMatches(
 			if (head !== null && head === scripts(deps.readBaseFile(file))) return [];
 			return [{ rule: "factory-controls", file, detail: '"scripts" changed' }];
 		});
+}
+
+// Removing baseline entries merges on its own; adding one excuses dead code.
+function deadCodeMatches(
+	changed: ChangedFile[],
+	deps: HumanListDeps,
+): RuleMatch[] {
+	if (!changed.some((f) => f.path === BASELINE_FILE)) return [];
+	let detail: string;
+	try {
+		const base = baselineKeys(deps.readBaseFile(BASELINE_FILE) ?? "[]");
+		const head = baselineKeys(deps.readFile(BASELINE_FILE) ?? "[]");
+		const added = [...head].filter((k) => !base.has(k)).length;
+		if (added === 0) return [];
+		detail = `${added} dead-code baseline ${added === 1 ? "entry" : "entries"} added`;
+	} catch {
+		detail = "dead-code baseline could not be read";
+	}
+	return [{ rule: "factory-controls", file: BASELINE_FILE, detail }];
 }
 
 // Compared across all changed files, so moving a tool between files is fine.
@@ -377,6 +398,7 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 		...deps.mcpContractBreakingChanges(),
 		...pathMatches(changed, "factory-controls", FACTORY_PATHS),
 		...scriptsMatches(changed, deps),
+		...deadCodeMatches(changed, deps),
 		// A link can stand in for a path the rules above name.
 		...deps.linkedPaths().map((file): RuleMatch => {
 			return { rule: "factory-controls", file, detail: "symlink or submodule" };

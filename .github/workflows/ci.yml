@@ -71,6 +71,11 @@ jobs:
       - name: Typecheck
         run: pnpm turbo typecheck
 
+      # The PR's own copy, unlike the guards below: it judges the PR's tree
+      # under the PR's knip.jsonc and knip-baseline.json.
+      - name: Dead-code check
+        run: scripts/ci-dead-code-guard.sh
+
       # ── Build ─────────────────────────────────────────────────────────────
       - name: Build
         run: pnpm turbo build
