@@ -430,5 +430,11 @@
     "prNumber": 344,
     "branch": "feat/m-autopilot/t-215-mcp-e2e-upload-token",
     "mergedAt": "2026-12-24T16:21:34Z"
+  },
+  {
+    "ticketId": "T-227",
+    "prNumber": 347,
+    "branch": "fix/m-bug/t-227-database-readiness-check",
+    "mergedAt": "2026-12-24T16:31:10Z"
   }
 ]
