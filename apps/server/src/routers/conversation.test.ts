@@ -21,6 +21,7 @@ import {
 	vi,
 } from "vitest";
 import { buildApp } from "../server.js";
+import { authenticateTrpcRequests } from "../test-helpers.js";
 
 const { mockCreate, mockStream, MockAPIError } = vi.hoisted(() => {
 	const mockCreate = vi.fn();
@@ -122,6 +123,7 @@ const { db, close } = createTestDb();
 const app = buildApp({ db });
 
 beforeAll(async () => {
+	await authenticateTrpcRequests(app, db);
 	await app.ready();
 });
 

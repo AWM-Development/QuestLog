@@ -308,12 +308,19 @@ export function buildApp({
 		},
 	);
 
-	app.register(fastifyTRPCPlugin, {
-		prefix: "/trpc",
-		trpcOptions: {
-			router: appRouter,
-			createContext: createContextFactory(db, storage, observabilityDb),
-		} satisfies FastifyTRPCPluginOptions<AppRouter>["trpcOptions"],
+	// Own scope, so the hook applies to every /trpc route and nothing else.
+	app.register(async (scope) => {
+		scope.addHook("preHandler", (request, reply) =>
+			requireBearerToken(db, request, reply),
+		);
+
+		scope.register(fastifyTRPCPlugin, {
+			prefix: "/trpc",
+			trpcOptions: {
+				router: appRouter,
+				createContext: createContextFactory(db, storage, observabilityDb),
+			} satisfies FastifyTRPCPluginOptions<AppRouter>["trpcOptions"],
+		});
 	});
 
 	// Drain pending import queue on server startup (fire-and-forget)
