@@ -33,6 +33,8 @@ export interface BudgetConfig {
 
 const MAX_LANES = 3;
 const HOUR_MS = 3_600_000;
+/** Ends the one stop line under which work in flight may still be reviewed. */
+export const TICKET_CAP_REASON = "start no more";
 
 export function parseBudgetConfig(raw: string): BudgetConfig {
 	try {
@@ -213,7 +215,7 @@ export function evaluateBudget({
 	}
 	if (caps.ticketCapHit) {
 		return stop(
-			`started ${tickets} of ${limits.ticketCap} tickets, start no more`,
+			`started ${tickets} of ${limits.ticketCap} tickets, ${TICKET_CAP_REASON}`,
 			caps,
 		);
 	}

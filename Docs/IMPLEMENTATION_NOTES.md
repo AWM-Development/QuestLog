@@ -965,3 +965,12 @@ The label alone does not say which commit Alex saw. `human-list.yml` sets a `run
 - Shift history comes from usage artifacts in the current checkout, so a shift whose tickets have not merged, or that wrote no artifact, is not counted.
 - A model without a rate in `pricing.ts` stops the shift on purpose. Never approximate it with another model's rate. Capture, which must still write its artifact, leaves that model out of the cost and warns.
 - Claude Code writes one transcript line per content block, each repeating the message's usage. Count by `message.id`.
+
+## T-208 — Shift limit hooks: what the shift loop (T-220) and shift record (T-221) need to know
+
+- From minute 105 only `tmp/shift.json`, `tmp/handoff/` and `Docs/tickets/shift-records/` may be written (`WRITABLE_AFTER_WRAP_UP` in `shift-limits.ts`). T-221 must put the record there or change the list.
+- Add a ticket to `ticketsStarted` after its implementer launches. Added before, the last ticket under the cap is refused.
+- The limits apply to every session in the checkout while the file exists, so a shift file left behind also stops daytime work until it is deleted.
+- Lanes count launches the hook allowed, plus any agent once it makes a tool call. `SubagentStart` alone is not counted: Claude Code 2.1.2 starts `Explore`, `Plan` and `Bash` agents of its own when a session opens, seen live. An agent silent for 15 minutes is dropped.
+- An implementer's own subagents take lanes too, so with one lane it cannot start any.
+- The hook runs on every tool call, so it exits in shell (about 25 ms) when there is no shift file; with one it costs about 150 ms.

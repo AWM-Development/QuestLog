@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added — T-208
+
+- **Shift limit hooks.** While `tmp/shift.json` exists, `.claude/hooks/shift-limits.sh` refuses new agents from minute 85 (reviewers until 105), at the spend or ticket cap, or when the lanes are full; refuses code edits from minute 105; and after the deadline allows only reading, pushing and writing the shift record. Without a shift file it does nothing.
+
 ### Added — T-216
 
 - **`Docs/PATTERNS.md`: what to copy for each kind of change.** A short lookup from "I need to…" to the file to copy, plus a "Known drift" list of competing patterns, linked from the pointer map in `AGENTS.md`.
