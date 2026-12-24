@@ -74,7 +74,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [ ] **M-AUTOPILOT.18 — One changelog and one notes file per ticket** (T-212)
 - [x] **M-AUTOPILOT.19 — Stop the ledger pushing to develop with [skip ci]** (T-213)
 - [x] **M-AUTOPILOT.20 — Fix the MCP end-to-end test's upload call** (T-215)
-- [ ] **M-AUTOPILOT.21 — PATTERNS.md: what to copy for each kind of change** (T-216)
+- [x] **M-AUTOPILOT.21 — PATTERNS.md: what to copy for each kind of change** (T-216)
 - [ ] **M-AUTOPILOT.22 — Duplicate-code and import-boundary checks** (T-217)
 - [ ] **M-AUTOPILOT.23 — REVIEW.md, a slimmer reviewer, and the fix and merge loop** (T-218)
 - [ ] **M-AUTOPILOT.24 — Ticket plan format, Haiku option and one-page strategy docs** (T-219)

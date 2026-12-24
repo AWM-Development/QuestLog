@@ -23,6 +23,12 @@ pnpm build      Tasks: 4 successful, 4 total
 @questlog/mcp-stdio  Tests  5 passed (5)
 @questlog/server     Tests  212 passed (212)
 @questlog/core       Tests  437 passed (437)
+
+ ✓ src/mcp-contract.test.ts > breakingChanges — breaking > flags a removed tool
+ ✓ src/mcp-contract.test.ts > breakingChanges — breaking > flags a renamed tool under its old name
+ ✓ src/mcp-contract.test.ts > breakingChanges — breaking > flags a new required input
+ ✓ src/mcp-contract.test.ts > breakingChanges — not breaking > allows a new tool
+ ✓ src/mcp-contract.test.ts > breakingChanges — not breaking > allows a description edit
 ```
 
 ## Exit condition check

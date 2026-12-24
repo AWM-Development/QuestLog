@@ -51,6 +51,7 @@ genuinely read-only sessions that make no edits.
 
 - Lost in the repo tree / "where does X live" → `Docs/ARCHITECTURE.md`
 - Conventions detail → `Docs/DEVELOPMENT_GUIDE.md`
+- About to build something: which file to copy → `Docs/PATTERNS.md`
 - Non-obvious gotchas → `Docs/IMPLEMENTATION_NOTES.md`
 - Pipeline commands quick reference → `Docs/tickets/COMMANDS.md` (or run `/command-help`)
 - Visual reference → `Docs/mockups/` + `Docs/DESIGN_SYSTEM.md`
