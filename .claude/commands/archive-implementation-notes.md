@@ -9,6 +9,8 @@ Resolve scope from `$ARGUMENTS`:
 
 This is an interactive-session command, run with Alex present — it proposes an audit, it does not auto-execute one. Never invoked by the nightly executor.
 
+The audit covers the shared file only. Files in `Docs/implementation-notes.d/` stay as they are, though one may supersede a shared section, so read them too.
+
 ## Procedure
 
 1. Read `Docs/IMPLEMENTATION_NOTES.md` in full, plus `AGENTS.md`'s task-source line (which milestone docs are "shipped" vs. "in progress" right now) and each milestone doc named there for its own header Status line (e.g. `MILESTONES_V1_MCP.md`: "v1, shipped").

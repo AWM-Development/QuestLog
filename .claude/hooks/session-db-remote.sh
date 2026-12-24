@@ -63,12 +63,26 @@ fi
 # cached copy predates a version bump, installs them here. A part Postgres
 # doesn't need must not stop the databases coming up.
 CLOUD_SETUP="$CLAUDE_PROJECT_DIR/scripts/cloud-setup.sh"
+installed=""
+database_missing=""
+playwright_failed=""
 if ! bash "$CLOUD_SETUP" --check; then
-  if ! bash "$CLOUD_SETUP"; then
-    bash "$CLOUD_SETUP" --check database || exit 1
-    echo "session-db-remote.sh: continuing without the failed install" >&2
+  started=$SECONDS
+  if bash "$CLOUD_SETUP"; then
+    installed="installed now in $((SECONDS - started))s"
+  else
+    installed="FAILED installing now after $((SECONDS - started))s"
+    if bash "$CLOUD_SETUP" --check database; then
+      playwright_failed=1
+    else
+      database_missing=1
+    fi
   fi
 fi
+# The line the re-test in EXECUTOR_ROUTINE.md reads.
+bash "$CLOUD_SETUP" --status "$installed"
+[ -z "$database_missing" ] || exit 1
+[ -z "$playwright_failed" ] || echo "session-db-remote.sh: continuing without Playwright"
 
 PG_CONF=/etc/postgresql/16/main/postgresql.conf
 if [ -f "$PG_CONF" ] && ! grep -q "^port = ${PGPORT}" "$PG_CONF"; then

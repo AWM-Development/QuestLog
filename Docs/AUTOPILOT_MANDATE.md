@@ -88,8 +88,8 @@ If the orchestrator can't fill in the reuse map, it has not looked hard enough, 
 
 - Never run two tickets that share a file in scope.
 - At most one schema-migration ticket in flight at a time.
-- Replace shared-file edits with fragments: one changelog file and one implementation-note file per ticket. Today CI makes most PRs edit `IMPLEMENTATION_NOTES.md`, and all four PRs tested behind #331 conflicted on `CHANGELOG.md`. Update the CI guards to accept fragments.
-- Only the orchestrator moves ticket files and milestone checkboxes, in one bookkeeping PR per shift.
+- One changelog file and one implementation-note file per ticket, never edits to the shared files.
+- Only the orchestrator moves ticket files and milestone checkboxes, in one bookkeeping PR per shift. Both rules, including the single-ticket case: `AGENTS.md` § "Wrap-up files".
 
 ## 5. Patterns
 

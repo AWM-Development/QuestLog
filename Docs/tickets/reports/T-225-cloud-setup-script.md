@@ -8,7 +8,7 @@
 
 ## What shipped
 
-`scripts/cloud-setup.sh` does the slow installs and prints their seconds. The remote hook calls it only when something is missing and otherwise just starts and migrates Postgres. `EXECUTOR_ROUTINE.md` has the line to paste and the re-test.
+`scripts/cloud-setup.sh` does the slow installs and prints their seconds. The remote hook calls it only when something is missing and otherwise just starts and migrates Postgres. `EXECUTOR_ROUTINE.md` has the line to paste and the re-test, which compares the setup time the hook prints in two new sessions. The pgvector tag is checked against the commit pinned in `docker-compose.yml`.
 
 ## Test evidence
 
@@ -40,12 +40,13 @@ second run: cloud-setup: total 0s
 with a playwright@1.66.1 lockfile entry: cloud-setup: playwright: installed in 35s
 ```
 
-Emulated x86_64: apt 103s, Playwright 61s; the pgvector build hit a GCC internal error that the hook's previous command hits too (41s without `-j`). See `IMPLEMENTATION_NOTES.md` § T-225.
+Emulated x86_64: apt 103s, Playwright 61s; the pgvector build hit a GCC internal error that the hook's previous command hits too (41s without `-j`). See `Docs/implementation-notes.d/T-225.md`.
 
 ## Exit condition check
 
 - Stubbed-installer test for timing lines and a failing part: `packages/ci/src/cloud-setup.test.ts`.
 - Second run installs nothing: same file, and the real run above.
+- Review changes, red then green (`vitest run src/cloud-setup.test.ts`): `Tests  11 failed | 11 passed (22)` before, all passing after (`✓ src/cloud-setup.test.ts`).
 - Under five minutes on a fresh cloud environment: deferred to Alex's re-test. Not measured there.
 
 ## Reviewer verdict

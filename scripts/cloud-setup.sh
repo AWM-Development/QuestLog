@@ -5,9 +5,13 @@
 # session-db-remote.sh when something is still missing. It runs before the
 # environment's variables are set and from an unspecified directory, so it must
 # not rely on either. Anything already installed is left alone.
-# Why: Docs/IMPLEMENTATION_NOTES.md § T-225.
+# Why: Docs/implementation-notes.d/T-225.md.
 #
 # Usage: scripts/cloud-setup.sh                      install what is missing
+#        scripts/cloud-setup.sh --setup              the same, from the
+#          environment's setup field: also records when it ran and how long
+#        scripts/cloud-setup.sh --status [installed] print one line saying
+#          whether that record is here; `installed` is what was just done
 #        scripts/cloud-setup.sh --check [database]   exit 1 if something is
 #          missing; `database` looks only at what Postgres needs
 set -uo pipefail
@@ -30,6 +34,9 @@ fi
 # The exact version the lockfile resolves; empty until the repo depends on it.
 PLAYWRIGHT_VERSION="$(grep -m1 -oE '^  playwright@[0-9]+\.[0-9]+\.[0-9]+' "$ROOT/pnpm-lock.yaml" 2>/dev/null | cut -d@ -f2)"
 PLAYWRIGHT_MARK="$STATE_DIR/playwright-$PLAYWRIGHT_VERSION"
+# Written only by --setup, so finding it means the setup step's disk is here:
+# "<epoch> <UTC time> <seconds taken> <failed parts, or ->".
+STAMP="$STATE_DIR/setup-stamp"
 
 apt_missing() {
 	local package
@@ -57,10 +64,22 @@ install_apt() {
 # hnsw.iterative_scan needs, and PGDG is unreachable from the sandbox's egress
 # proxy, so it is built from source (IMPLEMENTATION_NOTES.md § T-125 / § G-034).
 install_pgvector() {
+	if [ -z "$(pinned_pgvector_commit "$ROOT")" ]; then
+		echo "no pgvector-commit line in docker-compose.yml"
+		exit 1
+	fi
 	build_dir="$(mktemp -d)"
 	trap 'rm -rf "$build_dir"' EXIT
 	git clone --quiet --branch "v${PGVECTOR_VERSION}" --depth 1 \
 		https://github.com/pgvector/pgvector.git "$build_dir/pgvector"
+	# A tag can be moved, and this build runs as root.
+	local expected actual
+	expected="$(pinned_pgvector_commit "$ROOT")"
+	actual="$(git -C "$build_dir/pgvector" rev-parse HEAD)"
+	if [ "$actual" != "$expected" ]; then
+		echo "pgvector v${PGVECTOR_VERSION} is at ${actual}, expected ${expected}"
+		exit 1
+	fi
 	# OPTFLAGS="" is load-bearing, not cosmetic — pgvector's default
 	# -march=native segfaulted Postgres on CREATE EXTENSION (§ G-034).
 	make -C "$build_dir/pgvector" OPTFLAGS="" -j"$(nproc)"
@@ -106,6 +125,24 @@ if [ "${1:-}" = "--check" ]; then
 	exit 0
 fi
 
+print_status() {
+	local epoch at seconds parts line
+	if [ -f "$STAMP" ]; then
+		read -r epoch at seconds parts <"$STAMP"
+		line="ran at setup at ${at} ($((($(date +%s) - epoch) / 60)) minutes ago), ${seconds}s"
+		[ "$parts" = "-" ] || line="${line}, FAILED: ${parts}"
+		[ -z "$1" ] || line="${line}; $1"
+	else
+		line="not cached, ${1:-nothing to install}"
+	fi
+	echo "cloud-setup: ${line}"
+}
+
+if [ "${1:-}" = "--status" ]; then
+	print_status "${2:-}"
+	exit 0
+fi
+
 mkdir -p "$LOG_DIR"
 failed=()
 
@@ -139,6 +176,12 @@ if [ -n "$pgvector_pid" ]; then
 fi
 
 echo "cloud-setup: total ${SECONDS}s"
+if [ "${1:-}" = "--setup" ]; then
+	parts="${failed[*]-}"
+	parts="${parts// /,}"
+	mkdir -p "$STATE_DIR"
+	echo "$(date +%s) $(date -u +%Y-%m-%dT%H:%M:%SZ) ${SECONDS} ${parts:--}" >"$STAMP"
+fi
 if [ "${#failed[@]}" -gt 0 ]; then
 	echo "cloud-setup: failed: ${failed[*]}" >&2
 	exit 1

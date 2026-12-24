@@ -16,7 +16,7 @@ So this file is read fresh from the checkout on every run: **editing it here is 
 The one exception is that first line, which is duplicated into the scheduler prompt itself and therefore *cannot* be changed by editing this file — the same bootstrap also appears in `.claude/commands/executor.md` and `.claude/commands/promote-execute.md`, which can. A change to the bootstrap specifically needs a one-time manual edit of the scheduler prompt by Alex; a change to anything else in this routine does not. (T-069 removed the prior `git checkout -B develop origin/develop` from this line — a concurrent session sharing the same sandbox no longer gets its working tree yanked out from under it, since each session now works in its own git worktree per Step 0/2 below.
 
 **Fixed 2026-07-30 (found live, during T-037's own run):** the two-line form above — `git fetch origin develop` followed by a separate, plain `Read Docs/tickets/EXECUTOR_ROUTINE.md` — let an agent read this file *before* the fetch's effects were visible to it. `git fetch` only updates the `origin/develop` remote-tracking ref; it never touches the working tree, and per Step 0 below the working tree is explicitly not trustworthy ("may be created from an arbitrary starting point"). A session that (harmlessly, from its own point of view) issued the fetch and the read as two independent actions instead of one strictly-ordered one ended up reading whatever stale copy of this file was already sitting in its working tree — in the observed case, a pre-T-069 version with no worktree isolation and no usage-capture step — and executed an entire ticket against it, skipping both. The fix: chain the fetch and the read into one command, `git show origin/develop:<path>` instead of a raw file `Read`, so the content returned is pinned to the just-fetched ref regardless of working-tree state — the identical technique Step 1 already uses to read ticket files safely. Alex applied this exact edit to the live scheduler prompt directly, in the same session this was found, rather than waiting on a merge.)
-**Assumes:** `Docs/tickets/TICKET_SPEC.md` (ticket format), `Docs/tickets/GATE_SPEC.md` (gate-stub format, `Gated on:` field), `Docs/tickets/BLOCKED_TEMPLATE.md` / `REPORT_TEMPLATE.md` (protocols), `.claude/agents/reviewer.md` (review step), `.claude/skills/tdd-loop/SKILL.md` (implementation loop), and the branch model documented in `Docs/IMPLEMENTATION_NOTES.md` (`main` deployed, `develop` integration).
+**Assumes:** `Docs/tickets/TICKET_SPEC.md` (ticket format), `Docs/tickets/GATE_SPEC.md` (gate-stub format, `Gated on:` field), `Docs/tickets/BLOCKED_TEMPLATE.md` / `REPORT_TEMPLATE.md` (protocols), `.claude/agents/reviewer.md` (review step), `.claude/skills/tdd-loop/SKILL.md` (implementation loop), and the branch model documented in `Docs/IMPLEMENTATION_NOTES.md` (`main` deployed, `develop` integration). A `§ T-###` note cited here or anywhere else may be in `Docs/implementation-notes.d/` instead (`AGENTS.md`'s pointer map).
 
 ---
 
@@ -171,9 +171,9 @@ Step 5's reviewer subagent still runs for every tier except `XS` and `D` regardl
 - Output the blocked report as your summary. Stop — do not proceed to Step 7.
 
 ## Step 7: Wrap up (shipped path only)
-- Flip the checkbox for this task in `Docs/milestones/MILESTONES_V1_MCP.md`.
-- Update `Docs/IMPLEMENTATION_NOTES.md` if any non-obvious decision was made.
-- Add an entry to `CHANGELOG.md` under `[Unreleased]` (use the existing section headings — Added/Changed/Fixed — grouped by this ticket's id, e.g. `### Added — T-###`) describing what shipped, in user/developer-facing terms, not an internal diff summary.
+- Flip the checkbox for this task in `Docs/milestones/MILESTONES_V1_MCP.md`. In an orchestrated shift, skip this and the `git mv` below (`AGENTS.md` § "Wrap-up files").
+- Write `Docs/implementation-notes.d/T-###.md` if any non-obvious decision was made.
+- Write `Docs/changelog.d/T-###.md` describing what shipped, in user/developer-facing terms, not an internal diff summary. Both folders' `README.md` give the format.
 - Write `Docs/tickets/reports/T-###-slug.md` per `Docs/tickets/REPORT_TEMPLATE.md` — outcome, diff stats, the ticket's `Complexity tier`/`Strategy-gate flag` (echoed straight from the ticket file, no re-deriving), pasted test evidence (not a summary), exit-condition-by-exit-condition check, the reviewer's verbatim verdict, the "Efficiency notes" section (prose + retry log, categorized `environment_setup` / `mechanical_lint_typecheck` / `genuine_bug_caught_by_test`), anything Alex must decide.
 - `git mv` the ticket from `in-progress/` to `Docs/tickets/done/T-###-slug.md`.
 - Invoke usage-capture directly, synchronously, instead of waiting for the `Stop` hook to fire (which wouldn't happen until after this turn ends, i.e. after the PR is already open): `CLAUDE_PROJECT_DIR="$(pwd)" pnpm --filter @questlog/server run capture-usage`. This reuses the exact CLI entrypoint the `Stop` hook already runs; with no stdin piped, it derives the transcript from `CLAUDE_CODE_SESSION_ID` (`Docs/IMPLEMENTATION_NOTES.md` § T-069). `CLAUDE_PROJECT_DIR="$(pwd)"` is required — see Step 6's note on why. Include the resulting `Docs/tickets/cost-reports/T-###.usage.json` in the same commit as the rest of this wrap-up.
@@ -186,15 +186,16 @@ Step 5's reviewer subagent still runs for every tier except `XS` and `D` regardl
 ## Re-enabling the cloud routine (T-192)
 The nightly cloud routine has been paused since `G-035` (cloud-environment caching didn't fire — see `Docs/tickets/gated/resolved/G-035-prewarmed-sandbox-environment-investigation.md` § Resolution). **Alex runs this re-test, never the executor, and Alex alone enables or disables the trigger.**
 
-Paste this one line into the environment's **Setup script** field (`IMPLEMENTATION_NOTES.md` § T-225):
+Paste this one line into the environment's **Setup script** field:
 
 ```
-cd "$(git rev-parse --show-toplevel 2>/dev/null || echo /home/user/QuestLog)" && bash scripts/cloud-setup.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || echo /home/user/QuestLog)" && bash scripts/cloud-setup.sh --setup || true
 ```
 
-Once the repo depends on Playwright (`T-206`), also add `cdn.playwright.dev` to the environment's allowed domains, keeping the default package-manager list.
+The `|| true` means a failed install never stops a session; the session hook tries it again. Once the repo depends on Playwright (`T-206`), also add `cdn.playwright.dev` to the environment's allowed domains, keeping the default package-manager list.
 
-1. Fire the routine twice against one environment, ~3 minutes apart.
-2. Compare the two runs' setup step and `SessionStart` hook output (`cloud-setup:` lines and `<script>: completed in <N>s` lines).
-3. **PASS** — the first run's `cloud-setup: total` is under 300s, the second run skips the setup step and prints no `cloud-setup:` lines, and its hooks total under 60s: re-enable the trigger. Databases are not in the cached snapshot, so no `fast-path` line is expected in a new session.
-4. **FAIL** — the second run ran the setup step again: leave the trigger paused and record the first run's setup and hook seconds in `IMPLEMENTATION_NOTES.md` § T-192, so the budget and schedule tickets can size a cold-start-tolerant cadence.
+**The re-test.** Start two new sessions in that environment, a few minutes apart. In each, find the line in the `SessionStart` hook output that starts with `cloud-setup: ran at setup` or `cloud-setup: not cached`.
+
+- **PASS:** both say `ran at setup at` with the **same** time. The second session reused the first setup's disk, so caching works: re-enable the trigger.
+- **FAIL:** anything else (two different times, or `not cached`). Leave the trigger paused and copy both lines into `Docs/implementation-notes.d/T-192.md`. `not cached` in both can also mean the setup line did not run, so check the field and the session's setup step first. Different times with the setup under 300s is the `G-035` caching fault again.
+- **`FAILED` anywhere in the hook output** means an install failed, at setup or just now. The setup step's output, or the lines above in the hook output, show the log. The session still starts if only Playwright failed. A cached environment keeps the failed result, so after fixing the cause, edit the setup field to rebuild it.

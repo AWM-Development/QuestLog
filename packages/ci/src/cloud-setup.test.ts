@@ -15,6 +15,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveRepoRoot } from "./guard-utils.js";
 
 const repoRoot = resolveRepoRoot();
+const SHA = "159b79aaad5983fb7459c1e3df2897fbb2d11788";
+const compose = (version = "0.8.5") =>
+	`# pgvector-commit: ${SHA}\nimage: pgvector/pgvector:${version}-pg16\n`;
 
 // Every installer stub appends its name and arguments to $STUB_CALLS.
 const record = 'echo "$(basename "$0") $*" >>"$STUB_CALLS"\n';
@@ -41,7 +44,8 @@ if [ "$1" = install ]; then
   for arg in "$@"; do : >"$STUB_DIR/pkg-$arg" 2>/dev/null || true; done
 fi
 `,
-	git: `${record}${meet("pgvector", "playwright")}[ "\${STUB_GIT_EXIT:-0}" = 0 ] || { echo "fatal: could not read from remote"; exit "$STUB_GIT_EXIT"; }
+	git: `${record}[ "$3" = rev-parse ] && { echo "\${STUB_HEAD:-${SHA}}"; exit 0; }
+${meet("pgvector", "playwright")}[ "\${STUB_GIT_EXIT:-0}" = 0 ] || { echo "fatal: could not read from remote"; exit "$STUB_GIT_EXIT"; }
 mkdir -p "\${@: -1}"
 `,
 	make: `${record}if [ "\${@: -1}" = install ]; then : >"$CLOUD_SETUP_PG_SHAREDIR/extension/vector--0.8.5.sql"; fi
@@ -90,10 +94,7 @@ describe("scripts/cloud-setup.sh", () => {
 
 	beforeEach(() => {
 		copy("scripts/cloud-setup.sh", "scripts/pgvector-version.sh");
-		write(
-			join(fixture, "docker-compose.yml"),
-			"image: pgvector/pgvector:0.8.5-pg16\n",
-		);
+		write(join(fixture, "docker-compose.yml"), compose());
 		lockfile("  vitest@3.0.9:\n");
 		mkdirSync(join(fixture, "pg/extension"), { recursive: true });
 		addStubs(STUBS);
@@ -142,12 +143,72 @@ describe("scripts/cloud-setup.sh", () => {
 	});
 
 	it("takes the pgvector version from docker-compose.yml", () => {
-		write(
-			join(fixture, "docker-compose.yml"),
-			"image: pgvector/pgvector:0.9.1-pg16\n",
-		);
+		write(join(fixture, "docker-compose.yml"), compose("0.9.1"));
 		run();
 		expect(recorded().join("\n")).toContain("--branch v0.9.1");
+	});
+
+	it("does not build a tag that no longer points at the pinned commit", () => {
+		const { out, code } = run([], { STUB_HEAD: "0".repeat(40) });
+		expect(code).toBe(1);
+		expect(out).toContain(`expected ${SHA}`);
+		expect(out).toContain("cloud-setup: failed: pgvector");
+		expect(recorded().join("\n")).not.toMatch(/^make /m);
+	});
+
+	it("does not build pgvector without a pinned commit", () => {
+		write(
+			join(fixture, "docker-compose.yml"),
+			"image: pgvector/pgvector:0.8.5-pg16\n",
+		);
+		const { out, code } = run();
+		expect(code).toBe(1);
+		expect(out).toContain("pgvector-commit");
+		expect(recorded().join("\n")).not.toMatch(/^(git|make) /m);
+	});
+
+	it("pins the commit beside the version in the real docker-compose.yml", () => {
+		expect(
+			readFileSync(join(repoRoot, "docker-compose.yml"), "utf8"),
+		).toContain(`# pgvector-commit: ${SHA}\n`);
+	});
+
+	const stampPath = () => join(fixture, "state/setup-stamp");
+	const status = (installed = "") => run(["--status", installed]).out.trim();
+
+	it("--setup stamps when it ran and how long it took", () => {
+		const { out, code } = run(["--setup"]);
+		expect(code, out).toBe(0);
+		expect(status()).toMatch(
+			/^cloud-setup: ran at setup at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \(0 minutes ago\), \d+s$/,
+		);
+	});
+
+	it("prints the stamped setup time and its age", () => {
+		const then = Math.floor(Date.now() / 1000) - 14 * 60;
+		write(stampPath(), `${then} 2026-12-24T10:00:00Z 52 -\n`);
+		expect(status()).toBe(
+			"cloud-setup: ran at setup at 2026-12-24T10:00:00Z (14 minutes ago), 52s",
+		);
+		expect(status("installed now in 9s")).toMatch(
+			/, 52s; installed now in 9s$/,
+		);
+	});
+
+	it("keeps a failed setup visible", () => {
+		withPlaywright();
+		expect(run(["--setup"], { STUB_NPX_EXIT: "1" }).code).toBe(1);
+		expect(status()).toMatch(/\d+s, FAILED: playwright$/);
+	});
+
+	it("says it was not cached when there is no stamp", () => {
+		// A run from the hook leaves no stamp.
+		run();
+		expect(existsSync(stampPath())).toBe(false);
+		expect(status("installed now in 52s")).toBe(
+			"cloud-setup: not cached, installed now in 52s",
+		);
+		expect(status()).toBe("cloud-setup: not cached, nothing to install");
 	});
 
 	it("skips Playwright until the lockfile has it", () => {
@@ -241,6 +302,7 @@ esac
 	const SETUP = `#!/bin/bash
 echo "setup $*" >>"$STUB_CALLS"
 case "$*" in
+  --status*) echo "cloud-setup: status [$2]" ;;
   --check) exit "\${STUB_CHECK:-0}" ;;
   "--check database") exit "\${STUB_DB_CHECK:-0}" ;;
   *) exit "\${STUB_INSTALL:-0}" ;;
@@ -296,24 +358,35 @@ esac
 	const lastLine = (out: string) => out.split("\n").at(-1);
 	const completed = /^session-db-remote\.sh: completed in \d+s$/;
 
+	const statusLines = (out: string) =>
+		out.split("\n").filter((line) => line.startsWith("cloud-setup: status"));
+
 	it("does not run the installs when nothing is missing", () => {
 		const { out, code } = run();
 		expect(code, out).toBe(0);
-		expect(recorded()).toEqual(["setup --check"]);
+		expect(recorded()).toEqual(["setup --check", "setup --status"]);
+		expect(statusLines(out)).toEqual(["cloud-setup: status []"]);
 		expect(lastLine(out)).toMatch(completed);
 	});
 
 	it("runs the setup script when something is missing", () => {
 		const { out, code } = run({ STUB_CHECK: "1" });
 		expect(code, out).toBe(0);
-		expect(recorded()).toEqual(["setup --check", "setup"]);
+		expect(recorded()).toContain("setup ");
+		expect(statusLines(out)).toEqual([
+			expect.stringMatching(/\[installed now in \d+s\]$/),
+		]);
 		expect(lastLine(out)).toMatch(completed);
 	});
 
-	it("still starts the databases when only a non-database install fails", () => {
+	it("still starts the databases when only Playwright fails", () => {
 		const { out, code } = run({ STUB_CHECK: "1", STUB_INSTALL: "1" });
 		expect(code, out).toBe(0);
 		expect(recorded()).toContain("setup --check database");
+		expect(statusLines(out)).toEqual([
+			expect.stringMatching(/\[FAILED installing now after \d+s\]$/),
+		]);
+		expect(out).toContain("continuing without Playwright");
 		expect(lastLine(out)).toMatch(completed);
 	});
 
@@ -324,6 +397,7 @@ esac
 			STUB_DB_CHECK: "1",
 		});
 		expect(code).toBe(1);
+		expect(statusLines(out)[0]).toContain("FAILED");
 		expect(out).not.toMatch(/completed in/);
 	});
 

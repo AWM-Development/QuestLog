@@ -1002,14 +1002,3 @@ The PR's-own-copy fallback also covers a base branch that predates `ci-run.sh`: 
 Red-check removes `GUARD_REPO_ROOT` from the environment of the tests it runs, so they read the pre-change tree.
 
 What a guard sees comes from git objects: `readRepoFile()` reads `HEAD`, so uncommitted edits are not judged, and diffs ignore the attribute and submodule settings in the tree.
-
-## T-225 — Cloud setup script: what it can't rely on (2026-12-24)
-
-`scripts/cloud-setup.sh` runs from the cloud environment's setup field and, when something is missing, from `session-db-remote.sh`. Facts from the cloud docs (`cloud-environments`, read 2026-12-24) that shape it:
-
-- The setup script runs before the environment's variables are set, and its working directory is not documented. So the script reads no `CLAUDE_*` variable and finds the repo from its own path. The `/home/user/QuestLog` fallback in the pasted line is not from the docs.
-- The cache is a filesystem snapshot, rebuilt when the setup field or the allowed hosts change, or after about two days. A change to this script or to the pgvector pin does not rebuild it; the hook's `--check` installs the difference.
-- Running processes are not cached, and the databases are created by the hook, so every new session still migrates them.
-- Playwright's version is the one `pnpm-lock.yaml` resolves. Its Chromium comes from `cdn.playwright.dev`, which is not on the default allowlist.
-- The hook continues when only a non-database part fails (`--check database`), so a blocked browser download does not take Postgres down with it.
-- In an emulated x86_64 container on Apple silicon, the pgvector `make -j` fails with a GCC internal error in the LTO jobserver, with this script and with the hook's previous command alike. It is not a reason to change the build.

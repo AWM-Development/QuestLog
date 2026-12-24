@@ -49,6 +49,26 @@ describe("parseContextFiles", () => {
 });
 
 describe("runScopeGuard", () => {
+	it.each([
+		["Docs/changelog.d/T-200.md", 0],
+		["Docs/implementation-notes.d/T-200.md", 0],
+		["CHANGELOG.md", 0],
+		["Docs/IMPLEMENTATION_NOTES.md", 0],
+		["Docs/changelog.d/README.md", 1],
+		["Docs/implementation-notes.d/README.md", 1],
+	])("treats an edit to %s as %i out-of-scope warnings", (path, count) => {
+		const result = runScopeGuard(
+			deps({
+				changedFiles: () => [
+					{ path: "Docs/tickets/done/T-200-example.md", status: "added" },
+					{ path, status: "modified" },
+				],
+				readFile: () => "Context files (load ONLY these):\n  - foo.ts\n",
+			}),
+		);
+		expect(result.warnings).toHaveLength(count);
+	});
+
 	it("passes trivially for a non-ticket-implementation PR (branch not feat/*)", () => {
 		const result = runScopeGuard(
 			deps({

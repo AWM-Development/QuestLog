@@ -29,7 +29,8 @@ This folder contains all project documentation and planning artifacts.
 
 ### Development
 - **DEVELOPMENT_GUIDE.md** — Coding conventions and patterns: project structure, tooling choices, branching strategy, TDD discipline, code patterns (tRPC, Drizzle, React), error handling, testing layers, and the completion checklist. Read this for "how we write code." For "how work gets picked up and shipped," see the Ticket Pipeline section below — `DEVELOPMENT_GUIDE.md` §3/§9/§10 cover only what's needed for interactive (non-ticket) sessions.
-- **IMPLEMENTATION_NOTES.md** — Running log of non-obvious implementation decisions, tooling gotchas, and known gaps, organized by area (Database, Frontend, Embedding, Context Assembly, etc.) with dated milestone-specific sections. Read the sections relevant to what you're touching; add an entry any time you make a decision that isn't obvious from the code.
+- **IMPLEMENTATION_NOTES.md** — Running log of non-obvious implementation decisions, tooling gotchas, and known gaps, organized by area (Database, Frontend, Embedding, Context Assembly, etc.) with dated milestone-specific sections. Read the sections relevant to what you're touching. Newer entries are in `implementation-notes.d/`; search both.
+- **implementation-notes.d/** — One note file per ticket. Add one any time you make a decision that isn't obvious from the code; rule in its `README.md`.
 - **IMPLEMENTATION_NOTES_ARCHIVE.md** — Retired entries from `IMPLEMENTATION_NOTES.md`: moved here once their governing milestone shipped and the entry stopped being a live gotcha, or the surface it describes went v2-deferred. Historical record, not required reading. Populated and maintained by the `/archive-implementation-notes` command.
 - **STYLE_AUDIT.md** — Repeatable design-token compliance sweep procedure for `apps/web` (hardcoded colors/spacing/radius/shadows vs. token equivalents, copy-pasted style blocks). Invoke whenever a style/consistency audit is needed, ticket or interactive.
 
@@ -59,7 +60,7 @@ The live process for getting work done. A nightly executor picks tickets off a q
 
 ### Also see (outside `Docs/`)
 - **`CLAUDE.md`** (repo root) — The top-level pointer every session reads first: TDD hard rule, the pointer map into this folder, and the hard rules for autonomous runs (branch model, mockups are read-only, iteration caps).
-- **`CHANGELOG.md`** (repo root) — User/developer-facing log of shipped changes, grouped under `[Unreleased]` until the first release. Every ticket's definition of done includes an entry here (`tickets/TICKET_SPEC.md`).
+- **`CHANGELOG.md`** (repo root) — User/developer-facing log of shipped changes, in version sections. Every ticket's definition of done includes a file in `Docs/changelog.d/` (`tickets/TICKET_SPEC.md`), folded in here at release.
 - **`.claude/rules/*.md`** — Path-scoped conventions (backend/db/frontend/mcp) that load automatically when matching files are touched — more specific than `DEVELOPMENT_GUIDE.md`, same spirit.
 
 ## How to Use These Docs
@@ -74,7 +75,7 @@ Use `.claude/skills/ticket-writer/SKILL.md` to extract a slice of `Docs/mileston
 1. Identify the task — from `Docs/milestones/MILESTONES_V1_MCP.md` if it's v1 scope, or agree explicitly with Alex if not.
 2. Read the relevant PRD section (and `DESIGN_SYSTEM.md` for frontend work).
 3. Read `DEVELOPMENT_GUIDE.md` for patterns, testing conventions, and the completion checklist (§7).
-4. Read `IMPLEMENTATION_NOTES.md` sections relevant to the area you're touching.
+4. Read `IMPLEMENTATION_NOTES.md` and `implementation-notes.d/` sections relevant to the area you're touching.
 5. Follow TDD: tests first, then implementation.
 6. Run the code review protocol (`DEVELOPMENT_GUIDE.md` §10 or the `/code-review` skill).
 7. Before merge: run through the completion checklist (`DEVELOPMENT_GUIDE.md` §7), open a PR into `develop` (never `main`).
@@ -83,7 +84,7 @@ Use `.claude/skills/ticket-writer/SKILL.md` to extract a slice of `Docs/mileston
 - **PRD.md**: Update when the implementation deviates from spec or when you make explicit product decisions.
 - **DESIGN_SYSTEM.md**: Update when new components are designed or existing ones change. This is the living visual reference.
 - **Docs/milestones/MILESTONES_V1_MCP.md**: Check off completed tasks (ticket work does this automatically per `EXECUTOR_ROUTINE.md` Step 7).
-- **IMPLEMENTATION_NOTES.md**: Add entries whenever you make a non-obvious technical decision.
-- **CHANGELOG.md**: Add an entry under `[Unreleased]` for anything that ships.
+- **implementation-notes.d/**: Add a file whenever you make a non-obvious technical decision.
+- **changelog.d/**: Add a file for anything that ships. `CHANGELOG.md` itself changes only at release.
 - **DEVELOPMENT_GUIDE.md**: Rarely changes. Update only if tooling or foundational patterns shift.
 - **This file**: Update when a doc is added, removed, or changes what it's for — this index is only useful if it's accurate.
