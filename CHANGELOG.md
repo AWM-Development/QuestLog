@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added — T-225
+
+- **Cloud environment setup script.** `scripts/cloud-setup.sh` installs the apt packages, builds pgvector and, once the lockfile has Playwright, installs its Chromium, printing the seconds per part and in total. `session-db-remote.sh` now calls it only when something is missing.
+
 ### Changed — T-210
 
 - **CI runs its guards from the base branch's copy.** Gate, scope, report, red-check and human-list run the base branch's guard code against the PR's files, so a change to a guard takes effect once it has merged.

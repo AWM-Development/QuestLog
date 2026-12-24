@@ -186,7 +186,15 @@ Step 5's reviewer subagent still runs for every tier except `XS` and `D` regardl
 ## Re-enabling the cloud routine (T-192)
 The nightly cloud routine has been paused since `G-035` (cloud-environment caching didn't fire — see `Docs/tickets/gated/resolved/G-035-prewarmed-sandbox-environment-investigation.md` § Resolution). **Alex runs this re-test, never the executor, and Alex alone enables or disables the trigger.**
 
+Paste this one line into the environment's **Setup script** field (`IMPLEMENTATION_NOTES.md` § T-225):
+
+```
+cd "$(git rev-parse --show-toplevel 2>/dev/null || echo /home/user/QuestLog)" && bash scripts/cloud-setup.sh
+```
+
+Once the repo depends on Playwright (`T-206`), also add `cdn.playwright.dev` to the environment's allowed domains, keeping the default package-manager list.
+
 1. Fire the routine twice against one environment, ~3 minutes apart.
-2. Compare the two runs' `SessionStart` hook output (the `<script>: completed in <N>s` lines and the `fast-path` line).
-3. **PASS** — the second run's hooks show the fast-path and total setup under 60s, with no `apt` re-install: re-enable the trigger.
-4. **FAIL** — the second run re-ran the full setup (same as the 2026-08-05 finding): leave the trigger paused and record the measured cold-start seconds (the first run's three `completed in` lines, summed) in `Docs/IMPLEMENTATION_NOTES.md` § T-192, so the budget/schedule tickets (`T-193`, `T-194`) can size a cold-start-tolerant cadence.
+2. Compare the two runs' setup step and `SessionStart` hook output (`cloud-setup:` lines and `<script>: completed in <N>s` lines).
+3. **PASS** — the first run's `cloud-setup: total` is under 300s, the second run skips the setup step and prints no `cloud-setup:` lines, and its hooks total under 60s: re-enable the trigger. Databases are not in the cached snapshot, so no `fast-path` line is expected in a new session.
+4. **FAIL** — the second run ran the setup step again: leave the trigger paused and record the first run's setup and hook seconds in `IMPLEMENTATION_NOTES.md` § T-192, so the budget and schedule tickets can size a cold-start-tolerant cadence.
