@@ -1,8 +1,8 @@
 # T-199 — Scheduled automated ticketing pass (what's next, docs PR)
 
-Milestone ref: M-AUTOPILOT.8 (`Docs/milestones/MILESTONES_V1_6_MCP.md`)
+**Archived 2026-12-24 by Alex:** replaced by T-220 under `Docs/AUTOPILOT_MANDATE.md`.
 
-Blocked on: T-192, T-193 — must be merged into develop first
+Milestone ref: M-AUTOPILOT.8 (`Docs/milestones/MILESTONES_V1_6_MCP.md`)
 
 Complexity tier: D
 
