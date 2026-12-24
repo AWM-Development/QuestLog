@@ -1,5 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,6 +13,7 @@ import type { ChangedFile } from "./guard-utils.js";
 import {
 	APPROVAL_LABEL,
 	type HumanListDeps,
+	decideApproval,
 	destructiveSql,
 	runHumanListGuard,
 } from "./human-list-guard.js";
@@ -22,10 +29,26 @@ function deps(
 		changedFiles: () => changed,
 		readFile: (path) => head[path] ?? null,
 		readBaseFile: () => null,
+		changedLines: () => [],
 		mcpContractBreakingChanges: () => [],
+		headSha: "head",
+		approvalEvidence: () => ({
+			labelEvents: [labeled("2026-01-01T00:00:00Z")],
+			runs: [run("head", "2026-01-01T00:00:05Z")],
+		}),
 		...overrides,
 	};
 }
+
+const labeled = (created_at: string, name = APPROVAL_LABEL) => ({
+	event: "labeled",
+	created_at,
+	label: { name },
+});
+const run = (head_sha: string, created_at: string) => ({
+	head_sha,
+	created_at,
+});
 
 const modified = (path: string): ChangedFile => ({ path, status: "modified" });
 const added = (path: string): ChangedFile => ({ path, status: "added" });
@@ -59,6 +82,12 @@ describe("migrations rule", () => {
 		'UPDATE "a" SET "b" = 1;',
 		"SELECT '--'; DROP TABLE a;",
 		"DO $$ BEGIN EXECUTE 'DROP TABLE a'; END $$;",
+		"SELECT $$it's$$; DROP TABLE a; SELECT '';",
+		"SELECT $tag$ -- $tag$; DROP TABLE a;",
+		"SELECT E'it\\'s'; DROP TABLE a; SELECT '';",
+		"DO $$ BEGIN DELETE FROM a; END $$;",
+		"CREATE FUNCTION f() RETURNS void AS $f$ TRUNCATE a $f$ LANGUAGE sql;",
+		"EXECUTE $q$DROP TABLE a$q$;",
 	])("flags %s", (sql) => {
 		expect(destructiveSql(sql)).not.toBeNull();
 	});
@@ -71,6 +100,11 @@ describe("migrations rule", () => {
 		"-- DROP TABLE a;\n/* TRUNCATE b; */\nCREATE TABLE c (id int);",
 		"CREATE TYPE action AS ENUM('create','update','delete');",
 		"ALTER TYPE entity_type ADD VALUE 'rule';",
+		"INSERT INTO t (a) VALUES ($$drop the sword$$);",
+		"INSERT INTO t (a) VALUES (E'don\\'t delete');",
+		'INSERT INTO "a" ("id") VALUES (1) ON CONFLICT ("id") DO UPDATE SET "n" = 2;',
+		'CREATE TRIGGER t BEFORE UPDATE ON "a" FOR EACH ROW EXECUTE FUNCTION f();',
+		"CREATE TRIGGER t AFTER INSERT OR UPDATE OF a, b ON c EXECUTE FUNCTION f();",
 	])("passes %s", (sql) => {
 		expect(destructiveSql(sql)).toBeNull();
 	});
@@ -109,6 +143,41 @@ describe("auth and secrets rule", () => {
 		"fly.prod.toml",
 	])("matches %s", (path) => {
 		expect(rules(deps([modified(path)]))).toEqual(["auth-and-secrets"]);
+	});
+
+	it.each([
+		"apps/server/src/routes/mcp-oauth.routes.test.ts",
+		"apps/server/src/lib/attempt-limiter.test.ts",
+		"packages/core/src/services/mcp-oauth.service.test.ts",
+	])("does not match test-only %s", (path) => {
+		expect(rules(deps([modified(path)]))).toEqual([]);
+	});
+
+	it.each([
+		"	{ preHandler: (request, reply) => requireBearerToken(db, request) },",
+		'	scope.addHook("preHandler", check);',
+		"	app.register(cors, {",
+		"		origin: process.env.CORS_ORIGIN || true,",
+		"	const accessPassphrase = x;",
+		"		trustProxy: true,",
+		"		signInLimiter: createAttemptLimiter(),",
+	])("matches an access-control line in server wiring: %s", (line) => {
+		for (const path of [
+			"apps/server/src/server.ts",
+			"apps/server/src/trpc.ts",
+		]) {
+			const d = deps([modified(path)], {}, { changedLines: () => [line] });
+			expect(rules(d)).toEqual(["auth-and-secrets"]);
+		}
+	});
+
+	it("passes an ordinary edit to server wiring", () => {
+		const d = deps(
+			[modified("apps/server/src/server.ts")],
+			{},
+			{ changedLines: () => ['	app.register(healthRoutes, { prefix: "/h" });'] },
+		);
+		expect(rules(d)).toEqual([]);
 	});
 
 	it("does not match game-session files", () => {
@@ -200,28 +269,111 @@ describe("factory controls rule", () => {
 		"Docs/tickets/EXECUTOR_ROUTINE.md",
 		"Docs/tickets/TICKET_SPEC.md",
 		"Docs/tickets/GATE_SPEC.md",
+		"turbo.json",
+		"scripts/db-readiness.sh",
+		"scripts/test-db-names.sh",
+		"scripts/hook-timing.sh",
 	])("matches %s", (path) => {
 		expect(rules(deps([modified(path)]))).toEqual(["factory-controls"]);
 	});
 });
 
-describe("P0 rule", () => {
-	const DONE = "Docs/tickets/done/T-999-x.md";
-
-	it("matches a PR shipping a P0 ticket", () => {
-		const result = runHumanListGuard(
-			deps([added(DONE)], { [DONE]: "Priority: P0\n" }),
+describe("root package.json", () => {
+	const pkg = (test: string, dep: string) =>
+		JSON.stringify({ scripts: { test }, devDependencies: { turbo: dep } });
+	const change = (base: string, head: string) =>
+		rules(
+			deps(
+				[modified("package.json")],
+				{ "package.json": head },
+				{ readBaseFile: () => base },
+			),
 		);
-		expect(result.matches).toEqual([
-			expect.objectContaining({ rule: "p0-ticket", file: DONE }),
+
+	it("matches a scripts change", () => {
+		expect(change(pkg("turbo test", "1"), pkg("true", "1"))).toEqual([
+			"factory-controls",
 		]);
 	});
 
-	it("does not match a PR that only files a P0 ticket", () => {
-		const queued = "Docs/tickets/queue/T-999-x.md";
+	it("passes a dependency-only change", () => {
+		expect(change(pkg("turbo test", "1"), pkg("turbo test", "2"))).toEqual([]);
+	});
+});
+
+describe("P0 rule", () => {
+	const DONE = "Docs/tickets/done/T-999-x.md";
+	const QUEUE = "Docs/tickets/queue/T-999-x.md";
+	const deleted = (path: string): ChangedFile => ({ path, status: "deleted" });
+	const code = modified("apps/web/src/App.tsx");
+	const p0 = (
+		changed: ChangedFile[],
+		head: Record<string, string>,
+		base: Record<string, string> = {},
+	) =>
+		rules(deps(changed, head, { readBaseFile: (p) => base[p] ?? null }));
+
+	it("matches a PR shipping a P0 ticket", () => {
+		expect(p0([code, added(DONE)], { [DONE]: "Priority: P0\n" })).toEqual([
+			"p0-ticket",
+		]);
+	});
+
+	it("matches a second P0 alongside another ticket", () => {
+		const other = "Docs/tickets/done/T-001-y.md";
 		expect(
-			rules(deps([added(queued)], { [queued]: "Priority: P0\n" })),
+			p0([code, added(other), added(DONE)], {
+				[other]: "Priority: P1\n",
+				[DONE]: "Priority: P0\n",
+			}),
+		).toEqual(["p0-ticket"]);
+	});
+
+	it("matches code with a P0 left in queue/", () => {
+		expect(
+			p0(
+				[code, modified(QUEUE)],
+				{ [QUEUE]: "Priority: P0\n" },
+				{ [QUEUE]: "Priority: P0\n" },
+			),
+		).toEqual(["p0-ticket"]);
+	});
+
+	it.each([
+		["lowered in place", [modified(QUEUE)], { [QUEUE]: "Priority: P1\n" }],
+		[
+			"lowered while moving",
+			[deleted(QUEUE), added(DONE), code],
+			{ [DONE]: "Priority: P1\n" },
+		],
+		["deleted", [deleted(QUEUE)], {}],
+	])("matches an existing P0 %s", (_, changed, head) => {
+		expect(
+			p0(changed, head as Record<string, string>, {
+				[QUEUE]: "Priority: P0\n",
+			}),
+		).toEqual(["p0-ticket"]);
+	});
+
+	it("does not match a PR that only files or edits P0 tickets", () => {
+		const milestone = modified("Docs/milestones/M.md");
+		expect(p0([added(QUEUE), milestone], { [QUEUE]: "Priority: P0\n" })).toEqual(
+			[],
+		);
+		expect(
+			p0(
+				[modified(QUEUE)],
+				{ [QUEUE]: "Priority: P0\nmore\n" },
+				{ [QUEUE]: "Priority: P0\n" },
+			),
 		).toEqual([]);
+	});
+
+	it("ignores reports", () => {
+		const report = "Docs/tickets/reports/T-999-x.md";
+		expect(p0([code, added(report)], { [report]: "Priority: P0\n" })).toEqual(
+			[],
+		);
 	});
 });
 
@@ -243,10 +395,107 @@ describe("approval and scope", () => {
 		expect(result.matches).toHaveLength(1);
 	});
 
+	it("fails a labeled PR whose head moved since approval", () => {
+		const result = runHumanListGuard(
+			deps(changed, {}, { labels: [APPROVAL_LABEL], headSha: "newer" }),
+		);
+		expect(result.ok).toBe(false);
+		expect(result.approvalProblem).toContain("Remove the label and add it again");
+	});
+
+	it("fails clearly when the API can't answer", () => {
+		const result = runHumanListGuard(
+			deps(
+				changed,
+				{},
+				{
+					labels: [APPROVAL_LABEL],
+					approvalEvidence: () => {
+						throw new Error("HTTP 403");
+					},
+				},
+			),
+		);
+		expect(result.ok).toBe(false);
+		expect(result.approvalProblem).toContain("HTTP 403");
+	});
+
+	it("does not call the API when nothing matches", () => {
+		const d = deps(
+			[modified("apps/web/src/App.tsx")],
+			{},
+			{
+				labels: [APPROVAL_LABEL],
+				approvalEvidence: () => {
+					throw new Error("unused");
+				},
+			},
+		);
+		expect(runHumanListGuard(d).ok).toBe(true);
+	});
+
 	it("skips PRs into main", () => {
 		expect(
 			runHumanListGuard(deps(changed, {}, { baseBranchName: "main" })),
 		).toEqual({ ok: true, approved: false, matches: [] });
+	});
+});
+
+describe("decideApproval", () => {
+	const T = "2026-01-02T00:00:00Z";
+	const decide = (
+		labelEvents: ReturnType<typeof labeled>[],
+		runs: ReturnType<typeof run>[],
+	) => decideApproval("head", { labelEvents, runs });
+
+	it("passes when the first run after labeling is the current head", () => {
+		expect(
+			decide(
+				[labeled(T)],
+				// Newest first, as the API returns them.
+				[
+					run("later", "2026-01-02T01:00:00Z"),
+					run("head", "2026-01-02T00:00:04Z"),
+					run("old", "2026-01-01T23:00:00Z"),
+				],
+			),
+		).toBeNull();
+	});
+
+	it("uses the latest labeled event for the approval label", () => {
+		expect(
+			decide(
+				[
+					labeled("2026-01-01T00:00:00Z"),
+					labeled(T),
+					labeled("2026-01-03T00:00:00Z", "bug"),
+				],
+				[run("head", "2026-01-02T00:00:04Z")],
+			),
+		).toBeNull();
+	});
+
+	it("fails when commits were pushed after approval", () => {
+		expect(
+			decide(
+				[labeled(T)],
+				[
+					run("head", "2026-01-02T01:00:00Z"),
+					run("approved", "2026-01-02T00:00:04Z"),
+				],
+			),
+		).toContain("Remove the label and add it again");
+	});
+
+	it("fails when no run started soon after the label was added", () => {
+		expect(
+			decide([labeled(T)], [run("head", "2026-01-02T01:00:00Z")]),
+		).toContain("Remove the label and add it again");
+		expect(decide([labeled(T)], [])).not.toBeNull();
+	});
+
+	it("fails without a labeled event", () => {
+		expect(decide([], [run("head", T)])).not.toBeNull();
 	});
 });
 
@@ -275,11 +524,29 @@ describe("CLI against a real git repo", () => {
 			"c",
 		);
 	};
-	const run = (labels: string) =>
+	// Stands in for the GitHub API: one label event, one run on APPROVED_SHA.
+	const FAKE_GH = `#!/bin/sh
+case "$*" in
+*issues/7/events*) echo '{"event":"labeled","created_at":"2026-01-01T00:00:00Z","label":{"name":"${APPROVAL_LABEL}"}}' ;;
+*human-list.yml/runs*) echo '{"head_sha":"'$APPROVED_SHA'","created_at":"2026-01-01T00:00:03Z","head_repository":{"full_name":"o/r"}}' ;;
+*) exit 1 ;;
+esac
+`;
+	const runCli = (labels: string, approvedSha = "abc") =>
 		spawnSync(tsx, [script, "base", "develop"], {
 			cwd: repo,
 			encoding: "utf-8",
-			env: { ...process.env, PR_LABELS: labels },
+			env: {
+				...process.env,
+				PATH: `${join(repo, ".bin")}:${process.env.PATH}`,
+				PR_LABELS: labels,
+				PR_NUMBER: "7",
+				HEAD_SHA: "abc",
+				HEAD_REF: "feat/x",
+				HEAD_REPO: "o/r",
+				GITHUB_REPOSITORY: "o/r",
+				APPROVED_SHA: approvedSha,
+			},
 		});
 
 	it("catches a protected file moved elsewhere and a removed tool, then clears on the label", () => {
@@ -287,18 +554,28 @@ describe("CLI against a real git repo", () => {
 		git("init", "-q");
 		write("packages/ci/src/x.ts", "export const x = 1;\n".repeat(5));
 		write("packages/mcp/src/t.ts", 'server.registerTool("help", {}, f);\n');
+		write("apps/server/src/server.ts", "a\ntrustProxy: true,\n");
+		write(".bin/gh", FAKE_GH);
+		chmodSync(join(repo, ".bin/gh"), 0o755);
 		commit();
 		git("branch", "base");
 		git("mv", "packages/ci/src/x.ts", "elsewhere.ts");
 		write("packages/mcp/src/t.ts", "\n");
+		write("apps/server/src/server.ts", "a\n");
 		commit();
 
-		const blocked = run('["bug"]');
+		const blocked = runCli('["bug"]');
 		expect(blocked.status).toBe(1);
 		expect(blocked.stderr).toContain("factory-controls: packages/ci/src/x.ts");
 		expect(blocked.stderr).toContain(
 			'mcp-breaking: packages/mcp/src/t.ts (tool "help" removed)',
 		);
-		expect(run(`["${APPROVAL_LABEL}"]`).status).toBe(0);
+		expect(blocked.stderr).toContain(
+			"auth-and-secrets: apps/server/src/server.ts",
+		);
+		expect(runCli(`["${APPROVAL_LABEL}"]`).status).toBe(0);
+		const stale = runCli(`["${APPROVAL_LABEL}"]`, "old");
+		expect(stale.status).toBe(1);
+		expect(stale.stderr).toContain("Remove the label and add it again");
 	});
 });

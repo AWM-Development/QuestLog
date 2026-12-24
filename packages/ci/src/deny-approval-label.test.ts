@@ -39,6 +39,8 @@ describe("deny-approval-label hook", () => {
 		'gh api repos/o/r/issues/12/labels --input - <<EOF\n{"labels":["alex-approved"]}\nEOF',
 		'git commit -m "$(gh pr edit 12 --add-label alex-approved)"',
 		"cat <<'EOF' | bash\ngh pr edit 12 --add-label alex-approved\nEOF",
+		'gh pr create -t "T-209: x" -l "alex-approved"',
+		"git commit -F - <<EOF\n$(gh pr edit 12 --add-label alex-approved)\nEOF",
 	])("denies shell: %s", (command) => {
 		expect(bash(command)).toBe(2);
 	});
@@ -57,6 +59,8 @@ describe("deny-approval-label hook", () => {
 		"gh pr create --title t --body \"$(cat <<'EOF'\nAlex adds alex-approved; gh pr edit --add-label is denied.\nEOF\n)\"",
 		"cat > notes.md <<'EOF'\ngh pr edit --add-label alex-approved\nEOF",
 		"gh pr comment 12 --body 'waiting for the alex-approved label'",
+		'gh pr create -t "T-209: alex-approved" -l bug',
+		"git commit -F - <<'EOF'\nDeny gh pr edit --add-label alex-approved\nEOF",
 	])("allows shell: %s", (command) => {
 		expect(bash(command)).toBe(0);
 	});
@@ -94,6 +98,19 @@ describe("deny-approval-label hook", () => {
 		["mcp__github__issue_write", { labels: ["bug"] }],
 	])("allows tool %s", (name, input) => {
 		expect(exitCode(name, input)).toBe(0);
+	});
+
+	it("runs the workflow on every event that can change the answer", () => {
+		const workflow = readFileSync(
+			resolve(root, ".github/workflows/human-list.yml"),
+			"utf-8",
+		);
+		expect(workflow).toContain(
+			"types: [opened, synchronize, reopened, labeled, unlabeled, edited]",
+		);
+		expect(workflow).toContain("actions: read");
+		expect(workflow).toContain("issues: read");
+		expect(workflow).not.toContain("write");
 	});
 
 	it("is registered as a PreToolUse hook for shell and MCP tools", () => {
