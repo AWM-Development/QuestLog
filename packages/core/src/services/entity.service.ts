@@ -3,7 +3,7 @@ import { ENTITY_TYPES, type EntityType } from "@questlog/shared";
 import { and, eq, sql } from "drizzle-orm";
 import type { Database, Transaction } from "../db/index.js";
 import { entities } from "../db/schema/index.js";
-import { NotFoundError } from "../lib/errors.js";
+import { AmbiguousEntityError, NotFoundError } from "../lib/errors.js";
 import { first } from "../lib/utils.js";
 import { CONTEXT_CONFIG, contextService } from "./context.service.js";
 import type { ContextCitation } from "./context.service.js";
@@ -334,19 +334,25 @@ export function appendWithSeparator(
 	return existing?.trim() ? `${existing.trim()}\n\n${note}` : note;
 }
 
-/** Best fuzzy-name match among candidate rows, or null when none clears `FUZZY_THRESHOLD` — the scoring loop `getByName` and `findByNameAndType` share. */
-function bestFuzzyMatch<T extends { name: string }>(
-	rows: T[],
-	name: string,
-): T | null {
-	let best: { row: T; score: number } | null = null;
+/**
+ * Every row tied at the top score, among rows scoring at or above
+ * `FUZZY_THRESHOLD` — the scoring loop `getByName` and `findByNameAndType`
+ * share. Empty when nothing clears the threshold.
+ */
+function topScoringRows<T>(rows: T[], score: (row: T) => number): T[] {
+	let bestScore = -1;
+	let tied: T[] = [];
 	for (const row of rows) {
-		const score = trigramSimilarity(name, row.name);
-		if (score >= FUZZY_THRESHOLD && (!best || score > best.score)) {
-			best = { row, score };
+		const rowScore = score(row);
+		if (rowScore < FUZZY_THRESHOLD) continue;
+		if (rowScore > bestScore) {
+			bestScore = rowScore;
+			tied = [row];
+		} else if (rowScore === bestScore) {
+			tied.push(row);
 		}
 	}
-	return best?.row ?? null;
+	return tied;
 }
 
 export const entityService = {
@@ -510,8 +516,14 @@ export const entityService = {
 			sourceId?: string;
 			attributes?: Record<string, unknown>;
 			linkedEntityId?: string;
+			parentEntityId?: string;
 		},
 	) {
+		// Campaign-scoped lookup (.claude/rules/mcp.md); no parent type restriction (G-053).
+		if (input.parentEntityId !== undefined) {
+			await entityService.getById(db, input.campaignId, input.parentEntityId);
+		}
+
 		if (input.linkedEntityId === undefined) {
 			const rows = await db
 				.insert(entities)
@@ -525,6 +537,7 @@ export const entityService = {
 					dmNotes: input.dmNotes ?? null,
 					sourceId: input.sourceId ?? null,
 					attributes: input.attributes ?? {},
+					parentEntityId: input.parentEntityId ?? null,
 				})
 				.returning();
 			const row = rows[0];
@@ -553,6 +566,7 @@ export const entityService = {
 					sourceId: input.sourceId ?? null,
 					attributes: input.attributes ?? {},
 					linkedEntityId,
+					parentEntityId: input.parentEntityId ?? null,
 				})
 				.returning();
 			const row = rows[0];
@@ -594,6 +608,7 @@ export const entityService = {
 			description?: string;
 			dmNotes?: string;
 			linkedEntityId?: string;
+			parentEntityId?: string;
 			fetchFn?: FetchFn;
 		},
 	): Promise<{
@@ -602,6 +617,11 @@ export const entityService = {
 		confidence: number;
 		seeded: boolean;
 	}> {
+		// Fail fast before the (paid) embedding search below.
+		if (input.parentEntityId !== undefined) {
+			await entityService.getById(db, input.campaignId, input.parentEntityId);
+		}
+
 		const results = await contextService.searchChunks(db, {
 			campaignId: input.campaignId,
 			// `type` is a hint appended to the query text, not a hard filter —
@@ -649,6 +669,7 @@ export const entityService = {
 			dmNotes: input.dmNotes,
 			attributes,
 			linkedEntityId: input.linkedEntityId,
+			parentEntityId: input.parentEntityId,
 		});
 
 		return { entity, citations, confidence, seeded };
@@ -761,6 +782,7 @@ export const entityService = {
 		campaignId: string,
 		type?: string,
 		includeArchived = false,
+		opts?: { parentEntityId?: string },
 	) {
 		return db
 			.select()
@@ -770,6 +792,9 @@ export const entityService = {
 					eq(entities.campaignId, campaignId),
 					type ? eq(entities.type, type) : undefined,
 					includeArchived ? undefined : eq(entities.status, "active"),
+					opts?.parentEntityId !== undefined
+						? eq(entities.parentEntityId, opts.parentEntityId)
+						: undefined,
 				),
 			);
 	},
@@ -795,16 +820,43 @@ export const entityService = {
 		campaignId: string,
 		name: string,
 		includeArchived = false,
+		parentEntityId?: string,
 	) {
 		const candidateRows = await db
 			.select()
 			.from(entities)
-			.where(wordSimilarityCandidateFilter(campaignId, name, !includeArchived));
+			.where(
+				and(
+					wordSimilarityCandidateFilter(campaignId, name, !includeArchived),
+					parentEntityId !== undefined
+						? eq(entities.parentEntityId, parentEntityId)
+						: undefined,
+				),
+			);
 
-		const best = bestFuzzyMatch(candidateRows, name);
-		if (!best) throw new NotFoundError("Entity", name);
+		// Every top-score tie, because a cross-parent tie must surface (G-053).
+		const tied = topScoringRows(candidateRows, (row) =>
+			trigramSimilarity(name, row.name),
+		);
+		const [match] = tied;
+		if (!match) throw new NotFoundError("Entity", name);
 
-		return best;
+		// Scoped lookups already target one parent; ties there stay first-wins.
+		if (
+			parentEntityId === undefined &&
+			new Set(tied.map((row) => row.parentEntityId)).size > 1
+		) {
+			throw new AmbiguousEntityError(
+				tied.map((row) => ({
+					id: row.id,
+					name: row.name,
+					type: row.type,
+					parentEntityId: row.parentEntityId,
+				})),
+			);
+		}
+
+		return match;
 	},
 
 	/** Same fuzzy match as `getByName`, restricted to one entity type and returning null instead of throwing — "no match" is an expected outcome for a caller deciding whether to create. */
@@ -823,7 +875,10 @@ export const entityService = {
 					eq(entities.type, type),
 				),
 			);
-		return bestFuzzyMatch(candidateRows, name);
+		const [match] = topScoringRows(candidateRows, (row) =>
+			trigramSimilarity(name, row.name),
+		);
+		return match ?? null;
 	},
 
 	/** Structured-extraction of creature groups from a DM's freeform encounter description. Never touches the DB. */

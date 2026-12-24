@@ -31,11 +31,15 @@ Scope: Give unattended executor runs a hard spend ceiling, since Alex's real lim
   3. `packages/core/src/usage-capture/budget-guard.ts` (dual-mode per `.claude/rules/scripts.md`): exported `checkBudget({ costReportsDir, config, now })` sums `total_system_cost_usd.intro_usd` (fall back to `standard_usd`) over artifacts whose `captured_at` is within the window, counts distinct tickets, and returns `{ ok, spentUsd, tickets, reason }`. CLI entry prints `BUDGET_OK <spent>/<cap>` or `BUDGET_EXHAUSTED: <reason>` and exits 0/1. Exposed as `pnpm --filter @questlog/core budget-check` (no `run`, no `--`, absolute-path args, per Step 7's note).
   4. `EXECUTOR_ROUTINE.md`: Step 1 runs the budget check first; `BUDGET_EXHAUSTED` -> output it and stop (nothing claimed). New rule in Step 4/5: if the harness reports a usage/rate-limit error, stop immediately without retrying, mark the ticket for resume per Step 1 case 4, and output `USAGE_LIMIT_HIT`. Do not retry through a limit.
 
+  5. **Added 2026-12-24 (mandate section 3):** count spend across the orchestrator and all its subagents, attributed to the shift rather than to one ticket per session.
+  6. **Added 2026-12-24:** `budget.json` holds the trial, holiday and normal modes from the mandate's table, with lanes, caps and shifts per day. The mode is chosen by date, so holiday mode ends on Jan 3, 4 PM PT without anyone switching it off. These modes replace the single `dailyUsdCap`/`maxTicketsPerDay` pair in item 2.
+
 Out of scope: Reading Claude plan/limit data from any API (none exists), cost projection for a not-yet-run ticket, changing pricing tables, observability DB changes, scheduling (T-194).
 
 Exit condition (machine-checkable):
   - all tests green, typecheck clean, lint clean
   - unit tests with fixture artifacts assert: under cap -> `ok`, over cap -> `BUDGET_EXHAUSTED` naming spend vs cap, ticket-count cap trips independently, artifacts outside the window and without `captured_at` are ignored
+  - tests cover a fixture shift with one orchestrator and two subagent transcripts, and the mode chosen just before and just after the holiday cutoff
   - a test invokes the CLI entry function the way the script does and asserts the exit code and printed line
   - `pnpm --filter @questlog/core budget-check` against the repo's real `cost-reports/` prints a `BUDGET_OK` line (paste output)
 

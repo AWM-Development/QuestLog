@@ -7,7 +7,7 @@ Complexity tier: S
 
 Strategy-gate flag: no
 
-Priority: P2
+Priority: P1
 
 Branch: chore/m-audit/t-136-dead-code-detection-tooling
 
@@ -53,6 +53,9 @@ Scope: Add `knip` as a devDependency (root `package.json`, since it needs
   surface. Run it once against the current tree and note the result
   (clean, or a short follow-up list) in the ticket's own report rather
   than filing more tickets from a first run.
+
+  **Added 2026-12-24 (mandate section 5):** run it in CI, failing only on
+  unused exports a PR adds. Existing ones go in a baseline.
 
 Out of scope: Wiring the new tool into CI as a hard merge gate — land it
   as a manually-runnable script first; whether it becomes a CI check is a

@@ -99,7 +99,11 @@ export function buildApp({
 	const accessPassphrase =
 		accessPassphraseOption ?? process.env.MCP_ACCESS_PASSPHRASE;
 	// trustProxy: see IMPLEMENTATION_NOTES.md § T-034 for why this is required.
-	const app = Fastify({ trustProxy: true });
+	// maxParamLength: tRPC batches put every procedure name in one path param; the 100-char default 404s them.
+	const app = Fastify({
+		trustProxy: true,
+		routerOptions: { maxParamLength: 5000 },
+	});
 
 	app.register(cors, {
 		origin: process.env.CORS_ORIGIN || true,
