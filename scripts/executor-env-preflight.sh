@@ -20,6 +20,7 @@ GIT_TIMEOUT_SEC="${PREFLIGHT_GIT_TIMEOUT_SEC:-30}"
 
 source "$PROJECT_DIR/scripts/test-db-names.sh"
 source "$PROJECT_DIR/scripts/db-readiness.sh"
+source "$PROJECT_DIR/scripts/pgvector-version.sh"
 
 unhealthy() {
 	echo "ENV_UNHEALTHY: $1: $2"
@@ -83,8 +84,7 @@ if [ -n "$port" ]; then
 		[ -z "$issue" ] || unhealthy db_migrations "$issue"
 	done
 
-	# Pin is the image tag in docker-compose.yml (ci.yml carries the same value).
-	pinned="$(grep -oE 'pgvector/pgvector:[0-9]+\.[0-9]+\.[0-9]+' docker-compose.yml | head -1 | cut -d: -f2)"
+	pinned="$(pinned_pgvector_version .)"
 	installed="$(preflight_psql_query "$TEST_DB_NAME_DEV" "SELECT default_version FROM pg_available_extensions WHERE name='vector'")"
 	if ! [[ "$pinned" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 		unhealthy pgvector "could not read the pinned version from docker-compose.yml"

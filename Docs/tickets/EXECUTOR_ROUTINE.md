@@ -186,7 +186,16 @@ Step 5's reviewer subagent still runs for every tier except `XS` and `D` regardl
 ## Re-enabling the cloud routine (T-192)
 The nightly cloud routine has been paused since `G-035` (cloud-environment caching didn't fire — see `Docs/tickets/gated/resolved/G-035-prewarmed-sandbox-environment-investigation.md` § Resolution). **Alex runs this re-test, never the executor, and Alex alone enables or disables the trigger.**
 
-1. Fire the routine twice against one environment, ~3 minutes apart.
-2. Compare the two runs' `SessionStart` hook output (the `<script>: completed in <N>s` lines and the `fast-path` line).
-3. **PASS** — the second run's hooks show the fast-path and total setup under 60s, with no `apt` re-install: re-enable the trigger.
-4. **FAIL** — the second run re-ran the full setup (same as the 2026-08-05 finding): leave the trigger paused and record the measured cold-start seconds (the first run's three `completed in` lines, summed) in `Docs/implementation-notes.d/T-192.md`, so the budget/schedule tickets (`T-193`, `T-194`) can size a cold-start-tolerant cadence.
+Paste this one line into the environment's **Setup script** field:
+
+```
+cd "$(git rev-parse --show-toplevel 2>/dev/null || echo /home/user/QuestLog)" && bash scripts/cloud-setup.sh --setup || true
+```
+
+The `|| true` means a failed install never stops a session; the session hook tries it again. Once the repo depends on Playwright (`T-206`), also add `cdn.playwright.dev` to the environment's allowed domains, keeping the default package-manager list.
+
+**The re-test.** Start two new sessions in that environment, a few minutes apart. In each, find the line in the `SessionStart` hook output that starts with `cloud-setup: ran at setup` or `cloud-setup: not cached`.
+
+- **PASS:** both say `ran at setup at` with the **same** time. The second session reused the first setup's disk, so caching works: re-enable the trigger.
+- **FAIL:** anything else (two different times, or `not cached`). Leave the trigger paused and copy both lines into `Docs/implementation-notes.d/T-192.md`. `not cached` in both can also mean the setup line did not run, so check the field and the session's setup step first. Different times with the setup under 300s is the `G-035` caching fault again.
+- **`FAILED` anywhere in the hook output** means an install failed, at setup or just now. The setup step's output, or the lines above in the hook output, show the log. The session still starts if only Playwright failed. A cached environment keeps the failed result, so after fixing the cause, edit the setup field to rebuild it.
