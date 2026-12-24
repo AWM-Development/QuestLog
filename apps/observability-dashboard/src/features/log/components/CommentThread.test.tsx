@@ -83,6 +83,16 @@ describe("CommentThread", () => {
 		expect(textarea.value).toBe("");
 	});
 
+	it("shows an error line when the comment list fails to load", () => {
+		setup();
+		mockList.mockReturnValue({ data: undefined, isError: true });
+		render(<CommentThread ticketId="T-044" />);
+
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			/couldn't load comments/i,
+		);
+	});
+
 	it("disables the add button and ignores clicks while an add is pending", () => {
 		setup();
 		mockAdd.mockReturnValue({ mutate, isPending: true });

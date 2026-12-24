@@ -15,7 +15,9 @@ interface CommentThreadProps {
 export function CommentThread({ ticketId }: CommentThreadProps) {
 	const [body, setBody] = useState("");
 	const utils = trpc.useUtils();
-	const { data } = trpc.comment.list.useQuery({ ticketId });
+	const { data, isError: listFailed } = trpc.comment.list.useQuery({
+		ticketId,
+	});
 	const addComment = trpc.comment.add.useMutation({
 		onSuccess: () => utils.comment.list.invalidate({ ticketId }),
 	});
@@ -50,6 +52,11 @@ export function CommentThread({ ticketId }: CommentThreadProps) {
 					</div>
 				))}
 			</div>
+			{listFailed && (
+				<div className="comment-error" role="alert">
+					Couldn't load comments.
+				</div>
+			)}
 			<div className="comment-add">
 				<textarea
 					placeholder="Add a comment…"
