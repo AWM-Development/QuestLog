@@ -42,6 +42,16 @@ Red first: the new shell tests in `packages/ci` failed before the scripts change
       Tests  8 failed | 27 passed (35)
 ```
 
+`pnpm --filter @questlog/web test:ui`, local Docker path:
+
+```
+  ✓  1 e2e/sources.e2e.ts:66:2 › sources page at 375px (1.5s)
+  ✓  2 e2e/sources.e2e.ts:66:2 › sources page at 768px (801ms)
+  ✓  3 e2e/sources.e2e.ts:66:2 › sources page at 1280px (863ms)
+  ✓  4 e2e/sources.e2e.ts:102:1 › production bundle holds no access token (4.7s)
+  4 passed (13.3s)
+```
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above.
