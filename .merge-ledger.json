@@ -324,6 +324,12 @@
     "mergedAt": "2026-08-22T14:29:32Z"
   },
   {
+    "ticketId": "T-158",
+    "prNumber": 334,
+    "branch": "feat/m-obs/t-158-observability-dashboard-board-view",
+    "mergedAt": "2026-12-24T16:23:39Z"
+  },
+  {
     "ticketId": "T-159",
     "prNumber": 300,
     "branch": "feat/m-bug/t-159-ingest-text-error-response-after-partial-success",
