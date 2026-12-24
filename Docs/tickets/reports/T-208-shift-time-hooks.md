@@ -17,7 +17,7 @@ Red, with the hook script moved aside: `Test Files 1 failed (1)`, `Tests 80 fail
 pnpm lint       9 successful, 9 total
 pnpm typecheck  9 successful, 9 total
 pnpm build      4 successful, 4 total
-packages/core   Test Files 39 passed (39), Tests 582 passed (582)
+packages/core   Test Files 39 passed (39), Tests 605 passed (605)
 packages/ci     Test Files 9 passed (9), Tests 319 passed (319)
 
  ✓ |core| src/usage-capture/shift-limits.test.ts > new agent launches > are allowed at minute 84, by either tool name
@@ -30,6 +30,8 @@ packages/ci     Test Files 9 passed (9), Tests 319 passed (319)
 Server, MCP, observability and web suites were not run: nothing they import changed.
 
 Second round (pinning, expiry, session scope), red before the change: `Tests 29 failed | 85 passed (114)`.
+
+Third round (review fixes), red before the change: `Tests 25 failed | 112 passed (137)`.
 
 Hook time, median: 27 ms with no shift file (the same as an empty bash hook), 155 to 195 ms with one.
 

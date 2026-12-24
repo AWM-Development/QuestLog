@@ -50,7 +50,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Agent|Task",
+        "matcher": "Agent|Task|Workflow|SendMessage",
         "hooks": [
           {
             "type": "command",
@@ -61,7 +61,7 @@
     ],
     "PostToolUseFailure": [
       {
-        "matcher": "Agent|Task",
+        "matcher": "Agent|Task|Workflow|SendMessage",
         "hooks": [
           {
             "type": "command",

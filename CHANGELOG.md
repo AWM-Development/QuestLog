@@ -12,7 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ### Added — T-208
 
-- **Shift limit hooks.** While `tmp/shift.json` exists, `.claude/hooks/shift-limits.sh` refuses new agents from minute 85 (reviewers until 105), at the spend or ticket cap, or when the lanes are full; refuses code edits from minute 105; and after the deadline allows only reading, pushing and writing the shift record. The limits apply to the shift's own session, use the values first seen for the shift, and lift 60 minutes after its deadline. Without a shift file it does nothing.
+- **Shift limit hooks.** While `tmp/shift.json` exists, `.claude/hooks/shift-limits.sh` refuses new agents from minute 85 (reviewers until 105), at the spend or ticket cap, or when the lanes are full; refuses code edits from minute 105 (commits until 5 minutes past the deadline); and after the deadline allows only reading, pushing and writing the shift record. The limits apply to the shift's own session, use the values first seen for the shift, and lift 60 minutes after its deadline. Without a shift file it does nothing.
 
 ### Added — T-211
 

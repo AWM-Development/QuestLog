@@ -12,12 +12,12 @@
 // stops it either way.
 //
 // Limits: shell commands can't be judged reliably. From minute 105 only the
-// obvious writes are denied; after the deadline only a list of reading and
+// obvious writes are denied (commits stay allowed until just past the deadline,
+// so finished work can be saved); after the deadline only a list of reading and
 // handover commands runs. Neither is a sandbox: a script, an interpreter one-liner
 // or an unusual quoting gets past them, and so does anything that launches work
-// without the Agent tool.
+// without the launch tools below (a forked skill, a new `claude` process).
 
-import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	linkSync,
@@ -54,8 +54,10 @@ const GRACE_MS = 60 * 60_000;
 const BUDGET_CACHE_MS = 30_000;
 /** A launch that never reports a start (refused elsewhere, or a built-in that fires no event). */
 const PENDING_MS = 2 * 60_000;
-/** Longer than the longest foreground command, so a working agent is not dropped. */
-const SILENT_AGENT_MS = 15 * 60_000;
+/** An agent waiting on a background task makes no tool calls for a long while. */
+const SILENT_AGENT_MS = 30 * 60_000;
+/** How long after the deadline finished work may still be committed. */
+const SAVE_MS = 5 * 60_000;
 const REVIEWER = "reviewer";
 
 /** All that may be written from minute 105. Paths are relative to a checkout; a trailing slash means the whole folder. */
@@ -71,7 +73,14 @@ const STATE_FILES =
 const STATE_DENIAL =
 	"that is the shift hook's own state, which can't be written during a shift. tmp/shift.json is the only shift file to change.";
 
-const LAUNCH_TOOLS = ["Agent", "Task"];
+/** Everything that starts agents. */
+const LAUNCH_TOOLS = [
+	"Agent",
+	"Task",
+	"Workflow",
+	"RemoteTrigger",
+	"mcp__ccd_session__start_session",
+];
 const EDIT_TOOLS = ["Edit", "Write", "NotebookEdit"];
 const SHELL_TOOLS = ["Bash", "Monitor"];
 const AFTER_DEADLINE_TOOLS = [
@@ -103,6 +112,9 @@ export interface HookInput {
 	tool_use_id?: string;
 	tool_input?: {
 		subagent_type?: string;
+		name?: string;
+		to?: string;
+		recipient?: string;
 		file_path?: string;
 		notebook_path?: string;
 		command?: string;
@@ -124,8 +136,10 @@ interface Lanes {
 	shiftId: string;
 	running: Record<string, number>;
 	/** Launches allowed but not yet started; an empty type is the default agent. */
-	pending: Record<string, { type: string; at: number }>;
+	pending: Record<string, { type: string; at: number; resumes?: string }>;
 	seen: string[];
+	/** Agent ids by the name they were launched under. */
+	names: Record<string, string>;
 }
 
 /** The path inside whichever checkout holds it, or null if outside the repo. */
@@ -195,7 +209,7 @@ function withLanes<T>(
 		const lanes: Lanes =
 			saved?.shiftId === shiftId
 				? saved
-				: { shiftId, running: {}, pending: {}, seen: [] };
+				: { shiftId, running: {}, pending: {}, seen: [], names: {} };
 		for (const [id, at] of Object.entries(lanes.running)) {
 			if (now.getTime() - at > SILENT_AGENT_MS) delete lanes.running[id];
 		}
@@ -223,10 +237,15 @@ function record(input: HookInput, shift: ShiftFile, context: Context): void {
 			case "SubagentStart": {
 				if (!id) return;
 				// A resumed agent was never pending, so it takes no other launch's place.
-				if (!lanes.seen.includes(id)) {
+				if (lanes.seen.includes(id)) {
+					for (const [key, p] of Object.entries(lanes.pending)) {
+						if (p.resumes === id) delete lanes.pending[key];
+					}
+				} else {
 					const [started] =
 						Object.entries(lanes.pending).find(
-							([, p]) => p.type === "" || p.type === input.agent_type,
+							([, p]) =>
+								!p.resumes && (p.type === "" || p.type === input.agent_type),
 						) ?? [];
 					// Claude Code also starts agents of its own, which may never report
 					// a stop. One nobody launched counts from its first tool call.
@@ -242,6 +261,8 @@ function record(input: HookInput, shift: ShiftFile, context: Context): void {
 			default: {
 				delete lanes.pending[input.tool_use_id ?? ""];
 				const response = input.tool_response;
+				const name = input.tool_input?.name;
+				if (name && response?.agentId) lanes.names[name] = response.agentId;
 				if (response?.status === "completed" && response.agentId) {
 					delete lanes.running[response.agentId];
 				}
@@ -287,43 +308,71 @@ function laneLimit(shift: ShiftFile, { root }: Context): number {
 	return config.modes[resolveMode(config, new Date(shift.startedAt))].lanes;
 }
 
-/** Why a new agent may not start now, or null after reserving it a lane. */
-function launchDenial(
+/** Why the budget stops more work, or null. Work in flight may go on under the ticket cap alone. */
+function budgetDenial(
+	input: HookInput,
+	shift: ShiftFile,
+	inFlight: boolean,
+	context: Context,
+): string | null {
+	const verdict = cachedBudget(input.session_id, shift, context);
+	const onlyTicketCap =
+		verdict.ticketCapHit &&
+		!verdict.spendCapHit &&
+		verdict.line.includes(TICKET_CAP_REASON);
+	return verdict.ok || (inFlight && onlyTicketCap)
+		? null
+		: `${verdict.line}. Start no more work: finish what is open, then write the shift record.`;
+}
+
+/** Why no lane is free, or null after reserving one. `target` is the agent a message would wake. */
+function reserveLane(
+	input: HookInput,
+	shift: ShiftFile,
+	context: Context,
+	target?: string,
+): string | null {
+	const limit = laneLimit(shift, context);
+	return withLanes(context, shift.shiftId, (lanes) => {
+		const id = target === undefined ? "" : (lanes.names[target] ?? target);
+		if (id in lanes.running) return null;
+		const used =
+			Object.keys(lanes.running).length + Object.keys(lanes.pending).length;
+		if (used >= limit) {
+			return `lanes full (${used} of ${limit} in use): wait for a running agent to finish, or do the work in this agent.`;
+		}
+		lanes.pending[input.tool_use_id ?? `launch-${used}`] = {
+			type: input.tool_input?.subagent_type ?? "",
+			at: context.now.getTime(),
+			...(lanes.seen.includes(id) && { resumes: id }),
+		};
+		return null;
+	});
+}
+
+/** Why a new agent may not start now, or a stopped one be woken, or null. */
+function agentDenial(
 	input: HookInput,
 	shift: ShiftFile,
 	minute: number,
 	context: Context,
 ): string | null {
+	const messaging = input.tool_name === "SendMessage";
 	if (minute >= WRAP_UP_MINUTE) {
-		return "minute 105 passed: no new agents. Push what exists, leave a handoff note, then write the shift record.";
+		return "minute 105 passed: no agent may be started or continued. Push what exists, leave a handoff note, then write the shift record.";
 	}
-	const type = input.tool_input?.subagent_type ?? "";
-	const reviewer = type === REVIEWER;
-	if (minute >= NO_NEW_WORK_MINUTE && !reviewer) {
+	const reviewer = input.tool_input?.subagent_type === REVIEWER;
+	if (!messaging && minute >= NO_NEW_WORK_MINUTE && !reviewer) {
 		return "minute 85 passed: no new work. Finish reviews (only the reviewer agent may launch, until minute 105), then write the shift record.";
 	}
 	try {
-		const verdict = cachedBudget(input.session_id, shift, context);
-		const onlyTicketCap =
-			verdict.ticketCapHit &&
-			!verdict.spendCapHit &&
-			verdict.line.includes(TICKET_CAP_REASON);
-		if (!verdict.ok && !(reviewer && onlyTicketCap)) {
-			return `${verdict.line}. Start no more work: finish what is open, then write the shift record.`;
-		}
-		const limit = laneLimit(shift, context);
-		return withLanes(context, shift.shiftId, (lanes) => {
-			const used =
-				Object.keys(lanes.running).length + Object.keys(lanes.pending).length;
-			if (used >= limit) {
-				return `lanes full (${used} of ${limit} in use): wait for a running agent to finish, or do the work in this agent.`;
-			}
-			lanes.pending[input.tool_use_id ?? `launch-${used}`] = {
-				type,
-				at: context.now.getTime(),
-			};
-			return null;
-		});
+		const target = messaging
+			? (input.tool_input?.to ?? input.tool_input?.recipient ?? "")
+			: undefined;
+		return (
+			budgetDenial(input, shift, messaging || reviewer, context) ??
+			reserveLane(input, shift, context, target)
+		);
 	} catch (error) {
 		return `the budget can't be read (${(error as Error).message}): start no more work until that is fixed.`;
 	}
@@ -385,14 +434,6 @@ function substitutions(command: string): string[] {
 	);
 }
 
-const git = (dir: string, ...args: string[]): string[] =>
-	execFileSync("git", ["-C", dir, ...args], {
-		encoding: "utf-8",
-		stdio: ["ignore", "pipe", "ignore"],
-	})
-		.split("\n")
-		.filter(Boolean);
-
 const operands = (args: string[]) => args.filter((a) => !a.startsWith("-"));
 
 /** The git subcommand, where it runs, and its arguments. */
@@ -406,50 +447,23 @@ function parseGit(words: string[], cwd: string) {
 	return { sub: words[i] ?? "", args: words.slice(i + 1), dir };
 }
 
-/** Whether every file a `git commit` in this command would take is on the writable list. */
-function commitsOnlyWritable(
-	commit: ReturnType<typeof parseGit>,
-	adds: ReturnType<typeof parseGit>[],
-	context: Context,
-): boolean {
-	const messageFlags = /^(-[a-zA-Z]*[mFCc]|--message|--file)$/;
-	const paths = commit.args.filter(
-		(arg, i) =>
-			!arg.startsWith("-") && !messageFlags.test(commit.args[i - 1] ?? ""),
-	);
-	const takesAll =
-		commit.args.some((a) => a === "--all" || /^-[a-zA-Z]*a/.test(a)) ||
-		adds.some(({ args }) =>
-			args.some((a) => ["-A", "--all", "-u", "--update", "."].includes(a)),
-		);
-	try {
-		const top = git(commit.dir, "rev-parse", "--show-toplevel")[0] ?? "";
-		const changed = takesAll
-			? git(top, "status", "--porcelain", "-uall").map((l) => l.slice(3))
-			: [];
-		const named = [...adds.flatMap((a) => operands(a.args)), ...paths]
-			.filter((p) => p !== ".")
-			.map((p) => repoPath(p, { ...context, cwd: commit.dir }) ?? p);
-		const staged = git(top, "diff", "--cached", "--name-only");
-		return [...staged, ...changed, ...named].every(isWritable);
-	} catch {
-		return false;
-	}
-}
-
 const READ_ONLY_PROGRAMS = new Set(
 	"[ awk basename cat cd column cut date diff dirname echo false file find grep head jq ls printf pwd realpath rg sed sleep sort stat tail test tr tree true uniq wc which".split(
 		" ",
 	),
 );
 const HANDOVER_GIT = new Set(
-	"add blame cat-file commit describe diff fetch for-each-ref grep log ls-files ls-remote merge-base push rev-parse show status".split(
+	"blame cat-file describe diff fetch for-each-ref grep log ls-files ls-remote merge-base push rev-parse show status".split(
 		" ",
 	),
 );
 
-/** Reading, pushing, handing over and writing the shift record. */
-function allowedAfterDeadline(words: string[], context: Context): boolean {
+/** Reading, pushing, handing over and writing the shift record; also committing while `saving`. */
+function allowedAfterDeadline(
+	words: string[],
+	saving: boolean,
+	context: Context,
+): boolean {
 	const [program = "", ...args] = words;
 	if (READ_ONLY_PROGRAMS.has(program)) {
 		return !(
@@ -466,6 +480,7 @@ function allowedAfterDeadline(words: string[], context: Context): boolean {
 		}
 		if (sub === "remote") return operands(rest).length === 0;
 		if (sub === "worktree" || sub === "stash") return rest[0] === "list";
+		if (sub === "add" || sub === "commit") return saving;
 		return HANDOVER_GIT.has(sub);
 	}
 	if (program === "gh") {
@@ -544,13 +559,11 @@ function writesHookState(command: string, context: Context): boolean {
 /** Why a shell command may not run from minute 105, or null. */
 function shellDenial(
 	command: string,
-	pastDeadline: boolean,
+	deadline: { past: boolean; saving: boolean },
 	context: Context,
 ): string | null {
-	const segments = shellSegments(command);
-	const adds: ReturnType<typeof parseGit>[] = [];
 	let { cwd } = context;
-	for (const segment of segments) {
+	for (const segment of shellSegments(command)) {
 		const words = commandWords(segment.words);
 		const here = { ...context, cwd };
 		const [program = "", ...args] = words;
@@ -565,16 +578,14 @@ function shellDenial(
 
 		if (program === "cd") cwd = resolve(cwd, args[0] ?? "");
 		if (program === "git") {
-			const parsed = parseGit(words, cwd);
-			if (parsed.sub === "add") adds.push(parsed);
-			if (parsed.sub === "apply" || parsed.sub === "am") {
-				return `git ${parsed.sub} changes code`;
-			}
-			if (parsed.sub === "commit" && !commitsOnlyWritable(parsed, adds, here)) {
-				return "commits code";
-			}
+			const { sub } = parseGit(words, cwd);
+			if (sub === "apply" || sub === "am") return `git ${sub} changes code`;
 		}
-		if (pastDeadline && words.length && !allowedAfterDeadline(words, here)) {
+		if (
+			deadline.past &&
+			words.length &&
+			!allowedAfterDeadline(words, deadline.saving, here)
+		) {
 			return `\`${basename(program)}\` is not reading, pushing or handing over`;
 		}
 	}
@@ -590,8 +601,10 @@ function denialFor(
 	const { now } = context;
 	const minute = (now.getTime() - Date.parse(shift.startedAt)) / 60_000;
 	const past = now.getTime() >= Date.parse(shift.deadline);
+	const saveUntil = Date.parse(shift.deadline) + SAVE_MS;
+	const saving = past && now.getTime() < saveUntil;
 	const wrapUp = past || minute >= WRAP_UP_MINUTE;
-	const over = `the shift deadline ${shift.deadline} has passed: only reading, pushing and writing the shift record are allowed. Limits lift 60 minutes after the deadline.`;
+	const over = `the shift deadline ${shift.deadline} has passed: only reading, pushing and writing the shift record are allowed. Committing is allowed until ${new Date(saveUntil).toISOString()}. Limits lift 60 minutes after the deadline.`;
 	const writable = `Only ${WRITABLE_AFTER_WRAP_UP.join(", ")} may be written.`;
 	const handOver = `${writable} Push what is committed and put the handoff note in the PR.`;
 
@@ -605,15 +618,14 @@ function denialFor(
 		return STATE_DENIAL;
 	}
 
-	if (LAUNCH_TOOLS.includes(tool)) {
-		return past ? over : launchDenial(input, shift, minute, context);
+	// A subagent's message to the main session starts and continues nothing.
+	const messaging =
+		tool === "SendMessage" &&
+		(input.tool_input?.to ?? input.tool_input?.recipient) !== "main";
+	if (LAUNCH_TOOLS.includes(tool) || messaging) {
+		return past ? over : agentDenial(input, shift, minute, context);
 	}
-	if (tool === "SendMessage") {
-		if (past) return over;
-		return wrapUp
-			? "minute 105 passed: no agent may be continued. Write the handoff notes and the shift record."
-			: null;
-	}
+	if (tool === "SendMessage") return null;
 	if (EDIT_TOOLS.includes(tool)) {
 		const relative = file ? repoPath(file, context) : null;
 		if (!wrapUp || (relative !== null && isWritable(relative))) return null;
@@ -623,7 +635,7 @@ function denialFor(
 	}
 	if (SHELL_TOOLS.includes(tool)) {
 		if (!wrapUp) return null;
-		const why = shellDenial(command, past, context);
+		const why = shellDenial(command, { past, saving }, context);
 		if (why === null) return null;
 		return past
 			? `${over} (${why}.)`
@@ -671,12 +683,20 @@ function createPin(root: string, shift: ShiftFile, now: Date): Pin {
 	}
 }
 
-/** The shell half of the hook starts node without a shift file only if this exists. */
-function markActive(dir: string, active: boolean): void {
+/**
+ * The shell half of the hook looks here. The line is when the last live pin
+ * expires (epoch seconds) and that pin, so a failed check can tell a running
+ * shift from a leftover.
+ */
+function markActive(dir: string, live: Pin[]): void {
 	const marker = join(pinDir(), "active", dir.replaceAll("/", "-"));
-	if (active) {
+	const [last] = [...live].sort(
+		(a, b) => Date.parse(b.deadline) - Date.parse(a.deadline),
+	);
+	if (last) {
+		const expiry = Math.floor((Date.parse(last.deadline) + GRACE_MS) / 1000);
 		mkdirSync(dirname(marker), { recursive: true });
-		writeFileSync(marker, "");
+		writeFileSync(marker, `${expiry} ${pinPath(last.shiftId)}\n`);
 	} else {
 		rmSync(marker, { force: true });
 	}
@@ -712,7 +732,7 @@ export function runShiftLimitsCli(
 		(dir) =>
 			existsSync(join(dir, "tmp", "shift.json")) || liveIn(dir).length > 0,
 	);
-	for (const dir of dirs) if (liveIn(dir).length === 0) markActive(dir, false);
+	for (const dir of dirs) if (liveIn(dir).length === 0) markActive(dir, []);
 	if (root === undefined) return 0;
 
 	const shiftPath = join(root, "tmp", "shift.json");
@@ -739,12 +759,14 @@ export function runShiftLimitsCli(
 		}
 	}
 	const live = liveIn(root);
-	markActive(root, live.length > 0);
+	markActive(root, live);
 
 	const input = JSON.parse(raw) as HookInput;
 	const context = { root, cwd: input.cwd ?? projectDir, now };
 	const deny = (reason: string) => {
-		print(`Shift limit: ${reason}`);
+		print(
+			`Shift limit: ${reason} If no shift is running, a person can clear this by deleting the file ${shiftPath} and the folder ${pinDir()}.`,
+		);
 		return 2;
 	};
 	const deciding = (input.hook_event_name ?? "PreToolUse") === "PreToolUse";
@@ -758,18 +780,26 @@ export function runShiftLimitsCli(
 		)
 		.sort((a, b) => a.pinnedAt - b.pinnedAt);
 
-	// With no pin to say whose shift it is, an unreadable file limits everyone.
-	if (unreadable !== null && (pin || live.length === 0)) {
-		const path =
-			input.tool_input?.file_path ?? input.tool_input?.notebook_path ?? "";
-		const fixing =
-			EDIT_TOOLS.includes(tool) && repoPath(path, context) === "tmp/shift.json";
-		const blocked = [...LAUNCH_TOOLS, ...EDIT_TOOLS, "SendMessage"];
-		if (deciding && !fixing && blocked.includes(tool)) {
-			return deny(
-				`${unreadable}. No agent launches or edits until it is fixed: rewrite tmp/shift.json (shiftId, sessionId, startedAt, deadline, mode, ticketsStarted; times end in Z or an offset), or delete it if no shift is running.`,
-			);
-		}
+	const path =
+		input.tool_input?.file_path ?? input.tool_input?.notebook_path ?? "";
+	const editsOtherFile =
+		EDIT_TOOLS.includes(tool) && repoPath(path, context) !== "tmp/shift.json";
+	const startsAgents =
+		LAUNCH_TOOLS.includes(tool) ||
+		(tool === "SendMessage" &&
+			(input.tool_input?.to ?? input.tool_input?.recipient) !== "main");
+
+	// With no pin to say whose shift it is, an unreadable file stops everyone's
+	// launches, and leaves editing alone.
+	if (
+		unreadable !== null &&
+		deciding &&
+		((pin && (startsAgents || editsOtherFile)) ||
+			(live.length === 0 && startsAgents))
+	) {
+		return deny(
+			`${unreadable}. No agent launches until it is fixed: rewrite tmp/shift.json (shiftId, sessionId, startedAt, deadline, mode, ticketsStarted; times end in Z or an offset).`,
+		);
 	}
 
 	if (!pin) {
@@ -780,9 +810,7 @@ export function runShiftLimitsCli(
 			spent !== undefined &&
 			!isLive(spent, now) &&
 			drift(spent, file) !== "";
-		return deciding &&
-			restarted &&
-			[...LAUNCH_TOOLS, "SendMessage"].includes(tool)
+		return deciding && restarted && (startsAgents || editsOtherFile)
 			? deny(
 					`shift ${spent?.shiftId} already ran and expired: a new shift needs a new shiftId in tmp/shift.json.`,
 				)

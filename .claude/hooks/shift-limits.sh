@@ -29,11 +29,26 @@ status=$?
 [ $status -eq 0 ] && exit 0
 [ $status -eq 2 ] && exit 2
 
-# The check itself failed. Deny what would spend or change code; leave the rest
-# usable so it can be fixed.
-if printf '%s' "$INPUT" | grep -qE '"hook_event_name": *"PreToolUse"' &&
-	printf '%s' "$INPUT" | grep -qE '"tool_name": *"(Agent|Task|SendMessage|Edit|Write|NotebookEdit)"'; then
-	echo "Shift limit: the check could not run, so no agent launches or edits. Run pnpm install in $root, or delete tmp/shift.json if no shift is running." >&2
+# The check itself failed. While a shift is running, deny what would spend or
+# change code; leave the rest usable so it can be fixed. A leftover marker with
+# no unexpired pin behind it denies nothing.
+live_pin() {
+	local marker expiry pin
+	for marker in "$active/${dir//\//-}" "$active/${root//\//-}"; do
+		[ -f "$marker" ] || continue
+		expiry="" pin=""
+		read -r expiry pin <"$marker"
+		[ -f "$pin" ] && [ "${expiry:-0}" -gt "$(date +%s)" ] 2>/dev/null && return 0
+	done
+	return 1
+}
+
+shift_file="$root/tmp/shift.json"
+[ -e "$shift_file" ] || shift_file="$dir/tmp/shift.json"
+if { [ -e "$shift_file" ] || live_pin; } &&
+	printf '%s' "$INPUT" | grep -qE '"hook_event_name": *"PreToolUse"' &&
+	printf '%s' "$INPUT" | grep -qE '"tool_name": *"(Agent|Task|Workflow|RemoteTrigger|mcp__ccd_session__start_session|SendMessage|Edit|Write|NotebookEdit)"'; then
+	echo "Shift limit: the check could not run, so no agent launches or edits. Run pnpm install in $root. If no shift is running, delete the file $shift_file and the folder ${HOME:-}/.claude/questlog-shift." >&2
 	exit 2
 fi
 exit 0

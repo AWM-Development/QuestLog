@@ -968,11 +968,12 @@ The label alone does not say which commit Alex saw. `human-list.yml` sets a `run
 
 ## T-208 — Shift limit hooks: what the shift loop (T-220) and shift record (T-221) need to know
 
+- Commit finished work by the deadline, or within 5 minutes of it; after that only push. File edits stop at 105.
 - From minute 105 only `tmp/shift.json`, `tmp/handoff/` and `Docs/tickets/shift-records/` may be written (`WRITABLE_AFTER_WRAP_UP` in `shift-limits.ts`). T-221 must put the record there or change the list.
 - Add a ticket to `ticketsStarted` after its implementer launches. Added before, the last ticket under the cap is refused.
 - The first sighting pins `shiftId`, `sessionId`, `startedAt`, `deadline` and `mode` under `~/.claude/questlog-shift/`; later edits or deleting the file change nothing. `ticketsStarted` can only grow. Every shift needs a new `shiftId`, and `deadline` is capped at `startedAt` plus 120 minutes.
 - Only the pinned session and its subagents are limited, until 60 minutes after the deadline. Ending a shift early does not lift its limits.
-- Lanes count launches the hook allowed, plus any agent once it makes a tool call. `SubagentStart` alone is not counted: Claude Code 2.1.2 starts `Explore`, `Plan` and `Bash` agents of its own when a session opens, seen live. An agent silent for 15 minutes is dropped.
+- Lanes count launches the hook allowed, plus any agent once it makes a tool call. `SubagentStart` alone is not counted: Claude Code 2.1.2 starts `Explore`, `Plan` and `Bash` agents of its own when a session opens, seen live. An agent silent for 30 minutes is dropped.
 - An implementer's own subagents take lanes too, so with one lane it cannot start any.
 - The hook runs on every tool call, so it exits in shell (about 25 ms) when there is no shift file; with one it costs about 150 ms.
 

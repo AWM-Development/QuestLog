@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -72,7 +72,11 @@ function spend(outputTokens: number) {
 	);
 }
 
-function send(payload: Record<string, unknown>, projectDir = root) {
+function send(
+	payload: Record<string, unknown>,
+	projectDir = root,
+	env: Record<string, string> = {},
+) {
 	const result = spawnSync(hook, {
 		input: JSON.stringify({
 			session_id: SESSION,
@@ -81,7 +85,12 @@ function send(payload: Record<string, unknown>, projectDir = root) {
 			...payload,
 		}),
 		encoding: "utf-8",
-		env: { ...process.env, HOME: home, CLAUDE_PROJECT_DIR: projectDir },
+		env: {
+			...process.env,
+			HOME: home,
+			CLAUDE_PROJECT_DIR: projectDir,
+			...env,
+		},
 	});
 	return { status: result.status, stderr: result.stderr };
 }
@@ -247,15 +256,18 @@ describe("lanes", () => {
 		expect(launch().status).toBe(0);
 	});
 
-	it("free an agent not heard from in 15 minutes", () => {
+	it.each([
+		[29, 2],
+		[31, 0],
+	])("after %i silent minutes, a launch exits %i", (silent, status) => {
 		startShift(30);
 		expect(launch().status).toBe(0);
 		event("SubagentStart", "a1");
 		const path = join(root, "tmp/shift-lanes.json");
 		const state = JSON.parse(readFileSync(path, "utf-8"));
-		state.running.a1 = Date.now() - 16 * 60_000;
+		state.running.a1 = Date.now() - silent * 60_000;
 		writeFileSync(path, JSON.stringify(state));
-		expect(launch().status).toBe(0);
+		expect(launch().status).toBe(status);
 	});
 
 	it("count a default-agent launch whatever type it starts as", () => {
@@ -280,13 +292,92 @@ describe("lanes", () => {
 });
 
 describe("continuing an agent", () => {
+	const message = (to: string) => tool("SendMessage", { to, message: "m" });
+	const ran = (id: string) => {
+		expect(launch().status).toBe(0);
+		event("SubagentStart", id);
+		event("SubagentStop", id);
+	};
+
 	it.each([
 		[104, 0],
 		[105, 2],
 	])("at minute %i exits %i", (minute, status) => {
 		startShift(minute);
-		expect(tool("SendMessage", { to: "a1" }).status).toBe(status);
+		expect(message("a1").status).toBe(status);
 	});
+
+	it("is denied at the spend cap", () => {
+		startShift(10);
+		spend(2_000_000);
+		const denied = message("a1");
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("USD");
+	});
+
+	it("is denied when the budget can't be read", () => {
+		startShift(10);
+		writeFileSync(join(root, "Docs/tickets/budget.json"), "{");
+		expect(message("a1").stderr).toContain("budget can't be read");
+	});
+
+	it("is allowed under the ticket cap alone", () => {
+		startShift(10, { ticketsStarted: ["a", "b", "c", "d"] });
+		expect(message("a1").status).toBe(0);
+	});
+
+	it("needs a free lane to wake a stopped agent", () => {
+		startShift(10);
+		ran("a1");
+		expect(launch().status).toBe(0);
+		event("SubagentStart", "a2");
+		const denied = message("a1");
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("lanes full");
+	});
+
+	it("needs no lane for an agent already running, by id or name", () => {
+		startShift(10);
+		expect(launch().status).toBe(0);
+		event("SubagentStart", "a1");
+		send({
+			hook_event_name: "PostToolUse",
+			tool_name: "Agent",
+			tool_use_id: "t",
+			tool_input: { name: "builder" },
+			tool_response: { status: "async_launched", agentId: "a1" },
+		});
+		expect(message("a1").status).toBe(0);
+		expect(message("builder").status).toBe(0);
+	});
+
+	it("takes a lane when it wakes one, and gives it back", () => {
+		startShift(10);
+		ran("a1");
+		expect(message("a1").status).toBe(0);
+		expect(launch().status).toBe(2);
+		event("SubagentStart", "a1");
+		expect(launch().status).toBe(2);
+		event("SubagentStop", "a1");
+		expect(launch().status).toBe(0);
+	});
+
+	it("leaves a subagent's message to the main session alone", () => {
+		startShift(110);
+		expect(message("main").status).toBe(0);
+	});
+});
+
+describe("other tools that start agents", () => {
+	it.each(["Workflow", "RemoteTrigger", "mcp__ccd_session__start_session"])(
+		"%s is a launch",
+		(name) => {
+			startShift(85);
+			const denied = tool(name);
+			expect(denied.status).toBe(2);
+			expect(denied.stderr).toContain("minute 85 passed");
+		},
+	);
 });
 
 describe("file edits", () => {
@@ -327,20 +418,9 @@ describe("file edits", () => {
 });
 
 describe("shell commands from minute 105", () => {
-	beforeEach(() => {
-		execFileSync("git", ["init", "-q"], { cwd: root });
-		writeFileSync(join(root, "a.ts"), "a");
-		execFileSync("git", ["add", "a.ts"], { cwd: root });
-		mkdirSync(join(root, "tmp/handoff"));
-		writeFileSync(join(root, "tmp/handoff/n.md"), "n");
-		startShift(105);
-	});
+	beforeEach(() => startShift(105));
 
 	it.each([
-		"git commit -m wip",
-		"git add -A && git commit -m wip",
-		"git commit -am wip",
-		"cd . && git -C . commit -m wip",
 		"sed -i '' s/a/b/ a.ts",
 		"sed -Ei.bak s/a/b/ a.ts",
 		"echo x > a.ts",
@@ -352,6 +432,8 @@ describe("shell commands from minute 105", () => {
 	});
 
 	it.each([
+		"git add -A && git commit -m wip",
+		"git commit -am wip",
 		"git push origin HEAD:refs/heads/x",
 		"gh pr edit 1 --body 'stopped > see notes'",
 		"gh pr comment 1 --body \"$(cat <<'EOF'\nsed -i a.ts > b\nEOF\n)\"",
@@ -362,15 +444,27 @@ describe("shell commands from minute 105", () => {
 	])("allow %s", (command) => {
 		expect(bash(command).status).toBe(0);
 	});
+});
 
-	it("allow committing only the shift record", () => {
-		execFileSync("git", ["reset", "-q"], { cwd: root });
-		mkdirSync(join(root, "Docs/tickets/shift-records"));
-		writeFileSync(join(root, "Docs/tickets/shift-records/s1.md"), "r");
-		expect(
-			bash("git add Docs/tickets/shift-records && git commit -m record").status,
-		).toBe(0);
-	});
+describe("saving work just after the deadline", () => {
+	it.each(["git add -A", "git commit -am wip", "git push"])(
+		"allows %s for 5 minutes",
+		(command) => {
+			startShift(124);
+			expect(bash(command).status).toBe(0);
+		},
+	);
+
+	it.each(["git add -A", "git commit -am wip"])(
+		"denies %s after that",
+		(command) => {
+			startShift(126);
+			const denied = bash(command);
+			expect(denied.status).toBe(2);
+			expect(denied.stderr).toContain("deadline");
+			expect(bash("git push").status).toBe(0);
+		},
+	);
 });
 
 describe("past the deadline", () => {
@@ -402,7 +496,6 @@ describe("past the deadline", () => {
 		["mcp__github__merge_pull_request", {}],
 		["Bash", { command: "pnpm test" }],
 		["Bash", { command: "gh pr merge 1 --squash" }],
-		["Bash", { command: "git commit -am x" }],
 		["Bash", { command: "git checkout -- ." }],
 		["Bash", { command: "rm -rf packages" }],
 		["Bash", { command: "find . -delete" }],
@@ -415,26 +508,93 @@ describe("past the deadline", () => {
 	});
 });
 
-describe("a shift file that can't be read", () => {
+describe("a shift file that can't be read, with nothing pinned", () => {
 	beforeEach(() => writeFileSync(join(root, "tmp/shift.json"), "{"));
 
-	it.each(["Agent", "SendMessage", "Edit", "Write"])(
-		"denies %s and says how to fix it",
+	it.each(["Agent", "SendMessage", "Workflow"])(
+		"denies %s and names the file to delete",
 		(name) => {
-			const denied = tool(name, { file_path: join(root, "a.ts") });
+			const denied = tool(name);
 			expect(denied.status).toBe(2);
-			expect(denied.stderr).toContain("delete it if no shift is running");
+			expect(denied.stderr).toContain(join(root, "tmp/shift.json"));
 		},
 	);
 
-	it("allows reading, shell commands and rewriting the file", () => {
-		expect(tool("Read").status).toBe(0);
-		expect(bash("rm tmp/shift.json").status).toBe(0);
-		expect(edit("tmp/shift.json").status).toBe(0);
+	it.each(["Read", "Edit", "Write", "Bash"])("allows %s", (name) => {
+		const input = { file_path: join(root, "a.ts"), command: "echo x > a.ts" };
+		expect(tool(name, input).status).toBe(0);
 	});
 
 	it("never blocks a subagent from stopping", () => {
 		expect(event("SubagentStop", "a1").status).toBe(0);
+	});
+});
+
+describe("a pinned shift whose file can't be read", () => {
+	it("denies its session's launches and edits", () => {
+		startShift(10);
+		tool("Read");
+		writeFileSync(join(root, "tmp/shift.json"), "{");
+		expect(launch().status).toBe(2);
+		expect(edit("a.ts").status).toBe(2);
+		expect(edit("tmp/shift.json").status).toBe(0);
+	});
+});
+
+describe("denials", () => {
+	it("name the file and folder that would clear them", () => {
+		startShift(85);
+		const { stderr } = launch();
+		expect(stderr).toContain(join(root, "tmp/shift.json"));
+		expect(stderr).toContain(pinDir());
+	});
+});
+
+describe("when the check itself fails", () => {
+	/** A `node` that fails, as a missing or broken one does. */
+	function broken(tool_name: string) {
+		const bin = join(home, "bin");
+		mkdirSync(bin, { recursive: true });
+		writeFileSync(join(bin, "node"), "#!/bin/sh\nexit 127\n", { mode: 0o755 });
+		return send({ tool_name, tool_input: {} }, root, {
+			PATH: `${bin}:${process.env.PATH}`,
+		});
+	}
+	const onlyMarker = () => {
+		startShift(10);
+		tool("Read");
+		rmSync(join(root, "tmp/shift.json"));
+	};
+
+	it.each(["Agent", "Edit", "Workflow"])(
+		"denies %s while a shift file exists",
+		(name) => {
+			startShift(10);
+			const denied = broken(name);
+			expect(denied.status).toBe(2);
+			expect(denied.stderr).toContain(join(root, "tmp/shift.json"));
+			expect(denied.stderr).toContain(pinDir());
+		},
+	);
+
+	it("still denies for a live pin whose file is gone", () => {
+		onlyMarker();
+		expect(broken("Edit").status).toBe(2);
+	});
+
+	it.each(["Agent", "Edit"])("allows %s once the pin has expired", (name) => {
+		onlyMarker();
+		const active = join(pinDir(), "active");
+		const marker = join(active, readdirSync(active)[0] ?? "");
+		const [, pin] = readFileSync(marker, "utf-8").trim().split(" ");
+		writeFileSync(marker, `${Math.floor(Date.now() / 1000) - 1} ${pin}\n`);
+		expect(broken(name).status).toBe(0);
+	});
+
+	it("allows edits when only a marker is left and its pin is gone", () => {
+		onlyMarker();
+		rmSync(join(pinDir(), "s1.json"));
+		expect(broken("Edit").status).toBe(0);
 	});
 });
 
@@ -543,6 +703,11 @@ describe("a shift long over", () => {
 		const denied = launch();
 		expect(denied.status).toBe(2);
 		expect(denied.stderr).toContain("needs a new shiftId");
+		for (const name of ["Edit", "Write"]) {
+			const file = { file_path: join(root, "a.ts") };
+			expect(tool(name, file).status).toBe(2);
+		}
+		expect(edit("tmp/shift.json").status).toBe(0);
 		expect(tool("Agent", {}, { session_id: "other" }).status).toBe(0);
 	});
 
@@ -651,7 +816,8 @@ describe("registration", () => {
 		expect(matcherFor("PreToolUse").matcher).toBe("*");
 		expect(matcherFor("SubagentStart")).toBeDefined();
 		expect(matcherFor("SubagentStop")).toBeDefined();
-		expect(matcherFor("PostToolUse").matcher).toBe("Agent|Task");
-		expect(matcherFor("PostToolUseFailure").matcher).toBe("Agent|Task");
+		for (const name of ["PostToolUse", "PostToolUseFailure"]) {
+			expect(matcherFor(name).matcher).toBe("Agent|Task|Workflow|SendMessage");
+		}
 	});
 });
