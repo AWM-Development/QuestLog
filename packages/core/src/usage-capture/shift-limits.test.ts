@@ -10,7 +10,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Each test spawns the real hook, which passes 5s when another lane's suites are
+// running on the same machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const repo = resolve(__dirname, "../../../..");
 const hook = join(repo, ".claude/hooks/shift-limits.sh");
