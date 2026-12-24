@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { testDbUrl } from "@questlog/core/db/test-db-url.js";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
@@ -57,9 +58,11 @@ describe("global-setup DB truncation wiring (T-052)", () => {
 						!key.startsWith("COREPACK_"),
 				),
 			);
-			execFileSync(vitestBin, ["run"], {
+			// Async: blocking the worker this long times out Vitest's own messages.
+			await promisify(execFile)(vitestBin, ["run"], {
 				cwd: mcpPackageDir,
 				env: { ...subprocessEnv, QUESTLOG_T052_SUBPROCESS_GUARD: "1" },
+				maxBuffer: 64 * 1024 * 1024,
 			});
 
 			const checkClient = postgres(testDbUrl("questlog_test_mcp"), {
