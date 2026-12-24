@@ -1,5 +1,7 @@
 # T-148 — Defer wrap-up-only Context files to the step that actually uses them
 
+**Archived 2026-12-24:** it edits steps of `EXECUTOR_ROUTINE.md` that T-220 removed.
+
 **Renumbered twice.** Originally `T-142`, which had already been
 independently claimed by
 `Docs/tickets/queue/T-142-inventory-wealth-schema-pc-entity-type.md`
