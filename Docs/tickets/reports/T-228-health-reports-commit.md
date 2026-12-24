@@ -15,11 +15,18 @@
 After merging `develop`:
 
 ```
-pnpm lint        Tasks: 9 successful, 9 total
-pnpm typecheck   Tasks: 9 successful, 9 total
-pnpm build       Tasks: 4 successful, 4 total
-pnpm test        Tasks: 8 successful, 8 total
-  observability 55 · mcp 187 · mcp-stdio 5 · dashboard 77 · web 262 · server 228 · core 718 · ci 738   all passed
+✓ pnpm lint        Tasks: 9 successful, 9 total
+✓ pnpm typecheck   Tasks: 9 successful, 9 total
+✓ pnpm build       Tasks: 4 successful, 4 total
+✓ pnpm test        Tasks: 8 successful, 8 total
+@questlog/observability:test:       Tests  55 passed (55)
+@questlog/mcp:test:       Tests  187 passed (187)
+@questlog/mcp-stdio:test:       Tests  5 passed (5)
+@questlog/observability-dashboard:test:       Tests  77 passed (77)
+@questlog/web:test:       Tests  262 passed (262)
+@questlog/server:test:       Tests  228 passed (228)
+@questlog/core:test:       Tests  718 passed (718)
+@questlog/ci:test:       Tests  738 passed (738)
 ```
 
 Red first: `GET /health` returned `{status:'ok'}` with no `commit` (3 failing), the two new modules didn't exist, and watch-dev kept polling on `"unknown"` (1 failing).
