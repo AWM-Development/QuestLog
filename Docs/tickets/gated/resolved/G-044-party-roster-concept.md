@@ -53,3 +53,42 @@ Notes: This is **not** the same question `G-024` already resolved, despite
   `inventory_items` rows, whether or not a "party" grouping concept ever
   gets built. Filed here so the question has a durable home rather than
   living only in this review's transcript.
+
+## Resolution (2026-12-24)
+
+Resolved with Alex via `/ungate`. Alex was offered the implicit definition
+("every active `pc`") and chose membership history instead: a
+`party_memberships` table with joined and left dates.
+
+**Alex's decision (sub-decision 1):** history matters, and it lives in its
+own table rather than in a status value on `entities`.
+
+**Design drafted from that decision** (reviewed by Alex through this PR):
+
+- **One row is one stint.** Leaving closes the row; rejoining opens a new
+  one. At most one open stint per PC. The current party is every open row.
+- **Dates are calendar days, inclusive at both ends**, so a PC who dies in a
+  session still counts as present for it. "Who was in the party at session
+  12" compares against that session's date.
+- **An optional free-text `leftReason`** separates "died" from "benched".
+- **PCs only, and joining is explicit.** Creating a `pc` does not add them,
+  since a backup character may never join.
+- **Archiving a PC closes their open stint**, so an archived PC cannot linger
+  in the current party. Unarchiving does not rejoin them.
+- **Existing active PCs are backfilled** as current members with an unknown
+  (null) joined date, instead of an invented one.
+- **Tool classes follow `G-001`:** `join_party` is a direct write;
+  `leave_party` changes an existing row, so it gets preview/confirm. The
+  quick-action exemption is a deliberate per-tool call and was not made here.
+
+**Sub-decision 2 (who needs it):** the DM's own "who was in the party then?"
+question, answered by `list_party`. `G-049` can also take party size from it;
+party level is still undecided there.
+
+**Sub-decision 3 (`campaign_wealth`):** unchanged. Wealth stays
+campaign-scoped.
+
+Ticketed under a new Milestone M-ROSTER in
+`Docs/milestones/MILESTONES_V1_7_MCP.md`, since M-INVENTORY has fully
+shipped: `T-201` (schema, backfill, service; `queue/`) and `T-202` (MCP
+tools; `backlog/`, `Blocked on: T-201`).
