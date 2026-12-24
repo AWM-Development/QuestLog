@@ -24,9 +24,12 @@ const REPO_ROOT = resolve(
 
 export const databaseUrl = testDbUrl(DB_NAME, REPO_ROOT);
 const dbPort = Number(new URL(databaseUrl).port);
-// Offsets from the worktree's own database port, so lanes never share a server.
-export const apiPort = dbPort + 10_000;
-export const webPort = dbPort + 12_000;
+const isCloud = process.env.CLAUDE_CODE_REMOTE === "true";
+// Offsets from the worktree's own port, so lanes never share a server. In a
+// cloud session every lane's database port is the same, so not from that one.
+const laneBase = resolveWorktreePort(REPO_ROOT) ?? dbPort;
+export const apiPort = laneBase + 10_000;
+export const webPort = laneBase + 12_000;
 export const apiUrl = `http://localhost:${apiPort}`;
 export const webUrl = `http://localhost:${webPort}`;
 
@@ -61,7 +64,7 @@ export async function seed() {
 }
 
 function provision() {
-	const env = {
+	const env: NodeJS.ProcessEnv = {
 		...process.env,
 		DATABASE_URL: databaseUrl,
 		QUESTLOG_PG_PORT: String(dbPort),
@@ -75,18 +78,29 @@ function provision() {
 	const inPostgres = (...args: string[]) =>
 		run("docker", ["compose", "exec", "-T", "postgres", ...args]);
 
-	run("docker", ["compose", "up", "-d"]);
-	// Over TCP: the image's first-boot server answers on the socket only.
-	inPostgres(
-		"sh",
-		"-c",
-		"for i in $(seq 60); do pg_isready -h localhost -U questlog && exit 0; sleep 1; done; exit 1",
-	);
+	// A cloud session has no Docker: its Postgres is already running natively.
+	if (!isCloud) {
+		run("docker", ["compose", "up", "-d"]);
+		// Over TCP: the image's first-boot server answers on the socket only.
+		inPostgres(
+			"sh",
+			"-c",
+			"for i in $(seq 60); do pg_isready -h localhost -U questlog && exit 0; sleep 1; done; exit 1",
+		);
+	}
+	// The URL's name, which in a cloud worktree carries the lane's suffix.
+	const dbName = new URL(databaseUrl).pathname.slice(1);
 	for (const statement of [
-		`DROP DATABASE IF EXISTS ${DB_NAME} WITH (FORCE)`,
-		`CREATE DATABASE ${DB_NAME}`,
+		`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`,
+		`CREATE DATABASE ${dbName}`,
 	]) {
-		inPostgres("psql", "-U", "questlog", "-d", "questlog", "-c", statement);
+		const args = ["-U", "questlog", "-d", "questlog", "-c", statement];
+		if (isCloud) {
+			env.PGPASSWORD = "questlog";
+			run("psql", ["-h", "localhost", "-p", String(dbPort), ...args]);
+		} else {
+			inPostgres("psql", ...args);
+		}
 	}
 	run("pnpm", ["--filter", "@questlog/server", "db:migrate"]);
 }

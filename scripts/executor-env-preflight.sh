@@ -64,7 +64,10 @@ pnpm --version >/dev/null 2>&1 || unhealthy node_modules "pnpm is not runnable"
 # checkout, so the DB checks are skipped there rather than false-failing.
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
 	port=5433
-	db_names=("${TEST_DB_NAMES[@]}")
+	db_names=()
+	for name in "${TEST_DB_NAMES[@]}"; do
+		db_names+=("$(lane_db_name "$name" "$PROJECT_DIR")")
+	done
 	preflight_psql_query() {
 		sudo -u postgres psql -p "$port" -d "$1" -tAc "$2" 2>/dev/null || echo none
 	}

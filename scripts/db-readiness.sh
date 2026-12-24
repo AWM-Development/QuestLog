@@ -49,9 +49,7 @@ db_readiness_issue() {
 		echo "database ${dbname} does not exist"
 		return
 	fi
-	case "$dbname" in
-	"$TEST_DB_NAME_OBSERVABILITY") ;;
-	*)
+	if ! is_observability_db "$dbname"; then
 		local ext ext_ok
 		for ext in $QUESTLOG_DB_REQUIRED_EXTENSIONS; do
 			ext_ok=$("$run_query" "$dbname" "SELECT 1 FROM pg_extension WHERE extname='${ext}'")
@@ -60,8 +58,7 @@ db_readiness_issue() {
 				return
 			fi
 		done
-		;;
-	esac
+	fi
 	local journal expected applied
 	journal="$CLAUDE_PROJECT_DIR/$(test_db_journal_path "$dbname")"
 	expected=$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).entries.length))' "$journal" 2>/dev/null) || expected=""

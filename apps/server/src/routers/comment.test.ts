@@ -25,7 +25,7 @@ const { db, close } = createTestDb();
 const storage = createMemoryStorage();
 
 const observabilityClient: Sql = postgres(
-	testDbUrl("questlog_test_observability"),
+	testDbUrl("questlog_test_server_observability"),
 	{ max: 1 },
 );
 const observabilityDb = drizzle(observabilityClient, {

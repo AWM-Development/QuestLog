@@ -38,7 +38,7 @@ for arg in "$@"; do
   prev="$arg"
 done
 case "$db" in
-  *observability) applied="\${STUB_OBS_MIGRATIONS:-2}" ;;
+  *observability*) applied="\${STUB_OBS_MIGRATIONS:-2}" ;;
   *) applied="\${STUB_MIGRATIONS:-3}" ;;
 esac
 case "$query" in
@@ -415,6 +415,51 @@ ensure_database_provisioned q false postgresql://stub "$TEST_DB_NAME_CORE"`,
 		});
 	});
 
+	describe("in a cloud worktree", () => {
+		const runInWorktree = (missing: (suffix: string) => string) => {
+			const worktree = join(fixture, "tmp/worktrees/demo");
+			for (const entry of [
+				"scripts",
+				"packages",
+				"docker-compose.yml",
+				"node_modules",
+			]) {
+				cpSync(join(fixture, entry), join(worktree, entry), {
+					recursive: true,
+				});
+			}
+			const { stdout } = spawnSync(
+				"bash",
+				["-c", 'source scripts/test-db-names.sh; lane_suffix "$0"', worktree],
+				{
+					cwd: fixture,
+					encoding: "utf8",
+					env: {
+						PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+						CLAUDE_CODE_REMOTE: "true",
+					},
+				},
+			);
+			expect(stdout).toMatch(/^_lane_[0-9a-f]{8}$/);
+			return run({
+				CLAUDE_PROJECT_DIR: worktree,
+				STUB_MISSING_DB: missing(stdout),
+			});
+		};
+
+		it("checks the lane's own test databases", () => {
+			expect(
+				runInWorktree((suffix) => `questlog_test_mcp${suffix}`).out,
+			).toMatch(
+				/^ENV_UNHEALTHY: db_migrations: database questlog_test_mcp_lane_\w{8} does not exist$/,
+			);
+		});
+
+		it("does not need the shared test databases", () => {
+			expect(runInWorktree(() => "questlog_test_mcp").out).toBe("ENV_OK");
+		});
+	});
+
 	it("flags free disk below the floor", () => {
 		const { out, code } = run({ PREFLIGHT_MIN_FREE_MB: "999999999" });
 		expect(out).toMatch(/^ENV_UNHEALTHY: disk: /);
@@ -435,6 +480,7 @@ describe("test_db_journal_path", () => {
 		["TEST_DB_NAME_SERVER", CORE_JOURNAL],
 		["TEST_DB_NAME_MCP", CORE_JOURNAL],
 		["TEST_DB_NAME_OBSERVABILITY", OBS_JOURNAL],
+		["TEST_DB_NAME_SERVER_OBSERVABILITY", OBS_JOURNAL],
 	])("maps $%s to a journal that exists", (name, expected) => {
 		const { stdout } = spawnSync(
 			"bash",
