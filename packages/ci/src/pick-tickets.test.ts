@@ -221,6 +221,16 @@ describe("priority spellings", () => {
 	});
 });
 
+describe("a plan that can't be read", () => {
+	it("skips that ticket and picks the rest", () => {
+		const bad = ticket(1);
+		bad.content += "\n## Plan\n\n**Files in scope:**\n  - a.ts, b.ts\n";
+		const result = pick([bad, ticket(2)]);
+		expect(picked(result)).toEqual(["T-2"]);
+		expect(reason(result, "T-1")).toContain("can't read");
+	});
+});
+
 describe("overlapping globs", () => {
 	it.each([
 		["src/a/*.ts", "src/a/x*"],

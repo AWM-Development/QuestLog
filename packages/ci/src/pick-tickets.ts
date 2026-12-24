@@ -228,7 +228,12 @@ export function pickTickets(input: PickInput): PickResult {
 			if (field(t.content, "Self-filed")) return "self-filed: never P0";
 			if (!named.has(t.id)) return "P0: runs only when Alex names it";
 		}
-		const files = ticketFiles(t.content);
+		let files: string[];
+		try {
+			files = ticketFiles(t.content);
+		} catch (error) {
+			return (error as Error).message;
+		}
 		for (const other of inFlight) {
 			const path = sharedFile(files, other.files);
 			if (path) return `shares ${path} with ${other.name}`;

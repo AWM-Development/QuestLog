@@ -38,6 +38,40 @@ describe("parseFilesInScope", () => {
 	});
 });
 
+describe("parseFilesInScope on a list it can't fully read", () => {
+	const list = (...lines: string[]) =>
+		ticket(["**Files in scope:**", "  - a.ts", ...lines].join("\n"));
+
+	it.each([
+		["an unbulleted sublabel", ["", "New files:", "  - b.ts"]],
+		["a bold sublabel", ["", "**New files:**", "  - b.ts"]],
+		["a subheading", ["### New", "  - b.ts"]],
+		["a fenced block", ["```", "b.ts", "```", "  - c.ts"]],
+		["two paths on a line", ["  - b.ts, c.ts"]],
+		["a second path after a space", ["  - b.ts c.ts"]],
+		["a second backticked path", ["  - `b.ts` and `c.ts`"]],
+		["a label for a bullet", ["  - New:", "    - b.ts"]],
+	])("throws on %s", (_, lines) => {
+		expect(() => parseFilesInScope(list(...lines))).toThrow(
+			/Files in scope: can't read/,
+		);
+	});
+
+	it("throws on a path beside the header", () => {
+		expect(() => parseFilesInScope(ticket("**Files in scope:** a.ts"))).toThrow(
+			/can't read/,
+		);
+	});
+
+	it.each(["**Tests:** x", "**Risk:** routine", "**Agent:** Sonnet"])(
+		"ends the list at %s",
+		(field) => {
+			const content = list("", "  - b.ts (new) — why", "", field, "  - c.ts");
+			expect(parseFilesInScope(content)).toEqual(["a.ts", "b.ts"]);
+		},
+	);
+});
+
 describe("inScope", () => {
 	it.each([
 		["a/b.ts", "a/b.ts", true],

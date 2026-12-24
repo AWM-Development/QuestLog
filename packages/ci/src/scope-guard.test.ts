@@ -11,7 +11,10 @@ function deps(overrides: Partial<ScopeGuardDeps>): ScopeGuardDeps {
 		baseBranchName: "develop",
 		changedFiles: () => [],
 		readFile: () => null,
+		readBaseFile: () => null,
+		baseTickets: () => new Map(),
 		...overrides,
+		allChanges: overrides.allChanges ?? overrides.changedFiles ?? (() => []),
 	};
 }
 
@@ -254,5 +257,207 @@ describe("runScopeGuard", () => {
 		);
 		expect(result.ok).toBe(true);
 		expect(result.warnings).toEqual([]);
+	});
+});
+
+describe("runScopeGuard with a plan", () => {
+	const ticketPath = "Docs/tickets/backlog/T-200-example.md";
+	const ticket = (files: string[], branch = "") =>
+		[
+			`Branch: ${branch}`,
+			"",
+			"## Plan",
+			"",
+			"**Files in scope:**",
+			...files.map((f) => `  - ${f}`),
+		].join("\n");
+	const run = (
+		paths: string[],
+		files = ["src/a.ts", "src/new/** (new)"],
+		overrides: Partial<ScopeGuardDeps> = {},
+	) =>
+		runScopeGuard(
+			deps({
+				changedFiles: () =>
+					paths.map((path) => ({ path, status: "modified" as const })),
+				baseTickets: () => new Map([[ticketPath, ticket(files)]]),
+				...overrides,
+			}),
+		);
+
+	it("fails on a file outside Files in scope, though the PR carries no ticket file", () => {
+		const result = run(["src/a.ts", "src/b.ts"]);
+		expect(result.ok).toBe(false);
+		expect(result.failures).toEqual([
+			`src/b.ts is outside the Files in scope of ${ticketPath} on the base branch. Stop and tell the orchestrator, or widen the plan on develop.`,
+		]);
+	});
+
+	it("passes files in scope, matching globs and (new) entries", () => {
+		expect(run(["src/a.ts", "src/new/deep/c.ts"]).ok).toBe(true);
+	});
+
+	it("fails on a newly added file that is out of scope", () => {
+		const result = run([], undefined, {
+			changedFiles: () => [{ path: "src/b.ts", status: "added" }],
+		});
+		expect(result.ok).toBe(false);
+	});
+
+	it("fails when an out-of-scope file is renamed into scope", () => {
+		const result = run([], undefined, {
+			changedFiles: () => [{ path: "src/a.ts", status: "renamed" }],
+			allChanges: () => [
+				{ path: "src/a.ts", status: "added" },
+				{ path: "src/old.ts", status: "deleted" },
+			],
+		});
+		expect(result.failures).toHaveLength(1);
+	});
+
+	it.each([
+		"Docs/tickets/backlog/T-200-example.md",
+		"Docs/tickets/done/T-200-example.md",
+		"Docs/tickets/reports/T-200-example.md",
+		"Docs/changelog.d/T-200.md",
+		"Docs/implementation-notes.d/T-200.md",
+	])("always allows %s", (path) => {
+		expect(run([path]).ok).toBe(true);
+	});
+
+	it.each([
+		"Docs/tickets/done/T-201-other.md",
+		"Docs/tickets/reports/T-201-other.md",
+		"Docs/changelog.d/T-201.md",
+		"CHANGELOG.md",
+		"pnpm-lock.yaml",
+	])("does not allow %s", (path) => {
+		expect(run([path]).ok).toBe(false);
+	});
+
+	it.each(["apps/web/package.json", "apps/*/package.json"])(
+		"allows pnpm-lock.yaml when %s is in scope",
+		(entry) => {
+			const result = run(["apps/web/package.json", "pnpm-lock.yaml"], [entry]);
+			expect(result.ok).toBe(true);
+		},
+	);
+
+	const milestone = "Docs/milestones/MILESTONES_V1.md";
+	it.each([
+		["- [x] one\n- [ ] two\n", true],
+		["- [x] one, reworded\n- [ ] two\n", false],
+	])("allows a milestone doc only for a tick: %j is %s", (head, ok) => {
+		const result = run([milestone], undefined, {
+			readBaseFile: () => "- [ ] one\n- [ ] two\n",
+			readFile: () => head,
+		});
+		expect(result.ok).toBe(ok);
+	});
+
+	it("reads the base branch's plan, not the PR's wider one", () => {
+		const moved = "Docs/tickets/done/T-200-example.md";
+		const result = run([moved, "src/b.ts"], undefined, {
+			readFile: () => ticket(["src/b.ts"]),
+		});
+		expect(result.ok).toBe(false);
+	});
+
+	it("judges a ticket branch that is not feat/*", () => {
+		const result = run(["src/b.ts"], undefined, {
+			headBranch: "fix/m-bug/t-200-example",
+		});
+		expect(result.ok).toBe(false);
+	});
+
+	it("picks the ticket whose Branch: is the head branch when a number is reused", () => {
+		const result = run(["src/b.ts"], undefined, {
+			baseTickets: () =>
+				new Map([
+					["Docs/tickets/archive/T-200-old.md", ticket(["src/a.ts"])],
+					[ticketPath, ticket(["src/b.ts"], "feat/m-pipeline/t-200-example")],
+				]),
+		});
+		expect(result.ok).toBe(true);
+	});
+
+	it("fails a Plan that lists no paths", () => {
+		const result = run([], []);
+		expect(result.ok).toBe(false);
+		expect(result.failures[0]).toMatch(/lists no paths/);
+	});
+
+	it("only warns for a ticket with no Plan", () => {
+		const result = run(["src/b.ts"], undefined, {
+			baseTickets: () => new Map([[ticketPath, "Branch: x\n"]]),
+		});
+		expect(result.ok).toBe(true);
+	});
+
+	it("does not take another ticket's plan", () => {
+		const result = run(["src/b.ts"], undefined, {
+			headBranch: "feat/m-pipeline/t-2000-example",
+		});
+		expect(result.ok).toBe(true);
+	});
+
+	it("allows the ticket's own cost report, and no other's", () => {
+		expect(run(["Docs/tickets/cost-reports/T-200.usage.json"]).ok).toBe(true);
+		expect(run(["Docs/tickets/cost-reports/T-201.usage.json"]).ok).toBe(false);
+	});
+
+	it.each([
+		["Docs/tickets/gated/G-900-new.md", "added", true],
+		["Docs/tickets/gated/G-049-old.md", "modified", false],
+		["Docs/tickets/gated/G-049-old.md", "deleted", false],
+		["Docs/tickets/gated/resolved/G-900-new.md", "added", false],
+	] as const)("gate stub %s (%s) passes: %s", (path, status, ok) => {
+		const result = run([], undefined, {
+			changedFiles: () => [{ path, status }],
+		});
+		expect(result.ok).toBe(ok);
+	});
+
+	it("does not exempt moving another ticket from backlog to queue", () => {
+		const result = run([], undefined, {
+			allChanges: () => [
+				{ path: "Docs/tickets/backlog/T-201-next.md", status: "deleted" },
+				{ path: "Docs/tickets/queue/T-201-next.md", status: "added" },
+			],
+		});
+		expect(result.failures).toHaveLength(2);
+	});
+
+	it("fails with the parser's message on a list it can't read", () => {
+		const result = run(["src/a.ts"], ["a.ts, b.ts"]);
+		expect(result.ok).toBe(false);
+		expect(result.failures[0]).toMatch(
+			/T-200-example\.md.*can't read.*a\.ts, b\.ts.*widen the plan on develop/,
+		);
+	});
+});
+
+describe("runScopeGuard branch names", () => {
+	it.each([
+		"feat/m-x/t900-y",
+		"chore/t-900_y",
+		"fix/m-bug/t_900-y",
+		"feat/t-900.y",
+	])("fails the near-miss %s with the expected form", (headBranch) => {
+		const result = runScopeGuard(deps({ headBranch }));
+		expect(result.ok).toBe(false);
+		expect(result.failures[0]).toMatch(/t-###-<slug>/);
+	});
+
+	it.each([
+		"feat/m-x/t-900-y",
+		"feat/m-obs/t-057a-tier-taxonomy",
+		"feat/m-x/no-ticket",
+		"chore/bump-t3-stack",
+		"chore/env-fixes-t152-followup",
+		"tickets/t900",
+		"develop",
+	])("passes %s", (headBranch) => {
+		expect(runScopeGuard(deps({ headBranch })).ok).toBe(true);
 	});
 });
