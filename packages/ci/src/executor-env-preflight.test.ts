@@ -4,7 +4,10 @@ import {
 	copyFileSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
+	readdirSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -142,6 +145,66 @@ describe("scripts/executor-env-preflight.sh", () => {
 		const { out, code } = run({ STUB_GIT_EXIT: "128" });
 		expect(out).toMatch(/^ENV_UNHEALTHY: git_remote: /);
 		expect(code).toBe(1);
+	});
+
+	it("bounds the git check with `timeout` when it is on PATH", () => {
+		const log = join(fixture, "timeout.log");
+		write(
+			join(stubs, "timeout"),
+			`#!/bin/bash\necho "$@" > "${log}"\nshift\nexec "$@"\n`,
+			0o755,
+		);
+		expect(run()).toEqual({ out: "ENV_OK", code: 0 });
+		expect(readFileSync(log, "utf8").trim()).toBe(
+			"30 git ls-remote origin develop",
+		);
+	});
+
+	describe("with no `timeout` on PATH", () => {
+		// A mirror of the system tools minus `timeout`, so this case is the same
+		// on Linux, which has it, as on stock macOS, which doesn't.
+		const runWithoutTimeout = (env: Record<string, string> = {}) => {
+			const tools = join(fixture, "tools");
+			mkdirSync(tools);
+			for (const dir of ["/bin", "/usr/bin"]) {
+				for (const name of readdirSync(dir)) {
+					if (name === "timeout") continue;
+					try {
+						symlinkSync(join(dir, name), join(tools, name));
+					} catch (error) {
+						// /bin and /usr/bin overlap on merged-/usr systems.
+						if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+					}
+				}
+			}
+			return run({
+				PATH: `${stubs}:${dirname(process.execPath)}:${tools}`,
+				...env,
+			});
+		};
+
+		it("still passes a healthy fixture", () => {
+			expect(runWithoutTimeout()).toEqual({ out: "ENV_OK", code: 0 });
+		});
+
+		it("still flags a failing git", () => {
+			const { out, code } = runWithoutTimeout({ STUB_GIT_EXIT: "128" });
+			expect(out).toMatch(/^ENV_UNHEALTHY: git_remote: /);
+			expect(code).toBe(1);
+		});
+
+		it("gives up on a hung git after the limit", () => {
+			write(join(stubs, "git"), "#!/bin/bash\nexec sleep 20\n", 0o755);
+			const started = Date.now();
+			const { out, code } = runWithoutTimeout({
+				PREFLIGHT_GIT_TIMEOUT_SEC: "1",
+			});
+			expect(out).toMatch(/^ENV_UNHEALTHY: git_remote: /);
+			expect(code).toBe(1);
+			// At least the limit: git really ran and was waited on.
+			expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
+			expect(Date.now() - started).toBeLessThan(10_000);
+		}, 30_000);
 	});
 
 	it("flags free disk below the floor", () => {

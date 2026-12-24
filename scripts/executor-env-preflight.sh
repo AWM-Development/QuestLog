@@ -16,6 +16,7 @@ export CLAUDE_PROJECT_DIR="$PROJECT_DIR"
 
 # Overridable so tests (and a future budget-tuned run) needn't touch the real disk.
 MIN_FREE_MB="${PREFLIGHT_MIN_FREE_MB:-2048}"
+GIT_TIMEOUT_SEC="${PREFLIGHT_GIT_TIMEOUT_SEC:-30}"
 
 source "$PROJECT_DIR/scripts/test-db-names.sh"
 source "$PROJECT_DIR/scripts/db-readiness.sh"
@@ -23,6 +24,28 @@ source "$PROJECT_DIR/scripts/db-readiness.sh"
 unhealthy() {
 	echo "ENV_UNHEALTHY: $1: $2"
 	exit 1
+}
+
+# Runs a command for at most $1 seconds. Stock macOS has no `timeout`, so
+# without it the command is polled and killed here.
+run_bounded() {
+	local limit="$1"
+	shift
+	if command -v timeout >/dev/null 2>&1; then
+		timeout "$limit" "$@"
+		return
+	fi
+	"$@" &
+	local pid=$! ticks=$((limit * 10))
+	while kill -0 "$pid" 2>/dev/null; do
+		if [ "$ticks" -le 0 ]; then
+			kill -9 "$pid" 2>/dev/null
+			break
+		fi
+		sleep 0.1
+		ticks=$((ticks - 1))
+	done
+	wait "$pid" 2>/dev/null
 }
 
 # (a) dependencies
@@ -69,7 +92,7 @@ else
 fi
 
 # (e) git remote
-timeout 30 git ls-remote origin develop >/dev/null 2>&1 || unhealthy git_remote "git ls-remote origin develop failed"
+run_bounded "$GIT_TIMEOUT_SEC" git ls-remote origin develop >/dev/null 2>&1 || unhealthy git_remote "git ls-remote origin develop failed"
 
 # (f) disk
 free_mb="$(df -Pk "$PROJECT_DIR" | awk 'NR==2 {print int($4/1024)}')"
