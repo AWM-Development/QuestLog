@@ -10,6 +10,8 @@ export default defineConfig({
 	test: {
 		globals: true,
 		environment: "jsdom",
+		// Vitest blanks CSS by default; the board test reads index.css as text.
+		css: { include: [/index\.css/] },
 		setupFiles: ["./src/test-setup.ts"],
 		env: {
 			VITE_API_URL: "http://localhost:3000/trpc",

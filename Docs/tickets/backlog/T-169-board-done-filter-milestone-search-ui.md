@@ -30,6 +30,7 @@ Scope: On top of `T-158`'s Done column (which today shows every `done/` ticket u
   - "+N earlier" footer on Done: `N` = count of `board.milestones`-in-progress, `done`-status tickets beyond what's rendered (the mockup's column-height-driven display cap; reuse its number, don't recompute a different cap policy).
   - Clicking "+N earlier" opens the milestone search overlay, populated from `board.milestones`' full result (all milestones, every status) — client-side substring filter on `ref`/`name` for the "Milestones" section, and a per-milestone `tickets` array scan (id/title substring match) for the "Tickets" section, both purely client-side over the one already-fetched `board.milestones` payload (per `G-048`'s Resolution — no server-side search).
   - Selecting a milestone shows its full `tickets` breakdown (done + outstanding, in the order `board.milestones` returned them) — same visual as the mockup's per-milestone detail view.
+  - Show `milestoneRef` in the ticket modal — deferred from `T-158` because the field only arrives with `T-168`.
 
 Out of scope:
   - No server-side search — confirmed explicitly out of scope by `G-048`'s Resolution, not an oversight.
