@@ -19,9 +19,13 @@ Red, with the two new scripts empty (`vitest run src/cloud-setup.test.ts` in `pa
       Tests  13 failed | 2 passed (15)
 ```
 
-Green (`pnpm --filter @questlog/ci test`):
+Green (`pnpm --filter @questlog/ci test`, then lines from `vitest run src/cloud-setup.test.ts`):
 
 ```
+ ✓ src/cloud-setup.test.ts (15 tests)
+   ✓ scripts/cloud-setup.sh > runs pgvector and Playwright at the same time, with one apt user
+   ✓ scripts/cloud-setup.sh > installs nothing on a second run
+   ✓ scripts/cloud-setup.sh > names a failed part, shows the end of its log and exits non-zero
  Test Files  11 passed (11)
       Tests  376 passed (376)
 ```
@@ -50,9 +54,10 @@ Pending: reviewed on the PR
 
 ## Efficiency notes
 
-Usage and cost capture skipped. Retries: 1 mechanical (two assertions in the new hook tests).
+Usage and cost capture skipped. `pnpm turbo lint typecheck build`: 22 of 22 tasks. Only `packages/ci` tests ran; no database was started. Retries: 1 mechanical (two assertions in the new hook tests).
 
 ## Anything Alex must decide
 
+- This PR is on the must-approve list (`factory-controls`: hooks, `EXECUTOR_ROUTINE.md`, CI tests).
 - Paste the line in `EXECUTOR_ROUTINE.md` into the environment's setup field and run the re-test. The `/home/user/QuestLog` path and the setup step's working directory are not documented.
 - Before or with `T-206`, allow `cdn.playwright.dev` in the environment, or the setup step will fail on the browser download.
