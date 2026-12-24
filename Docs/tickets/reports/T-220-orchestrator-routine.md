@@ -15,9 +15,9 @@ The nightly routine is now the night-shift loop, with `scripts/start-shift.sh` t
 `pnpm lint`, `pnpm typecheck` and `pnpm build`:
 
 ```
-lint:      Tasks:    9 successful, 9 total
-typecheck: Tasks:    9 successful, 9 total
-build:     Tasks:    4 successful, 4 total
+lint: pass (9 successful, 9 total)
+typecheck: pass (9 successful, 9 total)
+build: pass (4 successful, 4 total)
 ```
 
 `pnpm test`:
