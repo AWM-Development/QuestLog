@@ -8,8 +8,8 @@
 
 Every other milestone doc in `Docs/milestones/` tracks planned feature work for one version and closes when that version ships. Bugs found through normal use (prod testing, dogfooding) don't fit that shape — they're not scoped to a version, and they need a P0/P1/P2 triage lane separate from feature prioritization. This doc is that lane: one ongoing milestone, `M-BUG`, whose task list is just "bugs found, in report order." `ticket-writer` files each new bug directly here as a new `M-BUG.N` task instead of shoehorning it into whichever version happens to be in progress.
 
-**Resolved gates going into this milestone:** G-045 (`Docs/tickets/gated/resolved/G-045-delete-source-tool-design.md`), resolved 2026-12-24 via `/ungate`, together with Alex: `delete_source` is a permanent delete with preview/confirm; entities stay, attached corrections go. Ticketed `T-203`.
-**Open gates:** G-046 (`ingest_text` idempotency-key strategy), G-054 (per-entity text cap once entities have sub-entities; related to M-BUG.8, blocks no ticket).
+**Resolved gates going into this milestone:** G-045 (`Docs/tickets/gated/resolved/G-045-delete-source-tool-design.md`), resolved 2026-12-24 via `/ungate`, together with Alex: `delete_source` is a permanent delete with preview/confirm; entities stay, attached corrections go. Ticketed `T-203`. G-046 (`Docs/tickets/gated/resolved/G-046-ingest-text-idempotency-key-strategy.md`), resolved the same day: `ingest_text` recognizes repeated text server-side, with no client key. Ticketed `T-226`.
+**Open gates:** G-054 (per-entity text cap once entities have sub-entities; related to M-BUG.8, blocks no ticket).
 
 ---
 
@@ -41,8 +41,9 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
   Follow-up to M-BUG.3: no way exists to actually remove an orphaned/duplicate source once found (M-BUG.3's workaround was `correct_lore`-superseding its chunks, not deleting the row). Resolved via `G-045`: permanent delete with preview/confirm. Also fixes the existing `sourceService.delete`, which the web app uses and which fails partway on any source with entities attached.
   Exit: confirming a delete removes the source, its chunks and its attached corrections in one transaction; entities survive with their source link cleared; the web delete works on a source with entities.
 
-- [ ] **M-BUG.6 — `ingest_text` idempotency-key strategy** (Gated on: G-046)
-  Follow-up to M-BUG.3: defense in depth for the remaining case M-BUG.3's fix doesn't cover — a response genuinely lost in transit (not a server bug) still leaves a client unable to tell whether a retry will duplicate. Needs a design decision on key shape/scope before a ticket can be drafted — see `Docs/tickets/gated/G-046-ingest-text-idempotency-key-strategy.md`.
+- [ ] **M-BUG.6 — `ingest_text` recognizes repeated text** (T-226)
+  Follow-up to M-BUG.3: defense in depth for the remaining case M-BUG.3's fix doesn't cover — a response genuinely lost in transit (not a server bug) still leaves a client unable to tell whether a retry will duplicate. Resolved via `G-046`: the server compares text, per campaign, with no client-supplied key.
+  Exit: resending the same text returns the existing source instead of creating another; a repeated chunk of a split document is stored once and processing starts once.
 
 - [ ] **M-BUG.7 — `packages/observability/src/cli.ts` never loads `.env`, silently no-op'ing local ingestion** (T-182)
   Found while diagnosing a "graceful degradation" warning that turned out not to be the intended no-secret-provisioned case (2026-08-24). `db/migrate.ts` calls `dotenv.config({ path: "../../.env" })` before resolving `OBSERVABILITY_DATABASE_URL`; `cli.ts` (the `ingest` script) never does, so it only sees the var when the invoking shell has separately exported it — not merely when `.env` has it. A bulk audit found only 1 of 94 local `*.usage.json` cost-report artifacts had ever actually reached the observability DB despite `.env` carrying a valid `OBSERVABILITY_DATABASE_URL` in every affected worktree since T-131; the missing 93 (plus the pre-existing empty-run artifact, already present) were backfilled manually the same day.
