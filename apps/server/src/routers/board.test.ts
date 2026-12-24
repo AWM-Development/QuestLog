@@ -17,12 +17,14 @@ const { boardService } = await import(
 	"@questlog/core/services/board.service.js"
 );
 const { buildApp } = await import("../server.js");
+const { authenticateTrpcRequests } = await import("../test-helpers.js");
 
 const { db, close } = createTestDb();
 const storage = createMemoryStorage();
 const app = buildApp({ db, storage });
 
 beforeAll(async () => {
+	await authenticateTrpcRequests(app, db);
 	await app.ready();
 });
 

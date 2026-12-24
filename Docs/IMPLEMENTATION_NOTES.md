@@ -902,3 +902,7 @@ A content-heavy entity's sub-parts (e.g. a dungeon's rooms) become ordinary `ent
 Both FKs are `ON DELETE no action`, not cascade: the manual path is create/list/get only, so nothing deletes encounters yet. Edit/delete is ticketed as `T-191`, which deletes members explicitly inside a transaction rather than adding `ON DELETE CASCADE` (no migration needed). Hard-deleting an `entity` referenced by a saved encounter would fail on `encounter_members.entity_id`, but entities are soft-archived only (`G-006`), so that path doesn't exist. Until then `TABLES_IN_DELETE_ORDER`/`deleteCampaignTree` must clear members before encounters and before entities.
 
 `SaveEncounterInput` caps `count` at 1000 and `members` at 100 entries — arbitrary guardrails (a count beyond int4 would otherwise surface as a raw Postgres overflow), raise them if a real encounter needs more. `list`/`getById` order by `createdAt` then `id` so roster order is deterministic.
+
+## G-041 — Freeform-text detection generalizes now, via a pluggable registry (2026-08-25)
+
+`G-041` was raised as a "wait for a second consumer" question (`log_session`'s entity-mention scan was the only shipped detector); Alex's call was to generalize now anyway — build the pluggable registry and retrofit `log_session`'s existing path onto it, rather than waiting for inventory/loot detection to be designed first. See `Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md` § Resolution for the full rationale; `T-200` builds the registry itself.
