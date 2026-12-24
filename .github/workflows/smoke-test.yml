@@ -44,6 +44,7 @@ jobs:
   smoke-test:
     name: Smoke Test — ${{ inputs.base-url-env-name }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       # Bare checkout first so the runner can resolve the local composite
