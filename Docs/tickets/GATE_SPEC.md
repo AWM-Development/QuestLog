@@ -1,15 +1,17 @@
 # Gate Spec
 
 **Location:** `Docs/tickets/GATE_SPEC.md`
-**Last Updated:** 2026-07-23
-**Purpose:** The exact format for a gate-stub — a placeholder for work that's blocked on a human decision (🎨 design or 🧠 strategy), not on a code dependency. `.claude/skills/ticket-writer/SKILL.md` and `EXECUTOR_ROUTINE.md` both file these; `.claude/skills/ungate/SKILL.md` (the `/ungate` command) is the only thing that resolves them. See `TICKET_SPEC.md`'s `Gated on:` field for how a ticket references one.
+**Last Updated:** 2026-12-24
+**Purpose:** The exact format for a gate-stub, also called a strategy doc — a placeholder for work that's blocked on a human decision (🎨 design or 🧠 strategy), not on a code dependency. `.claude/skills/ticket-writer/SKILL.md` and `EXECUTOR_ROUTINE.md` both file these; `.claude/skills/ungate/SKILL.md` (the `/ungate` command) is the only thing that resolves them. See `TICKET_SPEC.md`'s `Gated on:` field for how a ticket references one.
 
-Every gate-stub lives at `Docs/tickets/gated/G-###-slug.md` (`###` sequential, zero-padded, never reused — its own sequence, separate from tickets' `T-###`, since a gate-stub isn't yet an executable unit of work and shouldn't consume a ticket number before it becomes one — see "Claiming a number" below for how a filer picks `###` without colliding with a concurrent session) and contains exactly these fields, in this order:
+Every gate-stub lives at `Docs/tickets/gated/G-###-slug.md` (`###` sequential, zero-padded, never reused — its own sequence, separate from tickets' `T-###`, since a gate-stub isn't yet an executable unit of work and shouldn't consume a ticket number before it becomes one — see "Claiming a number" below for how a filer picks `###` without colliding with a concurrent session) and contains these fields and sections, in this order:
 
 ```markdown
 # G-### — <title>
 
 Gate type: 🎨 design | 🧠 strategy
+
+Rank: <number, 1 is next>   # omit until the orchestrator sets it
 
 Milestone ref: <Docs/milestones/MILESTONES_V1_MCP.md section>
 
@@ -19,23 +21,38 @@ Context files (load ONLY these):
   - <explicit file path or PRD §ref — never "the whole PRD">
   - ...
 
-Open question: <the exact decision needed — not "figure out OCR", but
-  "which OCR approach: local Tesseract vs. hosted API, and what
-  cost/latency tradeoff are we willing to accept?">
+Open question: <the decision needed, in product terms — not "figure out OCR",
+  but "local OCR or a hosted service, with a ceiling of $X a month?">
 
 Blocks: <milestone task ref(s) and/or ticket id(s) waiting on this decision —
   "none yet" if the gate was filed before anything downstream exists>
 
-Notes: <anything already surfaced — options considered, partial
-  exploration, why a ticket in flight had to skip this>
+Notes: <optional — anything already surfaced, e.g. why a ticket in flight
+  had to skip this>
+
+## Why now
+<why it matters now, and what it unblocks>
+
+## Options
+<two or three, with real trade-offs>
+
+## Recommendation
+
+## If Alex says yes
+<what gets built>
+
+## Hard to undo
 ```
+
+The whole doc fits on about one page, with no code-level detail unless the decision turns on it. Model example: `Docs/tickets/gated/resolved/G-058-website-sign-in.md`. A filer that can't write the five sections yet (the executor mid-run) files the fields with `Notes:`, and the orchestrator completes the doc. There is no limit on how many wait: together they are the feature backlog.
 
 ## Field notes
 
 - **Gate type** — 🎨 means the resolution is a mockup (`Docs/mockups/<view>/`); 🧠 means the resolution is a written decision with rationale. Same taxonomy `AGENTS.md`'s hard rules and `Docs/milestones/MILESTONES_V1_MCP.md` already use — a gate-stub doesn't invent a new gate concept, it just gives the existing one a durable home before it's resolved.
+- **Rank** orders the open docs, so the next decision is always clear. The orchestrator sets it; Alex changes it at will.
 - **Opened** records provenance because gate-stubs have two distinct origins (see Lifecycle below) and `/ungate` needs to know which ticket, if any, is already mid-flight and waiting.
 - **Context files** is the same discipline as a ticket's — the whole point of deferring this to a dedicated `/ungate` session is that it gets Alex's full attention on just this decision, not a grab-bag of "whatever's related."
-- **Open question** must be a single, answerable question — same bar as `BLOCKED_TEMPLATE.md`'s "Exact question for Alex." "Should we support OCR?" is not answerable; "local Tesseract vs. hosted API, given a cost ceiling of $X/mo" is.
+- **Open question** must be a single, answerable question — same bar as `BLOCKED_TEMPLATE.md`'s "Exact question for Alex."
 - **Blocks** is what `/ungate` uses to find everything it needs to unblock on resolution — every milestone task and every ticket carrying a matching `Gated on: G-###` should be named here. `ticket-writer` and the executor are responsible for keeping this list current when they file or update a gate-stub; `/ungate` also sweeps independently (see "Keeping tickets and gates in sync" below) as a safety net against a missed reference. Every milestone task named here also carries a matching `(Gated on: G-###)` tag on its own line in the milestone doc — see `TICKET_SPEC.md`'s "Milestone-doc annotations" for the full convention and `/ungate`'s obligation to clear that tag on resolution.
 
 ## Claiming a number
@@ -49,7 +66,7 @@ Filing a gate-stub is otherwise a look-then-act operation — scan every existin
 1. **During planning** — `.claude/skills/ticket-writer/SKILL.md`, drafting tickets from a milestone task, hits an unresolved 🎨/🧠 gate. Instead of stopping the whole session to resolve it inline (the old behavior), it files a gate-stub here, notes the milestone task in `Blocks:`, and continues drafting whatever else in the milestone doesn't depend on it.
 2. **Mid-execution** — the nightly executor (`EXECUTOR_ROUTINE.md` Step 3) hits an unresolved 🧠 gate on one scope item within an otherwise-shippable ticket. It still ships what it can (per `AGENTS.md`'s existing rule), but now *also* files or updates a gate-stub here — referencing the ticket id and branch in `Blocks:`/`Notes:` — instead of leaving the gap to be rediscovered only in the morning report.
 
-`/ungate` (`.claude/skills/ungate/SKILL.md`) is the only mechanism that resolves a gate-stub. `/ungate` always pulls the earliest open `G-###` in numeric order — gates have no priority tier of their own (`G-010`'s `Priority` field lives on tickets only), so this stays pure "oldest first, no cherry-picking" the way ticket selection itself used to before `G-010` — predictable order that doesn't depend on whoever happens to run the command noticing a different one first.
+`/ungate` (`.claude/skills/ungate/SKILL.md`) is the only mechanism that resolves a gate-stub. It takes the gate Alex names; otherwise the one with the lowest `Rank:` number (ties: lowest `G-###`). Unranked gates come last, oldest first. Only Alex's decision resolves a gate: a rank or a recommendation is not one.
 
 On resolution, `/ungate`:
 - Makes the decision with Alex (produces a mockup for a 🎨 gate; records rationale for a 🧠 gate).
