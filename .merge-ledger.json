@@ -480,6 +480,12 @@
     "mergedAt": "2026-12-24T17:34:51Z"
   },
   {
+    "ticketId": "T-225",
+    "prNumber": 355,
+    "branch": "feat/m-autopilot/t-225-cloud-setup-script",
+    "mergedAt": "2026-12-24T17:36:22Z"
+  },
+  {
     "ticketId": "T-227",
     "prNumber": 347,
     "branch": "fix/m-bug/t-227-database-readiness-check",
