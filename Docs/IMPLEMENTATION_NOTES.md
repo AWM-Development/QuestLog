@@ -905,3 +905,7 @@ Database checks are skipped when neither `CLAUDE_CODE_REMOTE=true` nor a `tmp/wo
 
 **Cold-start cost — not yet measured.** The sandbox this ticket ran in was already warm, so only warm timings exist: `session-git-hygiene.sh` 4s, `session-db-local.sh` 0s (no-op remotely), `session-db-remote.sh` 1s (fast-path). A cold figure needs a fresh environment's first run; it comes from Alex's re-test (`EXECUTOR_ROUTINE.md` § "Re-enabling the cloud routine"), and belongs in this section once measured.
 
+
+## G-041 — Freeform-text detection generalizes now, via a pluggable registry (2026-08-25)
+
+`G-041` was raised as a "wait for a second consumer" question (`log_session`'s entity-mention scan was the only shipped detector); Alex's call was to generalize now anyway — build the pluggable registry and retrofit `log_session`'s existing path onto it, rather than waiting for inventory/loot detection to be designed first. See `Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md` § Resolution for the full rationale; `T-200` builds the registry itself.

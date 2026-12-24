@@ -151,7 +151,7 @@ Resolved with Alex via `/ungate`. Answers to the seven sub-decisions:
    automatic freeform-text detection (today only `log_session`'s entity
    scan) as its own reusable mechanism, not bolted onto inventory
    specifically — is captured as a new gate-stub, `G-041`
-   (`Docs/tickets/gated/G-041-generalized-freeform-text-detection.md`),
+   (`Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md`),
    reserved on the new `Docs/milestones/MILESTONES_V1_9_MCP.md` (Milestone
    M-DETECT), with no current blocking dependency. M-INVENTORY's schema
    (nullable `ownerEntityId`, a `denomination` column instead of a fixed
@@ -166,7 +166,7 @@ Resolved with Alex via `/ungate`. Answers to the seven sub-decisions:
 above, Alex separately raised wanting structured, reusable item
 *templates* — the same shape of problem `G-036` (stat block templates,
 v1.8) solves for monsters. Filed as `G-042`
-(`Docs/tickets/gated/G-042-item-template-system.md`), reserved alongside
+(`Docs/tickets/gated/resolved/G-042-item-template-system.md`), reserved alongside
 `G-041` on the new `Docs/milestones/MILESTONES_V1_9_MCP.md` (Milestone
 M-ITEMTEMPLATE) rather than resolved in this same session — this is a
 genuinely new open question (template scope/storage, template→instance
