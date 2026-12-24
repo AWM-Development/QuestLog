@@ -45,3 +45,6 @@ tmp/handoff/
 # Per-ticket executor worktrees (T-069) — see Docs/IMPLEMENTATION_NOTES.md § T-069.
 tmp/worktrees/
 
+
+# Playwright screenshots (`pnpm --filter @questlog/web test:ui`); its other output is under coverage/.
+apps/web/screenshots/
