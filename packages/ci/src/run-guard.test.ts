@@ -87,6 +87,38 @@ describe("ci-run.sh", () => {
 		"boundary",
 	])("knows %s", (name) => expect(has(name)).toBe(0));
 
+	describe("duplicate", () => {
+		let bin = "";
+		beforeEach(() => {
+			bin = mkdtempSync(join(tmpdir(), "stub-pnpm-"));
+			writeFileSync(join(bin, "pnpm"), '#!/bin/bash\necho "ran $*"\n');
+			chmodSync(join(bin, "pnpm"), 0o755);
+		});
+		afterEach(() => rmSync(bin, { recursive: true, force: true }));
+		const duplicate = (base: string) =>
+			spawnSync("bash", [script, "duplicate"], {
+				encoding: "utf-8",
+				env: {
+					...process.env,
+					PATH: `${bin}:${process.env.PATH}`,
+					BASE_BRANCH: base,
+				},
+			});
+
+		it("runs on a PR into develop", () => {
+			expect(duplicate("develop").stdout).toContain(
+				"run duplicate-guard origin/develop",
+			);
+		});
+
+		it("is skipped on a release PR into main", () => {
+			const result = duplicate("main");
+			expect(result.status).toBe(0);
+			expect(result.stdout).not.toContain("ran ");
+			expect(result.stdout).toContain("skipped");
+		});
+	});
+
 	it("rejects a guard it doesn't know", () => {
 		expect(has("nope")).toBe(1);
 		expect(spawnSync("bash", [script, "nope"]).status).not.toBe(0);

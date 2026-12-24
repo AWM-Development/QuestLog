@@ -22,7 +22,15 @@ case "${1:-}" in
   report) exec scripts/ci-report-guard.sh "origin/$BASE_BRANCH" "$HEAD_BRANCH" ;;
   red-check) exec scripts/ci-red-check-guard.sh "origin/$BASE_BRANCH" "$HEAD_BRANCH" ;;
   human-list) exec scripts/ci-human-list-guard.sh "origin/$BASE_BRANCH" "$BASE_BRANCH" ;;
-  duplicate) exec scripts/ci-duplicate-guard.sh "origin/$BASE_BRANCH" ;;
+  duplicate)
+    # A release PR carries everything since the last one, duplication already
+    # accepted on develop included.
+    if [ "$BASE_BRANCH" != develop ]; then
+      echo "Duplicate guard skipped: it only judges PRs into develop."
+      exit 0
+    fi
+    exec scripts/ci-duplicate-guard.sh "origin/$BASE_BRANCH"
+    ;;
   boundary) exec scripts/ci-boundary-guard.sh ;;
   *)
     echo "unknown guard: ${1:-}" >&2

@@ -289,7 +289,7 @@ describe("runScopeGuard with a plan", () => {
 		const result = run(["src/a.ts", "src/b.ts"]);
 		expect(result.ok).toBe(false);
 		expect(result.failures).toEqual([
-			`src/b.ts is outside the Files in scope of ${ticketPath} on the base branch`,
+			`src/b.ts is outside the Files in scope of ${ticketPath} on the base branch. Stop and tell the orchestrator, or widen the plan on develop.`,
 		]);
 	});
 
@@ -399,5 +399,65 @@ describe("runScopeGuard with a plan", () => {
 			headBranch: "feat/m-pipeline/t-2000-example",
 		});
 		expect(result.ok).toBe(true);
+	});
+
+	it("allows the ticket's own cost report, and no other's", () => {
+		expect(run(["Docs/tickets/cost-reports/T-200.usage.json"]).ok).toBe(true);
+		expect(run(["Docs/tickets/cost-reports/T-201.usage.json"]).ok).toBe(false);
+	});
+
+	it.each([
+		["Docs/tickets/gated/G-900-new.md", "added", true],
+		["Docs/tickets/gated/G-049-old.md", "modified", false],
+		["Docs/tickets/gated/G-049-old.md", "deleted", false],
+		["Docs/tickets/gated/resolved/G-900-new.md", "added", false],
+	] as const)("gate stub %s (%s) passes: %s", (path, status, ok) => {
+		const result = run([], undefined, {
+			changedFiles: () => [{ path, status }],
+		});
+		expect(result.ok).toBe(ok);
+	});
+
+	it("does not exempt moving another ticket from backlog to queue", () => {
+		const result = run([], undefined, {
+			allChanges: () => [
+				{ path: "Docs/tickets/backlog/T-201-next.md", status: "deleted" },
+				{ path: "Docs/tickets/queue/T-201-next.md", status: "added" },
+			],
+		});
+		expect(result.failures).toHaveLength(2);
+	});
+
+	it("fails with the parser's message on a list it can't read", () => {
+		const result = run(["src/a.ts"], ["a.ts, b.ts"]);
+		expect(result.ok).toBe(false);
+		expect(result.failures[0]).toMatch(
+			/T-200-example\.md.*can't read.*a\.ts, b\.ts.*widen the plan on develop/,
+		);
+	});
+});
+
+describe("runScopeGuard branch names", () => {
+	it.each([
+		"feat/m-x/t900-y",
+		"chore/t-900_y",
+		"fix/m-bug/t_900-y",
+		"feat/t-900.y",
+	])("fails the near-miss %s with the expected form", (headBranch) => {
+		const result = runScopeGuard(deps({ headBranch }));
+		expect(result.ok).toBe(false);
+		expect(result.failures[0]).toMatch(/t-###-<slug>/);
+	});
+
+	it.each([
+		"feat/m-x/t-900-y",
+		"feat/m-obs/t-057a-tier-taxonomy",
+		"feat/m-x/no-ticket",
+		"chore/bump-t3-stack",
+		"chore/env-fixes-t152-followup",
+		"tickets/t900",
+		"develop",
+	])("passes %s", (headBranch) => {
+		expect(runScopeGuard(deps({ headBranch })).ok).toBe(true);
 	});
 });

@@ -37,6 +37,9 @@ const EXCEPTIONS: Exception[] = [
 	},
 ];
 
+const REMEDY =
+	"Use `import type` if only the AppRouter type is needed, move shared code into a package, or add an exception to boundary-guard.ts in its own PR.";
+
 const TOOLING_PACKAGE = "packages/ci";
 const MANIFEST_RE = /^((apps|packages)\/[^/]+)\/package\.json$/;
 const SOURCE_RE = /\.[cm]?[jt]sx?$/;
@@ -180,7 +183,7 @@ export function runBoundaryGuard(deps: BoundaryGuardDeps): BoundaryGuardResult {
 			const rule = to ? brokenRule(from, to) : null;
 			if (rule && !isException(path, imported)) {
 				violations.push(
-					`${path}:${imported.line} imports "${imported.specifier}": ${rule}`,
+					`${path}:${imported.line} imports "${imported.specifier}": ${rule}. ${REMEDY}`,
 				);
 			}
 		}

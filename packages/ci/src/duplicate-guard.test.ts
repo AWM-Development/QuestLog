@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	duplicateDeps,
@@ -79,6 +81,33 @@ describe("runDuplicateGuard", () => {
 		expect(result.ok).toBe(false);
 	});
 
+	const preamble = fn("seed", block("p", 12)).replace("}\n", "");
+
+	it("judges the added run alone when it follows an identical old preamble", () => {
+		const whole = `${preamble}${block("x", 9)}\n}\n`;
+		const result = check(
+			{ "src/a.ts": whole, "src/b.ts": `${preamble}}\n` },
+			{ "src/b.ts": whole },
+		);
+		expect(result.ok).toBe(false);
+		expect(result.duplicates).toEqual([
+			expect.objectContaining({
+				lines: 9,
+				added: { path: "src/b.ts", start: 14, end: 22 },
+				other: { path: "src/a.ts", start: 14, end: 22 },
+			}),
+		]);
+	});
+
+	it("passes an added run under the minimum inside a longer match", () => {
+		const whole = `${preamble}${block("x", 8)}\n}\n`;
+		const result = check(
+			{ "src/a.ts": whole, "src/b.ts": `${preamble}}\n` },
+			{ "src/b.ts": whole },
+		);
+		expect(result.ok).toBe(true);
+	});
+
 	it("fails on a block the PR adds twice", () => {
 		const result = check(
 			{},
@@ -155,9 +184,8 @@ describe("runDuplicateGuard", () => {
 	it.each([
 		"src/db/migrations/0001.ts",
 		"src/__snapshots__/a.ts",
-		"src/a.snapshot.ts",
-		"src/routeTree.gen.ts",
 		"src/types.d.ts",
+		"dist/a.js",
 		"pnpm-lock.yaml",
 		"README.md",
 		"Docs/mockups/a.jsx",
@@ -169,12 +197,33 @@ describe("runDuplicateGuard", () => {
 		expect(result.ok).toBe(true);
 	});
 
-	it("ignores a file marked @generated", () => {
+	it.each([
+		["src/b.ts", `// @generated\n${fn("b", block("x", 9))}`],
+		["src/b.gen.ts", fn("b", block("x", 9))],
+		["src/b.snapshot.ts", fn("b", block("x", 9))],
+		["src/generated/b.ts", fn("b", block("x", 9))],
+	])("does not let %s opt out by calling itself generated", (path, content) => {
 		const result = check(
 			{ "src/a.ts": fn("a", block("x", 9)) },
-			{ "src/b.ts": `// @generated\n${fn("b", block("x", 9))}` },
+			{ [path]: content },
 		);
-		expect(result.ok).toBe(true);
+		expect(result.ok).toBe(false);
+	});
+
+	it("tells the author to share the code", () => {
+		const base = repo.commit({ "src/a.ts": fn("a", block("x", 9)) });
+		repo.commit({ "src/b.ts": fn("b", block("x", 9)) });
+		const cli = spawnSync(
+			resolve(__dirname, "../node_modules/.bin/tsx"),
+			[resolve(__dirname, "duplicate-guard.ts"), base],
+			{
+				encoding: "utf-8",
+				env: { ...process.env, GUARD_REPO_ROOT: repo.dir },
+			},
+		);
+		expect(cli.status).toBe(1);
+		expect(cli.stderr).toContain("src/b.ts:2-10 repeats src/a.ts:2-10");
+		expect(cli.stderr).toContain("Share the code; don't disguise the copy.");
 	});
 
 	it("fails rather than pass when it finds no code to read", () => {

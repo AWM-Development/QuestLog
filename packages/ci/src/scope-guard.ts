@@ -93,13 +93,20 @@ function isStandardWrapupFile(path: string): boolean {
 	);
 }
 
-const BRANCH_TICKET_RE = /(?:^|\/)t-(\d+)(?=-|$)/i;
+const BRANCH_TICKET_RE = /(?:^|\/)t-(\d+[a-z]?)(?=-|$)/i;
+// A part of the branch name that starts like a ticket number.
+const NEAR_TICKET_RE = /(?:^|\/)t[-_]?\d{2,}/i;
+const TYPED_BRANCH_RE = /^(feat|chore|fix)\//;
+const REMEDY = "Stop and tell the orchestrator, or widen the plan on develop.";
+const GATE_STUB_RE = /^Docs\/tickets\/gated\/G-\d+[^/]*\.md$/;
 const TICK_RE = /^(\s*- )\[[ xX]\]/gm;
 
 interface Plan {
 	id: string;
 	path: string;
 	files: string[];
+	/** Why the list couldn't be read. */
+	error?: string;
 }
 
 // Read from the base branch, so a PR can't widen its own scope.
@@ -112,9 +119,13 @@ function findPlan(deps: ScopeGuardDeps): Plan | null {
 	);
 	const plans = [...deps.baseTickets()].flatMap(([path, content]) => {
 		if (!ticketRe.test(path)) return [];
-		const files = parseFilesInScope(content);
 		const own = content.split("\n").includes(`Branch: ${deps.headBranch}`);
-		return files === null ? [] : [{ id, path, files, own }];
+		try {
+			const files = parseFilesInScope(content);
+			return files === null ? [] : [{ id, path, files, own }];
+		} catch (error) {
+			return [{ id, path, files: [], own, error: (error as Error).message }];
+		}
 	});
 	return plans.find((p) => p.own) ?? plans[0] ?? null;
 }
@@ -123,9 +134,16 @@ const unticked = (content: string) => content.replace(TICK_RE, "$1[ ]");
 
 function outOfScope(deps: ScopeGuardDeps, plan: Plan): string[] {
 	const ownFiles = new RegExp(
-		`^Docs/(tickets/(.+/)?${plan.id}-[^/]*|(changelog|implementation-notes)\\.d/${plan.id})\\.md$`,
+		`^Docs/((tickets/(.+/)?${plan.id}-[^/]*|(changelog|implementation-notes)\\.d/${plan.id})\\.md|tickets/cost-reports/${plan.id}\\.usage\\.json)$`,
 	);
-	const changed = deps.allChanges().map((f) => f.path);
+	const changes = deps.allChanges();
+	const changed = changes.map((f) => f.path);
+	// A gate found mid-ticket is filed on the ticket's branch (GATE_SPEC.md).
+	const newGates = new Set(
+		changes
+			.filter((f) => f.status === "added" && GATE_STUB_RE.test(f.path))
+			.map((f) => f.path),
+	);
 	const packageInScope =
 		plan.files.some((f) => /(^|\/)package\.json$/.test(f)) ||
 		changed.some(
@@ -142,6 +160,7 @@ function outOfScope(deps: ScopeGuardDeps, plan: Plan): string[] {
 		(path) =>
 			!inScope(path, plan.files) &&
 			!ownFiles.test(path) &&
+			!newGates.has(path) &&
 			!(path === "pnpm-lock.yaml" && packageInScope) &&
 			!(MILESTONE_DOC_RE.test(path) && isTickOnly(path)),
 	);
@@ -151,6 +170,18 @@ function outOfScope(deps: ScopeGuardDeps, plan: Plan): string[] {
 export function runScopeGuard(deps: ScopeGuardDeps): ScopeGuardResult {
 	const failures: string[] = [];
 	const warnings: string[] = [];
+
+	// Otherwise a mistyped number would leave the branch without its plan.
+	if (
+		TYPED_BRANCH_RE.test(deps.headBranch) &&
+		NEAR_TICKET_RE.test(deps.headBranch) &&
+		!BRANCH_TICKET_RE.test(deps.headBranch)
+	) {
+		failures.push(
+			`Branch "${deps.headBranch}" looks like it names a ticket. Rename it to <type>/<milestone>/t-###-<slug>.`,
+		);
+		return { ok: false, failures, warnings };
+	}
 
 	// Not a ticket-implementation PR (a planning/gate PR) — none of this job's
 	// checks apply. Scope: "for a PR whose diff touches a ticket file... —
@@ -180,12 +211,16 @@ export function runScopeGuard(deps: ScopeGuardDeps): ScopeGuardResult {
 	}
 
 	if (plan !== null) {
-		if (plan.files.length === 0) {
-			failures.push(`${plan.path} has a ## Plan that lists no paths in scope`);
+		if (plan.error) {
+			failures.push(`${plan.path}: ${plan.error} ${REMEDY}`);
+		} else if (plan.files.length === 0) {
+			failures.push(
+				`${plan.path} has a ## Plan that lists no paths in scope. ${REMEDY}`,
+			);
 		} else {
 			for (const path of outOfScope(deps, plan)) {
 				failures.push(
-					`${path} is outside the Files in scope of ${plan.path} on the base branch`,
+					`${path} is outside the Files in scope of ${plan.path} on the base branch. ${REMEDY}`,
 				);
 			}
 		}

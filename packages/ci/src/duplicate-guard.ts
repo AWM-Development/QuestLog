@@ -14,9 +14,10 @@ const MIN_LINES = 9;
 const MIN_TEST_LINES = 12;
 
 const CODE_RE = /\.([cm]?[jt]sx?|sh|css)$/;
+// The generated files here: Drizzle migrations, Vitest snapshots, build output
+// and declarations. Listed by path, so a file can't opt itself out.
 const SKIPPED_RE =
-	/(^|\/)(migrations|__snapshots__|dist|generated)\/|\.snapshot\.|\.gen\.|\.d\.[cm]?ts$|^Docs\//;
-const GENERATED_HEADER_RE = /^.{0,200}@generated/s;
+	/(^|\/)(migrations|__snapshots__|dist)\/|\.d\.[cm]?ts$|^Docs\//;
 const TEST_RE =
 	/\.(test|spec|e2e)\.[cm]?[jt]sx?$|(^|\/)(e2e|__tests__|__fixtures__|test-fixtures)\/|(^|\/)test-(helpers|utils)\.tsx?$/;
 
@@ -63,7 +64,7 @@ interface Place {
 export interface Duplicate {
 	/** Significant lines in the block. */
 	lines: number;
-	/** A copy at least half of whose lines the PR added. */
+	/** A run of lines the PR added. */
 	added: Place;
 	other: Place;
 }
@@ -88,9 +89,10 @@ function isCheckedPath(path: string): boolean {
 
 function significantFiles(files: Map<string, string>): Map<string, Line[]> {
 	return new Map(
-		[...files]
-			.filter(([, content]) => !GENERATED_HEADER_RE.test(content))
-			.map(([path, content]) => [path, significantLines(path, content)]),
+		[...files].map(([path, content]) => [
+			path,
+			significantLines(path, content),
+		]),
 	);
 }
 
@@ -116,6 +118,19 @@ const place = (path: string, block: Line[]): Place => ({
 	start: (block[0] as Line).line,
 	end: (block.at(-1) as Line).line,
 });
+
+/** The [start, end) spans of consecutive lines in `lines` that are in `added`. */
+function addedRuns(lines: Line[], added: Set<number>): [number, number][] {
+	const runs: [number, number][] = [];
+	let start = 0;
+	for (let i = 0; i <= lines.length; i++) {
+		const line = lines[i];
+		if (line && added.has(line.line)) continue;
+		if (i > start) runs.push([start, i]);
+		start = i + 1;
+	}
+	return runs;
+}
 
 const overlaps = (a: Place, b: Place) =>
 	a.path === b.path && a.start <= b.end && b.start <= a.end;
@@ -169,19 +184,23 @@ export function runDuplicateGuard(
 						: MIN_LINES;
 				if (length < minimum) continue;
 
-				const block = lines.slice(i, i + length);
-				const newLines = block.filter((l) => addedHere.has(l.line)).length;
-				if (newLines * 2 < length) continue;
-				// A moved or renamed copy leaves the count as it was.
-				const text = joined(block);
-				const count = occurrences(headTexts, text);
-				if (count < 2 || count <= occurrences(baseTexts, text)) continue;
+				// Each added run is judged by itself: the lines around it may
+				// match too without the PR having written them.
+				const match = lines.slice(i, i + length);
+				for (const [from, to] of addedRuns(match, addedHere)) {
+					if (to - from < minimum) continue;
+					const block = match.slice(from, to);
+					// A moved or renamed copy leaves the count as it was.
+					const text = joined(block);
+					const count = occurrences(headTexts, text);
+					if (count < 2 || count <= occurrences(baseTexts, text)) continue;
 
-				found.push({
-					lines: length,
-					added: place(path, block),
-					other: place(otherPath, other.slice(j, j + length)),
-				});
+					found.push({
+						lines: block.length,
+						added: place(path, block),
+						other: place(otherPath, other.slice(j + from, j + to)),
+					});
+				}
 			}
 		}
 	}
@@ -220,6 +239,9 @@ function printResult(result: DuplicateGuardResult): void {
 		console.error(
 			`❌ ${d.lines} duplicated lines: ${at(d.added)} repeats ${at(d.other)}`,
 		);
+	}
+	if (result.duplicates.length > 0) {
+		console.error("Share the code; don't disguise the copy.");
 	}
 	if (result.filesRead === 0) {
 		console.error("❌ Duplicate guard read no code files.");

@@ -77,6 +77,7 @@ describe("runBoundaryGuard", () => {
 		expect(result.ok).toBe(false);
 		expect(result.violations).toHaveLength(1);
 		expect(result.violations[0]).toContain(`${path}:1`);
+		expect(result.violations[0]).toMatch(/import type.*in its own PR/);
 	});
 
 	it.each([
