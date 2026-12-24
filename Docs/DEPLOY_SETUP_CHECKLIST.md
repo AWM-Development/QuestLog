@@ -58,6 +58,8 @@ Resolved decisions this checklist assumes (see `Docs/DEPLOY_READINESS.md` §2 fo
 - [ ] Confirm the connected app is configured to build via `fly.dev.toml` (which points at `apps/server/Dockerfile` and carries the `release_command` migration step) — Fly's GitHub integration deploys through the app's own `fly.toml`, so as long as `questlog-dev` was created from `fly.dev.toml` (§2 above), this should already be correct; just double-check in the dashboard before relying on it.
 - [ ] Trigger a real merge into `develop` (or Fly's "redeploy" button) once the above is confirmed, and verify it actually builds + runs the migration `release_command`, not just a bare `fly deploy` default.
 
+**If merges stop reaching dev:** automatic deploys were off from 2026-08-09 to 2026-12-24, and reconnecting GitHub on 2026-08-10 did not turn them back on. Signs: `fly releases -a questlog-dev` shows nothing new after a merge, and the dev smoke test fails. In Fly's dashboard, check that deploying on push is on for `develop`, then merge something small: Fly reacts only to new pushes. `/health` shows whether it arrived (§3.2).
+
 ### 3.2 Check which commit is running (T-228)
 
 - [ ] Nothing to set in Fly's dashboard. After the next automatic deploy, run `curl https://questlog-dev.fly.dev/health`: `commit` should be the merged commit's full sha. `"unknown"` means Fly's builder didn't include `.git` in the build, and Fly passes no commit of its own; the alternative is deploying from a GitHub Actions workflow with `fly deploy --build-arg GIT_COMMIT=<sha>`. A manual `fly deploy` reports the checked-out commit even with uncommitted changes, and `"unknown"` from a git worktree unless you pass that build argument.
