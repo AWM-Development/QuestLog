@@ -1,10 +1,10 @@
 # Ticket Spec
 
 **Location:** `Docs/tickets/TICKET_SPEC.md`
-**Last Updated:** 2026-08-06
+**Last Updated:** 2026-12-24
 **Purpose:** The exact, complete format for every ticket file. `.claude/skills/ticket-writer/SKILL.md` produces tickets in this shape; the nightly executor and the reviewer subagent both assume it. See `Docs/tickets/GATE_SPEC.md` for the companion format used by design/strategy gate-stubs, which feed this pipeline via a ticket's `Gated on:` field.
 
-Every ticket lives at `Docs/tickets/T-###-slug.md` (`###` sequential, zero-padded, never reused across `backlog/`, `queue/`, `in-progress/`, `done/`, `blocked/`, `archive/`) and contains exactly these fields, in this order:
+Every ticket lives at `Docs/tickets/T-###-slug.md` (`###` sequential, zero-padded, never reused across `backlog/`, `queue/`, `in-progress/`, `done/`, `blocked/`, `archive/`) and contains exactly these fields, in this order (`## Plan` is added later):
 
 ```markdown
 # T-### — <title>
@@ -36,7 +36,7 @@ Mockup: Docs/mockups/<view>/ | none
 
 Runner: claude-code | devin   # which agent executes the ticket; see field notes
 
-Model: sonnet            # only applies when Runner: claude-code; never opus/fable for execution
+Model: sonnet | haiku    # only applies when Runner: claude-code; see field notes
 
 Scope: <what to build, concretely — buildable in a single ~5-hour session with headroom>
 
@@ -52,6 +52,27 @@ Iteration cap: 3 distinct approaches on any single failure, then Blocked Protoco
 Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_MCP.md,
   Docs/implementation-notes.d/T-###.md written if any non-obvious decision was made,
   Docs/changelog.d/T-###.md written, morning report written.
+
+## Plan   # written by the orchestrator before any implementer starts; omitted until then
+
+**Goal:** <one sentence, in user terms>
+
+**Steps:**
+  1. <step> — <files>
+
+**Reuse map:**
+  - <new piece> → <existing file to copy or call>
+
+**New abstractions allowed:** <named list, new dependencies included> | none
+
+**Files in scope:**
+  - <path>
+
+**Tests:** <what must fail before and pass after>
+
+**Risk:** routine | escalate — <reason>
+
+**Agent:** Sonnet | Haiku
 ```
 
 ## Field notes
@@ -136,7 +157,9 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
 - **Branch** is always cut from `develop`, never `main` — `main` is the deployed branch and is never a ticket's base or target. The ticket's PR merges back into `develop`; `develop` → `main` is a separate, manual release step Alex performs when there's something to deploy. Format: `feat/<milestone-group>/t-###-<slug>` — `<milestone-group>` is the milestone family lowercased (e.g. `m-mcp` for any `M-MCP.*` ticket, dropping the numeric suffix — multiple milestones share one group), and the ticket id is prepended to the slug (e.g. `feat/m-mcp/t-002-write-preview-confirm-audit-plumbing`) so a branch or PR can be traced back to its ticket without opening it. See "Branch naming" below for how this fits with ticket-creation branches.
 - **Mockup** replaces a 🎨 gate. A ticket that names a mockup path is not visually gated — the mockup is the answer. A ticket with `Mockup: none` has no visual component at all (most M-MCP tickets, since the milestone has no UI).
 - **Runner** names which agent executes the ticket: `claude-code` or `devin`. Every ticket drafted before a second runner exists gets `claude-code` — `ticket-writer` defaults to it the same way it defaults `Priority` to `P1`, proposing rather than silently assuming. `Model:` only applies when `Runner: claude-code`; a `Runner: devin` ticket omits `Model:` or marks it N/A, since model selection there is Cognition's concern, not this pipeline's. This field is documented-but-inert until a second runner is actually wired — see `EXECUTOR_ROUTINE.md`'s "Runners" section for what does and doesn't read it yet.
-- **Model: sonnet** is fixed, and only applies when `Runner: claude-code`. Planning and ticket-writing happen on Fable/Opus; execution never does.
+- **Model** only applies when `Runner: claude-code`. Use `sonnet` unless Haiku is allowed: `XS` and `D` tickets, and `S` tickets where the plan names an exact file to copy. If a Haiku agent fails once, reassign to Sonnet instead of retrying. Planning and ticket-writing happen on Opus or Fable; execution never does.
+- **Plan** must be executable by a Sonnet agent that has read nothing but the ticket and what it names (`Docs/AUTOPILOT_MANDATE.md` § 4). Start the reuse map from `Docs/PATTERNS.md`; if you can't fill it in, you haven't looked hard enough, or the work needs a strategy doc (`GATE_SPEC.md`). `Agent:` matches `Model:`; if the plan changes the choice, update `Model:`.
+- **Files in scope** is the hard boundary in a shift: what the implementer may change. `Context files:` is what it reads. Every existing file in scope is also listed in `Context files:`, because the scope guard compares the diff with that list and not with `Files in scope`. New files and the wrap-up files need no `Context files:` entry. An implementer that needs to change anything else stops and tells the orchestrator. Without a plan (an ordinary executor run), `Scope:` and `Out of scope:` set the boundary.
 - **Out of scope** exists because "while I'm here" is the most common way a 5-hour ticket becomes a 12-hour one. Name the adjacent temptations explicitly.
 - **Exit condition** must be checkable without human judgment — a script, a test assertion, a specific query against a specific fixture. "Looks right" is not an exit condition. **If a condition depends on the live behavior of an artifact this same ticket creates but that doesn't exist yet where the check would need to run** (e.g. a GitHub Action's `workflow_dispatch` — only invocable once the workflow file is already on the repo's default branch, not on a feature branch or even post-merge to `develop` — or any other check that needs the artifact live on infrastructure this PR hasn't reached) — mark it explicitly as deferred rather than phrasing it as directly checkable now: name what can be verified pre-merge (local harness, static checks, dry-run logic against a hand-built fixture) and what the executor should document instead (a manual verification plan for Alex, run once the artifact is actually live). This isn't about anticipating every possible platform quirk — it's about not making the executor spend turns empirically rediscovering a structural limitation the ticket-writer could have named up front. `T-116` hit exactly this with `workflow_dispatch`'s default-branch requirement (`Docs/IMPLEMENTATION_NOTES.md` § T-116).
 - **Iteration cap** is per-ticket, not per-checkpoint. Three failed distinct approaches on any single blocking failure triggers `Docs/tickets/BLOCKED_TEMPLATE.md`, not three attempts per test.

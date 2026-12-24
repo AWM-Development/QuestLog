@@ -2,6 +2,8 @@
 
 Gate type: 🧠 strategy
 
+Rank: 3
+
 Milestone ref: M-BUG.8 (`Docs/milestones/MILESTONES_BUGS.md`)
 
 Opened: 2026-10-01 — by Alex/agent during planning, triaging the Ash Keep field report (`Docs/archive/FIELD_REPORT_ASH_KEEP_2026-10.md`)

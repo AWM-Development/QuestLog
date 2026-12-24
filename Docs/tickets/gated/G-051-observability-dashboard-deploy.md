@@ -2,6 +2,8 @@
 
 Gate type: 🧠 strategy
 
+Rank: 2
+
 Milestone ref: M-OBS.10 (`Docs/milestones/MILESTONES_V1_2_MCP.md`)
 
 Opened: 2026-08-23 — by Alex/agent, during `/morning-review` of T-057's PR (#310)

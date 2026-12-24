@@ -29,7 +29,7 @@ Notes §1: `/lineup`'s procedure ran correctly end-to-end under a
 non-Claude agent, including Step 1's dedup classification). Two points in
 this routine assume Claude Code specifically:
 
-- The CRITICAL BRANCH RULES block's `Model: sonnet, always` line. A
+- The CRITICAL BRANCH RULES block's `Model:` line. A
   different runner should follow whatever runner/model its own ticket
   names instead, once `TICKET_SPEC.md`'s `Runner:` field lands (`T-107`)
   — until then, this line only binds a Claude Code run.
@@ -52,7 +52,7 @@ CRITICAL BRANCH RULES — NEVER VIOLATE:
 - Ticket branches are cut from `develop` and PR'd back into `develop`. `develop` → `main` is a separate release step only Alex performs.
 - NEVER merge any branch — not into `develop`, not into `main`. You open a PR against `develop`; you never merge it.
 - The only ref you ever push is the current ticket's feature branch — its nominal `Branch:` name, or your session's harness-assigned branch as Step 2's fallback (or, when resuming per Step 1 case 4, the branch that ticket's prior work actually lives on). Never push `develop`, `main`, or any other existing branch: the git proxy blocks those pushes mechanically, and you must never attempt them regardless.
-- Model: sonnet, always. Never opus/fable for execution.
+- Model: the ticket's `Model:`, sonnet or haiku (`TICKET_SPEC.md`). Never opus/fable for execution.
 
 ## Known sandbox constraint: no real Docker builds
 This sandbox cannot pull images from Docker Hub (blob-layer CDN returns `403 Forbidden` — confirmed repeatedly across T-023/T-024/T-042, see `Docs/IMPLEMENTATION_NOTES.md`). If a ticket's exit condition calls for `docker build`/`docker pull`, do not attempt it — go straight to the established substitute: run the bundled `dist/*.js` output directly under plain `node`, and manually simulate any Dockerfile `COPY` step whose behavior needs confirming. State in the report that the substitute was used and why (citing this note), rather than re-discovering and re-documenting the same restriction from scratch. A real `docker build` outside this sandbox is still the correct final check before an actual deploy — that's `Docs/DEPLOY_SETUP_CHECKLIST.md`'s job, not this routine's.
