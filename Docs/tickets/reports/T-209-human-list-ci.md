@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-autopilot/t-209-human-list-ci
-**Diff:** 14 files changed, about +900/-4 lines
+**Diff:** 14 files changed, about +890/-4 lines
 **Complexity tier:** M (from the ticket)
 **Strategy-gate flag:** no (from the ticket)
 
@@ -26,6 +26,16 @@ Green (`pnpm turbo lint typecheck test --filter=@questlog/ci --force`):
       Tests  209 passed (209)
 
  Tasks:    3 successful, 3 total
+```
+
+The two new test files alone:
+
+```
+ ✓ src/human-list-guard.test.ts (59 tests) 2385ms
+   ✓ CLI against a real git repo > catches a protected file moved elsewhere and a removed tool, then clears on the label  2378ms
+ ✓ src/deny-approval-label.test.ts (49 tests) 2742ms
+ Test Files  2 passed (2)
+      Tests  108 passed (108)
 ```
 
 `pnpm turbo lint typecheck` (all packages): 18 successful. `pnpm build`: 4 successful. `actionlint` on the new workflow: clean. Only `packages/ci` tests were run; no other package's code changed.
