@@ -38,6 +38,10 @@ coverage/
 # interactive confirmation by the harness, which stalls unattended runs (T-062).
 tmp/.active-ticket
 
+# Night-shift state (packages/core/src/usage-capture/shift-limits.ts).
+tmp/shift*
+tmp/handoff/
+
 # Per-ticket executor worktrees (T-069) — see Docs/IMPLEMENTATION_NOTES.md § T-069.
 tmp/worktrees/
 
