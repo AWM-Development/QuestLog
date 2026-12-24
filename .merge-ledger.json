@@ -396,6 +396,12 @@
     "mergedAt": "2026-10-02T14:51:22Z"
   },
   {
+    "ticketId": "T-174",
+    "prNumber": 333,
+    "branch": "feat/m-generate/t-174-generate-encounter-nl-tool",
+    "mergedAt": "2026-12-24T16:28:53Z"
+  },
+  {
     "ticketId": "T-179",
     "prNumber": 316,
     "branch": "feat/m-obs/t-179-unify-ticket-field-parsing",
