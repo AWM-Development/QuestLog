@@ -510,6 +510,85 @@ describe("past the deadline", () => {
 	});
 });
 
+describe("handing over by REST", () => {
+	const api = "gh api";
+	const pulls = "'repos/{owner}/{repo}/pulls'";
+	const create = `${api} ${pulls} -f title='T-1: x (y)' -f head=feat/m/t-1-x -f base=develop`;
+	const allowed = [
+		`${create} -F body=@tmp/handoff/b.md --jq .html_url`,
+		`${create} -F draft=true -f body="$(cat tmp/handoff/b.md)"`,
+		`${api} -X PATCH 'repos/{owner}/{repo}/pulls/7' -F body=@tmp/handoff/b.md`,
+		`${api} --method=PATCH repos/AWM-Development/QuestLog/pulls/7 --field=body=done`,
+		`${api} 'repos/{owner}/{repo}/issues/7/comments' -F body=@tmp/handoff/b.md`,
+		`${api} --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[]'`,
+		`${api} -i 'repos/{owner}/{repo}/pulls/7' -q .head.sha`,
+		`${api} --include rate_limit --silent`,
+	];
+	const denied = [
+		`${api} ${pulls} -f title=x -f head=y -f base=main`,
+		`${api} ${pulls} -f title=x -f head=y`,
+		`${create} -f base=main`,
+		`${create} -F maintainer_can_modify=true`,
+		`${api} -X PUT 'repos/{owner}/{repo}/pulls/7/merge' -f merge_method=squash`,
+		`${api} -X PATCH 'repos/{owner}/{repo}/pulls/7' -f state=closed`,
+		`${api} -X PATCH 'repos/{owner}/{repo}/pulls/7' -f body=x -f base=main`,
+		`${api} 'repos/{owner}/{repo}/pulls/7' -f body=x`,
+		`${api} 'repos/{owner}/{repo}/issues/7/labels' -f 'labels[]=x'`,
+		`${api} -X DELETE 'repos/{owner}/{repo}/issues/7/comments' -f body=x`,
+		`${api} 'repos/other/repo/issues/7/comments' -f body=x`,
+		`${api} 'repos/{owner}/{repo}/issues/7/comments' --input c.json`,
+		`${api} 'repos/{owner}/{repo}/issues/7/comments' -f body=x --hostname example.com`,
+		`${api} graphql -f query=x`,
+		`${api} graphql`,
+		`${api} -iXPUT 'repos/{owner}/{repo}/pulls/7/merge'`,
+		`${api} -XPUT 'repos/{owner}/{repo}/pulls/7/merge'`,
+		`${api} 'repos/{owner}/{repo}/pulls/7/merge' -iX PUT`,
+		`${api} --method=PUT 'repos/{owner}/{repo}/pulls/7/merge'`,
+		`${api} -fbody=x 'repos/{owner}/{repo}/issues/7/labels'`,
+		`${api} -iF labels=x 'repos/{owner}/{repo}/issues/7/labels'`,
+		`${api} --field=ref=x 'repos/{owner}/{repo}/git/refs'`,
+		`${api} --raw-field=ref=x 'repos/{owner}/{repo}/git/refs'`,
+		`${api} --input=c.json 'repos/{owner}/{repo}/pulls/7/merge'`,
+		`${api} 'repos/{owner}/{repo}/git/refs' -f ref=refs/heads/x -f sha=abc`,
+	];
+
+	it("lets the routine's own closing commands run after the deadline", () => {
+		startShift(122);
+		const routine = readFileSync(
+			join(repo, "Docs/tickets/EXECUTOR_ROUTINE.md"),
+			"utf-8",
+		);
+		const commands = [...routine.matchAll(/^```bash\n([\s\S]*?)^```/gm)]
+			.map((block) => block[1] as string)
+			.filter((block) => block.includes("rm tmp/shift.json"))
+			.join("")
+			.replaceAll("<shiftId>", "s1")
+			.trim()
+			.split("\n");
+		expect(commands).toHaveLength(4);
+		for (const command of commands) {
+			expect(bash(command), command).toEqual({ status: 0, stderr: "" });
+		}
+	});
+
+	// Minute 105 to the deadline, the save window, and the hour after it.
+	describe.each([110, 122, 140])("at minute %i", (minute) => {
+		beforeEach(() => startShift(minute));
+
+		it.each(allowed)("allows %s", (command) => {
+			expect(bash(command)).toEqual({ status: 0, stderr: "" });
+		});
+	});
+
+	describe.each([122, 140])("at minute %i", (minute) => {
+		beforeEach(() => startShift(minute));
+
+		it.each(denied)("denies %s", (command) => {
+			expect(bash(command).status).toBe(2);
+		});
+	});
+});
+
 describe("a shift file that can't be read, with nothing pinned", () => {
 	beforeEach(() => writeFileSync(join(root, "tmp/shift.json"), "{"));
 

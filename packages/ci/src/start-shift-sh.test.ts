@@ -1,0 +1,123 @@
+import { spawnSync } from "node:child_process";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const repo = resolve(__dirname, "../../..");
+
+let root: string;
+let home: string;
+
+beforeEach(() => {
+	root = realpathSync(mkdtempSync(join(tmpdir(), "start-shift-")));
+	home = mkdtempSync(join(tmpdir(), "start-shift-home-"));
+	const projects = join(home, ".claude/projects/p");
+	mkdirSync(projects, { recursive: true });
+	writeFileSync(join(projects, "sess.jsonl"), "");
+});
+
+afterEach(() => {
+	rmSync(root, { recursive: true, force: true });
+	rmSync(home, { recursive: true, force: true });
+});
+
+describe("scripts/start-shift.sh", () => {
+	const git = (cwd: string, ...args: string[]) => {
+		const result = spawnSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+			{ cwd, encoding: "utf-8" },
+		);
+		expect(result.status, result.stderr).toBe(0);
+	};
+
+	/** A checkout of an origin whose develop holds the script and a stub preflight. */
+	function checkout(preflight: string) {
+		const origin = join(root, "origin");
+		const clone = join(root, "clone");
+		mkdirSync(join(origin, "scripts"), { recursive: true });
+		mkdirSync(join(origin, "Docs/tickets"), { recursive: true });
+		cpSync(
+			join(repo, "scripts/start-shift.sh"),
+			join(origin, "scripts/start-shift.sh"),
+		);
+		cpSync(
+			join(repo, "Docs/tickets/budget.json"),
+			join(origin, "Docs/tickets/budget.json"),
+		);
+		writeFileSync(join(origin, "scripts/executor-env-preflight.sh"), preflight);
+		cpSync(
+			join(repo, "packages/core/src/usage-capture"),
+			join(origin, "packages/core/src/usage-capture"),
+			{ recursive: true },
+		);
+		writeFileSync(
+			join(origin, "packages/core/package.json"),
+			'{"type":"module"}',
+		);
+		writeFileSync(join(origin, ".gitignore"), "node_modules\ntmp/\n");
+		git(origin, "init", "-q", "-b", "develop");
+		git(origin, "add", "-A");
+		git(origin, "commit", "-qm", "init");
+		git(root, "clone", "-q", origin, clone);
+		symlinkSync(
+			join(repo, "packages/core/node_modules"),
+			join(clone, "packages/core/node_modules"),
+		);
+		return clone;
+	}
+
+	const script = (cwd: string, ...args: string[]) =>
+		spawnSync("bash", ["scripts/start-shift.sh", ...args], {
+			cwd,
+			encoding: "utf-8",
+			env: { ...process.env, HOME: home, CLAUDE_CODE_SESSION_ID: "sess" },
+		});
+
+	it("writes the shift file when the preflight and budget pass", () => {
+		const clone = checkout("echo ENV_OK\n");
+		const result = script(clone);
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+		expect(
+			JSON.parse(readFileSync(join(clone, "tmp/shift.json"), "utf-8")),
+		).toMatchObject({ sessionId: "sess", ticketsStarted: [] });
+	});
+
+	it("writes nothing when the preflight fails", () => {
+		const clone = checkout("echo 'ENV_UNHEALTHY: disk: full'; exit 1\n");
+		const result = script(clone);
+		expect(result.status).toBe(1);
+		expect(result.stdout).toContain("SHIFT_NOT_STARTED");
+		expect(result.stdout).toContain("ENV_UNHEALTHY: disk: full");
+		expect(existsSync(join(clone, "tmp/shift.json"))).toBe(false);
+	});
+
+	it("refuses a checkout whose controls differ from develop", () => {
+		const clone = checkout("echo ENV_OK\n");
+		writeFileSync(join(clone, "Docs/tickets/budget.json"), "{}");
+		const result = script(clone);
+		expect(result.status).toBe(1);
+		expect(result.stdout).toContain("differs from origin/develop");
+		expect(existsSync(join(clone, "tmp/shift.json"))).toBe(false);
+	});
+
+	it("refuses to start from a worktree", () => {
+		const clone = checkout("echo ENV_OK\n");
+		git(clone, "worktree", "add", "-q", "tmp/worktrees/T-1", "-b", "t1");
+		const result = script(join(clone, "tmp/worktrees/T-1"));
+		expect(result.status).toBe(1);
+		expect(result.stdout).toContain("primary checkout");
+		expect(existsSync(join(clone, "tmp/shift.json"))).toBe(false);
+	});
+});

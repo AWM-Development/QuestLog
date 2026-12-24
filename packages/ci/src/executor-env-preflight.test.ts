@@ -96,7 +96,7 @@ describe("scripts/executor-env-preflight.sh", () => {
 
 	afterEach(() => rmSync(fixture, { recursive: true, force: true }));
 
-	// Invoked the way EXECUTOR_ROUTINE.md Step 0 does: `bash scripts/...` from
+	// Invoked the way start-shift.sh does: `bash scripts/...` from
 	// the checkout root, CLAUDE_PROJECT_DIR unset.
 	const run = (env: Record<string, string> = {}) => {
 		const result = spawnSync("bash", ["scripts/executor-env-preflight.sh"], {

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Executor environment preflight (T-192): fail fast and legibly on a bad
-# cloud/scheduled environment BEFORE EXECUTOR_ROUTINE.md Step 1 claims
-# anything. Prints one line — `ENV_OK` (exit 0) or
+# cloud/scheduled environment BEFORE a shift starts
+# (scripts/start-shift.sh). Prints one line — `ENV_OK` (exit 0) or
 # `ENV_UNHEALTHY: <class>: <detail>` (exit 1) — class is one of
 # node_modules | postgres | db_migrations | pgvector | git_remote | disk.
 # Database-side checks reuse db_readiness_issue (scripts/db-readiness.sh),
@@ -60,7 +60,7 @@ pnpm --version >/dev/null 2>&1 || unhealthy node_modules "pnpm is not runnable"
 # (b)-(d) database stack. Remote sandboxes run one native Postgres on :5433
 # (session-db-remote.sh); a local worktree runs its own docker-compose
 # Postgres on a per-worktree port (session-db-local.sh) that only exists once
-# Step 2 has created the worktree — nothing to check from the shared primary
+# a worktree is provisioned — nothing to check from the shared primary
 # checkout, so the DB checks are skipped there rather than false-failing.
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
 	port=5433
@@ -98,7 +98,7 @@ if [ -n "$port" ]; then
 	lowest="$(printf '%s\n%s\n' "$pinned" "$installed" | sort -V | head -1)"
 	[ "$lowest" = "$pinned" ] || unhealthy pgvector "installed ${installed} is older than the ${pinned} pinned in docker-compose.yml"
 else
-	echo "preflight: shared primary checkout, not a worktree — database checks deferred to Step 2's per-worktree bootstrap" >&2
+	echo "preflight: shared primary checkout, not a worktree — database checks deferred to each worktree's own provisioning" >&2
 fi
 
 # (e) git remote
