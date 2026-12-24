@@ -8,8 +8,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Health } from "./wait-for-deploy.js";
 import {
-	type Health,
 	type SmokeRun,
 	type WatchDeps,
 	runCli,
@@ -77,6 +77,13 @@ describe("watchDev", () => {
 		expect(code).toBe(4);
 		expect(text).toContain("unknown");
 		expect(text).not.toContain("healthy");
+		expect(d.dispatchSmoke).not.toHaveBeenCalled();
+	});
+
+	it("does not wait for a commit dev says it does not know", async () => {
+		const d = deps("success", { health: async () => on("unknown") });
+		expect((await watch(d)).code).toBe(4);
+		expect(d.sleep).not.toHaveBeenCalled();
 		expect(d.dispatchSmoke).not.toHaveBeenCalled();
 	});
 

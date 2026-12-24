@@ -1,4 +1,6 @@
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { resolveCommit } from "./build.commit.mjs";
 import { EXTERNAL_PACKAGES } from "./build.externals.mjs";
 
 // See apps/mcp-stdio/scripts/build.mjs for the precedent this mirrors: `tsc`
@@ -15,6 +17,12 @@ import { EXTERNAL_PACKAGES } from "./build.externals.mjs";
 // "Dynamic require of 'fs' is not supported" at run time). It's listed as
 // a real dependency (not dev-only) for exactly this reason. See
 // build.externals.mjs for why the list itself lives in its own module.
+const commit = resolveCommit({
+	buildArg: process.env.GIT_COMMIT,
+	gitDir: fileURLToPath(new URL("../../../.git", import.meta.url)),
+});
+console.log(`Building commit: ${commit || "unknown"}`);
+
 await build({
 	entryPoints: [
 		{ in: "src/main.ts", out: "main" },
@@ -26,5 +34,6 @@ await build({
 	format: "esm",
 	target: "node20",
 	external: EXTERNAL_PACKAGES,
+	define: { "process.env.BUILD_COMMIT": JSON.stringify(commit) },
 	logLevel: "info",
 });

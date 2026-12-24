@@ -129,8 +129,9 @@ export function buildApp({
 	});
 	registerMcpHttpRoutes(app, { db, storage });
 
+	// BUILD_COMMIT is replaced with a literal by scripts/build.mjs.
 	app.get("/health", async () => {
-		return { status: "ok" };
+		return { status: "ok", commit: process.env.BUILD_COMMIT || "unknown" };
 	});
 
 	/**

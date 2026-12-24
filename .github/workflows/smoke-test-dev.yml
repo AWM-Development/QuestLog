@@ -12,7 +12,7 @@ name: Smoke Test (dev)
 # Alex-only connection step is done, `push` alone never fires — workflow_dispatch
 # is also available for an on-demand run against whatever is currently live.
 #
-# The actual checkout/poll/run steps live in the shared smoke-test.yml
+# The actual checkout/wait/run steps live in the shared smoke-test.yml
 # (T-123) — this file only carries the trigger and this environment's
 # inputs/secrets, so `on:` stays visible here without opening that file.
 
@@ -27,6 +27,8 @@ jobs:
     with:
       base-url-env-name: DEV_BASE_URL
       base-url: https://questlog-dev.fly.dev
+      environment-name: dev
+      deploy-branch: develop
       smoke-script: smoke:dev
     secrets:
       DATABASE_URL: ${{ secrets.DEV_DATABASE_URL }}

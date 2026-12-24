@@ -31,6 +31,9 @@ RUN pnpm install --frozen-lockfile
 # ---- build: bundle apps/server into dist/main.js + dist/db/migrate.js -----
 FROM deps AS build
 COPY . .
+# The commit /health reports. Optional: without it the build reads .git, which
+# covers `fly deploy` and any builder that clones the repo (T-228).
+ARG GIT_COMMIT
 RUN pnpm --filter @questlog/server build
 
 # ---- prod-deps: apps/server's production dependencies only, standalone ---
