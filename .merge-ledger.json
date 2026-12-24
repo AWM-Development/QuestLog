@@ -498,6 +498,12 @@
     "mergedAt": "2026-12-24T16:44:23Z"
   },
   {
+    "ticketId": "T-217",
+    "prNumber": 364,
+    "branch": "feat/m-autopilot/t-217-duplicate-and-boundary-checks",
+    "mergedAt": "2026-12-24T20:51:33Z"
+  },
+  {
     "ticketId": "T-218",
     "prNumber": 359,
     "branch": "feat/m-autopilot/t-218-review-and-merge-loop",
