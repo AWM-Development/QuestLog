@@ -12,7 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ### Added — T-209
 
-- **Alex's must-approve list is enforced in CI.** A new `Human List` workflow fails a PR into `develop` that carries a destructive migration, touches auth or secrets, removes or renames an MCP tool, changes the factory's own controls, or ships a P0 ticket, until it has the `alex-approved` label. It prints the matching rule and file. A PreToolUse hook denies agents adding or creating that label.
+- **Alex's must-approve list is enforced in CI.** A new `Human List` workflow fails a PR into `develop` that carries a destructive migration, touches auth or secrets, removes or renames an MCP tool, changes the factory's own controls, or ships a P0 ticket, until it has the `alex-approved` label, added while the PR was at its current commit. It prints the matching rule and file. A PreToolUse hook denies agents adding or creating that label.
 
 ### Added — T-174
 

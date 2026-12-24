@@ -951,4 +951,8 @@ Database checks are skipped when neither `CLAUDE_CODE_REMOTE=true` nor a `tmp/wo
 
 The guard diffs with `--no-renames`, so moving a protected file or an existing migration elsewhere still matches on its old path. MCP tool names are compared across all changed `packages/mcp/src` files together, so moving a tool between files is not a removal.
 
-`deny-approval-label.sh` matches on the whole command, not on parsed argv, but first blanks commit messages, PR titles and bodies, and `cat` heredocs written to a file, so that text quoting a denied command still goes through. Its limits are listed in the script's header.
+`server.ts` and `trpc.ts` are held by the content of their changed lines, not by path, so ordinary route wiring merges on its own.
+
+The label alone does not say which commit Alex saw. The guard takes the latest `labeled` event and treats the head of the first `human-list.yml` run created from then on as approved. GitHub starts no run on a conflicted PR, so a first run more than five minutes after the event is not trusted.
+
+`deny-approval-label.sh` matches on the whole command, not on parsed argv, but first blanks commit messages, PR titles and bodies, `git commit -F -` heredocs and `cat` heredocs written to a file, so that text quoting a denied command still goes through. Its limits are listed in the script's header.

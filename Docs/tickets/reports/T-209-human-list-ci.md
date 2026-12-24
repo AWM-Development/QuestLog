@@ -42,6 +42,18 @@ The two new test files alone:
 
 `pnpm turbo lint typecheck` (all packages): 18 successful. `pnpm build`: 4 successful. `actionlint` on the new workflow: clean. Only `packages/ci` tests were run; no other package's code changed.
 
+After review fixes, red then green (`npx vitest run` in `packages/ci`, with `origin/develop` merged in):
+
+```
+ Test Files  3 failed | 5 passed (8)
+      Tests  40 failed | 217 passed (257)
+
+ Test Files  8 passed (8)
+      Tests  257 passed (257)
+```
+
+Replaying the last 60 first-parent `develop` commits (at 7f213b23), ignoring the P0 rule: 7 held before the fixes, 6 after.
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above.
@@ -59,6 +71,7 @@ One retry: `environment_setup` (macOS bash 3.2 misparses a quoted heredoc inside
 
 ## Anything Alex must decide
 
+- Approving: add the label while the PR is mergeable. After any later push, remove it and add it again.
 - This PR is on its own list, so it needs the `alex-approved` label (which has to be created first) once the new check runs.
 - To make the check block merges, mark "Human-list guard" as required on `develop` in repo settings.
 - "Shift or budget scripts" and "budget config" do not exist yet; the guard matches them by name under `scripts/`, the repo root and `Docs/`.
