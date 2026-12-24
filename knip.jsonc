@@ -37,7 +37,8 @@
 		"packages/ci": {
 			"entry": [
 				"src/{dead-code,gate,human-list,red-check,report,scope}-guard.ts!",
-				"src/{fold-changelog,merge-pr,pick-tickets,watch-dev}.ts!"
+				"src/{fold-changelog,merge-pr,morning-facts,pick-tickets,watch-dev}.ts!",
+				"src/write-shift-record.ts!"
 			]
 		},
 		"packages/core": {

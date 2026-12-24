@@ -14,7 +14,7 @@
 // Limits: shell commands can't be judged reliably. From minute 105 only the
 // obvious writes are denied (commits stay allowed until just past the deadline,
 // so finished work can be saved); after the deadline only a list of reading and
-// handover commands runs. Neither is a sandbox: a script, an interpreter one-liner
+// handover commands, and the shift record's writer, runs. Neither is a sandbox: a script, an interpreter one-liner
 // or an unusual quoting gets past them, and so does anything that launches work
 // without the launch tools below (a forked skill, a new `claude` process).
 
@@ -59,6 +59,7 @@ const SILENT_AGENT_MS = 30 * 60_000;
 /** How long after the deadline finished work may still be committed. */
 const SAVE_MS = 5 * 60_000;
 const REVIEWER = "reviewer";
+const RECORD_SCRIPT = "scripts/shift-record.sh";
 
 /** All that may be written from minute 105. Paths are relative to a checkout; a trailing slash means the whole folder. */
 const WRITABLE_AFTER_WRAP_UP = [
@@ -509,6 +510,11 @@ function allowedAfterDeadline(
 	context: Context,
 ): boolean {
 	const [program = "", ...args] = words;
+	// The shift record's writer, and only the primary checkout's copy, which
+	// `start-shift.sh` has checked against develop.
+	if (program === "bash") {
+		return args[0] === RECORD_SCRIPT && resolve(context.cwd) === context.root;
+	}
 	if (READ_ONLY_PROGRAMS.has(program)) {
 		return !(
 			program === "find" &&
@@ -629,7 +635,9 @@ function shellDenial(
 		if (
 			deadline.past &&
 			words.length &&
-			!allowedAfterDeadline(words, deadline.saving, here)
+			// A variable set in front of bash can change what it runs.
+			((program === "bash" && words.length !== segment.words.length) ||
+				!allowedAfterDeadline(words, deadline.saving, here))
 		) {
 			return `\`${basename(program)}\` is not reading, pushing or handing over`;
 		}

@@ -482,6 +482,7 @@ describe("past the deadline", () => {
 		["Bash", { command: "git log --oneline | head -3" }],
 		["Bash", { command: "gh pr view 1 --json state" }],
 		["Bash", { command: "rm -f tmp/shift.json" }],
+		["Bash", { command: "bash scripts/shift-record.sh --stop 'out of time'" }],
 		[
 			"Bash",
 			{ command: "cat <<'EOF' > Docs/tickets/shift-records/s1.md\nx\nEOF" },
@@ -501,6 +502,13 @@ describe("past the deadline", () => {
 		["Bash", { command: "git checkout -- ." }],
 		["Bash", { command: "rm -rf packages" }],
 		["Bash", { command: "find . -delete" }],
+		["Bash", { command: "bash scripts/other.sh" }],
+		["Bash", { command: "bash -x scripts/shift-record.sh" }],
+		["Bash", { command: "bash tmp/worktrees/shift/scripts/shift-record.sh" }],
+		["Bash", { command: "BASH_ENV=x.sh bash scripts/shift-record.sh" }],
+		["Bash", { command: "cd tmp && bash scripts/shift-record.sh" }],
+		["Bash", { command: "bash scripts/shift-record.sh > a.ts" }],
+		["Bash", { command: "bash scripts/shift-record.sh --stop $(rm a.ts)" }],
 		["Bash", { command: "echo $(rm a.ts)" }],
 		["Monitor", { command: "node server.js" }],
 	])("denies %s %o", (name, input) => {
@@ -552,7 +560,7 @@ describe("handing over by REST", () => {
 			.replaceAll("<shiftId>", "s1")
 			.trim()
 			.split("\n");
-		expect(commands).toHaveLength(4);
+		expect(commands).toHaveLength(5);
 		for (const command of commands) {
 			expect(bash(command), command).toEqual({ status: 0, stderr: "" });
 		}

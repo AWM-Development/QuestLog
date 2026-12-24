@@ -11,12 +11,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	type PickInput,
-	type PullRequest,
 	type TicketDoc,
 	pickTickets,
 	realDeps,
 	runPickTickets,
 } from "./pick-tickets.js";
+import type { PullRequest } from "./pulls.js";
 
 interface TicketOptions {
 	dir?: TicketDoc["dir"];
