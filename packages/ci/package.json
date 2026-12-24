@@ -18,7 +18,8 @@
 		"report-guard": "tsx src/report-guard.ts",
 		"red-check-guard": "tsx src/red-check-guard.ts",
 		"human-list-guard": "tsx src/human-list-guard.ts",
-		"fold-changelog": "tsx src/fold-changelog.ts"
+		"fold-changelog": "tsx src/fold-changelog.ts",
+		"dead-code-guard": "tsx src/dead-code-guard.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^1.9.4",
