@@ -12,7 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ### Added — T-192
 
-- **Cloud executor environment preflight.** New `scripts/executor-env-preflight.sh` checks `node_modules`/`pnpm`, Postgres, every test database's migrations, the pgvector version against the pinned one, git-remote reachability and free disk, printing `ENV_OK` or a single `ENV_UNHEALTHY: <class>: <detail>` line; `EXECUTOR_ROUTINE.md` Step 0 runs it and stops before claiming any ticket on failure. The three `SessionStart` hooks now end with `<script>: completed in <N>s`, and `EXECUTOR_ROUTINE.md` documents the manual caching re-test for re-enabling the paused cloud routine.
+- **Cloud executor environment preflight.** New `scripts/executor-env-preflight.sh` checks `node_modules`/`pnpm`, Postgres, that every test database exists and has at least one applied migration (not that all are applied), the pgvector version against the pinned one, git-remote reachability and free disk, printing `ENV_OK` or a single `ENV_UNHEALTHY: <class>: <detail>` line; `EXECUTOR_ROUTINE.md` Step 0 runs it and stops before claiming any ticket on failure. The three `SessionStart` hooks now end with `<script>: completed in <N>s`, and `EXECUTOR_ROUTINE.md` documents the manual caching re-test for re-enabling the paused cloud routine.
 
 ### Added — T-173
 

@@ -83,3 +83,5 @@ if [ "$current_branch" = "develop" ] && git diff --quiet 2>/dev/null && git diff
   fi
 fi
 # --- develop-ff guard: end ---
+
+hook_exit_ok

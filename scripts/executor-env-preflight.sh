@@ -27,7 +27,8 @@ unhealthy() {
 }
 
 # Runs a command for at most $1 seconds. Stock macOS has no `timeout`, so
-# without it the command is polled and killed here.
+# without it the command is polled here and its whole process group killed, so
+# git's helper processes go too.
 run_bounded() {
 	local limit="$1"
 	shift
@@ -35,11 +36,14 @@ run_bounded() {
 		timeout "$limit" "$@"
 		return
 	fi
+	# Job control gives the background command a process group of its own.
+	set -m
 	"$@" &
 	local pid=$! ticks=$((limit * 10))
+	set +m
 	while kill -0 "$pid" 2>/dev/null; do
 		if [ "$ticks" -le 0 ]; then
-			kill -9 "$pid" 2>/dev/null
+			kill -9 -- "-$pid" 2>/dev/null
 			break
 		fi
 		sleep 0.1
@@ -82,6 +86,9 @@ if [ -n "$port" ]; then
 	# Pin is the image tag in docker-compose.yml (ci.yml carries the same value).
 	pinned="$(grep -oE 'pgvector/pgvector:[0-9]+\.[0-9]+\.[0-9]+' docker-compose.yml | head -1 | cut -d: -f2)"
 	installed="$(preflight_psql_query "$TEST_DB_NAME_DEV" "SELECT default_version FROM pg_available_extensions WHERE name='vector'")"
+	if ! [[ "$pinned" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		unhealthy pgvector "could not read the pinned version from docker-compose.yml"
+	fi
 	if ! [[ "$installed" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 		unhealthy pgvector "could not read installed pgvector version (got '${installed}')"
 	fi

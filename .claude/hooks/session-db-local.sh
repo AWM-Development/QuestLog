@@ -15,13 +15,13 @@ source "$CLAUDE_PROJECT_DIR/scripts/hook-timing.sh"
 hook_timing_install session-db-local.sh
 
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
-  exit 0
+  hook_exit_ok
 fi
 
 # Both tmp/worktrees/<name> and the desktop app's own .claude/worktrees/<name>.
 case "$CLAUDE_PROJECT_DIR" in
   */tmp/worktrees/* | */.claude/worktrees/*) ;;
-  *) exit 0 ;;
+  *) hook_exit_ok ;;
 esac
 
 # Canonical DB name list + the shared "is this database actually ready"
@@ -152,3 +152,5 @@ if [ -n "$failed" ]; then
   echo "session-db-local.sh: PROVISIONING FAILED — ${failed}" >&2
   exit 1
 fi
+
+hook_exit_ok

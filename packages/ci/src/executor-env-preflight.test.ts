@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	copyFileSync,
+	cpSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -11,8 +12,8 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { basename, dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveRepoRoot } from "./guard-utils.js";
 
 const repoRoot = resolveRepoRoot();
@@ -25,7 +26,9 @@ case "$query" in
   *"FROM pg_database"*)
     [[ "$query" == *"'\${STUB_MISSING_DB:-__none__}'"* ]] && exit 0
     echo 1 ;;
-  *"FROM pg_extension"*) echo 1 ;;
+  *"FROM pg_extension"*)
+    [[ "$query" == *"'\${STUB_MISSING_EXT:-__none__}'"* ]] && exit 0
+    echo 1 ;;
   *"__drizzle_migrations"*) echo "\${STUB_MIGRATIONS:-3}" ;;
   *"pg_available_extensions"*) echo "\${STUB_PGVECTOR:-0.8.5}" ;;
 esac
@@ -193,6 +196,38 @@ describe("scripts/executor-env-preflight.sh", () => {
 			expect(code).toBe(1);
 		});
 
+		const isRunning = (pid: number) => {
+			try {
+				process.kill(pid, 0);
+				return true;
+			} catch {
+				return false;
+			}
+		};
+
+		it("leaves no helper process behind a hung git", async () => {
+			const pidFile = join(fixture, "pids");
+			write(
+				join(stubs, "git"),
+				`#!/bin/bash\necho $$ > "${pidFile}"\nsleep 20 &\necho $! >> "${pidFile}"\nwait\n`,
+				0o755,
+			);
+			const { out, code } = runWithoutTimeout({
+				PREFLIGHT_GIT_TIMEOUT_SEC: "1",
+			});
+			const pids = readFileSync(pidFile, "utf8").trim().split("\n").map(Number);
+			try {
+				expect(out).toMatch(/^ENV_UNHEALTHY: git_remote: /);
+				expect(code).toBe(1);
+				expect(pids).toHaveLength(2);
+				await vi.waitFor(() => expect(pids.filter(isRunning)).toEqual([]), {
+					timeout: 2_000,
+				});
+			} finally {
+				for (const pid of pids.filter(isRunning)) process.kill(pid, "SIGKILL");
+			}
+		}, 30_000);
+
 		it("gives up on a hung git after the limit", () => {
 			write(join(stubs, "git"), "#!/bin/bash\nexec sleep 20\n", 0o755);
 			const started = Date.now();
@@ -205,6 +240,72 @@ describe("scripts/executor-env-preflight.sh", () => {
 			expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
 			expect(Date.now() - started).toBeLessThan(10_000);
 		}, 30_000);
+	});
+
+	it("flags a missing extension", () => {
+		const { out, code } = run({ STUB_MISSING_EXT: "pg_trgm" });
+		expect(out).toBe(
+			"ENV_UNHEALTHY: db_migrations: extension pg_trgm missing on database questlog",
+		);
+		expect(code).toBe(1);
+	});
+
+	it("flags a pgvector pin it cannot read", () => {
+		write(
+			join(fixture, "docker-compose.yml"),
+			"image: pgvector/pgvector:pg16\n",
+		);
+		const { out, code } = run();
+		expect(out).toMatch(
+			/^ENV_UNHEALTHY: pgvector: could not read the pinned version/,
+		);
+		expect(code).toBe(1);
+	});
+
+	describe("in a local worktree", () => {
+		// The script picks this branch, and its port, from the checkout's path.
+		const runInWorktree = (env: Record<string, string> = {}) => {
+			const worktree = join(fixture, "tmp/worktrees/demo");
+			for (const entry of [
+				"scripts",
+				"packages",
+				"docker-compose.yml",
+				"node_modules",
+			]) {
+				cpSync(join(fixture, entry), join(worktree, entry), {
+					recursive: true,
+				});
+			}
+			write(join(stubs, "sudo"), "#!/bin/bash\nexit 1\n", 0o755);
+			return run({
+				CLAUDE_CODE_REMOTE: "",
+				CLAUDE_PROJECT_DIR: worktree,
+				...env,
+			});
+		};
+
+		it("checks the worktree's own Postgres port, without sudo", () => {
+			const { out, code } = runInWorktree({ STUB_PG_EXIT: "2" });
+			expect(out).toMatch(
+				/^ENV_UNHEALTHY: postgres: no answer on localhost:\d{4}$/,
+			);
+			expect(out).not.toContain(":5433");
+			expect(code).toBe(1);
+		});
+
+		it("checks the test databases only, not the dev database", () => {
+			expect(runInWorktree({ STUB_MISSING_DB: "questlog" })).toEqual({
+				out: "ENV_OK",
+				code: 0,
+			});
+		});
+
+		it("flags a missing test database", () => {
+			const { out } = runInWorktree({ STUB_MISSING_DB: "questlog_test_mcp" });
+			expect(out).toBe(
+				"ENV_UNHEALTHY: db_migrations: database questlog_test_mcp does not exist",
+			);
+		});
 	});
 
 	it("flags free disk below the floor", () => {
@@ -221,9 +322,18 @@ describe("scripts/executor-env-preflight.sh", () => {
 });
 
 describe("scripts/hook-timing.sh", () => {
+	let dir: string;
+
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), "hook-timing-test-"));
+	});
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	// /bin/bash on purpose: macOS's 3.2 reports 0 to an EXIT trap after several
+	// fatal errors.
 	const hook = (body: string) =>
 		spawnSync(
-			"bash",
+			"/bin/bash",
 			[
 				"-c",
 				`set -euo pipefail; source "${join(repoRoot, "scripts/hook-timing.sh")}"; hook_timing_install demo.sh; ${body}`,
@@ -231,17 +341,71 @@ describe("scripts/hook-timing.sh", () => {
 			{ encoding: "utf8" },
 		);
 
-	it("prints the timing line last on a successful exit, including an early exit 0", () => {
-		const r = hook("echo working; exit 0");
+	it.each([
+		["an early", "echo working; hook_exit_ok; echo unreachable"],
+		["a final", "echo working\nhook_exit_ok"],
+	])("prints the timing line last on %s hook_exit_ok", (_label, body) => {
+		const r = hook(body);
 		expect(r.status).toBe(0);
-		expect(r.stdout.trim().split("\n").pop()).toMatch(
-			/^demo\.sh: completed in [0-9]+s$/,
-		);
+		expect(r.stdout.trim().split("\n")).toEqual([
+			"working",
+			expect.stringMatching(/^demo\.sh: completed in [0-9]+s$/),
+		]);
 	});
 
-	it("prints nothing extra and preserves the code on failure", () => {
-		const r = hook("exit 3");
-		expect(r.status).toBe(3);
+	const expectFailure = (body: string) => {
+		const r = hook(body);
+		expect(r.status).not.toBe(0);
 		expect(r.stdout).not.toMatch(/completed in/);
+		return r;
+	};
+
+	it("fails on an unbound variable", () => {
+		expectFailure('echo "$never_set"; hook_exit_ok');
+	});
+
+	it("fails on a missing sourced file", () => {
+		expectFailure(`source "${join(dir, "absent.sh")}"; hook_exit_ok`);
+	});
+
+	it("fails on a syntax error in a sourced file", () => {
+		const broken = join(dir, "broken.sh");
+		writeFileSync(broken, "if then\n");
+		expectFailure(`source "${broken}"; hook_exit_ok`);
+	});
+
+	it("keeps the code of a failing exit", () => {
+		expect(expectFailure("exit 3").status).toBe(3);
+	});
+
+	it("does not report completion when killed by a signal", () => {
+		expectFailure("kill -TERM $$; sleep 1; hook_exit_ok");
+	});
+
+	it("fails a script that stops without marking success", () => {
+		expectFailure("exit 0");
+	});
+});
+
+describe("SessionStart hooks", () => {
+	const settings = JSON.parse(
+		readFileSync(join(repoRoot, ".claude/settings.json"), "utf8"),
+	) as { hooks: { SessionStart: { hooks: { command: string }[] }[] } };
+	const hooks = settings.hooks.SessionStart.flatMap((entry) => entry.hooks).map(
+		({ command }) => command.replace("$CLAUDE_PROJECT_DIR/", ""),
+	);
+
+	it("lists the hooks this checks", () => {
+		expect(hooks.length).toBeGreaterThanOrEqual(3);
+	});
+
+	it.each(hooks)("%s installs the timing and marks every success", (path) => {
+		const lines = readFileSync(join(repoRoot, path), "utf8")
+			.split("\n")
+			.map((line) => line.trim())
+			.filter((line) => line && !line.startsWith("#"));
+		expect(lines).toContain(`hook_timing_install ${basename(path)}`);
+		expect(lines.filter((line) => /\bexit 0\b/.test(line))).toEqual([]);
+		expect(lines.at(-1)).toBe("hook_exit_ok");
 	});
 });
