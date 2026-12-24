@@ -18,7 +18,7 @@ Green:
 
 ```
  Test Files  20 passed (20)
-      Tests  624 passed (624)
+      Tests  661 passed (661)
 
  Tasks:    22 successful, 22 total      (pnpm turbo lint typecheck build --force)
 ✅ Dead-code guard passed — no new findings (75 in knip-baseline.json).
@@ -54,7 +54,7 @@ Pending: reviewed on the PR
 
 ## Efficiency notes
 
-Waited for T-136 (PR 362) to merge. 1 retry: `genuine_bug_caught_by_test` (a number-mismatch case showed the ticket filter sat where no test reached it). Usage and cost capture skipped.
+Waited for T-136 (PR 362) to merge. 1 retry: `genuine_bug_caught_by_test` (a number-mismatch case showed the ticket filter sat where no test reached it). After review, 36 new cases failed before the fixes. Usage and cost capture skipped.
 
 ## Anything Alex must decide
 
