@@ -539,6 +539,25 @@ describe("handing over by REST", () => {
 		`${api} 'repos/{owner}/{repo}/git/refs' -f ref=refs/heads/x -f sha=abc`,
 	];
 
+	it("lets the routine's own closing commands run after the deadline", () => {
+		startShift(122);
+		const routine = readFileSync(
+			join(repo, "Docs/tickets/EXECUTOR_ROUTINE.md"),
+			"utf-8",
+		);
+		const commands = [...routine.matchAll(/^```bash\n([\s\S]*?)^```/gm)]
+			.map((block) => block[1] as string)
+			.filter((block) => block.includes("rm tmp/shift.json"))
+			.join("")
+			.replaceAll("<shiftId>", "s1")
+			.trim()
+			.split("\n");
+		expect(commands).toHaveLength(4);
+		for (const command of commands) {
+			expect(bash(command), command).toEqual({ status: 0, stderr: "" });
+		}
+	});
+
 	// Minute 105 to the deadline, the save window, and the hour after it.
 	describe.each([110, 122, 140])("at minute %i", (minute) => {
 		beforeEach(() => startShift(minute));

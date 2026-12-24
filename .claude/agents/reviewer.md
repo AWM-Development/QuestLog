@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Fresh-context reviewer. Before a PR exists (executor Step 5), returns a verdict on a ticket's diff. Given a PR number, posts findings, re-checks fixes and merges through scripts/merge-pr.sh. Invoke with the ticket file path and the diff, branch or PR number.
+description: Fresh-context reviewer. Before a PR exists, returns a verdict on a ticket's diff. Given a PR number, posts findings, re-checks fixes and merges through scripts/merge-pr.sh. Invoke with the ticket file path and the diff, branch or PR number.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
@@ -41,6 +41,6 @@ Only with a PR number, and only after `PASS` or `PASS-WITH-NOTES`. Pass the full
 git fetch origin develop && git show origin/develop:scripts/merge-pr.sh | bash -s -- <n> <reviewed-sha>
 ```
 
-Exit 0 is merged. Exit 1 is refused: report the reasons, and don't merge any other way. Exit 2 is an error. Exit 3 means CI is still running: run it again later.
+Exit 0 is merged. Exit 1 is refused: report the reasons, and don't merge any other way. If the only reason is that merging is off (a trial), comment `Ready to merge: <reviewed-sha>` on the PR. Exit 2 is an error. Exit 3 means CI is still running: run it again later.
 
 After a merge, run `scripts/watch-dev.sh <merge-sha>` in the background; it can take 20 minutes. Exit 0 is healthy. On exit 1, follow the revert steps it prints, then tell the orchestrator so the revert gets its own reviewer and a bug ticket. On exit 4 (unknown) or 2, report what it said; never call dev healthy.

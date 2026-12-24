@@ -39,7 +39,7 @@ The live process for getting work done. A nightly executor picks tickets off a q
 
 - **tickets/TICKET_SPEC.md** — The exact ticket file format, field-by-field (including `Priority: P0|P1|P2`), plus the branch-naming scheme (`tickets/<milestone-slug>` for ticket-drafting sessions, `feat/<milestone-group>/t-###-<slug>` for implementation) and the full lifecycle (`backlog/` → `queue/` → `in-progress/` → `done/`/`blocked/`).
 - **tickets/GATE_SPEC.md** — The gate-stub format for a 🎨/🧠 decision blocking pipeline work, resolved exclusively by `/ungate`.
-- **tickets/EXECUTOR_ROUTINE.md** — The procedure the nightly scheduled agent follows, version-controlled here so changes are diffable. The scheduler's own prompt is a two-line pointer that reads this file fresh on every run, so this is the live routine, not a mirror of one — editing it here is what changes the nightly loop. If you're asking "what does the overnight agent actually do," this is the literal answer, step by step.
+- **tickets/EXECUTOR_ROUTINE.md** — The night shift's loop, version-controlled here so changes are diffable. The scheduler's own prompt is a two-line pointer that reads this file fresh on every run, so this is the live routine, not a mirror of one — editing it here is what changes the nightly loop. If you're asking "what does the overnight agent actually do," this is the literal answer, step by step.
 - **tickets/COMMANDS.md** — Quick-read index of every pipeline slash command (`/executor`, `/promote`, `/promote-execute`, `/lineup`, `/ungate`, etc.) with args and a one-line summary each. Run `/command-help` for the same list from inside a session.
 - **tickets/LINEUP_SAMPLE.md** — A worked example of `/lineup`'s report with mock tickets/PRs, for reviewing the output format without running the command.
 - **tickets/BLOCKED_TEMPLATE.md** / **tickets/REPORT_TEMPLATE.md** — The two possible session outputs: a blocked report (iteration cap hit, needs Alex's input) or a shipped morning report (PR description).
@@ -66,7 +66,7 @@ The live process for getting work done. A nightly executor picks tickets off a q
 ## How to Use These Docs
 
 ### Ticket work (the normal case)
-Tickets are self-contained by design — a ticket's `Context files:` field is its entire reading list besides `CLAUDE.md` and `.claude/rules/*.md`. If you're executing a ticket, follow `tickets/EXECUTOR_ROUTINE.md`; you generally don't need to browse this README at all.
+Tickets are self-contained by design — a ticket's `Context files:` field is its entire reading list besides `CLAUDE.md` and `.claude/rules/*.md`. If you're executing a ticket, follow `.claude/agents/implementer.md`; you generally don't need to browse this README at all.
 
 ### Writing new tickets
 Use `.claude/skills/ticket-writer/SKILL.md` to extract a slice of `Docs/milestones/MILESTONES_V1_MCP.md` into ticket files under `tickets/queue/` (or `tickets/backlog/` if it depends on an unmerged prerequisite). Resolve any 🧠 gates and generate any needed mockups *before* the ticket is written — the ticket should need no further human input to execute.
@@ -83,7 +83,7 @@ Use `.claude/skills/ticket-writer/SKILL.md` to extract a slice of `Docs/mileston
 ### Updating Docs
 - **PRD.md**: Update when the implementation deviates from spec or when you make explicit product decisions.
 - **DESIGN_SYSTEM.md**: Update when new components are designed or existing ones change. This is the living visual reference.
-- **Docs/milestones/MILESTONES_V1_MCP.md**: Check off completed tasks (ticket work does this automatically per `EXECUTOR_ROUTINE.md` Step 7).
+- **Docs/milestones/MILESTONES_V1_MCP.md**: Check off completed tasks (ticket work does this: `AGENTS.md` § "Wrap-up files").
 - **implementation-notes.d/**: Add a file whenever you make a non-obvious technical decision.
 - **changelog.d/**: Add a file for anything that ships. `CHANGELOG.md` itself changes only at release.
 - **DEVELOPMENT_GUIDE.md**: Rarely changes. Update only if tooling or foundational patterns shift.

@@ -57,4 +57,4 @@
 
 ---
 
-<!-- Code review: for ticket-pipeline PRs this is the `reviewer` subagent's verdict (see Docs/tickets/EXECUTOR_ROUTINE.md Step 5); for interactive work, run the /code-review skill before marking ready. -->
+<!-- Code review: for ticket-pipeline PRs this is the `reviewer` agent's verdict (see REVIEW.md); for interactive work, run the /code-review skill before marking ready. -->
