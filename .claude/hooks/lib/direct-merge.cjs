@@ -134,8 +134,9 @@ function git(dir, ...args) {
 }
 
 /** Drops git's global options, following -C. */
-function gitCommand(args, dir) {
+function gitCommand(args, from) {
 	let i = 0;
+	let dir = from;
 	while (args[i]?.startsWith("-")) {
 		if (args[i] === "-C") dir = moveTo(dir, args[i + 1]);
 		i += /^(-C|-c|--git-dir|--work-tree|--namespace)$/.test(args[i]) ? 2 : 1;
@@ -248,7 +249,10 @@ function writes(tool, args) {
 function deniedRequest(tool, args, stdin) {
 	const text = [...args, ...stdin].join("\n");
 	if (MUTATION.test(text)) return true;
-	if (/\bcreateCommitOnBranch\b/.test(text) && /\b(develop|main)\b/.test(text)) {
+	if (
+		/\bcreateCommitOnBranch\b/.test(text) &&
+		/\b(develop|main)\b/.test(text)
+	) {
 		return true;
 	}
 	if (!writes(tool, args)) return false;
@@ -334,8 +338,7 @@ try {
 	} else denied = tool.startsWith("mcp__") && deniedTool(tool, input, cwd);
 } catch {
 	// Not a payload this reads: deny only what plainly merges.
-	denied = /gh pr merge|mergePullRequest|git push[^\n"]*\b(main|develop)\b/.test(
-		raw,
-	);
+	denied =
+		/gh pr merge|mergePullRequest|git push[^\n"]*\b(main|develop)\b/.test(raw);
 }
 process.exit(denied ? 1 : 0);
