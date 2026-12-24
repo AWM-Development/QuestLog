@@ -1,0 +1,124 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+	type Health,
+	type SmokeRun,
+	type WatchDeps,
+	watchDev,
+} from "./watch-dev.js";
+
+const SHA = "a".repeat(40);
+const OLD = "b".repeat(40);
+
+const smoke = (
+	id: number,
+	conclusion: string | null,
+	event = "push",
+): SmokeRun => ({
+	id,
+	event,
+	status: conclusion === null ? "in_progress" : "completed",
+	conclusion,
+});
+
+const on = (commit?: string): Health => ({ status: "ok", commit });
+
+/** Dev that reports commits, with a dispatched run that ends in `conclusion`. */
+function deps(conclusion: string, overrides: Partial<WatchDeps> = {}) {
+	const runs: SmokeRun[] = [smoke(1, "success")];
+	return {
+		health: vi.fn(async (): Promise<Health | null> => on(SHA)),
+		pushRuns: vi.fn(() => runs),
+		developRuns: vi.fn(() => runs),
+		dispatchSmoke: vi.fn(() => {
+			runs.push(smoke(2, conclusion, "workflow_dispatch"));
+		}),
+		sleep: vi.fn(async () => {}),
+		...overrides,
+	};
+}
+
+async function watch(d: WatchDeps) {
+	const result = await watchDev(SHA, d, { attempts: 3, intervalMs: 1 });
+	return { code: result.code, text: result.messages.join("\n") };
+}
+
+describe("watchDev", () => {
+	it("is healthy when a smoke run started on the new commit passes", async () => {
+		const d = deps("success");
+		const { code, text } = await watch(d);
+		expect(code).toBe(0);
+		expect(text).toContain("healthy");
+		expect(d.dispatchSmoke).toHaveBeenCalledOnce();
+	});
+
+	it("waits for dev to move to the commit before starting the smoke test", async () => {
+		const health = vi
+			.fn(async (): Promise<Health | null> => on(SHA))
+			.mockResolvedValueOnce(on(OLD))
+			.mockResolvedValueOnce(null);
+		expect((await watch(deps("success", { health }))).code).toBe(0);
+	});
+
+	it("is unknown when dev does not say what it runs, even with a green run", async () => {
+		const d = deps("success", { health: async () => on() });
+		const { code, text } = await watch(d);
+		expect(code).toBe(4);
+		expect(text).toContain("unknown");
+		expect(text).not.toContain("healthy");
+		expect(d.dispatchSmoke).not.toHaveBeenCalled();
+	});
+
+	it("is unknown when dev stays on another commit", async () => {
+		const { code } = await watch(
+			deps("success", { health: async () => on(OLD) }),
+		);
+		expect(code).toBe(4);
+	});
+
+	it("is unknown when dev moves on while the smoke test runs", async () => {
+		const health = vi
+			.fn(async (): Promise<Health | null> => on(OLD))
+			.mockResolvedValueOnce(on(SHA));
+		expect((await watch(deps("success", { health }))).code).toBe(4);
+	});
+
+	it("does not take an earlier run for the one it started", async () => {
+		const d = deps("success", { dispatchSmoke: vi.fn() });
+		const { code } = await watch(d);
+		expect(code).toBe(4);
+	});
+
+	it.each(["cancelled", "skipped"])(
+		"is unknown when the smoke run ends %s",
+		async (conclusion) => {
+			expect((await watch(deps(conclusion))).code).toBe(4);
+		},
+	);
+
+	it("prints revert steps that go through a PR when the smoke test fails", async () => {
+		const { code, text } = await watch(deps("failure"));
+		expect(code).toBe(1);
+		expect(text).toContain(`git revert --no-edit ${SHA}`);
+		expect(text).toContain("base=develop");
+		expect(text).not.toMatch(/push origin (HEAD:)?(refs\/heads\/)?develop/);
+	});
+
+	it("reports a failed push run even when dev's commit is unconfirmed", async () => {
+		const d = deps("success", {
+			health: async () => on(),
+			pushRuns: () => [smoke(1, "failure")],
+		});
+		const { code, text } = await watch(d);
+		expect(code).toBe(1);
+		expect(text).toContain("could not be confirmed");
+		expect(text).toContain("git revert");
+	});
+
+	it("is unknown when there is no smoke run at all", async () => {
+		const d = deps("success", {
+			health: async () => null,
+			pushRuns: () => [],
+		});
+		expect((await watch(d)).code).toBe(4);
+	});
+});

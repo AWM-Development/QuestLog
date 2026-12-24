@@ -152,6 +152,8 @@ const FACTORY_PATHS: RegExp[] = [
 	// These change what git shows of a PR.
 	/(^|\/)\.git(attributes|modules)$/,
 	/^scripts\/(ci-|.*(shift|budget))/,
+	/^scripts\/(merge-pr|watch-dev)\.sh$/,
+	/^Docs\/tickets\/budget\.json$/,
 	/^scripts\/(db-readiness|test-db-names|hook-timing)\.sh$/,
 	/^turbo\.json$/,
 	/^(Docs\/)?[^/]*budget[^/]*\.(json|ya?ml|toml|md)$/i,
@@ -405,7 +407,7 @@ function env(name: string): string {
 }
 
 /** Every item of a paginated GitHub API list, via `--jq` as one JSON value per line. */
-function ghList<T>(endpoint: string, jq: string): T[] {
+export function ghList<T>(endpoint: string, jq: string): T[] {
 	return execFileSync("gh", ["api", "--paginate", endpoint, "--jq", jq], {
 		encoding: "utf-8",
 		maxBuffer: 64 * 1024 * 1024,
