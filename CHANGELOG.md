@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added — T-216
+
+- **`Docs/PATTERNS.md`: what to copy for each kind of change.** A short lookup from "I need to…" to the file to copy, plus a "Known drift" list of competing patterns, linked from the pointer map in `AGENTS.md`.
+
 ### Added — T-193
 
 - **Shift budget guard.** `pnpm --filter @questlog/core budget-check` says whether a shift may start or continue, from the trial, holiday and normal caps in `Docs/tickets/budget.json`. It counts spend across the orchestrator and its subagents since the shift started, and stops on anything it cannot read or price. Opus 5.6, Sonnet 5.6, Sonnet 5 and Haiku 5.5 have prices; a shift that used any other model is stopped. Usage artifacts now record `captured_at` and, inside a shift, `shift_id`.
