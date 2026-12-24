@@ -54,6 +54,14 @@ After review fixes, red then green (`npx vitest run` in `packages/ci`, with `ori
 
 Replaying the last 60 first-parent `develop` commits (at 7f213b23), ignoring the P0 rule: 7 held before the fixes, 6 after.
 
+After the approval-run fix, red then green:
+
+```
+      Tests  13 failed | 270 passed (283)
+
+      Tests  283 passed (283)
+```
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above.
@@ -71,7 +79,7 @@ One retry: `environment_setup` (macOS bash 3.2 misparses a quoted heredoc inside
 
 ## Anything Alex must decide
 
-- Approving: add the label while the PR is mergeable. After any later push, remove it and add it again.
+- Approving: add the label while the PR has no conflicts. After any later push, remove it and add it again.
 - This PR is on its own list, so it needs the `alex-approved` label (which has to be created first) once the new check runs.
 - To make the check block merges, mark "Human-list guard" as required on `develop` in repo settings.
 - "Shift or budget scripts" and "budget config" do not exist yet; the guard matches them by name under `scripts/`, the repo root and `Docs/`.

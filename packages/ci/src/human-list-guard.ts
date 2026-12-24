@@ -12,11 +12,6 @@ import {
 
 export const APPROVAL_LABEL = "alex-approved";
 
-// A labeled event starts its run within seconds. A later first run means the
-// label started none (GitHub skips them on a conflicted PR), so which commit
-// was approved is unknown.
-const APPROVAL_RUN_WINDOW_MS = 5 * 60 * 1000;
-
 export type HumanListRule =
 	| "migrations"
 	| "auth-and-secrets"
@@ -38,8 +33,8 @@ export interface ApprovalEvidence {
 		created_at: string;
 		label?: { name: string };
 	}[];
-	/** This PR's human-list.yml pull_request runs. */
-	runs: { head_sha: string; created_at: string }[];
+	/** human-list.yml pull_request runs on this PR's head branch. */
+	runs: { head_sha: string; created_at: string; display_title: string }[];
 }
 
 export interface HumanListDeps {
@@ -53,6 +48,7 @@ export interface HumanListDeps {
 	/** The added and removed lines of a changed file. */
 	changedLines: (path: string) => string[];
 	headSha: string;
+	prNumber: string;
 	/** Throws if the API can't answer. */
 	approvalEvidence: () => ApprovalEvidence;
 	/** Hook for T-211: breaking changes its MCP contract test finds. */
@@ -272,36 +268,49 @@ function p0Matches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 	});
 }
 
-/** Null if the label was added while the PR was at headSha, else why not. */
+/**
+ * Null if the label was added while the PR was at headSha, else why not. The
+ * approved commit comes only from the run the label itself started, known by
+ * human-list.yml's run-name: a conflicted PR, a skip-ci head or a deleted run
+ * leaves none, and a later push's run must not stand in for it.
+ */
 export function decideApproval(
 	headSha: string,
+	prNumber: string,
 	{ labelEvents, runs }: ApprovalEvidence,
 ): string | null {
 	const redo =
-		"Remove the label and add it again to approve the current commit.";
-	const labeledAt = Math.max(
-		...labelEvents
-			.filter((e) => e.event === "labeled" && e.label?.name === APPROVAL_LABEL)
-			.map((e) => Date.parse(e.created_at)),
-	);
-	if (!Number.isFinite(labeledAt)) {
-		return `No event shows when the label was added. ${redo}`;
+		"Alex: remove the label and add it again once the PR has no conflicts.";
+	// The API lists events oldest first, and the sort keeps that order on ties.
+	const latest = labelEvents
+		.filter(
+			(e) =>
+				(e.event === "labeled" || e.event === "unlabeled") &&
+				e.label?.name === APPROVAL_LABEL,
+		)
+		.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+		.at(-1);
+	if (latest?.event !== "labeled") {
+		return `The events don't show the label as added. ${redo}`;
 	}
-	const [first] = runs
-		.map((r) => ({ sha: r.head_sha, at: Date.parse(r.created_at) }))
-		.filter((r) => r.at >= labeledAt)
-		.sort((a, b) => a.at - b.at);
-	if (!first || first.at - labeledAt > APPROVAL_RUN_WINDOW_MS) {
-		return `No run started when the label was added. ${redo}`;
-	}
-	return first.sha === headSha
+	const title = `human-list labeled ${APPROVAL_LABEL} #${prNumber}`;
+	const run = runs
+		.filter(
+			(r) =>
+				r.display_title === title &&
+				Date.parse(r.created_at) >= Date.parse(latest.created_at),
+		)
+		.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+		.at(-1);
+	if (!run) return `Adding the label started no run. ${redo}`;
+	return run.head_sha === headSha
 		? null
-		: `The label approved ${first.sha}, but the PR is now at ${headSha}. ${redo}`;
+		: `The label approved ${run.head_sha}, but the PR is now at ${headSha}. ${redo}`;
 }
 
 function approvalProblem(deps: HumanListDeps): string | null {
 	try {
-		return decideApproval(deps.headSha, deps.approvalEvidence());
+		return decideApproval(deps.headSha, deps.prNumber, deps.approvalEvidence());
 	} catch (error) {
 		return `Could not check which commit was approved: ${(error as Error).message}`;
 	}
@@ -409,6 +418,7 @@ function realDeps(
 				.filter((l) => /^[+-](?!\+\+ |-- )/.test(l))
 				.map((l) => l.slice(1)),
 		headSha: process.env.HEAD_SHA ?? "",
+		prNumber: process.env.PR_NUMBER ?? "",
 		approvalEvidence: fetchApprovalEvidence,
 		mcpContractBreakingChanges: () => [],
 	};

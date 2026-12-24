@@ -1,4 +1,6 @@
 name: Human List
+# The guard finds the run that adding the label started by this exact title.
+run-name: "human-list ${{ github.event.action }} ${{ github.event.label.name }} #${{ github.event.pull_request.number }}"
 
 # Separate from ci.yml so that adding the label re-runs only this check.
 on:
