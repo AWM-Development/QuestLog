@@ -19,6 +19,7 @@ import {
 	it,
 } from "vitest";
 import { buildApp } from "../server.js";
+import { authenticateTrpcRequests } from "../test-helpers.js";
 
 const { db, close } = createTestDb();
 const storage = createMemoryStorage();
@@ -34,6 +35,7 @@ const observabilityDb = drizzle(observabilityClient, {
 const app = buildApp({ db, storage, observabilityDb });
 
 beforeAll(async () => {
+	await authenticateTrpcRequests(app, db);
 	await app.ready();
 });
 
@@ -51,7 +53,26 @@ afterEach(async () => {
 	await truncateAllTables(observabilityClient);
 });
 
+// What the Log page sends: one batch with a comment.list per entry, in one path.
+const LONG_BATCH_URL = `/trpc/${Array(100).fill("comment.list").join(",")}?batch=1&input=${encodeURIComponent(
+	JSON.stringify(
+		Object.fromEntries(
+			Array.from({ length: 100 }, (_, i) => [
+				i,
+				{ json: { ticketId: `T-${i}` } },
+			]),
+		),
+	),
+)}`;
+
 describe("comment router", () => {
+	it("serves a batch of 100 comment.list calls", async () => {
+		const response = await app.inject({ method: "GET", url: LONG_BATCH_URL });
+
+		expect(response.statusCode).toBe(200);
+		expect(response.json()).toHaveLength(100);
+	});
+
 	describe("comment.list", () => {
 		it("returns an empty array, not an error, for a ticketId with no comments", async () => {
 			const response = await app.inject({

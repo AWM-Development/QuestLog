@@ -99,7 +99,11 @@ export function buildApp({
 	const accessPassphrase =
 		accessPassphraseOption ?? process.env.MCP_ACCESS_PASSPHRASE;
 	// trustProxy: see IMPLEMENTATION_NOTES.md § T-034 for why this is required.
-	const app = Fastify({ trustProxy: true });
+	// maxParamLength: tRPC batches put every procedure name in one path param; the 100-char default 404s them.
+	const app = Fastify({
+		trustProxy: true,
+		routerOptions: { maxParamLength: 5000 },
+	});
 
 	app.register(cors, {
 		origin: process.env.CORS_ORIGIN || true,
@@ -308,12 +312,19 @@ export function buildApp({
 		},
 	);
 
-	app.register(fastifyTRPCPlugin, {
-		prefix: "/trpc",
-		trpcOptions: {
-			router: appRouter,
-			createContext: createContextFactory(db, storage, observabilityDb),
-		} satisfies FastifyTRPCPluginOptions<AppRouter>["trpcOptions"],
+	// Own scope, so the hook applies to every /trpc route and nothing else.
+	app.register(async (scope) => {
+		scope.addHook("preHandler", (request, reply) =>
+			requireBearerToken(db, request, reply),
+		);
+
+		scope.register(fastifyTRPCPlugin, {
+			prefix: "/trpc",
+			trpcOptions: {
+				router: appRouter,
+				createContext: createContextFactory(db, storage, observabilityDb),
+			} satisfies FastifyTRPCPluginOptions<AppRouter>["trpcOptions"],
+		});
 	});
 
 	// Drain pending import queue on server startup (fire-and-forget)

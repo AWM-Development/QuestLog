@@ -2,7 +2,15 @@
 
 **Purpose:** Non-obvious decisions and gotchas that aren't derivable from reading the code. Excerpted into ticket bodies as needed (`ticket-writer`'s `## Relevant background` step, T-085) — not read wholesale by the ticket-execution pipeline. Read in full only for audit/maintenance sessions (`/archive-implementation-notes`, `/drift-audit`, `/ungate`). Add an entry when you make a non-obvious decision. Retired entries: `Docs/IMPLEMENTATION_NOTES_ARCHIVE.md`. **Pending restructure:** `G-040` resolved to split this file into `Docs/implementation-notes/` topic files — tracked as `T-180`; this note and file layout are transitional until that ticket merges.
 
-**Last Updated:** 2026-08-22
+**Last Updated:** 2026-08-23
+
+## T-058 — Observability dashboard Log view: client-side join, no server type re-declaration, `.log-notes` sourced from Efficiency notes (2026-08-23)
+
+**`observability.feed` (report rows) and `observability.trends` (run rows) are joined client-side by `ticketId` in `LogPage.tsx`, and each report's `content` markdown is parsed client-side (`features/log/utils/parseReport.ts`), rather than extending either endpoint.** Neither `ticket_reports` nor `ticket_runs` carries a ticket's title/summary/tier/cost in one row — title/summary/tier live only in the report's raw markdown (`REPORT_TEMPLATE.md`/`BLOCKED_TEMPLATE.md`), cost/tokens/tier only on `ticket_runs`. Changing M-OBS.4's endpoint shape was explicitly out of this ticket's scope, so the Log route fetches both existing queries (the same `observability.trends` query `TrendsPage` already uses) and reconciles them in the browser instead.
+
+**`LogReport`'s `reportType`/`reviewerVerdict` fields are type-only imports of `packages/observability/src/ingest.ts`'s `ReportType`/`ReviewerVerdict`, not a second hand-written literal union** (`features/log/utils/types.ts`) — `@questlog/observability` added as a `devDependency` of `apps/observability-dashboard`, same `import type` pattern `lib/trpc.ts` already uses for `AppRouter` from `@questlog/server` (erased at build time, so no server-only code — DB clients, `dotenv`, etc. — actually reaches the client bundle). Found on review: an initial pass had re-declared `"shipped" | "blocked" | "wont_fix"` and `"PASS" | "PASS-WITH-NOTES" | "FAIL"` inline, the same failure shape as `T-057a`'s hardcoded tier-taxonomy bug (a literal union duplicated instead of imported, silently able to drift from the value the owning package actually emits).
+
+**The mockup's always-visible `.log-notes` italic aside (`log.html`) is the Efficiency notes section's prose, with the `**Retry log:**` line and everything after it stripped** — `parseReport.ts`'s `efficiencyNotesSummary`. The full Efficiency notes text (prose + retry log) stays available in the expanded `sections` list separately; `.log-notes` is only the short self-report sentence REPORT_TEMPLATE.md/BLOCKED_TEMPLATE.md's own "Efficiency notes" instructions describe ("why this run ran long or stayed tight, in your own words"), matching the mockup's fixture text for this field closely enough (e.g. T-044's "Straightforward extraction — the PT files were already well-organized...") that no other section is a plausible source. Not fully certain this is what Alex intended when the mockup was drawn — worth a glance if the rendered aside ever looks wrong against a real report.
 
 ## G-040 — Documentation-corpus restructure: topic split, header correction (2026-08-23)
 
@@ -901,3 +909,15 @@ A content-heavy entity's sub-parts (e.g. a dungeon's rooms) become ordinary `ent
 Both FKs are `ON DELETE no action`, not cascade: the manual path is create/list/get only, so nothing deletes encounters yet. Edit/delete is ticketed as `T-191`, which deletes members explicitly inside a transaction rather than adding `ON DELETE CASCADE` (no migration needed). Hard-deleting an `entity` referenced by a saved encounter would fail on `encounter_members.entity_id`, but entities are soft-archived only (`G-006`), so that path doesn't exist. Until then `TABLES_IN_DELETE_ORDER`/`deleteCampaignTree` must clear members before encounters and before entities.
 
 `SaveEncounterInput` caps `count` at 1000 and `members` at 100 entries — arbitrary guardrails (a count beyond int4 would otherwise surface as a raw Postgres overflow), raise them if a real encounter needs more. `list`/`getById` order by `createdAt` then `id` so roster order is deterministic.
+
+## G-041 — Freeform-text detection generalizes now, via a pluggable registry (2026-08-25)
+
+`G-041` was raised as a "wait for a second consumer" question (`log_session`'s entity-mention scan was the only shipped detector); Alex's call was to generalize now anyway — build the pluggable registry and retrofit `log_session`'s existing path onto it, rather than waiting for inventory/loot detection to be designed first. See `Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md` § Resolution for the full rationale; `T-200` builds the registry itself.
+
+## T-183 — `getByName` only treats a tie as ambiguous across different parents; `AMBIGUOUS_ENTITY` mapping shipped ahead of T-184 (2026-08-27)
+
+`AmbiguousEntityError` is thrown only when the lookup is unscoped and the top-scoring candidates have more than one distinct `parentEntityId` (`null` counts as a value). A tie under one shared parent, or any tie in a lookup already scoped by `parentEntityId`, still returns the first row: the case `G-053` resolves is "which parent did you mean", not de-duplicating identically scoped entities.
+
+`withToolErrors` (`packages/mcp/src/tools/errors.ts`) already maps the error to an `AMBIGUOUS_ENTITY` result carrying the candidates, although the rest of the MCP tool surface is `T-184`'s. Review added it here so that `get_entity` does not throw unhandled once `T-184` exposes parents.
+
+`createSeeded` checks the parent itself, although `create` checks it again, so that a bad `parentEntityId` fails before the paid embedding search runs.

@@ -8,8 +8,8 @@
 
 Every other milestone doc in `Docs/milestones/` tracks planned feature work for one version and closes when that version ships. Bugs found through normal use (prod testing, dogfooding) don't fit that shape — they're not scoped to a version, and they need a P0/P1/P2 triage lane separate from feature prioritization. This doc is that lane: one ongoing milestone, `M-BUG`, whose task list is just "bugs found, in report order." `ticket-writer` files each new bug directly here as a new `M-BUG.N` task instead of shoehorning it into whichever version happens to be in progress.
 
-**Resolved gates going into this milestone:** none.
-**Open gates:** G-045 (`delete_source` tool design), G-046 (`ingest_text` idempotency-key strategy), G-054 (per-entity text cap once entities have sub-entities; related to M-BUG.8, blocks no ticket).
+**Resolved gates going into this milestone:** G-045 (`Docs/tickets/gated/resolved/G-045-delete-source-tool-design.md`), resolved 2026-12-24 via `/ungate`, together with Alex: `delete_source` is a permanent delete with preview/confirm; entities stay, attached corrections go. Ticketed `T-203`. G-046 (`Docs/tickets/gated/resolved/G-046-ingest-text-idempotency-key-strategy.md`), resolved the same day: `ingest_text` recognizes repeated text server-side, with no client key. Ticketed `T-226`.
+**Open gates:** G-054 (per-entity text cap once entities have sub-entities; related to M-BUG.8, blocks no ticket).
 
 ---
 
@@ -37,11 +37,13 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
   Follow-up to M-BUG.3: duplicate sources created by that bug were only discoverable incidentally, via unexpectedly numerous `sourceId`s in `create_entity`'s `citations` array — there was no way to list a campaign's sources at all. `sourceService.listByCampaign` and `ListSourcesInput` already existed, unused; this wires them into a new `list_sources` tool.
   Exit: `list_sources` returns a campaign's sources (id/name/type/status/sizeBytes/createdAt/updatedAt, no raw `metadata`/`storageKey`), scoped to `campaignId`.
 
-- [ ] **M-BUG.5 — `delete_source` tool design** (Gated on: G-045)
-  Follow-up to M-BUG.3: no way exists to actually remove an orphaned/duplicate source once found (M-BUG.3's workaround was `correct_lore`-superseding its chunks, not deleting the row). Needs a design decision on chunk/citation handling and preview/confirm applicability before a ticket can be drafted — see `Docs/tickets/gated/G-045-delete-source-tool-design.md`.
+- [ ] **M-BUG.5 — `delete_source` MCP tool** (T-203)
+  Follow-up to M-BUG.3: no way exists to actually remove an orphaned/duplicate source once found (M-BUG.3's workaround was `correct_lore`-superseding its chunks, not deleting the row). Resolved via `G-045`: permanent delete with preview/confirm. Also fixes the existing `sourceService.delete`, which the web app uses and which fails partway on any source with entities attached.
+  Exit: confirming a delete removes the source, its chunks and its attached corrections in one transaction; entities survive with their source link cleared; the web delete works on a source with entities.
 
-- [ ] **M-BUG.6 — `ingest_text` idempotency-key strategy** (Gated on: G-046)
-  Follow-up to M-BUG.3: defense in depth for the remaining case M-BUG.3's fix doesn't cover — a response genuinely lost in transit (not a server bug) still leaves a client unable to tell whether a retry will duplicate. Needs a design decision on key shape/scope before a ticket can be drafted — see `Docs/tickets/gated/G-046-ingest-text-idempotency-key-strategy.md`.
+- [ ] **M-BUG.6 — `ingest_text` recognizes repeated text** (T-226)
+  Follow-up to M-BUG.3: defense in depth for the remaining case M-BUG.3's fix doesn't cover — a response genuinely lost in transit (not a server bug) still leaves a client unable to tell whether a retry will duplicate. Resolved via `G-046`: the server compares text, per campaign, with no client-supplied key.
+  Exit: resending the same text returns the existing source instead of creating another; a repeated chunk of a split document is stored once and processing starts once.
 
 - [ ] **M-BUG.7 — `packages/observability/src/cli.ts` never loads `.env`, silently no-op'ing local ingestion** (T-182)
   Found while diagnosing a "graceful degradation" warning that turned out not to be the intended no-secret-provisioned case (2026-08-24). `db/migrate.ts` calls `dotenv.config({ path: "../../.env" })` before resolving `OBSERVABILITY_DATABASE_URL`; `cli.ts` (the `ingest` script) never does, so it only sees the var when the invoking shell has separately exported it — not merely when `.env` has it. A bulk audit found only 1 of 94 local `*.usage.json` cost-report artifacts had ever actually reached the observability DB despite `.env` carrying a valid `OBSERVABILITY_DATABASE_URL` in every affected worktree since T-131; the missing 93 (plus the pre-existing empty-run artifact, already present) were backfilled manually the same day.
@@ -59,6 +61,14 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
 - [ ] **M-BUG.10 — No entity type for campaign-specific rules/mechanics** (T-190)
   Found in the Ash Keep field report (2026-10-01): a dungeon-wide "Caldera Heat" rule had to be stored as a `location`. Adds `rule` to `ENTITY_TYPES`. Also fixes `LIST_ENTITIES_DESCRIPTION`'s stale type list (it omits `pc`/`monster`).
   Exit: see `Docs/tickets/queue/T-190-rule-entity-type.md`.
+
+- [ ] **M-BUG.11 — Blocked and won't-fix reports are stored as shipped** (T-222)
+  Found while reviewing #328 (2026-12-24): `inferReportType` looks for text the report templates don't produce.
+  Exit: see `Docs/tickets/queue/T-222-blocked-report-type.md`.
+
+- [ ] **M-BUG.12 — The database readiness check misses unapplied migrations** (T-227)
+  Found while reviewing #335 (2026-12-24): one applied migration is enough to be called ready. Must merge before the cloud routine is turned back on.
+  Exit: see `Docs/tickets/backlog/T-227-database-readiness-check.md`.
 
 **Noted but deferred — not a ticket yet:**
 - **`create_entity` lore seeding reportedly cites superseded chunks** (Ash Keep field report, 2026-10-01, § item 6: "cited chunks from three sources already superseded with correct_lore"). Didn't reproduce from code reading: both search paths `createSeeded` uses filter `status = "superseded"` (`search.service.ts` vector search; `context.service.ts` keyword search). Most likely explanation: the citations were *non-superseded* chunks from the same three sources (`correct_lore` supersedes chunks, not whole sources, and citations name the source). Next step: reproduce against prod campaign `ef055f1b-c27f-4888-927d-e45eb4633241` by checking the cited `chunkId`s' `status` (a direct read-only DB query, or `get_chunk_history` once prod is on a build that ships it). If any is actually `superseded`, file it as M-BUG.N with that chunk id as the repro.
