@@ -25,21 +25,14 @@ if ! command -v node >/dev/null 2>&1; then
 	exit 0
 fi
 
+LIB="$(cd "$(dirname "$0")" && pwd)/lib/without-prose.cjs"
+
 # read, not $(cat <<...): bash 3.2 misparses quotes in a substituted heredoc.
 IFS= read -r -d '' CHECK <<'JS'
 const raw = require("fs").readFileSync(0, "utf8");
+const { withoutProse } = require(process.argv[1]);
 const NAME = "alex-approved";
 const LABEL_MUTATION = /addlabelstolabelable|createlabel|updatelabel/;
-
-// Commit messages, PR text and files being written may quote a denied command.
-function withoutProse(command) {
-	return command
-		.replace(/(\bgit\b[^\n;&|<]*\bcommit\b[^\n;&|<]*(?:-F ?|--file[ =])-[ \t]*)<<-?[ \t]*(['"])(\w+)\2[ \t]*\n[\s\S]*?\n[ \t]*\3(?=\n|$)/g, "$1")
-		.replace(/((?:^|\s)(?:-m|-b|-t|--message|--body|--title)(?:\s+|=))"\$\(\s*cat\s*<<-?[ \t]*(['"])(\w+)\2[ \t]*\n[\s\S]*?\n[ \t]*\3\s*\)"/g, "$1''")
-		.replace(/\bcat\s*>>?\s*[^\s|;&<]+\s*<<-?[ \t]*(['"])(\w+)\1[ \t]*\n[\s\S]*?\n[ \t]*\2(?=\n|$)/g, "cat")
-		.replace(/\bcat\s*<<-?[ \t]*(['"])(\w+)\1[ \t]*>>?[ \t]*[^\s|;&]+[ \t]*\n[\s\S]*?\n[ \t]*\2(?=\n|$)/g, "cat")
-		.replace(/((?:^|\s)(?:-m|-t|--message|--body|--title)(?:\s+|=))('[^']*'|"(?:\\.|[^"\\$`])*")/g, "$1''");
-}
 
 function deniedShell(command) {
 	const c = withoutProse(command)
@@ -93,5 +86,5 @@ try {
 process.exit(denied ? 2 : 0);
 JS
 
-printf '%s' "$INPUT" | node -e "$CHECK"
+printf '%s' "$INPUT" | node -e "$CHECK" "$LIB"
 [ $? -eq 0 ] || deny

@@ -18,6 +18,10 @@
 	// Add new scripts to their workspace's list. The "!" keeps them entry points
 	// in the second, --production pass.
 	"workspaces": {
+		".": {
+			// Run by the shell hooks beside them.
+			"entry": [".claude/hooks/lib/*.cjs!"]
+		},
 		"apps/mcp-stdio": {
 			"entry": ["src/main.ts!", "scripts/*.{ts,mjs}!"]
 		},
