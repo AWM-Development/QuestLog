@@ -486,6 +486,12 @@
     "mergedAt": "2026-12-24T16:44:23Z"
   },
   {
+    "ticketId": "T-218",
+    "prNumber": 359,
+    "branch": "feat/m-autopilot/t-218-review-and-merge-loop",
+    "mergedAt": "2026-12-24T19:49:59Z"
+  },
+  {
     "ticketId": "T-219",
     "prNumber": 356,
     "branch": "feat/m-autopilot/t-219-plan-format-and-strategy-docs",
