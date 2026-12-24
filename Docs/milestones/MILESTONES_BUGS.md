@@ -62,5 +62,13 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
   Found in the Ash Keep field report (2026-10-01): a dungeon-wide "Caldera Heat" rule had to be stored as a `location`. Adds `rule` to `ENTITY_TYPES`. Also fixes `LIST_ENTITIES_DESCRIPTION`'s stale type list (it omits `pc`/`monster`).
   Exit: see `Docs/tickets/queue/T-190-rule-entity-type.md`.
 
+- [ ] **M-BUG.11 — Blocked and won't-fix reports are stored as shipped** (T-222)
+  Found while reviewing #328 (2026-12-24): `inferReportType` looks for text the report templates don't produce.
+  Exit: see `Docs/tickets/queue/T-222-blocked-report-type.md`.
+
+- [ ] **M-BUG.12 — The database readiness check misses unapplied migrations** (T-227)
+  Found while reviewing #335 (2026-12-24): one applied migration is enough to be called ready. Must merge before the cloud routine is turned back on.
+  Exit: see `Docs/tickets/backlog/T-227-database-readiness-check.md`.
+
 **Noted but deferred — not a ticket yet:**
 - **`create_entity` lore seeding reportedly cites superseded chunks** (Ash Keep field report, 2026-10-01, § item 6: "cited chunks from three sources already superseded with correct_lore"). Didn't reproduce from code reading: both search paths `createSeeded` uses filter `status = "superseded"` (`search.service.ts` vector search; `context.service.ts` keyword search). Most likely explanation: the citations were *non-superseded* chunks from the same three sources (`correct_lore` supersedes chunks, not whole sources, and citations name the source). Next step: reproduce against prod campaign `ef055f1b-c27f-4888-927d-e45eb4633241` by checking the cited `chunkId`s' `status` (a direct read-only DB query, or `get_chunk_history` once prod is on a build that ships it). If any is actually `superseded`, file it as M-BUG.N with that chunk id as the repro.

@@ -182,14 +182,14 @@ Fix this before the first shift. Each item is a known blocker.
 
 No code-level detail unless the decision turns on it. Once Alex decides, the orchestrator writes the tickets and doesn't reopen the question.
 
-**First one to write: website sign-in.** Investigate, then bring Alex options. It blocks every website screen: the web client has no sign-in yet.
+**First one: website sign-in (decided 2026-12-24, see G-058).** Investigate, then bring Alex options. It blocks every website screen: the web client has no sign-in yet.
 
 - *Known:* MCP uses an OAuth flow behind one shared passphrase. There is no users table. The old v2 plan was accounts with Discord sign-in.
 - *Compare:* (a) a passphrase login that issues a secure session cookie; (b) sign-in through a provider, limited to Alex's account; (c) full multi-user accounts.
 - *Answer for each:* effort, what it blocks later (players, sharing), session expiry and revocation, cross-site request protection, how local dev and Playwright sign in, and whether MCP and web should share one identity.
 - *Starting lean:* (a), built so a user id can be added later. Challenge it if the evidence says otherwise.
 
-Keep no more than five waiting at a time, ranked. If the list is full, improve an existing one.
+There is no limit on how many can wait: together they are the feature backlog. Keep them ranked, so the next decision is always clear.
 
 ## 10. Morning report
 
@@ -231,7 +231,7 @@ Steps 1 to 5 run as daytime sessions now, to use the holiday limits. The website
 **Before anything else:** the P0 in the build prompt.
 
 0. **Website direction.** Alex decides this in planning, starting from the existing "QuestLog Campaign Manager Prototype" in Claude Design. Decisions land as strategy docs and mockups. Website tickets must be in the queue before step 7.
-1. **Clear the deck.** Land the five open PRs, #331 first. Resolve the duplicate T-183 on the G-041 branch.
+1. **Clear the deck.** Land the open PRs, #331 first.
 2. **Environment** (section 8).
 3. **Safety rails:** time and budget hooks, human list in CI, guards run from `develop`'s copy, MCP contract test, changelog fragments.
 4. **Patterns:** `PATTERNS.md`, duplicate detection, updated reviewer.
@@ -241,7 +241,7 @@ Steps 1 to 5 run as daytime sessions now, to use the holiday limits. The website
 
 No website feature ticket is written until Alex has decided the part of step 0 it depends on.
 
-**Decided so far (2026-12-24):** the website includes the agent chat, as in the prototype. Whatever chat can do, it does through the same tool definitions and `packages/core` services as MCP, never a second implementation. Chat can make changes: anything that needs preview and confirm in MCP appears as a card Alex approves or cancels. Website chat uses the Anthropic API key, so it ships with a spend limit.
+**Decided so far (2026-12-24):** the website includes the agent chat, as in the prototype. Whatever chat can do, it does through the same tool definitions and `packages/core` services as MCP, never a second implementation. Chat can make changes: anything that needs preview and confirm in MCP appears as a card Alex approves or cancels. Website chat uses the Anthropic API key, so it ships with a spend limit. Sign-in is the existing passphrase with a 30-day login, the site is served from the API's address, and there are no player accounts (G-058).
 
 PRs for steps 2 to 5 change the factory's controls, so Alex merges them.
 
