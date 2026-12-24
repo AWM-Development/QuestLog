@@ -67,4 +67,4 @@ One pass. Usage and cost capture skipped.
 
 ## Anything Alex must decide
 
-None. A fold cuts a version section holding the fragments followed by whatever was under `[Unreleased]`; with no fragments it changes nothing.
+None. A fold cuts a version section holding the fragments followed by whatever was under `[Unreleased]`; with no fragments and an empty `[Unreleased]` it changes nothing. This PR also copies `main`'s 1.1.4 section into `CHANGELOG.md` and drops the identical entries from `[Unreleased]`.

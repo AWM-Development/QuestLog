@@ -210,7 +210,8 @@ jobs:
               SENSITIVE_CHANGED=true
             fi
             if echo "$file" | grep -qE "^Docs/(IMPLEMENTATION_NOTES\.md|implementation-notes\.d/.+\.md)$" \
-              && [ "$file" != "Docs/implementation-notes.d/README.md" ]; then
+              && [ "$file" != "Docs/implementation-notes.d/README.md" ] \
+              && grep -q '[^[:space:]]' "$file" 2>/dev/null; then
               IMPL_NOTES_CHANGED=true
             fi
           done <<< "$CHANGED"

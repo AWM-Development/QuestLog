@@ -50,6 +50,7 @@ genuinely read-only sessions that make no edits.
 ## Wrap-up files
 
 - Changelog entries and implementation notes are one file per ticket: `Docs/changelog.d/T-###.md` and `Docs/implementation-notes.d/T-###.md` (a short slug without a ticket). Don't add to `CHANGELOG.md` or `Docs/IMPLEMENTATION_NOTES.md`. Format: each folder's `README.md`.
+- Older tickets that name `CHANGELOG.md`, `[Unreleased]` or `IMPLEMENTATION_NOTES.md` mean these per-ticket files.
 - Ticket files and milestone checkboxes: in an orchestrated shift (`Docs/AUTOPILOT_MANDATE.md` § 4), the implementer leaves both alone and the orchestrator moves and ticks them in one bookkeeping PR per shift. An ordinary single-ticket PR (the nightly executor, `/executor`, an interactive session) does both itself.
 
 ## Pointer map — load only when the ticket directs you to

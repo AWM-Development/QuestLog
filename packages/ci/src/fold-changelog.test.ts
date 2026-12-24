@@ -112,13 +112,50 @@ describe("runFoldChangelog", () => {
 		expect(existsSync(join(dir(), "T-002.md"))).toBe(true);
 	});
 
-	it("leaves the changelog alone when there are no fragments", () => {
-		expect(fold().ok).toBe(true);
-		expect(changelog()).toBe(CHANGELOG);
-
+	it("cuts what is under Unreleased when there are no fragments", () => {
 		rmSync(dir(), { recursive: true });
+
 		expect(fold().ok).toBe(true);
-		expect(changelog()).toBe(CHANGELOG);
+
+		expect(changelog()).toContain(
+			"## [Unreleased]\n\n## [1.1.0] - 2026-02-03\n\n### Added — T-001\n",
+		);
+	});
+
+	it("does nothing with no fragments and nothing under Unreleased", () => {
+		const released =
+			"# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n";
+		writeFileSync(join(repoRoot, "CHANGELOG.md"), released);
+
+		expect(fold().ok).toBe(true);
+		expect(changelog()).toBe(released);
+	});
+
+	it("names the fragments an earlier run folded but didn't delete", () => {
+		add("T-002.md", entry("T-002"));
+		fold();
+		const folded = changelog();
+		add("T-002.md", entry("T-002"));
+		add("T-003.md", entry("T-003"));
+
+		for (const version of ["1.1.0", "1.2.0"]) {
+			const result = fold(false, version);
+			expect(result.ok).toBe(false);
+			expect(result.output).toContain("Docs/changelog.d/T-002.md");
+			expect(result.output).not.toContain("T-003");
+		}
+		expect(changelog()).toBe(folded);
+		expect(existsSync(join(dir(), "T-003.md"))).toBe(true);
+	});
+
+	it("ignores heading lines inside a code fence", () => {
+		add(
+			"T-002.md",
+			`${entry("T-002")}\n\`\`\`bash\n# a comment\n## [9.9.9]\n\`\`\`\n`,
+		);
+
+		expect(fold().ok).toBe(true);
+		expect(changelog()).toContain("# a comment");
 	});
 
 	it.each([
@@ -127,6 +164,7 @@ describe("runFoldChangelog", () => {
 		["T-003.md", entry("T-004")],
 		["T-003.md", "### Added — T-003\n"],
 		["T-003.md", `${entry("T-003")}\n## [9.9.9]\n`],
+		["T-003.md", `${entry("T-003")}\n\`\`\`\nunclosed\n`],
 		["T-003.md", "### Improved — T-003\n\n- Unknown kind.\n"],
 		["T-003 copy.md", entry("T-003")],
 		["T-003.txt", entry("T-003")],
