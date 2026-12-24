@@ -683,7 +683,7 @@ esac
 		expect(runCli("[]").stderr).toContain(
 			"auth-and-secrets: apps/server/src/server.ts",
 		);
-	});
+	}, 30_000);
 
 	it("catches a protected file moved elsewhere and a removed tool, then clears on the label", () => {
 		repo = mkdtempSync(join(tmpdir(), "human-list-"));

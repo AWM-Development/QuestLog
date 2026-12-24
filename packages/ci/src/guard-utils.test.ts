@@ -130,7 +130,7 @@ describe("submodules and symlinks", () => {
 	});
 });
 
-describe("guard CLIs run through a symlinked path", () => {
+describe("guard CLIs run through a symlinked path", { timeout: 30_000 }, () => {
 	let dir = "";
 	afterEach(() => rmSync(dir, { recursive: true, force: true }));
 

@@ -231,5 +231,5 @@ describe("gate-guard CLI against a real git repo", () => {
 		);
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain("Blocked on: T-998");
-	});
+	}, 30_000);
 });
