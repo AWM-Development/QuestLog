@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added — T-209
+
+- **Alex's must-approve list is enforced in CI.** A new `Human List` workflow fails a PR into `develop` that carries a destructive migration, touches auth or secrets, removes or renames an MCP tool, changes the factory's own controls, or ships a P0 ticket, until it has the `alex-approved` label. It prints the matching rule and file. A PreToolUse hook denies agents adding or creating that label.
+
 ### Fixed — T-215
 
 - **MCP end-to-end test upload now sends a bearer token.** `apps/mcp-stdio/src/query-lore.e2e.test.ts` uploaded its fixture without auth and got 401 on the E2E Release Check. It now creates a test access token with `createAccessToken` and sends `authorization: Bearer <token>`, matching `apps/server/src/search.e2e.test.ts`. No other change to the test.

@@ -1,0 +1,30 @@
+name: Human List
+
+# Separate from ci.yml so that adding the label re-runs only this check.
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: human-list-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  human-list:
+    name: Human-list guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-repo
+        with:
+          fetch-depth: 0
+
+      - name: "Human-list guard — PRs on Alex's must-approve list need his label"
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: scripts/ci-human-list-guard.sh "origin/$BASE_BRANCH" "$BASE_BRANCH"

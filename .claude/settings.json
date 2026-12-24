@@ -18,6 +18,17 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/deny-approval-label.sh"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

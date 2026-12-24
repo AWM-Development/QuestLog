@@ -925,3 +925,9 @@ Database checks are skipped when neither `CLAUDE_CODE_REMOTE=true` nor a `tmp/wo
 `withToolErrors` (`packages/mcp/src/tools/errors.ts`) already maps the error to an `AMBIGUOUS_ENTITY` result carrying the candidates, although the rest of the MCP tool surface is `T-184`'s. Review added it here so that `get_entity` does not throw unhandled once `T-184` exposes parents.
 
 `createSeeded` checks the parent itself, although `create` checks it again, so that a bad `parentEntityId` fails before the paid embedding search runs.
+
+## T-209 — Human-list guard: diffs without rename detection, and the label hook ignores prose (2026-12-24)
+
+The guard diffs with `--no-renames`, so moving a protected file or an existing migration elsewhere still matches on its old path. MCP tool names are compared across all changed `packages/mcp/src` files together, so moving a tool between files is not a removal.
+
+`deny-approval-label.sh` matches on the whole command, not on parsed argv, but first blanks commit messages, PR titles and bodies, and `cat` heredocs written to a file, so that text quoting a denied command still goes through. Its limits are listed in the script's header.

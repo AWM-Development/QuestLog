@@ -1,0 +1,52 @@
+# T-209 — Enforce Alex's must-approve list in CI
+
+**Outcome:** shipped
+**Branch:** feat/m-autopilot/t-209-human-list-ci
+**Diff:** 14 files changed, about +900/-4 lines
+**Complexity tier:** M (from the ticket)
+**Strategy-gate flag:** no (from the ticket)
+
+## What shipped
+
+A `Human List` workflow that fails a PR into `develop` matching mandate section 6 until it has the `alex-approved` label, and a PreToolUse hook that denies agents adding or creating that label.
+
+## Test evidence
+
+Red, before the implementation (`npx vitest run src/human-list-guard.test.ts src/deny-approval-label.test.ts`):
+
+```
+ Test Files  2 failed (2)
+      Tests  49 failed (49)
+```
+
+Green (`pnpm turbo lint typecheck test --filter=@questlog/ci --force`):
+
+```
+ Test Files  8 passed (8)
+      Tests  209 passed (209)
+
+ Tasks:    3 successful, 3 total
+```
+
+`pnpm turbo lint typecheck` (all packages): 18 successful. `pnpm build`: 4 successful. `actionlint` on the new workflow: clean. Only `packages/ci` tests were run; no other package's code changed.
+
+## Exit condition check
+
+- Tests, typecheck, lint: above.
+- One case per list item, additive migration, foreign key `ON DELETE`, clean PR: `human-list-guard.test.ts`.
+- Label clears the guard: the "approval and scope" tests and the real-git CLI test.
+- Hook denials and allowed forms: `deny-approval-label.test.ts`, which pipes payloads into the script.
+
+## Reviewer verdict
+
+Pending: reviewed on the PR
+
+## Efficiency notes
+
+One retry: `environment_setup` (macOS bash 3.2 misparses a quoted heredoc inside `$(...)`; the hook now uses `read -d ''`). Usage/cost capture was skipped.
+
+## Anything Alex must decide
+
+- This PR is on its own list, so it needs the `alex-approved` label (which has to be created first) once the new check runs.
+- To make the check block merges, mark "Human-list guard" as required on `develop` in repo settings.
+- "Shift or budget scripts" and "budget config" do not exist yet; the guard matches them by name under `scripts/`, the repo root and `Docs/`.
