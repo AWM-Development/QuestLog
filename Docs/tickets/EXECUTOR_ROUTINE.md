@@ -15,13 +15,15 @@ git fetch origin develop
 bash scripts/start-shift.sh
 git worktree add --no-track tmp/worktrees/<shiftId> -b chore/<shiftId> origin/develop
 ```
+A `tmp/shift.json` left over from a shift past its deadline means it crashed. Before starting, `bash scripts/shift-record.sh --stop crashed`, then commit and push it as in step 6 and remove that file and worktree.
+
 `start-shift.sh` runs the preflight and budget check, then writes `tmp/shift.json`; never write it yourself. Create the worktree, for the shift's own commits, now: it can't be done after the deadline.
 
 If it prints `SHIFT_NOT_STARTED`:
 - A shift is already running: stop. Write nothing.
 - The checkout differs from `origin/develop`: in a cloud session, `git merge --ff-only origin/develop` and run it once more.
 - Preflight failed because nothing is set up: run the hooks (last section), then once more.
-- Still failing: create the worktree (`shiftId` = `shift-<date>-<time>`), write the shift record with the printed line (step 6), open its PR, stop.
+- Still failing: create the worktree (`shiftId` = `shift-<date>-<time>`), run `bash scripts/shift-record.sh --not-started '<the printed line>' --id <shiftId>`, commit, push and open its PR (step 6), stop.
 ## 2. Unfinished work first (minute 10)
 ```bash
 gh api --paginate 'repos/{owner}/{repo}/pulls?state=open&base=develop&per_page=100' --jq '.[] | {number,draft,title,head:.head.ref,fork:(.head.repo.full_name != .base.repo.full_name)}'
@@ -89,13 +91,18 @@ When the implementer finishes, launch a fresh `reviewer` with the same `git show
 | 115-120 | Record, commit, push, PR, delete the shift file |
 Close as soon as there is nothing left to do; don't wait for the minute.
 
-The shift record is `Docs/tickets/shift-records/<shiftId>.md` in the shift worktree: start, end, mode, preflight and budget lines; each ticket's outcome, PR and reviewed SHA; unfinished work and the next command; notable skips; reverts and unverified deploys; what needs Alex. In a trial it opens with `## For Alex`, five lines at most: merge the plans PR; re-run each ticket PR's failed checks (`gh run rerun <run-id> --failed`) and add `alex-approved` where `human-list` holds it; merge the ticket PRs in the order listed; merge this record PR last. Include the links.
+From the primary checkout, run the record script, as a command of its own. It works after the deadline while `scripts/`, `packages/ci/src` and `packages/core/src/usage-capture` are as they were at shift start, and writes `Docs/tickets/shift-records/<date>-<shiftId>.md` in the shift worktree: spend, tickets and their PRs, reverts, merge order and, in a trial, the `## For Alex` block. Never edit either of those.
+```bash
+bash scripts/shift-record.sh --stop '<why the shift ended>'
+```
+Then write the prose under its other headings, briefly: what is unfinished and the next command; unverified deploys, failed checks and skips worth knowing; what else needs Alex. Add `--security-finding` if you have one to report, and nothing about it in the prose. Running the script again keeps the prose.
 ```bash
 git -C tmp/worktrees/<shiftId> add -A && git -C tmp/worktrees/<shiftId> commit -m "chore: shift record <shiftId>"
 git -C tmp/worktrees/<shiftId> push origin HEAD:refs/heads/chore/<shiftId>-record
-gh api 'repos/{owner}/{repo}/pulls' -f title='chore: shift <shiftId>' -f head=chore/<shiftId>-record -f base=develop -F body=@tmp/worktrees/<shiftId>/Docs/tickets/shift-records/<shiftId>.md --jq .html_url
+gh api 'repos/{owner}/{repo}/pulls' -f title='chore: shift <shiftId>' -f head=chore/<shiftId>-record -f base=develop -F body=@tmp/worktrees/<shiftId>/Docs/tickets/shift-records/<date>-<shiftId>.md --jq .html_url
 rm tmp/shift.json
 ```
+If the git proxy rejects the record's branch name, push to the session's `claude/*` branch instead (another `claude/*` name if that would not fast-forward) and use it as `head`.
 The next shift's step 2 sends that PR to a reviewer. End with a summary for Alex.
 ## Sandbox facts
 - Cloud sessions can't pull from Docker Hub. Don't `docker build`: run the bundled `dist/*.js` under `node`, simulate `COPY` steps by hand, and say so.

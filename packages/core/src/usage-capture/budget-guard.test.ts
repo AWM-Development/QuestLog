@@ -81,13 +81,6 @@ function writeShift(value: ShiftFile = shift) {
 	write(join(root, "tmp/shift.json"), JSON.stringify(value));
 }
 
-function artifact(name: string, fields: Record<string, unknown>) {
-	write(
-		join(root, "Docs/tickets/cost-reports", `${name}.usage.json`),
-		JSON.stringify(fields),
-	);
-}
-
 function run(now = NOW, sessionId: string | undefined = "sess-1") {
 	const lines: string[] = [];
 	const exitCode = runBudgetCheckCli(
@@ -197,6 +190,30 @@ describe("shiftSpend", () => {
 		expect(spend.unpricedModels).toEqual([]);
 	});
 
+	it("splits out the agents that were launched for a ticket", () => {
+		const prompt = (text: string) =>
+			`${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`;
+		transcript("sess-1.jsonl", line("a", 100_000));
+		transcript(
+			"sess-1/subagents/agent-1.jsonl",
+			`${prompt("Ticket T-7: git show ...")}${line("b", 100_000)}`,
+		);
+		transcript(
+			"sess-1/subagents/agent-2.jsonl",
+			`${prompt("Ticket T-7: git show ... PR #3")}${line("c", 100_000)}`,
+		);
+		transcript(
+			"sess-1/subagents/agent-3.jsonl",
+			`${prompt("Look at Ticket T-9: nothing")}${line("d", 100_000)}`,
+		);
+
+		const spend = shiftSpend({ shift, claudeHomeDir: home });
+
+		expect(spend.spentUsd).toBeCloseTo(4);
+		expect([...spend.byTicket.keys()]).toEqual(["T-7"]);
+		expect(spend.byTicket.get("T-7")).toBeCloseTo(2);
+	});
+
 	it("tolerates a half-written last line", () => {
 		transcript("sess-1.jsonl", `${line("a", 100_000)}{"type":"assis`);
 
@@ -205,51 +222,43 @@ describe("shiftSpend", () => {
 });
 
 describe("checkBudget", () => {
-	const check = (now = NOW, currentShiftId?: string) =>
-		checkBudget({
-			costReportsDir: join(root, "Docs/tickets/cost-reports"),
-			limits,
-			now,
-			currentShiftId,
-		});
+	const ran = (shiftId: string, startedAt: string, endedAt = startedAt) => ({
+		shiftId,
+		startedAt,
+		endedAt,
+		started: true,
+	});
+	const check = (
+		records: Parameters<typeof checkBudget>[0]["records"],
+		currentShiftId?: string,
+	) => checkBudget({ records, limits, now: NOW, currentShiftId });
 
-	it("ignores artifacts without captured_at or shift_id, and old ones", () => {
-		artifact("T-1", { shift_id: "s0" });
-		artifact("T-2", { captured_at: NOW.toISOString() });
-		artifact("T-3", {
-			shift_id: "s1",
-			captured_at: "2026-12-22T10:00:00Z",
-		});
-
-		expect(check()).toBeNull();
+	it("ignores old shifts and shifts that never started", () => {
+		expect(
+			check([
+				ran("s0", "2026-12-22T10:00:00Z"),
+				{ ...ran("s1", NOW.toISOString()), started: false },
+			]),
+		).toBeNull();
 	});
 
-	it("refuses a shift too soon after the last one", () => {
-		artifact("T-1", {
-			shift_id: "s0",
-			captured_at: "2026-12-24T06:00:00Z",
-		});
-
-		expect(check()).toMatch(/5h/);
+	it("measures the gap from the end of the last shift", () => {
+		expect(
+			check([ran("s0", "2026-12-24T03:00:00Z", "2026-12-24T06:00:00Z")]),
+		).toMatch(/5h/);
 	});
 
 	it("refuses a third shift inside 24 hours", () => {
-		artifact("T-1", {
-			shift_id: "s0",
-			captured_at: "2026-12-23T12:00:00Z",
-		});
-		artifact("T-2", {
-			shift_id: "s1",
-			captured_at: "2026-12-23T20:00:00Z",
-		});
-
-		expect(check()).toMatch(/2 shifts/);
+		expect(
+			check([
+				ran("s0", "2026-12-23T12:00:00Z"),
+				ran("s1", "2026-12-23T20:00:00Z"),
+			]),
+		).toMatch(/2 shifts/);
 	});
 
 	it("does not count the current shift against itself", () => {
-		artifact("T-1", { shift_id: "s0", captured_at: NOW.toISOString() });
-
-		expect(check(NOW, "s0")).toBeNull();
+		expect(check([ran("s0", NOW.toISOString())], "s0")).toBeNull();
 	});
 });
 

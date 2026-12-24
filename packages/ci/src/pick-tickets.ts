@@ -2,7 +2,6 @@
 // (Docs/AUTOPILOT_MANDATE.md §§ 4 and 9). Run by `scripts/start-shift.sh`.
 // It reads tickets from a git ref and state from GitHub; it writes nothing.
 
-import { execFileSync } from "node:child_process";
 import { parseBlockedOn, parseGatedOn } from "./gate-guard.js";
 import {
 	isEntryPoint,
@@ -11,10 +10,16 @@ import {
 	ticketPriority,
 } from "./guard-utils.js";
 import { inScope, parseFilesInScope } from "./plan-scope.js";
+import {
+	type PullRequest,
+	TICKET_BRANCH_RE,
+	commandLines,
+	ghList,
+	listPulls,
+} from "./pulls.js";
 import { parseContextFiles } from "./scope-guard.js";
 
 const TICKET_DIRS = ["in-progress", "queue", "backlog"] as const;
-const TICKET_BRANCH_RE = /^(?:feat|chore|fix|refactor)\/[^/]+\/t-(\d+)-/;
 // Read by a ticket, not changed by it. Only used before the plan exists.
 const REFERENCE_RE =
 	/^(\.claude\/rules\/|Docs\/(mockups|milestones|tickets\/(queue|backlog|in-progress|done|gated|reports|archive))\/|Docs\/(AUTOPILOT_MANDATE|PATTERNS|DEVELOPMENT_GUIDE|DESIGN_SYSTEM|PRD|ARCHITECTURE))/;
@@ -24,17 +29,6 @@ export interface TicketDoc {
 	id: string;
 	dir: (typeof TICKET_DIRS)[number];
 	content: string;
-}
-
-export interface PullRequest {
-	number: number;
-	title: string;
-	head: string;
-	base: string;
-	state: string;
-	mergedAt: string | null;
-	/** False for a fork, whose branch names say nothing about this pipeline. */
-	sameRepo: boolean;
 }
 
 export interface PickInput {
@@ -299,17 +293,7 @@ function format({ picks, skips, toClose }: PickResult): string[] {
 type Repo = Omit<PickInput, "room" | "cap" | "started" | "named" | "only">;
 
 export function realDeps(repoRoot: string): (ref: string) => Repo {
-	const run = (command: string, args: string[]) =>
-		execFileSync(command, args, {
-			cwd: repoRoot,
-			encoding: "utf-8",
-			stdio: ["ignore", "pipe", "pipe"],
-			maxBuffer: 64 * 1024 * 1024,
-		})
-			.split("\n")
-			.filter((line) => line !== "");
-	const gh = (path: string, jq: string) =>
-		run("gh", ["api", "--paginate", path, "--jq", jq]);
+	const run = commandLines(repoRoot);
 
 	return (ref) => {
 		// ls-tree prints nothing, successfully, for a directory a bad ref lacks.
@@ -328,17 +312,15 @@ export function realDeps(repoRoot: string): (ref: string) => Repo {
 			),
 			doneIds: new Set(names("done").map((f) => f.id)),
 			blockedIds: new Set(names("blocked").map((f) => f.id)),
-			prs: gh(
-				"repos/{owner}/{repo}/pulls?state=all&per_page=100",
-				".[] | {number,title,head:.head.ref,base:.base.ref,state,mergedAt:.merged_at,sameRepo:(.head.repo.full_name == .base.repo.full_name)}",
-			).map((line) => JSON.parse(line) as PullRequest),
+			prs: listPulls(repoRoot),
 			branches: run("git", ["ls-remote", "--heads", "origin"]).map((line) =>
 				line.replace(/^.*refs\/heads\//, ""),
 			),
 			prFiles: (n) =>
-				gh(
+				ghList<string>(
+					repoRoot,
 					`repos/{owner}/{repo}/pulls/${n}/files?per_page=100`,
-					".[].filename",
+					".[].filename | @json",
 				),
 			branchFiles: (branch) => {
 				run("git", ["fetch", "-q", "origin", branch]);

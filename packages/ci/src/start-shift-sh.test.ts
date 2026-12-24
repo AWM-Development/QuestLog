@@ -48,10 +48,9 @@ describe("scripts/start-shift.sh", () => {
 		const clone = join(root, "clone");
 		mkdirSync(join(origin, "scripts"), { recursive: true });
 		mkdirSync(join(origin, "Docs/tickets"), { recursive: true });
-		cpSync(
-			join(repo, "scripts/start-shift.sh"),
-			join(origin, "scripts/start-shift.sh"),
-		);
+		for (const name of ["start-shift.sh", "fetch-shift-refs.sh"]) {
+			cpSync(join(repo, "scripts", name), join(origin, "scripts", name));
+		}
 		cpSync(
 			join(repo, "Docs/tickets/budget.json"),
 			join(origin, "Docs/tickets/budget.json"),
@@ -92,6 +91,36 @@ describe("scripts/start-shift.sh", () => {
 		expect(
 			JSON.parse(readFileSync(join(clone, "tmp/shift.json"), "utf-8")),
 		).toMatchObject({ sessionId: "sess", ticketsStarted: [] });
+	});
+
+	it("counts a shift recorded on a branch that isn't merged", () => {
+		const clone = checkout("echo ENV_OK\n");
+		const origin = join(root, "origin");
+		const now = new Date().toISOString();
+		git(origin, "checkout", "-q", "-b", "chore/shift-earlier");
+		mkdirSync(join(origin, "Docs/tickets/shift-records"));
+		writeFileSync(
+			join(origin, "Docs/tickets/shift-records/2026-12-24-earlier.md"),
+			`<!-- shift-record\n${JSON.stringify({
+				shiftId: "earlier",
+				mode: "trial",
+				started: true,
+				startedAt: now,
+				endedAt: now,
+				tickets: [],
+				mergeOrder: [],
+				reverts: [],
+			})}\n-->\n`,
+		);
+		git(origin, "add", "-A");
+		git(origin, "commit", "-qm", "record");
+		git(origin, "checkout", "-q", "develop");
+
+		const result = script(clone);
+
+		expect(result.status, result.stdout + result.stderr).toBe(1);
+		expect(result.stdout).toContain("BUDGET_EXHAUSTED");
+		expect(existsSync(join(clone, "tmp/shift.json"))).toBe(false);
 	});
 
 	it("writes nothing when the preflight fails", () => {

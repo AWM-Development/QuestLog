@@ -307,11 +307,15 @@ const TICKET_RE =
 // A shift's implementer leaves the ticket file alone, so a code PR is also
 // matched to its ticket by branch, or by title where the branch can't name it.
 function ownTicketMatches(deps: HumanListDeps): RuleMatch[] {
-	const ids = [
-		deps.headBranch.match(/(?:^|\/)t-(\d+[a-z]?)(?=-|$)/i)?.[1],
-		deps.prTitle.match(/^T-(\d+[a-z]?):/)?.[1],
-	].flatMap((n) => (n ? `T-${n}` : []));
-	return [...new Set(ids)]
+	// Any way a ticket number gets written: T-184, t184, t-184_x, (T-184).
+	const ids = `${deps.headBranch} ${deps.prTitle}`.matchAll(
+		/(?<![a-z0-9])t[-_]?(\d+)([a-z]?)(?![a-z0-9])/gi,
+	);
+	return [
+		...new Set(
+			[...ids].map(([, n = "", suffix]) => `T-${n.padStart(3, "0")}${suffix}`),
+		),
+	]
 		.flatMap((id) => deps.baseTickets(id))
 		.flatMap(({ path, content }): RuleMatch[] => {
 			const priority = ticketPriority(content);

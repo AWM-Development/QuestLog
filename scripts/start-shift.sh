@@ -39,7 +39,7 @@ case "${1:-}" in
 "")
 	[ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ] ||
 		refuse "run this from the primary checkout, not a worktree"
-	git fetch -q origin develop || refuse "git fetch origin develop failed"
+	bash scripts/fetch-shift-refs.sh || refuse "git fetch origin failed"
 	git diff --quiet origin/develop -- "${CONTROLS[@]}" ||
 		refuse "this checkout's hooks, scripts or budget differs from origin/develop: update it first"
 	preflight="$(bash scripts/executor-env-preflight.sh)" || refuse "$preflight"
@@ -48,13 +48,13 @@ case "${1:-}" in
 	;;
 --dry-run)
 	shift
-	git fetch -q origin develop || refuse "git fetch origin develop failed"
+	bash scripts/fetch-shift-refs.sh || refuse "git fetch origin failed"
 	shift_cli describe || exit 1
 	pick "$@"
 	;;
 --pick)
 	shift
-	git fetch -q origin develop || exit 1
+	bash scripts/fetch-shift-refs.sh || exit 1
 	pick "$@"
 	;;
 --ticket-started)
