@@ -23,6 +23,18 @@ $ pnpm --filter @questlog/core budget-check
 BUDGET_OK 0.00/15 USD, 0/4 tickets, mode trial    (0.45s)
 ```
 
+```
+$ pnpm exec vitest run usage-capture
+ ✓ |core| src/usage-capture/pricing.test.ts (7 tests) 2ms
+ ✓ |core| src/usage-capture/artifact.test.ts (3 tests) 2ms
+ ✓ |core| src/usage-capture/usage-summary.test.ts (10 tests) 3ms
+ ✓ |core| src/usage-capture/runner-adapter.test.ts (3 tests) 3ms
+ ✓ |core| src/usage-capture/capture-usage.test.ts (11 tests) 13ms
+ ✓ |core| src/usage-capture/budget-guard.test.ts (26 tests) 52ms
+ Test Files  6 passed (6)
+      Tests  60 passed (60)
+```
+
 Red first: the two new assertions on existing files failed (`expected 14 to be 7`; missing `listSubagentTranscripts`) and `budget-guard.test.ts` could not import its module.
 
 Against two real local sessions through a temporary shift file (0.5s and 0.6s): one gave `BUDGET_EXHAUSTED: spent 61.33 of 15 USD`, this one gave `BUDGET_EXHAUSTED: no price for model claude-haiku-5-5, claude-opus-5-6, claude-sonnet-5-6`.
