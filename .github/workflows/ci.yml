@@ -209,7 +209,8 @@ jobs:
             if echo "$file" | grep -qE "\.(service|schema|router)\.(ts|tsx)$|schema/tables\.ts|/ai/"; then
               SENSITIVE_CHANGED=true
             fi
-            if echo "$file" | grep -qE "^Docs/IMPLEMENTATION_NOTES\.md$"; then
+            if echo "$file" | grep -qE "^Docs/(IMPLEMENTATION_NOTES\.md|implementation-notes\.d/.+\.md)$" \
+              && [ "$file" != "Docs/implementation-notes.d/README.md" ]; then
               IMPL_NOTES_CHANGED=true
             fi
           done <<< "$CHANGED"
@@ -220,7 +221,8 @@ jobs:
               exit 0
             fi
             echo ""
-            echo "❌ Service, schema, or AI files changed without updating IMPLEMENTATION_NOTES.md."
+            echo "❌ Service, schema, or AI files changed without an implementation note."
+            echo "   Add Docs/implementation-notes.d/<T-### or slug>.md (see its README.md)."
             echo "   Document the non-obvious decision before merging, or add [skip-impl-notes] to your PR title."
             exit 1
           else

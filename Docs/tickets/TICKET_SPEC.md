@@ -50,8 +50,8 @@ Exit condition (machine-checkable):
 Iteration cap: 3 distinct approaches on any single failure, then Blocked Protocol
 
 Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_MCP.md,
-  IMPLEMENTATION_NOTES.md updated if any non-obvious decision was made,
-  a CHANGELOG.md entry under [Unreleased], morning report written.
+  Docs/implementation-notes.d/T-###.md written if any non-obvious decision was made,
+  Docs/changelog.d/T-###.md written, morning report written.
 ```
 
 ## Field notes
@@ -132,7 +132,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
   `queue/` once both are cleared. See `GATE_SPEC.md`'s "Keeping tickets and
   gates in sync" for why this asymmetry is load-bearing, not incidental.
 - **Context files** is the ticket's entire token budget for "what to read besides the ticket itself." If a file isn't listed, the executor shouldn't need it — if it turns out it does, that's a signal the ticket was scoped too tightly and worth noting in the report, not silently working around. When only one `§` section of `Docs/IMPLEMENTATION_NOTES.md` is relevant, `ticket-writer` pastes that section under `## Relevant background` instead of listing the whole file here (see that field below) — keep a whole-file `Context files:` entry only when multiple sections or the file's general shape are genuinely needed.
-- **Relevant background** is optional — present only when a ticket excerpts a specific `Docs/IMPLEMENTATION_NOTES.md` `§` section into the body rather than naming the whole file in `Context files:`. It sits after `Context files:` and before `Scope:` (and before `Mockup:`/`Model:` in the format block). The excerpt must cite the section's exact heading and the capture date (e.g. "excerpted from `Docs/IMPLEMENTATION_NOTES.md` § T-069, as of 2026-07-29"). **Staleness check:** the executor treats the pasted excerpt as its working context and re-checks the live `IMPLEMENTATION_NOTES.md` file only if something about the excerpt looks inconsistent with what it's actually seeing in the codebase — not as a blind trust forever, and not as a mandatory re-read every run.
+- **Relevant background** is optional — present only when a ticket excerpts a specific `Docs/IMPLEMENTATION_NOTES.md` `§` section into the body rather than naming the whole file in `Context files:`. It sits after `Context files:` and before `Scope:` (and before `Mockup:`/`Model:` in the format block). The excerpt must cite the section's exact heading and the capture date (e.g. "excerpted from `Docs/IMPLEMENTATION_NOTES.md` § T-069, as of 2026-07-29"). **Staleness check:** the executor treats the pasted excerpt as its working context and re-checks the live `IMPLEMENTATION_NOTES.md` file only if something about the excerpt looks inconsistent with what it's actually seeing in the codebase — not as a blind trust forever, and not as a mandatory re-read every run. The section may be in `Docs/implementation-notes.d/` instead; search both (`AGENTS.md`'s pointer map) and cite the file it came from.
 - **Branch** is always cut from `develop`, never `main` — `main` is the deployed branch and is never a ticket's base or target. The ticket's PR merges back into `develop`; `develop` → `main` is a separate, manual release step Alex performs when there's something to deploy. Format: `feat/<milestone-group>/t-###-<slug>` — `<milestone-group>` is the milestone family lowercased (e.g. `m-mcp` for any `M-MCP.*` ticket, dropping the numeric suffix — multiple milestones share one group), and the ticket id is prepended to the slug (e.g. `feat/m-mcp/t-002-write-preview-confirm-audit-plumbing`) so a branch or PR can be traced back to its ticket without opening it. See "Branch naming" below for how this fits with ticket-creation branches.
 - **Mockup** replaces a 🎨 gate. A ticket that names a mockup path is not visually gated — the mockup is the answer. A ticket with `Mockup: none` has no visual component at all (most M-MCP tickets, since the milestone has no UI).
 - **Runner** names which agent executes the ticket: `claude-code` or `devin`. Every ticket drafted before a second runner exists gets `claude-code` — `ticket-writer` defaults to it the same way it defaults `Priority` to `P1`, proposing rather than silently assuming. `Model:` only applies when `Runner: claude-code`; a `Runner: devin` ticket omits `Model:` or marks it N/A, since model selection there is Cognition's concern, not this pipeline's. This field is documented-but-inert until a second runner is actually wired — see `EXECUTOR_ROUTINE.md`'s "Runners" section for what does and doesn't read it yet.
@@ -140,7 +140,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
 - **Out of scope** exists because "while I'm here" is the most common way a 5-hour ticket becomes a 12-hour one. Name the adjacent temptations explicitly.
 - **Exit condition** must be checkable without human judgment — a script, a test assertion, a specific query against a specific fixture. "Looks right" is not an exit condition. **If a condition depends on the live behavior of an artifact this same ticket creates but that doesn't exist yet where the check would need to run** (e.g. a GitHub Action's `workflow_dispatch` — only invocable once the workflow file is already on the repo's default branch, not on a feature branch or even post-merge to `develop` — or any other check that needs the artifact live on infrastructure this PR hasn't reached) — mark it explicitly as deferred rather than phrasing it as directly checkable now: name what can be verified pre-merge (local harness, static checks, dry-run logic against a hand-built fixture) and what the executor should document instead (a manual verification plan for Alex, run once the artifact is actually live). This isn't about anticipating every possible platform quirk — it's about not making the executor spend turns empirically rediscovering a structural limitation the ticket-writer could have named up front. `T-116` hit exactly this with `workflow_dispatch`'s default-branch requirement (`Docs/IMPLEMENTATION_NOTES.md` § T-116).
 - **Iteration cap** is per-ticket, not per-checkpoint. Three failed distinct approaches on any single blocking failure triggers `Docs/tickets/BLOCKED_TEMPLATE.md`, not three attempts per test.
-- **Definition of done** is fixed across every ticket — it's the closing checklist, not something the ticket-writer customizes.
+- **Definition of done** is fixed across every ticket — it's the closing checklist, not something the ticket-writer customizes. Who ticks the box and moves the ticket depends on how it runs: `AGENTS.md` § "Wrap-up files".
 
 ## Branch naming
 
@@ -278,7 +278,7 @@ shipped"), suffix the title with `— WON'T FIX`, and
 append a `## Resolution — WON'T FIX (<date>)` section to the ticket file
 recording the decision and why. Write a matching report in
 `Docs/tickets/reports/` with `**Outcome:** won't-fix` (mirroring the
-`**Outcome:** shipped` field a normal report uses). No `CHANGELOG.md` entry
+`**Outcome:** shipped` field a normal report uses). No changelog entry
 is needed — the "every merged ticket PR adds a changelog entry" obligation
 covers shipped behavior, and a won't-fix ticket changes none. See
 `Docs/tickets/archive/T-012-entity-trgm-index-pre-filter.md` and
