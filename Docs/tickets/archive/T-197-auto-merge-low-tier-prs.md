@@ -1,8 +1,8 @@
 # T-197 — Auto-merge workflow for XS/D low-risk ticket PRs
 
-Milestone ref: M-AUTOPILOT.6 (`Docs/milestones/MILESTONES_V1_6_MCP.md`)
+**Archived 2026-12-24 by Alex:** replaced by T-209 and T-218 under `Docs/AUTOPILOT_MANDATE.md`.
 
-Blocked on: T-192 — must be merged into develop first
+Milestone ref: M-AUTOPILOT.6 (`Docs/milestones/MILESTONES_V1_6_MCP.md`)
 
 Complexity tier: M
 

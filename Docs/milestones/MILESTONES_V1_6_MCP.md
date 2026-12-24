@@ -50,17 +50,38 @@ No task here depends on another — each is gated independently and can resolve 
 
 **Context:** Opened 2026-10-17 in an interactive planning session with Alex, reacting to Claude Desktop/Code advances. Decisions made in that session: (1) auto-merge approved for XS/D PRs only; (2) daily spend cap of ~10% of the weekly Claude limit and never exceeding the session limit, enforced via a configurable USD/day proxy (`T-193`) because the limit is not programmatically readable; (3) `G-029(b)` reopened for the executor's own PR only (`T-196`); (4) the Devin lane (`G-026`/`T-153`) is replaced by parallel Claude fires (`T-194`); (5) automated ticketing may draft P2/P1 but never P0 (`T-199`). The nightly cloud routine has been paused since `G-035` (environment caching not working); `T-192` gates everything else, and the trigger stays paused until Alex runs its re-test and re-enables it.
 
+**Extended 2026-12-24 by Alex:** `Docs/AUTOPILOT_MANDATE.md` now governs this milestone and wins where they conflict.
+
 ### Tasks
 
 - [ ] **M-AUTOPILOT.1 — Cloud executor environment preflight, timing, caching re-test procedure** (T-192)
 - [ ] **M-AUTOPILOT.2 — Executor usage budget guard (daily USD cap, session-limit stop)** (T-193)
-- [ ] **M-AUTOPILOT.3 — Multi-fire schedule + Context-file overlap rule** (T-194)
-- [ ] **M-AUTOPILOT.4 — `/drain` continuous executor loop** (T-195)
-- [ ] **M-AUTOPILOT.5 — Executor self-drives its own PR** (T-196)
-- [ ] **M-AUTOPILOT.6 — Auto-merge for XS/D low-risk PRs** (T-197)
-- [ ] **M-AUTOPILOT.7 — Multi-PR morning-review digest** (T-198)
-- [ ] **M-AUTOPILOT.8 — Scheduled automated ticketing pass** (T-199)
+- [x] ~~**M-AUTOPILOT.3 — Multi-fire schedule + Context-file overlap rule**~~ (T-194, archived 2026-12-24: replaced by T-220)
+- [x] ~~**M-AUTOPILOT.4 — `/drain` continuous executor loop**~~ (T-195, archived 2026-12-24: replaced by T-220)
+- [x] ~~**M-AUTOPILOT.5 — Executor self-drives its own PR**~~ (T-196, archived 2026-12-24: replaced by T-218)
+- [x] ~~**M-AUTOPILOT.6 — Auto-merge for XS/D low-risk PRs**~~ (T-197, archived 2026-12-24: replaced by T-209, T-218)
+- [x] ~~**M-AUTOPILOT.7 — Multi-PR morning-review digest**~~ (T-198, archived 2026-12-24: replaced by T-221)
+- [x] ~~**M-AUTOPILOT.8 — Scheduled automated ticketing pass**~~ (T-199, archived 2026-12-24: replaced by T-220)
+- [ ] **M-AUTOPILOT.9 — Cloud environment setup script, timed** (T-203)
+- [ ] **M-AUTOPILOT.10 — Replace `gh pr` with REST calls in the pipeline** (T-204)
+- [ ] **M-AUTOPILOT.11 — Separate test databases for each lane and package** (T-205)
+- [ ] **M-AUTOPILOT.12 — Playwright harness with screenshots and accessibility checks** (T-206)
+- [ ] **M-AUTOPILOT.13 — Prove merging, commenting, email and built-in commands work unattended** (T-207)
+- [ ] **M-AUTOPILOT.14 — Hooks that enforce the shift's time limits** (T-208)
+- [ ] **M-AUTOPILOT.15 — Enforce Alex's must-approve list in CI** (T-209)
+- [ ] **M-AUTOPILOT.16 — Run CI guards from develop's copy** (T-210)
+- [ ] **M-AUTOPILOT.17 — MCP contract test for stdio and HTTP** (T-211)
+- [ ] **M-AUTOPILOT.18 — One changelog and one notes file per ticket** (T-212)
+- [ ] **M-AUTOPILOT.19 — Stop the ledger pushing to develop with [skip ci]** (T-213)
+- [ ] **M-AUTOPILOT.20 — Fix the MCP end-to-end test's upload call** (T-215)
+- [ ] **M-AUTOPILOT.21 — PATTERNS.md: what to copy for each kind of change** (T-216)
+- [ ] **M-AUTOPILOT.22 — Duplicate-code and import-boundary checks** (T-217)
+- [ ] **M-AUTOPILOT.23 — REVIEW.md, a slimmer reviewer, and the fix and merge loop** (T-218)
+- [ ] **M-AUTOPILOT.24 — Ticket plan format, Haiku option and one-page strategy docs** (T-219)
+- [ ] **M-AUTOPILOT.25 — Orchestrator routine and agents** (T-220)
+- [ ] **M-AUTOPILOT.26 — Shift record and emailed morning report** (T-221)
 
 ### Ordering constraint
 
-`T-192` first; every other task is `Blocked on` it. `T-193` precedes `T-194`/`T-195`/`T-196`/`T-199` (they all consult the budget). `T-195` also needs `T-194`. Alex-only actions outside the tickets: run `T-192`'s caching re-test, apply repo auto-merge/branch-protection settings for `T-197`, then re-enable and widen the scheduled trigger.
+Follow the build order in `Docs/AUTOPILOT_MANDATE.md` section 12. Each ticket's `Blocked on:` line carries its exact dependencies.
+

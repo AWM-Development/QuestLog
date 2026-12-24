@@ -189,7 +189,7 @@ No code-level detail unless the decision turns on it. Once Alex decides, the orc
 - *Answer for each:* effort, what it blocks later (players, sharing), session expiry and revocation, cross-site request protection, how local dev and Playwright sign in, and whether MCP and web should share one identity.
 - *Starting lean:* (a), built so a user id can be added later. Challenge it if the evidence says otherwise.
 
-Keep no more than five waiting at a time, ranked. If the list is full, improve an existing one.
+There is no limit on how many can wait: together they are the feature backlog. Keep them ranked, so the next decision is always clear.
 
 ## 10. Morning report
 
@@ -231,7 +231,7 @@ Steps 1 to 5 run as daytime sessions now, to use the holiday limits. The website
 **Before anything else:** the P0 in the build prompt.
 
 0. **Website direction.** Alex decides this in planning, starting from the existing "QuestLog Campaign Manager Prototype" in Claude Design. Decisions land as strategy docs and mockups. Website tickets must be in the queue before step 7.
-1. **Clear the deck.** Land the five open PRs, #331 first. Resolve the duplicate T-183 on the G-041 branch.
+1. **Clear the deck.** Land the open PRs, #331 first.
 2. **Environment** (section 8).
 3. **Safety rails:** time and budget hooks, human list in CI, guards run from `develop`'s copy, MCP contract test, changelog fragments.
 4. **Patterns:** `PATTERNS.md`, duplicate detection, updated reviewer.
