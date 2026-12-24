@@ -88,3 +88,21 @@ Notes: Raised directly by Alex while reviewing T-057's new components,
   — resolving one doesn't resolve or block the other. No options below
   have been explored beyond what's summarized above; this is a cold-open
   gate for `/ungate` to work through with Alex from scratch.
+
+## Resolution (2026-12-24)
+
+Alex decided: converge on everything, with `apps/web`'s styling as the source
+of truth, in both look and code pattern.
+
+- The dashboard moves off CSS classes to `apps/web`'s components and inline
+  style objects. Where the two look different, `apps/web` wins.
+- `index.css` keeps only what inline styles can't express.
+- The shared components live in a new `packages/ui` (chosen while drafting, so
+  `packages/shared` stays free of React).
+- Keeping the apps separate, and converging on CSS classes, were offered and
+  not chosen. Sharing only the primitives, or only the look, likewise.
+- Known cost: hover needs JS handlers, and the dashboard's earlier CSS-class
+  rule is reversed.
+
+Tickets, all P2, run in order: T-233, T-234, T-235, T-236. T-167 and T-169
+stay eligible as they are; T-235 converts their UI if they land first.
