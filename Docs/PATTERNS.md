@@ -23,7 +23,7 @@ Find your row, open the file, copy its shape. Conventions live in the rules file
 
 | I need to… | Copy | Watch out |
 | --- | --- | --- |
-| A read-only tool | `packages/mcp/src/tools/get-encounter.ts` | Register it in `packages/mcp/src/server.ts` and name it in `packages/mcp/src/content/onboarding-instructions.ts`. |
+| A read-only tool | `packages/mcp/src/tools/get-encounter.ts` | Register it in `packages/mcp/src/server.ts`, name it in `packages/mcp/src/content/onboarding-instructions.ts` and run `pnpm --filter @questlog/mcp contract:update`. |
 | A preview-and-confirm pair | `packages/mcp/src/tools/generate-encounter.ts` and `packages/mcp/src/tools/confirm-generate-encounter.ts` | |
 | A quick direct-write tool | `packages/mcp/src/tools/add-item.ts` | Skipping preview is a per-tool decision. |
 
@@ -63,7 +63,6 @@ Copy the first form. The files after "not" are left for cleanup tickets.
 - Web code imports `trpc` from `@/lib/trpc.js`, not a feature `api.ts` (`apps/web/src/features/sources/api.ts` is unused, though the frontend rule asks for one).
 - Business logic goes in services, not in `apps/server/src/routers/import.ts`, `apps/server/src/routers/source.ts` or the upload route in `apps/server/src/server.ts`.
 - Services throw types from `packages/core/src/lib/errors.ts`, not plain `Error` as in `packages/core/src/services/import.service.ts`.
-- The tool roster is what `packages/mcp/src/server.ts` registers; `EXPECTED_TOOLS` in `packages/shared/src/testing/mcp-verification.ts` is behind it.
 - Web imports use `@/components/…`, not `../../../` chains as in `apps/web/src/features/session-log/pages/SessionListPage.tsx`.
 - Form errors use `Alert`, not a hand-styled paragraph as in `apps/web/src/features/campaigns/components/modals/CampaignCreateModal.tsx`.
 - Routers import an existing shared schema rather than retype it, as `apps/server/src/routers/source.ts` does for `ListSourcesInput`.

@@ -974,3 +974,11 @@ The label alone does not say which commit Alex saw. `human-list.yml` sets a `run
 - Lanes count launches the hook allowed, plus any agent once it makes a tool call. `SubagentStart` alone is not counted: Claude Code 2.1.2 starts `Explore`, `Plan` and `Bash` agents of its own when a session opens, seen live. An agent silent for 15 minutes is dropped.
 - An implementer's own subagents take lanes too, so with one lane it cannot start any.
 - The hook runs on every tool call, so it exits in shell (about 25 ms) when there is no shift file; with one it costs about 150 ms.
+
+## T-211 — MCP contract snapshot
+
+The snapshot tests only say "it differs"; whether a difference is breaking is decided by the human-list guard, which compares the snapshot at the PR's merge base with its head. So regenerating the snapshot turns the tests green but not the guard.
+
+The comparison lives in `packages/ci/src/mcp-contract.ts`, not beside the snapshot: `packages/ci` is on the must-approve list, so weakening it needs approval, and it gains no dependency on the server. It fails closed on an input keyword it has no rule for.
+
+`packages/shared/src/testing/mcp-verification.ts` imports the snapshot by relative path because `@questlog/mcp` depends on `@questlog/shared`, not the reverse.

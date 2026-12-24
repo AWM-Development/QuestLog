@@ -9,6 +9,7 @@ import {
 	readRepoFile,
 	resolveRepoRoot,
 } from "./guard-utils.js";
+import { breakingChanges } from "./mcp-contract.js";
 
 export const APPROVAL_LABEL = "alex-approved";
 
@@ -51,7 +52,7 @@ export interface HumanListDeps {
 	prNumber: string;
 	/** Throws if the API can't answer. */
 	approvalEvidence: () => ApprovalEvidence;
-	/** Hook for T-211: breaking changes its MCP contract test finds. */
+	/** Breaking changes to the committed MCP contract snapshot. */
 	mcpContractBreakingChanges: () => RuleMatch[];
 }
 
@@ -232,6 +233,31 @@ function mcpMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 	);
 }
 
+const CONTRACT_SNAPSHOT = "packages/mcp/src/contract/tools.snapshot.json";
+
+/** Compares the snapshot at the PR's base with its head. Fails closed once the base has one. */
+export function mcpContractMatches(
+	readBaseFile: HumanListDeps["readBaseFile"],
+	readFile: HumanListDeps["readFile"],
+): RuleMatch[] {
+	const match = (detail: string): RuleMatch => ({
+		rule: "mcp-breaking",
+		file: CONTRACT_SNAPSHOT,
+		detail,
+	});
+	const base = readBaseFile(CONTRACT_SNAPSHOT);
+	if (base === null) return [];
+	const head = readFile(CONTRACT_SNAPSHOT);
+	if (head === null) return [match("snapshot removed")];
+	try {
+		return breakingChanges(JSON.parse(base), JSON.parse(head)).map((c) =>
+			match(`tool "${c.tool}": ${c.change}`),
+		);
+	} catch {
+		return [match("snapshot could not be read")];
+	}
+}
+
 const TICKET_RE =
 	/^Docs\/tickets\/(?!reports\/)(?:.*\/)?([A-Z]-\d+[a-z]?)[^/]*\.md$/;
 
@@ -396,15 +422,17 @@ function realDeps(
 	labels: string[],
 ): HumanListDeps {
 	const repoRoot = resolveRepoRoot();
+	const readFile = (path: string) => readRepoFile(repoRoot, path);
+	const readBaseFile = (path: string) => {
+		const base = gitOutput(repoRoot, ["merge-base", baseRef, "HEAD"]).trim();
+		return readFileAtRef(repoRoot, base, path);
+	};
 	return {
 		baseBranchName,
 		labels,
 		changedFiles: () => gitChangedFiles(repoRoot, baseRef, { noRenames: true }),
-		readFile: (path) => readRepoFile(repoRoot, path),
-		readBaseFile: (path) => {
-			const base = gitOutput(repoRoot, ["merge-base", baseRef, "HEAD"]).trim();
-			return readFileAtRef(repoRoot, base, path);
-		},
+		readFile,
+		readBaseFile,
 		changedLines: (path) =>
 			gitOutput(repoRoot, [
 				"diff",
@@ -420,7 +448,8 @@ function realDeps(
 		headSha: process.env.HEAD_SHA ?? "",
 		prNumber: process.env.PR_NUMBER ?? "",
 		approvalEvidence: fetchApprovalEvidence,
-		mcpContractBreakingChanges: () => [],
+		mcpContractBreakingChanges: () =>
+			mcpContractMatches(readBaseFile, readFile),
 	};
 }
 
