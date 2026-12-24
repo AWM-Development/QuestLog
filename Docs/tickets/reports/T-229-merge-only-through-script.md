@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-autopilot/t-229-merge-only-through-script
-**Diff:** 11 files changed, about +780/-12
+**Diff:** see the PR
 **Complexity tier:** S
 **Strategy-gate flag:** no
 
@@ -18,31 +18,28 @@ Red first: with the test written and no hook, `Tests  139 failed | 1 passed (140
 $ pnpm lint && pnpm typecheck && pnpm build
 
  Tasks:    9 successful, 9 total
-Cached:    9 cached, 9 total
-  Time:    113ms >>> FULL TURBO
+Cached:    8 cached, 9 total
+  Time:    542ms 
 
 
  Tasks:    9 successful, 9 total
-Cached:    9 cached, 9 total
-  Time:    111ms >>> FULL TURBO
+Cached:    8 cached, 9 total
+  Time:    1.297s 
 
 
  Tasks:    4 successful, 4 total
 Cached:    4 cached, 4 total
-  Time:    111ms >>> FULL TURBO
+  Time:    179ms >>> FULL TURBO
 
 $ vitest run deny-
- ✓ src/deny-approval-label.test.ts (54 tests) 3090ms
- ✓ src/deny-direct-merge.test.ts (140 tests) 10455ms
+ ✓ src/deny-approval-label.test.ts (54 tests) 4392ms
+ ✓ src/deny-direct-merge.test.ts (212 tests) 21044ms
  Test Files  2 passed (2)
-      Tests  194 passed (194)
+      Tests  266 passed (266)
 $ pnpm --filter @questlog/ci test
-
- Test Files  23 passed (23)
-      Tests  865 passed (865)
-   Start at  14:20:00
-   Duration  87.17s (transform 492ms, setup 183ms, collect 4.45s, tests 552.80s, environment 3ms, prepare 1.26s)
-
+ Test Files  24 passed (24)
+      Tests  950 passed (950)
+   Duration  106.65s (transform 557ms, setup 134ms, collect 4.40s, tests 686.54s, environment 2ms, prepare 1.34s)
 ```
 
 Other packages' tests were not run: no file they read changed, and the ticket needs no database.
@@ -67,4 +64,5 @@ The check splits the command into words instead of matching the flattened text, 
 
 - Speed is about twice the 50 ms target when node runs.
 - Beyond the ticket's list, the hook also refuses contents-API and GitHub file-tool writes to `develop` or `main`, and the `updateRef`, `deleteRef` and `createCommitOnBranch` mutations.
-- A bare or `HEAD` push after a `cd` to a variable is refused, because the branch can't be known. Naming the branch works.
+- Where the directory can't be read, a bare push, or a `HEAD` push without `-u`, is refused. Naming the branch works.
+- `gh repo sync` with no destination is allowed: it changes only the local repo.
