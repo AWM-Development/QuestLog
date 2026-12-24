@@ -343,15 +343,17 @@ function p0Matches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 		tickets.set(id, ticket);
 	}
 
-	const touched = [...tickets.values()].flatMap(({ head, base }): RuleMatch[] => {
-		if (base && !head) {
-			return [{ rule: "p0-ticket", file: base, detail: "P0 lowered" }];
-		}
-		const file = head ?? base;
-		return file && hasCode
-			? [{ rule: "p0-ticket", file, detail: "Priority: P0" }]
-			: [];
-	});
+	const touched = [...tickets.values()].flatMap(
+		({ head, base }): RuleMatch[] => {
+			if (base && !head) {
+				return [{ rule: "p0-ticket", file: base, detail: "P0 lowered" }];
+			}
+			const file = head ?? base;
+			return file && hasCode
+				? [{ rule: "p0-ticket", file, detail: "Priority: P0" }]
+				: [];
+		},
+	);
 	if (!hasCode) return touched;
 	const own = ownTicketMatches(deps).filter(
 		(match) => !touched.some((t) => t.file === match.file),

@@ -113,9 +113,7 @@ function mayOverlap(a: string, b: string): boolean {
 	const unsure = (x: string, y: string) =>
 		GLOB_RE.test(x) && (GLOB_RE.test(y) || isFolder(y));
 	const [x, y] = [literalStart(a), literalStart(b)];
-	return (
-		(unsure(a, b) || unsure(b, a)) && (x.startsWith(y) || y.startsWith(x))
-	);
+	return (unsure(a, b) || unsure(b, a)) && (x.startsWith(y) || y.startsWith(x));
 }
 
 /** The first path in `files` that is, holds, sits under or may match one in `others`. */

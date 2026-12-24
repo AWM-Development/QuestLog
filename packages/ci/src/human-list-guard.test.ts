@@ -542,9 +542,9 @@ describe("P0 rule, by the ticket on the base branch", () => {
 	it.each(["**Priority:** P0\n", "Priority: p0\n", "Priority: urgent\n"])(
 		"holds it when the ticket says %j",
 		(content) => {
-			expect(rules(deps([code], {}, { ...branch, ...onBase(content) }))).toEqual(
-				["p0-ticket"],
-			);
+			expect(
+				rules(deps([code], {}, { ...branch, ...onBase(content) })),
+			).toEqual(["p0-ticket"]);
 		},
 	);
 

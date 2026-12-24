@@ -107,10 +107,7 @@ function room({ projectDir, now }: Options): string[] {
 	return [[left, limits.ticketCap, started.join(",")].join(" ").trim()];
 }
 
-function addTicket(
-	{ projectDir, sessionId }: Options,
-	ticket = "",
-): string[] {
+function addTicket({ projectDir, sessionId }: Options, ticket = ""): string[] {
 	if (!/^T-\d+$/.test(ticket))
 		throw new Error(`"${ticket}" is not a ticket id`);
 	const path = findShiftFile(projectDir);
