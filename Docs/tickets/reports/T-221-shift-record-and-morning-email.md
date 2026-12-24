@@ -33,7 +33,13 @@ Each shift now leaves a record written by `scripts/shift-record.sh`, the shift l
 @questlog/ci:test:       Tests  769 passed (769)
 ```
 
-Dead-code, duplicate and boundary guards pass.
+Guards:
+
+```
+✅ Dead-code guard passed — no new findings (75 in knip-baseline.json).
+✅ Duplicate guard passed — no new duplicated blocks (554 files).
+✅ Boundary guard passed — 520 files, no forbidden import.
+```
 
 Red before green: 3 failing in `budget-guard.test.ts` (limits from records, spend by ticket); the writer and gatherer suites failing on missing modules; 4 writer tests failing before the `## For Alex` block; 6 failing for the ticket-number forms; 1 for the PR title given to the must-approve guard.
 
