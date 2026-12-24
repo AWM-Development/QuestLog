@@ -80,9 +80,16 @@ function judged(
 			readiness(pr, deps.me(), deps),
 		) ?? { ready: false, reason: "review or checks unknown" },
 	});
-	const plans = open.find((pr) => pr.head === plansBranch(shiftId));
+	const plans = pulls.find(
+		(pr) => pr.state === "open" && pr.head === plansBranch(shiftId),
+	);
 	return {
-		plans: plans && judge(plans),
+		// A draft plans PR still comes before every ticket PR.
+		plans:
+			plans &&
+			(plans.draft
+				? { ...plans, state_: { ready: false, reason: "still a draft" } }
+				: judge(plans)),
 		tickets: tickets
 			.flatMap((id) => open.filter((pr) => ticketOf(pr) === id))
 			.map(judge),

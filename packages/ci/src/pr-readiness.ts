@@ -20,14 +20,16 @@ export type Readiness =
 /** The forms of .claude/agents/reviewer.md. A null sha names no commit. */
 function reviewOf(body: string): { sha: string | null; passed: boolean }[] {
 	const marker = body.match(/^Ready to merge: `?(\w+)/m)?.[1];
-	if (marker) return [{ sha: marker, passed: true }];
 	const [, sha, word] =
 		body
 			.trimEnd()
 			.match(
 				/(?:^|\n)(?:Reviewed commit: `?(\w+)`?\s*\n+)?(PASS|PASS-WITH-NOTES|FAIL)$/,
 			) ?? [];
-	return word ? [{ sha: sha ?? null, passed: word !== "FAIL" }] : [];
+	// The verdict line decides; the marker only stands in for a missing one.
+	if (word === "FAIL") return [{ sha: sha ?? null, passed: false }];
+	if (word) return [{ sha: sha ?? marker ?? null, passed: true }];
+	return marker ? [{ sha: marker, passed: true }] : [];
 }
 
 /** Why the review of the head commit doesn't count as passed, or null. */
