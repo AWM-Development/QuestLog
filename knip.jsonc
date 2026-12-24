@@ -1,0 +1,29 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+	// Without these two, a package's "./*" export makes every source file an
+	// entry point, and nothing in packages/ is ever reported.
+	"includeSubpathExports": true,
+	"includeEntryExports": true,
+	// Unused package.json export subpaths aren't dead code.
+	"exclude": ["subpaths"],
+	// An exported type that its own file's signatures use is not dead.
+	"ignoreExportsUsedInFile": { "interface": true, "type": true },
+	// v2-deferred surfaces stay as they are (.claude/rules/frontend.md).
+	"ignore": [
+		"apps/web/src/features/agent-chat/**",
+		"apps/web/src/features/session-log/**"
+	],
+	"workspaces": {
+		"apps/server": {
+			// Verification and smoke scripts, run by hand or by a workflow.
+			"entry": ["scripts/*.ts"],
+			// Not imported here, but esbuild leaves them external, so they must be
+			// runtime dependencies: scripts/build.externals.mjs.
+			"ignoreDependencies": ["@anthropic-ai/sdk", "mammoth", "pdf-parse"]
+		},
+		"packages/core": {
+			// Run by .claude/hooks/shift-limits.sh.
+			"entry": ["src/usage-capture/shift-limits.ts"]
+		}
+	}
+}
