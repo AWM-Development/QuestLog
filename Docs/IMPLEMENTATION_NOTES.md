@@ -891,8 +891,8 @@ A content-heavy entity's sub-parts (e.g. a dungeon's rooms) become ordinary `ent
 
 - `Blocked on:` is free prose after the ids (e.g. "T-057, T-165 — must both be merged…"), and `board.list` returns it raw. `extractDependencyChips` (`features/board/utils/columns.ts`) renders only the `T-###`/`G-###` ids found by regex, deduped — the prose stays out of the chips.
 - `TicketCard` carries no milestone ref, so the details modal omits the mockup's "Milestone ref" field. Adding it needs a `board.list` field (parse `Milestone ref:`), not a UI change; `G-048`'s `board.milestones` work (T-168) is the natural home.
-- Columns share one `BOARD_COLUMN_STYLE` constant (fixed 240px, board row scrolls horizontally) so a column can't size itself independently — same structural guard as `DrillDownGridRow.tsx` (`§ T-057`).
-- Cards are real `<button>`s and the modal a native `<dialog open>` (UA styling reset in `index.css`) to satisfy Biome's a11y rules without suppressions.
+- Columns share one `.column` rule in `index.css` (fixed 240px, board row scrolls horizontally) so a column can't size itself independently — same structural guard as `DrillDownGridRow.tsx` (`§ T-057`).
+- Cards are real `<button>`s and the modal backdrop a native `<dialog>` opened with `showModal()` (UA styling reset in `index.css`), which gives Escape-to-close and focus return through `close()`.
 
 ## T-173 — Saved encounters: `encounter_members` has no `campaign_id` of its own; FKs deliberately non-cascading; inputs capped (2026-10-02)
 

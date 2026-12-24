@@ -692,10 +692,3 @@ button.card {
 	font: inherit;
 	color: inherit;
 }
-
-/* The modal is a native <dialog open> (semantic role for free) — undo the UA's own centering/colors; the backdrop does the positioning. */
-dialog.modal {
-	position: static;
-	margin: 0;
-	color: inherit;
-}

@@ -73,6 +73,11 @@ const showModal = vi.fn(function (this: HTMLDialogElement) {
 	this.setAttribute("open", "");
 });
 HTMLDialogElement.prototype.showModal = showModal;
+const closeDialog = vi.fn(function (this: HTMLDialogElement) {
+	this.removeAttribute("open");
+	this.dispatchEvent(new Event("close"));
+});
+HTMLDialogElement.prototype.close = closeDialog;
 
 function column(name: string) {
 	return screen.getByTestId(`column-${name}`);
@@ -82,6 +87,7 @@ describe("BoardPage", () => {
 	beforeEach(() => {
 		mockList.mockReset();
 		showModal.mockClear();
+		closeDialog.mockClear();
 	});
 
 	it("places each ticket in its status column, with chips only where the data has them", () => {
@@ -160,6 +166,39 @@ describe("BoardPage", () => {
 		render(<BoardPage />);
 		expect(screen.getByText("Queue one")).toBeInTheDocument();
 		expect(screen.queryByText("Couldn't load the board")).toBeNull();
+	});
+
+	it.each([
+		["the × button", () => screen.getByRole("button", { name: "Close" })],
+		["a backdrop click", () => screen.getByTestId("modal-backdrop")],
+	])("closes through the dialog's close() on %s", (_label, target) => {
+		mockList.mockReturnValue({
+			data: FIXTURE,
+			isLoading: false,
+			isError: false,
+		});
+		render(<BoardPage />);
+		fireEvent.click(screen.getByText("Queue one"));
+
+		// close() is what hands focus back to the card; unmounting does not.
+		fireEvent.click(target());
+		expect(closeDialog).toHaveBeenCalledTimes(1);
+		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+
+	it("stays open on a click inside the modal", () => {
+		mockList.mockReturnValue({
+			data: FIXTURE,
+			isLoading: false,
+			isError: false,
+		});
+		render(<BoardPage />);
+		fireEvent.click(screen.getByText("Queue one"));
+
+		const modal = screen.getByRole("dialog");
+		fireEvent.click(within(modal).getByText("feat/x/t-020-queue-one"));
+		fireEvent.click(modal.querySelector(".modal") as HTMLElement);
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
 	});
 
 	it("opens the details as a modal dialog with focus inside it", () => {

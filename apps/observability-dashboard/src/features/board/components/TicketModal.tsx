@@ -23,6 +23,10 @@ export function TicketModal({
 		if (dialog && !dialog.open) dialog.showModal();
 		closeRef.current?.focus();
 	}, []);
+
+	// close() restores focus to the card that opened the dialog; its `close`
+	// event then calls onClose.
+	const close = () => dialogRef.current?.close();
 	return (
 		// biome-ignore lint/a11y/useKeyWithClickEvents: backdrop click is a pointer convenience; keyboard users close with Escape or the × button
 		<dialog
@@ -33,7 +37,7 @@ export function TicketModal({
 			aria-label={card.title}
 			onClose={onClose}
 			onClick={(e) => {
-				if (e.target === e.currentTarget) onClose();
+				if (e.target === e.currentTarget) close();
 			}}
 		>
 			<div className="modal">
@@ -59,7 +63,7 @@ export function TicketModal({
 						type="button"
 						className="modal-close"
 						aria-label="Close"
-						onClick={onClose}
+						onClick={close}
 					>
 						<svg
 							width="16"
