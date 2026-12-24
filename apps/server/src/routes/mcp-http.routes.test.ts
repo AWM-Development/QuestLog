@@ -3,6 +3,11 @@ import {
 	createAccessToken,
 	createTestDb,
 } from "@questlog/core/db/test-helpers.js";
+import {
+	REGENERATE_HINT,
+	readSnapshot,
+	serializeContract,
+} from "@questlog/mcp/contract/snapshot.js";
 import { sql } from "drizzle-orm";
 import {
 	afterAll,
@@ -107,7 +112,7 @@ describe("mcp-http routes", () => {
 	});
 
 	describe("POST /mcp — with a valid bearer token", () => {
-		it("completes the initialize handshake and tools/list returns well-formed tools", async () => {
+		it("completes the initialize handshake and tools/list serves the committed contract", async () => {
 			const accessToken = await createAccessToken(db);
 
 			const initResponse = await app.inject({
@@ -160,28 +165,9 @@ describe("mcp-http routes", () => {
 					)
 				: toolsResponse.json();
 
-			const tools = body.result.tools as Array<{
-				name: string;
-				description?: string;
-				inputSchema?: unknown;
-			}>;
-
-			// Deliberately not asserting an exact tool roster here — a hardcoded
-			// name list has to be hand-updated every time a tool is added or
-			// removed, which just makes the test brittle without actually
-			// verifying anything about the new tool. Instead assert the
-			// invariants that matter for a working handshake: tools exist,
-			// every name is unique, and each is a well-formed MCP tool
-			// descriptor.
-			expect(tools.length).toBeGreaterThan(0);
-			const names = tools.map((tool) => tool.name);
-			expect(new Set(names).size).toBe(names.length);
-			for (const tool of tools) {
-				expect(typeof tool.name).toBe("string");
-				expect(tool.name.length).toBeGreaterThan(0);
-				expect(typeof tool.description).toBe("string");
-				expect(tool.inputSchema).toBeTruthy();
-			}
+			expect(serializeContract(body.result.tools), REGENERATE_HINT).toBe(
+				readSnapshot(),
+			);
 		});
 	});
 });

@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added — T-211
+
+- **MCP contract snapshot.** `packages/mcp/src/contract/tools.snapshot.json` records every tool's name, description and schemas. Tests fail if the in-memory, stdio or HTTP tool list differs from it; `pnpm --filter @questlog/mcp contract:update` regenerates it. The human-list guard now holds a PR whose snapshot breaks a client relative to its base (tool removed or renamed, input removed, required, retyped or narrowed, output field removed or retyped).
+
 ### Added — T-216
 
 - **`Docs/PATTERNS.md`: what to copy for each kind of change.** A short lookup from "I need to…" to the file to copy, plus a "Known drift" list of competing patterns, linked from the pointer map in `AGENTS.md`.
