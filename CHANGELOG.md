@@ -18,6 +18,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 - **Usage capture counted the same message several times and missed subagents.** Transcript lines that repeat one message's usage are now counted once, and subagent transcripts are read from `<session id>/subagents/`. Artifacts written earlier are unchanged.
 
+### Fixed — T-227
+
+- **A database missing any migration is no longer reported ready.** The readiness check used by both session hooks and the cloud preflight now compares the applied migration count with the database's `_journal.json`, so a behind database gets migrated. A database with more applied than the journal lists is reported and left unmigrated.
+
 ### Added — T-174
 
 - **`generate_encounter` / `confirm_generate_encounter` — build a saved encounter from a freeform description.** `generate_encounter` takes a campaign, an encounter name, and plain text like "three goblins and a bugbear chieftain guard the bridge", extracts the creature groups with a structured LLM call, matches each by name (ignoring case, spacing and simple plurals) against the campaign's existing `monster` entities, and returns a preview token listing `matched` roster monsters (with real `entityId`s) and `newMonsterCandidates` (names with no roster match) — nothing is persisted. `confirm_generate_encounter` applies the whole preview in one transaction: it creates a bare-name `monster` entity per new candidate and saves the encounter (via T-173's `encounterService.save`) over matched and newly created members. Repeated creatures are merged and their counts summed; each `matched` entry lists the `requestedNames` that resolved to it. A description with no creatures, a count that is not a whole number of at least 1, or more than 1000 of one creature is a `VALIDATION_ERROR` and stages nothing. The confirm result includes `createdEntityIds`. Assembles a roster only — no CR/party-size balancing, dice, or stat blocks. New `entityService.extractEncounterCreatures`/`findByNameAndType` and `encounterService.planFromCreatures`/`savePlan`; `encounterService.save` now accepts a transaction.
