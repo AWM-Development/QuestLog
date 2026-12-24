@@ -140,4 +140,46 @@ describe("LogPage", () => {
 		expect(screen.getByTestId("log-entry-T-044")).toBeInTheDocument();
 		expect(screen.getByTestId("log-entry-T-039")).toBeInTheDocument();
 	});
+
+	it("shows a loading state, not the empty state, while the feed is loading", () => {
+		setup();
+		mockFeed.mockReturnValue({ data: undefined, isLoading: true });
+		render(<LogPage />);
+
+		expect(screen.getByText("Loading runs…")).toBeInTheDocument();
+		expect(screen.queryByText("Nothing here yet.")).not.toBeInTheDocument();
+	});
+
+	it("shows an error state, not the empty state, when the feed fails", () => {
+		setup();
+		mockFeed.mockReturnValue({
+			data: undefined,
+			isLoading: false,
+			isError: true,
+		});
+		render(<LogPage />);
+
+		expect(screen.getByText("Couldn't load the log")).toBeInTheDocument();
+		expect(screen.queryByText("Nothing here yet.")).not.toBeInTheDocument();
+	});
+
+	it("keeps showing loaded entries when a background refetch fails", () => {
+		setup();
+		mockFeed.mockReturnValue({
+			data: REPORTS,
+			isLoading: false,
+			isError: true,
+		});
+		render(<LogPage />);
+
+		expect(screen.getByTestId("log-entry-T-044")).toBeInTheDocument();
+		expect(screen.queryByText("Couldn't load the log")).not.toBeInTheDocument();
+	});
+
+	it("requests the largest page the feed input allows", () => {
+		setup();
+		render(<LogPage />);
+
+		expect(mockFeed).toHaveBeenCalledWith({ limit: 100 });
+	});
 });

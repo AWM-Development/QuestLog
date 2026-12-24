@@ -67,6 +67,7 @@ describe("CommentThread", () => {
 	it("submitting non-empty text calls comment.add.mutate with the ticket id and body, then clears the textarea", () => {
 		setup();
 		mockList.mockReturnValue({ data: [] });
+		mutate.mockImplementationOnce((_input, options) => options.onSuccess());
 		render(<CommentThread ticketId="T-044" />);
 
 		const textarea = screen.getByPlaceholderText(
@@ -79,6 +80,41 @@ describe("CommentThread", () => {
 			{ ticketId: "T-044", body: "Great catch." },
 			expect.anything(),
 		);
+		expect(textarea.value).toBe("");
+	});
+
+	it("disables the add button and ignores clicks while an add is pending", () => {
+		setup();
+		mockAdd.mockReturnValue({ mutate, isPending: true });
+		mockList.mockReturnValue({ data: [] });
+		render(<CommentThread ticketId="T-044" />);
+
+		fireEvent.change(screen.getByPlaceholderText(/add a comment/i), {
+			target: { value: "Great catch." },
+		});
+		const button = screen.getByRole("button", { name: /add comment/i });
+		expect(button).toBeDisabled();
+		fireEvent.click(button);
+		expect(mutate).not.toHaveBeenCalled();
+	});
+
+	it("shows an error line and keeps the typed text when the add fails", () => {
+		setup();
+		mockList.mockReturnValue({ data: [] });
+		const { rerender } = render(<CommentThread ticketId="T-044" />);
+		const textarea = screen.getByPlaceholderText(
+			/add a comment/i,
+		) as HTMLTextAreaElement;
+		fireEvent.change(textarea, { target: { value: "Great catch." } });
+		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+		mockAdd.mockReturnValue({ mutate, isPending: false, isError: true });
+		rerender(<CommentThread ticketId="T-044" />);
+
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			/couldn't add the comment/i,
+		);
+		expect(textarea.value).toBe("Great catch.");
 	});
 
 	it("does not call mutate when the textarea is empty or whitespace-only", () => {

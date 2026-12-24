@@ -11,7 +11,7 @@ const FILTER_OPTIONS: { value: LogFilter; label: string }[] = [
 	{ value: "blocked", label: "Blocked Only" },
 ];
 
-/** Outcome filter, functional against the fetched feed data (`LogPage.tsx` filters `data-outcome`-tagged entries), not just a visual toggle — per this ticket's Scope. */
+/** Outcome filter. `LogPage.tsx` filters the fetched reports by `reportType` before rendering them. */
 export function LogFilterBar({ filter, onFilterChange }: LogFilterBarProps) {
 	return (
 		<div className="filter-bar">

@@ -150,7 +150,7 @@ describe("LogEntry", () => {
 		);
 	});
 
-	it("does not render a reviewer-verdict badge or an exact-question callout on a blocked entry", () => {
+	it("does not render a reviewer-verdict badge on a blocked entry", () => {
 		render(<LogEntry report={BLOCKED_REPORT} run={undefined} />);
 
 		expect(screen.queryByText("Pass")).not.toBeInTheDocument();

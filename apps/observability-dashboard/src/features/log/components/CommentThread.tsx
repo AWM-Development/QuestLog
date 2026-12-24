@@ -10,8 +10,7 @@ interface CommentThreadProps {
  * Comment thread for one Log entry — existing comments (author chip +
  * timestamp + body) plus an add-comment form, per the mockup
  * (`Docs/mockups/observability-dashboard/log.html`). Alex-authored only for
- * v1 (T-059's `author` is hardcoded server-side) — see this ticket's Out of
- * scope.
+ * v1 (T-059's `author` is hardcoded server-side).
  */
 export function CommentThread({ ticketId }: CommentThreadProps) {
 	const [body, setBody] = useState("");
@@ -24,7 +23,7 @@ export function CommentThread({ ticketId }: CommentThreadProps) {
 
 	function handleAdd() {
 		const trimmed = body.trim();
-		if (!trimmed) return;
+		if (!trimmed || addComment.isPending) return;
 		addComment.mutate(
 			{ ticketId, body: trimmed },
 			{ onSuccess: () => setBody("") },
@@ -57,10 +56,20 @@ export function CommentThread({ ticketId }: CommentThreadProps) {
 					value={body}
 					onChange={(e) => setBody(e.target.value)}
 				/>
-				<button type="button" className="btn-secondary" onClick={handleAdd}>
+				<button
+					type="button"
+					className="btn-secondary"
+					onClick={handleAdd}
+					disabled={addComment.isPending}
+				>
 					Add Comment
 				</button>
 			</div>
+			{addComment.isError && (
+				<div className="comment-error" role="alert">
+					Couldn't add the comment. Your text is still here — try again.
+				</div>
+			)}
 		</div>
 	);
 }

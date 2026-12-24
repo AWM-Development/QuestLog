@@ -12,9 +12,7 @@ export interface ParsedReportSection {
  * blocked — see those files for the section headings this parses). `sections`
  * is deliberately one ordered list for both shapes rather than two separate
  * interfaces, so `LogEntry.tsx` has a single render path for the expanded
- * body regardless of outcome — only the labels/values differ, per this
- * ticket's "swap in the blocked-report shape ... instead of the shipped
- * shape" Scope line.
+ * body regardless of outcome — only the labels/values differ.
  */
 export interface ParsedReport {
 	kind: LogReport["reportType"];
