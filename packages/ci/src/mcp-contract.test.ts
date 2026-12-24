@@ -204,6 +204,66 @@ describe("breakingChanges — breaking", () => {
 	});
 });
 
+describe("breakingChanges — constraints beside anyOf, oneOf and $ref", () => {
+	const union = [{ type: "string" }, { type: "null" }];
+	const defs = { short: { type: "string", maxLength: 100 } };
+	const root = (query: Schema) =>
+		tool({ inputSchema: { ...input({ query }), $defs: defs } });
+
+	it.each<[string, Schema, Schema, string]>([
+		[
+			"a limit added beside anyOf",
+			{ anyOf: union },
+			{ anyOf: union, maxLength: 5 },
+			"tightened maxLength",
+		],
+		[
+			"a pattern added beside oneOf",
+			{ oneOf: union },
+			{ oneOf: union, pattern: "^a" },
+			"changed pattern",
+		],
+		[
+			"a limit tightened beside $ref",
+			{ $ref: "#/$defs/short" },
+			{ $ref: "#/$defs/short", maxLength: 5 },
+			"tightened maxLength",
+		],
+		[
+			"a second pattern beside a branch's own",
+			{ anyOf: [{ type: "string", pattern: "^a" }] },
+			{ anyOf: [{ type: "string", pattern: "^a" }], pattern: "b$" },
+			"changed allOf",
+		],
+	])("flags %s", (_label, before, after, problem) => {
+		expect(run([root(after)], [root(before)])).toContain(
+			`query_lore: input "query" ${problem}`,
+		);
+	});
+
+	it.each([
+		["outside the schema", "other.json#/x"],
+		["at a missing target", "#/$defs/nope"],
+		["at an anchor", "#short"],
+		["only at itself", "#/$defs/loop"],
+	])("flags a $ref %s", (_label, $ref) => {
+		const schema = tool({
+			inputSchema: {
+				...input({ query: { $ref } }),
+				$defs: { loop: { $ref: "#/$defs/loop" } },
+			},
+		});
+		expect(run([schema], [schema])).toContain(
+			'query_lore: input "query" has a $ref that cannot be followed',
+		);
+	});
+
+	it("allows the same constraints left unchanged", () => {
+		const schema = root({ anyOf: union, $ref: "#/$defs/short", minLength: 1 });
+		expect(run([schema], [schema])).toEqual([]);
+	});
+});
+
 describe("breakingChanges — not breaking", () => {
 	it.each<[string, ContractTool[]]>([
 		["no change", [tool()]],

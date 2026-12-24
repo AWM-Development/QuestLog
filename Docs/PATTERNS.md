@@ -42,7 +42,7 @@ Find your row, open the file, copy its shape. Conventions live in the rules file
 | I need to… | Copy | Watch out |
 | --- | --- | --- |
 | A dual-mode script | `packages/observability/src/cli.ts` | |
-| A CI guard | `packages/ci/src/scope-guard.ts` and `scripts/ci-scope-guard.sh` | Add the script to `packages/ci/package.json` and a step to `.github/workflows/ci.yml`. |
+| A CI guard | `packages/ci/src/scope-guard.ts` and `scripts/ci-scope-guard.sh` | Add the script to `packages/ci/package.json`, a case to `scripts/ci-run.sh` and a step to `.github/workflows/ci.yml`. |
 | A hook script | `.claude/hooks/deny-approval-label.sh`, tested by `packages/ci/src/deny-approval-label.test.ts` | Register it in `.claude/settings.json`. |
 
 ## Tests — rules: `.claude/rules/backend.md`
@@ -66,4 +66,3 @@ Copy the first form. The files after "not" are left for cleanup tickets.
 - Web imports use `@/components/…`, not `../../../` chains as in `apps/web/src/features/session-log/pages/SessionListPage.tsx`.
 - Form errors use `Alert`, not a hand-styled paragraph as in `apps/web/src/features/campaigns/components/modals/CampaignCreateModal.tsx`.
 - Routers import an existing shared schema rather than retype it, as `apps/server/src/routers/source.ts` does for `ListSourcesInput`.
-- CI guards use `gitChangedFiles` from `packages/ci/src/guard-utils.ts`, not their own as in `packages/ci/src/gate-guard.ts`.

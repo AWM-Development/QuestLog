@@ -973,3 +973,21 @@ The snapshot tests only say "it differs"; whether a difference is breaking is de
 The comparison lives in `packages/ci/src/mcp-contract.ts`, not beside the snapshot: `packages/ci` is on the must-approve list, so weakening it needs approval, and it gains no dependency on the server. It fails closed on an input keyword it has no rule for.
 
 `packages/shared/src/testing/mcp-verification.ts` imports the snapshot by relative path because `@questlog/mcp` depends on `@questlog/shared`, not the reverse.
+
+## T-210 — CI guards run from the base branch
+
+`.github/actions/checkout-guard-base` checks out the base branch beside the PR, moves it to `$RUNNER_TEMP` and installs only `@questlog/ci...` there. `run-guard.sh` runs that copy's `scripts/ci-run.sh` with `GUARD_REPO_ROOT` set to the PR's checkout, which `resolveRepoRoot()` reads. The guard jobs that only read the PR no longer install it.
+
+The workflow files and the composite action are still the PR's; the merge step reruns the guard from develop.
+
+Changing guards:
+
+- Arguments: they live in `scripts/ci-run.sh`, which comes from base with the guard, so one PR can change both. The environment the workflow passes in (`BASE_BRANCH`, `HEAD_BRANCH`, the human-list variables) is the fixed interface: add a variable in the PR that starts using it, and remove one only after the base copy has stopped reading it.
+- New guard: one PR. Base doesn't know the name, so `run-guard.sh` runs the PR's copy.
+- Changed behaviour: the PR's own run still uses the old guard, so only the unit tests exercise the change.
+
+The PR's-own-copy fallback also covers a base branch that predates `ci-run.sh`: this ticket's PR, and release PRs into `main` until a release carries it.
+
+Red-check removes `GUARD_REPO_ROOT` from the environment of the tests it runs, so they read the pre-change tree.
+
+What a guard sees comes from git objects: `readRepoFile()` reads `HEAD`, so uncommitted edits are not judged, and diffs ignore the attribute and submodule settings in the tree.

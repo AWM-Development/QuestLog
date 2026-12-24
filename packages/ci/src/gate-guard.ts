@@ -1,7 +1,11 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readRepoFile, resolveRepoRoot } from "./guard-utils.js";
+import {
+	gitChangedFiles,
+	isEntryPoint,
+	readRepoFile,
+	resolveRepoRoot,
+} from "./guard-utils.js";
 
 const TICKET_FILE_RE =
 	/^Docs\/tickets\/(queue|backlog|in-progress|done)\/(T-\d+)-.*\.md$/;
@@ -126,22 +130,11 @@ export function runGateGuard(deps: GateGuardDeps): GateGuardResult {
 	return { ok: failures.length === 0, failures, warnings };
 }
 
-function gitDiffChangedFiles(repoRoot: string, baseRef: string): string[] {
-	const output = execFileSync(
-		"git",
-		["diff", "--name-only", `${baseRef}...HEAD`],
-		{
-			encoding: "utf-8",
-			cwd: repoRoot,
-		},
-	);
-	return output.split("\n").filter((line) => line.length > 0);
-}
-
 function realDeps(baseRef: string): GateGuardDeps {
 	const repoRoot = resolveRepoRoot();
 	return {
-		listChangedFiles: () => gitDiffChangedFiles(repoRoot, baseRef),
+		listChangedFiles: () =>
+			gitChangedFiles(repoRoot, baseRef).map((f) => f.path),
 		readFile: (path) => readRepoFile(repoRoot, path),
 		listDir: (dir) => {
 			const abs = join(repoRoot, dir);
@@ -164,7 +157,7 @@ function printResult(result: GateGuardResult): void {
 	}
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntryPoint(import.meta.url)) {
 	const baseRef = process.argv[2] ?? "origin/develop";
 	const result = runGateGuard(realDeps(baseRef));
 	printResult(result);

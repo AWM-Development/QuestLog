@@ -5,6 +5,8 @@ import { execFileSync } from "node:child_process";
 import {
 	type ChangedFile,
 	gitChangedFiles,
+	gitLinkedPaths,
+	isEntryPoint,
 	readFileAtRef,
 	readRepoFile,
 	resolveRepoRoot,
@@ -48,6 +50,8 @@ export interface HumanListDeps {
 	readBaseFile: (path: string) => string | null;
 	/** The added and removed lines of a changed file. */
 	changedLines: (path: string) => string[];
+	/** Symlinks and submodules added or changed. */
+	linkedPaths: () => string[];
 	headSha: string;
 	prNumber: string;
 	/** Throws if the API can't answer. */
@@ -140,6 +144,13 @@ const FACTORY_PATHS: RegExp[] = [
 	/^\.github\//,
 	/^\.claude\/(?!rules\/)/,
 	/^packages\/ci\//,
+	// The MCP contract tests. The snapshot is left out: the contract check
+	// itself judges what changes in it.
+	/^packages\/mcp\/src\/contract\/(?!tools\.snapshot\.json$)/,
+	/^apps\/mcp-stdio\/src\/contract\.test\.ts$/,
+	/^(packages\/mcp|apps\/mcp-stdio)\/vitest\.config\.ts$/,
+	// These change what git shows of a PR.
+	/(^|\/)\.git(attributes|modules)$/,
 	/^scripts\/(ci-|.*(shift|budget))/,
 	/^scripts\/(db-readiness|test-db-names|hook-timing)\.sh$/,
 	/^turbo\.json$/,
@@ -197,8 +208,10 @@ function wiringMatches(
 		}));
 }
 
-// Dependency edits in the root package.json merge on their own; scripts run CI.
-function rootScriptsMatches(
+// Dependency edits in these package.json files merge on their own; scripts run CI.
+const SCRIPTS_PACKAGE_RE = /^((apps|packages)\/[^/]+\/)?package\.json$/;
+
+function scriptsMatches(
 	changed: ChangedFile[],
 	deps: HumanListDeps,
 ): RuleMatch[] {
@@ -209,11 +222,13 @@ function rootScriptsMatches(
 			return null;
 		}
 	};
-	const file = "package.json";
-	if (!changed.some((f) => f.path === file)) return [];
-	const head = scripts(deps.readFile(file));
-	if (head !== null && head === scripts(deps.readBaseFile(file))) return [];
-	return [{ rule: "factory-controls", file, detail: '"scripts" changed' }];
+	return changed
+		.filter((f) => SCRIPTS_PACKAGE_RE.test(f.path))
+		.flatMap(({ path: file }): RuleMatch[] => {
+			const head = scripts(deps.readFile(file));
+			if (head !== null && head === scripts(deps.readBaseFile(file))) return [];
+			return [{ rule: "factory-controls", file, detail: '"scripts" changed' }];
+		});
 }
 
 // Compared across all changed files, so moving a tool between files is fine.
@@ -359,7 +374,11 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 		...mcpMatches(changed, deps),
 		...deps.mcpContractBreakingChanges(),
 		...pathMatches(changed, "factory-controls", FACTORY_PATHS),
-		...rootScriptsMatches(changed, deps),
+		...scriptsMatches(changed, deps),
+		// A link can stand in for a path the rules above name.
+		...deps.linkedPaths().map((file): RuleMatch => {
+			return { rule: "factory-controls", file, detail: "symlink or submodule" };
+		}),
 		...p0Matches(changed, deps),
 	];
 	if (matches.length === 0 || !deps.labels.includes(APPROVAL_LABEL)) {
@@ -437,6 +456,10 @@ function realDeps(
 			gitOutput(repoRoot, [
 				"diff",
 				"-U0",
+				// Every file as text, whatever .gitattributes says.
+				"--text",
+				"--no-textconv",
+				"--no-ext-diff",
 				"--no-renames",
 				`${baseRef}...HEAD`,
 				"--",
@@ -445,6 +468,7 @@ function realDeps(
 				.split("\n")
 				.filter((l) => /^[+-](?!\+\+ |-- )/.test(l))
 				.map((l) => l.slice(1)),
+		linkedPaths: () => gitLinkedPaths(repoRoot, baseRef),
 		headSha: process.env.HEAD_SHA ?? "",
 		prNumber: process.env.PR_NUMBER ?? "",
 		approvalEvidence: fetchApprovalEvidence,
@@ -473,7 +497,7 @@ function printResult(result: HumanListResult): void {
 	}
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntryPoint(import.meta.url)) {
 	const baseRef = process.argv[2] ?? "origin/develop";
 	const baseBranchName = process.argv[3] ?? "develop";
 	const labels = JSON.parse(process.env.PR_LABELS || "[]") as string[];
