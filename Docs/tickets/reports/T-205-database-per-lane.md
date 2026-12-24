@@ -26,6 +26,8 @@ observability-dashboard Test Files  15 passed (15)   Tests   77 passed (77)
  Tasks:    8 successful, 8 total
 ```
 
+After rebasing on T-204 and T-218, one worktree, `pnpm turbo test --force --continue` exited 0: `observability` 55 passed, `ci` 489 passed, the rest unchanged.
+
 Server and observability, started as two processes together:
 
 ```
