@@ -11,8 +11,8 @@ export default defineConfig({
 	test: {
 		globals: true,
 		sequence: { concurrent: false },
-		// The default tier holds the stdio contract test; the tools themselves
-		// are tested in packages/mcp.
+		// The default tier covers this wrapper: startup handling and the stdio
+		// contract. The tools themselves are tested in packages/mcp.
 		// Relative path required, not an alias — Vitest's globalSetup loader
 		// bypasses Vite's resolver. Cross-package import is intentional. Why:
 		// Docs/IMPLEMENTATION_NOTES.md § T-027.
