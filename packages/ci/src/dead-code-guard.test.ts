@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	type DeadCodeDeps,
 	parseKnipReport,
+	productionConfig,
 	runDeadCodeGuard,
 	serializeBaseline,
 } from "./dead-code-guard.js";
@@ -55,10 +56,19 @@ const FINDINGS = [
 	},
 ];
 
-function run(baseline: string | null, args: string[] = []) {
+// One knip pass: the JSON report, then the file-count reporter's line.
+const pass = (report: string, processed = 3) =>
+	`${report}\n{"processed":${processed}}\n`;
+const EMPTY = JSON.stringify({ issues: [] });
+
+function run(
+	baseline: string | null,
+	args: string[] = [],
+	passes: string[] = [pass(REPORT)],
+) {
 	let written: string | null = null;
 	const deps: DeadCodeDeps = {
-		knipReport: () => REPORT,
+		knipRuns: () => passes,
 		readBaseline: () => baseline,
 		writeBaseline: (content) => {
 			written = content;
@@ -169,5 +179,78 @@ describe("runDeadCodeGuard", () => {
 
 	it("throws on an unknown argument", () => {
 		expect(() => run("[]", ["--updte"])).toThrow("--updte");
+	});
+});
+
+describe("a knip run that looked at nothing", () => {
+	it.each(["[]", serializeBaseline(FINDINGS)])(
+		"fails when no file was processed (baseline %#)",
+		(baseline) => {
+			expect(() => run(baseline, ["--update"], [pass(EMPTY, 0)])).toThrow(
+				"knip processed no files",
+			);
+		},
+	);
+
+	it("fails when any pass processed no files", () => {
+		expect(() => run("[]", [], [pass(REPORT), pass(EMPTY, 0)])).toThrow(
+			"knip processed no files",
+		);
+	});
+
+	it("fails when the file count is missing", () => {
+		expect(() => run("[]", [], [EMPTY])).toThrow("knip processed no files");
+	});
+
+	it.each([[[] as string[]], [["--update"]]])(
+		"fails on no findings while the baseline has entries, writing nothing %j",
+		(args) => {
+			const result = run(serializeBaseline(FINDINGS), args, [pass(EMPTY)]);
+			expect(result.ok).toBe(false);
+			expect(result.written).toBeNull();
+			expect(result.text).toContain("knip reported no findings at all");
+		},
+	);
+
+	it("passes on no findings with an empty baseline", () => {
+		expect(run("[]", [], [pass(EMPTY)]).ok).toBe(true);
+	});
+});
+
+describe("two passes", () => {
+	const testOnly = JSON.stringify({
+		issues: [{ file: "apps/web/src/x.ts", exports: [{ name: "onlyTested" }] }],
+	});
+
+	it("reports what only the second pass finds, once per identity", () => {
+		const result = run(
+			serializeBaseline(FINDINGS),
+			[],
+			[pass(REPORT), pass(testOnly), pass(REPORT)],
+		);
+		expect(result.ok).toBe(false);
+		expect(result.text).toContain("❌ 1 new finding ");
+		expect(result.text).toContain("unused export `onlyTested`");
+	});
+});
+
+describe("productionConfig", () => {
+	it("derives the second pass's config from a commented knip.jsonc", () => {
+		const config = JSON.parse(
+			productionConfig(`{
+				// comment
+				"includeEntryExports": true,
+				"ignoreExportsUsedInFile": { "type": true },
+				"ignore": ["a/**"],
+			}`),
+		);
+		expect(config.includeEntryExports).toBe(true);
+		expect(config.ignoreExportsUsedInFile).toBe(true);
+		expect(config.ignore).toContain("a/**");
+		expect(config.ignore).toContain("**/test-helpers.ts");
+	});
+
+	it("throws on a config it can't parse", () => {
+		expect(() => productionConfig("{ nope")).toThrow("knip.jsonc");
 	});
 });

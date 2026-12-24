@@ -1,13 +1,17 @@
 // Fails when knip finds unused code that knip-baseline.json doesn't list, or
 // when the baseline lists something that no longer occurs.
+// knip runs twice. The second pass leaves tests out, so it sees an export or
+// file that only its own test uses.
 // Unlike the guards in ci-run.sh this runs from the PR's own checkout: what it
 // judges is the PR's tree under the PR's knip.jsonc and baseline.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import { isEntryPoint, resolveRepoRoot } from "./guard-utils.js";
 
-const BASELINE_FILE = "knip-baseline.json";
+export const BASELINE_FILE = "knip-baseline.json";
+const CONFIG_FILE = "knip.jsonc";
 const UPDATE_COMMAND = "pnpm dead-code:check --update";
 
 export interface Finding {
@@ -18,8 +22,11 @@ export interface Finding {
 }
 
 export interface DeadCodeDeps {
-	/** Stdout of `knip --reporter json`. Throws if knip can't run. */
-	knipReport: () => string;
+	/**
+	 * Each pass's stdout: the `--reporter json` line, then `{"processed":n}`.
+	 * Throws if knip can't run.
+	 */
+	knipRuns: () => string[];
 	readBaseline: () => string | null;
 	writeBaseline: (content: string) => void;
 }
@@ -83,6 +90,42 @@ export function parseKnipReport(json: string): Finding[] {
 	return sortUnique(findings);
 }
 
+/** The identities a baseline lists. Throws if it isn't a list of entries. */
+export function baselineKeys(content: string): Set<string> {
+	return new Set((JSON.parse(content) as Finding[]).map(key));
+}
+
+// Test support is only reached from tests, which the second pass leaves out.
+const TEST_SUPPORT = [
+	"**/test-helpers.ts",
+	"**/test-utils.tsx",
+	"**/testing/**",
+	"apps/web/e2e/**",
+	"packages/core/src/db/global-setup.ts",
+];
+
+/** knip.jsonc as the second pass reads it. */
+export function productionConfig(jsonc: string): string {
+	const { config, error } = ts.parseConfigFileTextToJson(CONFIG_FILE, jsonc);
+	if (error) throw new Error(`could not parse ${CONFIG_FILE}`);
+	return JSON.stringify({
+		...config,
+		// An export its own file uses isn't test-only.
+		ignoreExportsUsedInFile: true,
+		ignore: [...(config.ignore ?? []), ...TEST_SUPPORT],
+	});
+}
+
+/** One pass's findings. Throws unless knip says it processed some files. */
+function readRun(stdout: string): Finding[] {
+	const [report = "", counts = "{}"] = stdout.trim().split("\n");
+	const { processed } = JSON.parse(counts) as { processed?: number };
+	if (!processed) {
+		throw new Error("knip processed no files, so its result means nothing");
+	}
+	return parseKnipReport(report);
+}
+
 const entryLine = ({ type, file, name }: Finding) =>
 	JSON.stringify({ type, file, name });
 
@@ -107,7 +150,7 @@ export function runDeadCodeGuard(
 	if (unknown) throw new Error(`unknown argument: ${unknown}`);
 	const update = args.includes("--update");
 
-	const current = parseKnipReport(deps.knipReport());
+	const current = sortUnique(deps.knipRuns().flatMap(readRun));
 	const stored = deps.readBaseline();
 	const creating = update && stored === null;
 	const baseline = creating
@@ -119,6 +162,16 @@ export function runDeadCodeGuard(
 	const added = current.filter((f) => !baselineKeys.has(key(f)));
 	let stale = baseline.filter((f) => !currentKeys.has(key(f)));
 	const lines: string[] = [];
+
+	// Far likelier a broken run than every finding being fixed at once.
+	if (current.length === 0 && baseline.length > 0) {
+		return {
+			ok: false,
+			lines: [
+				`❌ knip reported no findings at all, but ${BASELINE_FILE} lists ${baseline.length}. Check ${CONFIG_FILE}. If they really are all fixed, replace the file's content with [].`,
+			],
+		};
+	}
 
 	if (creating || (update && stale.length > 0)) {
 		const kept = baseline.filter((f) => currentKeys.has(key(f)));
@@ -155,19 +208,47 @@ export function runDeadCodeGuard(
 	return { ok, lines };
 }
 
+// The second pass reports only code: tests leaving makes devDependencies look
+// unused.
+const PRODUCTION_ARGS = ["--production", "--include", "files,exports,types"];
+
 function realDeps(repoRoot: string): DeadCodeDeps {
 	const baselinePath = join(repoRoot, BASELINE_FILE);
+	const scratch = join(repoRoot, "node_modules/.cache/dead-code-guard");
+	// knip --reporter json doesn't say how many files it read.
+	const countReporter = join(scratch, "count.mjs");
+	const productionPath = join(scratch, "knip.production.json");
+	const knip = (config: string, args: string[]) =>
+		execFileSync(
+			"pnpm",
+			[
+				"exec",
+				"knip",
+				// Explicit, or a knip.json beside it would take its place.
+				"--config",
+				config,
+				"--reporter",
+				"json",
+				"--reporter",
+				countReporter,
+				"--no-exit-code",
+				...args,
+			],
+			{ cwd: repoRoot, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+		);
 	return {
-		knipReport: () =>
-			execFileSync(
-				"pnpm",
-				["exec", "knip", "--reporter", "json", "--no-exit-code"],
-				{
-					cwd: repoRoot,
-					encoding: "utf-8",
-					maxBuffer: 64 * 1024 * 1024,
-				},
-			),
+		knipRuns: () => {
+			mkdirSync(scratch, { recursive: true });
+			writeFileSync(
+				countReporter,
+				"export default ({ counters }) => console.log(JSON.stringify(counters));\n",
+			);
+			writeFileSync(
+				productionPath,
+				productionConfig(readFileSync(join(repoRoot, CONFIG_FILE), "utf-8")),
+			);
+			return [knip(CONFIG_FILE, []), knip(productionPath, PRODUCTION_ARGS)];
+		},
 		readBaseline: () =>
 			existsSync(baselinePath) ? readFileSync(baselinePath, "utf-8") : null,
 		writeBaseline: (content) => writeFileSync(baselinePath, content),

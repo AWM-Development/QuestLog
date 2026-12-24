@@ -13,17 +13,41 @@
 		"apps/web/src/features/agent-chat/**",
 		"apps/web/src/features/session-log/**"
 	],
+	// A file run from a package.json script, a hook or CI is an entry point knip
+	// finds by itself, but then skips its exports. Listing it here checks them.
+	// Add new scripts to their workspace's list. The "!" keeps them entry points
+	// in the second, --production pass.
 	"workspaces": {
+		"apps/mcp-stdio": {
+			"entry": ["src/main.ts!", "scripts/*.{ts,mjs}!"]
+		},
+		"apps/observability-dashboard": {
+			"entry": ["src/main.tsx!"]
+		},
 		"apps/server": {
-			// Verification and smoke scripts, run by hand or by a workflow.
-			"entry": ["scripts/*.ts"],
+			// scripts/ also holds verification and smoke scripts run by hand.
+			"entry": ["src/{main,process-imports}.ts!", "scripts/{*.ts,build.mjs}!"],
 			// Not imported here, but esbuild leaves them external, so they must be
 			// runtime dependencies: scripts/build.externals.mjs.
 			"ignoreDependencies": ["@anthropic-ai/sdk", "mammoth", "pdf-parse"]
 		},
+		"apps/web": {
+			"entry": ["src/main.tsx!", "e2e/seed.ts!"]
+		},
+		"packages/ci": {
+			"entry": [
+				"src/{dead-code,gate,human-list,red-check,report,scope}-guard.ts!",
+				"src/{fold-changelog,merge-pr,watch-dev}.ts!"
+			]
+		},
 		"packages/core": {
-			// Run by .claude/hooks/shift-limits.sh.
-			"entry": ["src/usage-capture/shift-limits.ts"]
+			"entry": [
+				"src/db/migrate.ts!",
+				"src/usage-capture/{budget-guard,capture-usage,shift-limits}.ts!"
+			]
+		},
+		"packages/observability": {
+			"entry": ["src/{cli,diff-stat-sync}.ts!", "src/db/migrate.ts!"]
 		}
 	}
 }
