@@ -63,6 +63,17 @@ const run = (
 const shiftPath = () => join(root, "tmp/shift.json");
 
 describe("start", () => {
+	it("still counts a shift whose unmerged record was deleted", () => {
+		const first = new Date("2026-12-24T01:00:00Z");
+		const second = new Date("2026-12-24T12:00:00Z");
+		expect(run(["start"], { now: first })).toBe(0);
+		expect(run(["start"], { now: second })).toBe(0);
+
+		expect(run(["start"], { now: NOW })).toBe(1);
+		expect(lines.join("\n")).toContain("already ran 2 shifts");
+	});
+
+
 	it("writes a 120 minute shift file for this session", () => {
 		expect(run(["start"])).toBe(0);
 		const shift = readShiftFile(shiftPath());

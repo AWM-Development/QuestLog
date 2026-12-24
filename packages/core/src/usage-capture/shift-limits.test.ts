@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -9,7 +9,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 // Spawns the real hook on every test.
 import "../../../ci/src/test-setup.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -30,12 +30,40 @@ beforeEach(() => {
 		join(root, "Docs/tickets/budget.json"),
 		readFileSync(join(repo, "Docs/tickets/budget.json")),
 	);
+	developCheckout();
 });
 
 afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 	rmSync(home, { recursive: true, force: true });
 });
+
+const git = (...args: string[]) =>
+	execFileSync(
+		"git",
+		["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+		{ cwd: root, encoding: "utf-8" },
+	);
+
+const CONTROLLED = [
+	"scripts/shift-record.sh",
+	"packages/ci/src/write-shift-record.ts",
+	"packages/core/src/usage-capture/shift-file.ts",
+];
+
+function write(path: string, content: string) {
+	mkdirSync(dirname(join(root, path)), { recursive: true });
+	writeFileSync(join(root, path), content);
+}
+
+/** A checkout at develop, holding what the record script runs. */
+function developCheckout() {
+	git("init", "-q", "-b", "develop");
+	for (const path of CONTROLLED) write(path, "develop\n");
+	git("add", ...CONTROLLED);
+	git("commit", "-qm", "develop");
+	git("update-ref", "refs/remotes/origin/develop", "HEAD");
+}
 
 const minutesAgo = (minutes: number) =>
 	new Date(Date.now() - minutes * 60_000).toISOString();
@@ -515,6 +543,69 @@ describe("past the deadline", () => {
 		const denied = tool(name, input);
 		expect(denied.status).toBe(2);
 		expect(denied.stderr).toContain("deadline");
+	});
+});
+
+describe("the record script after the deadline", () => {
+	const script = "bash scripts/shift-record.sh";
+
+	/** The shift as first seen, then past its deadline. */
+	function late(change: () => void = () => {}) {
+		startShift(121);
+		tool("Read");
+		change();
+		return bash(script);
+	}
+
+	it("runs when what it runs is as develop was at shift start", () => {
+		const denied = late(() => {
+			// develop moving on, and other files, change nothing.
+			git("commit", "-qm", "later", "--allow-empty");
+			git("update-ref", "refs/remotes/origin/develop", "HEAD");
+			write("apps/x.ts", "new");
+		});
+		expect(denied).toEqual({ status: 0, stderr: "" });
+	});
+
+	it.each(CONTROLLED)("is refused after an uncommitted edit to %s", (path) => {
+		expect(late(() => write(path, "changed")).status).toBe(2);
+	});
+
+	it("is refused after a committed change, even if develop has it too", () => {
+		const denied = late(() => {
+			write("scripts/shift-record.sh", "changed");
+			git("commit", "-qam", "change");
+			git("update-ref", "refs/remotes/origin/develop", "HEAD");
+		});
+		expect(denied.status).toBe(2);
+	});
+
+	it("is refused with a new file beside it", () => {
+		const denied = late(() => write("packages/ci/src/guard-utils.js", "x"));
+		expect(denied.status).toBe(2);
+	});
+
+	it("is refused when develop's commit couldn't be pinned", () => {
+		git("update-ref", "-d", "refs/remotes/origin/develop");
+		expect(late().status).toBe(2);
+	});
+
+	it.each([
+		`PATH=/tmp/x ${script}`,
+		`PATH=/tmp/x; ${script}`,
+		`PATH=/tmp/x && ${script}`,
+		`env PATH=/tmp/x ${script}`,
+		`command ${script}`,
+		`time ${script}`,
+		`git status && ${script}`,
+		`${script} && git status`,
+		`${script}; ls`,
+		`ls | ${script}`,
+		`${script} --stop "$(git status)"`,
+		`(${script})`,
+	])("is refused as %s", (command) => {
+		startShift(121);
+		expect(bash(command).status).toBe(2);
 	});
 });
 

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { type CheckRun, EXPECTED_CHECKS } from "./merge-pr.js";
 import type { PullDetails } from "./pulls.js";
 
 /** A throwaway repo. `commit` writes the files (null deletes one) and returns the commit's sha. */
@@ -52,3 +53,19 @@ export function pull(
 		...fields,
 	};
 }
+
+/** Every job CI runs on a PR, green but for those named. */
+export function checkRuns(changes: Record<string, string> = {}): CheckRun[] {
+	return EXPECTED_CHECKS.map((name) => ({
+		name,
+		status: "completed",
+		conclusion: changes[name] ?? "success",
+		app: { slug: "github-actions" },
+	}));
+}
+
+/** The reviewer's comment on a commit (.claude/agents/reviewer.md). */
+export const verdict = (sha: string, word = "PASS") => ({
+	author: "alex",
+	body: `Findings.\n\nReviewed commit: ${sha}\n${word}\n`,
+});

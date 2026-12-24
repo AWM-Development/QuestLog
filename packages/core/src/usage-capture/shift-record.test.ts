@@ -166,4 +166,43 @@ describe("readShiftRecords", { timeout: 30_000 }, () => {
 			"last",
 		]);
 	});
+
+	/** A broken record committed to `ref`, `hoursOld` hours ago. */
+	function broken(ref: string, hoursOld: number) {
+		git("init", "-q", "-b", "work");
+		const path = "Docs/tickets/shift-records/2026-12-20-shift-bad.md";
+		mkdirSync(dirname(join(root, path)), { recursive: true });
+		writeFileSync(join(root, path), "nope\n");
+		git("add", "-A");
+		const date = new Date(Date.now() - hoursOld * 3_600_000).toISOString();
+		execFileSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"],
+			{ cwd: root, env: { ...process.env, GIT_COMMITTER_DATE: date } },
+		);
+		git("update-ref", ref, "HEAD");
+		rmSync(join(root, "Docs"), { recursive: true });
+		return path;
+	}
+
+	it("ignores, with a warning, an unreadable record on an old branch", () => {
+		const path = broken("refs/remotes/origin/claude/old", 48);
+		const warnings: string[] = [];
+
+		expect(readShiftRecords(root, (w) => warnings.push(w))).toEqual([]);
+		expect(warnings).toHaveLength(1);
+		expect(warnings[0]).toContain(path);
+		expect(warnings[0]).toContain("origin/claude/old");
+	});
+
+	it.each([
+		["a branch updated in the last day", "refs/remotes/origin/claude/new", 2],
+		["develop, however old", "refs/remotes/origin/develop", 200],
+	])("stops on an unreadable record on %s", (_name, ref, hoursOld) => {
+		const path = broken(ref, hoursOld);
+
+		expect(() => readShiftRecords(root)).toThrow(
+			`${path} on ${ref.replace("refs/remotes/", "")}`,
+		);
+	});
 });
