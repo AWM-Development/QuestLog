@@ -18,6 +18,12 @@
     "mergedAt": "2026-08-23T20:28:47Z"
   },
   {
+    "ticketId": "T-058",
+    "prNumber": 328,
+    "branch": "feat/m-obs/t-058-observability-dashboard-log-view-comments",
+    "mergedAt": "2026-12-24T16:15:34Z"
+  },
+  {
     "ticketId": "T-059",
     "prNumber": 277,
     "branch": "feat/m-obs/t-059-observability-comment-schema-endpoint",
@@ -388,5 +394,17 @@
     "prNumber": 316,
     "branch": "feat/m-obs/t-179-unify-ticket-field-parsing",
     "mergedAt": "2026-08-23T14:41:08Z"
+  },
+  {
+    "ticketId": "T-183",
+    "prNumber": 331,
+    "branch": "feat/m-bug/t-183-entity-parent-hierarchy-schema-service",
+    "mergedAt": "2026-12-24T16:13:16Z"
+  },
+  {
+    "ticketId": "T-192",
+    "prNumber": 335,
+    "branch": "feat/m-autopilot/t-192-cloud-executor-env-preflight",
+    "mergedAt": "2026-12-24T16:17:33Z"
   }
 ]
