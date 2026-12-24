@@ -406,5 +406,11 @@
     "prNumber": 335,
     "branch": "feat/m-autopilot/t-192-cloud-executor-env-preflight",
     "mergedAt": "2026-12-24T16:17:33Z"
+  },
+  {
+    "ticketId": "T-213",
+    "prNumber": 345,
+    "branch": "feat/m-autopilot/t-213-ledger-off-develop",
+    "mergedAt": "2026-12-24T16:26:28Z"
   }
 ]
