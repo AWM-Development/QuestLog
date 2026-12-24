@@ -13,13 +13,20 @@ main() {
     echo "Usage: merge-pr.sh <pr> <full reviewed commit sha>" >&2
     exit 2
   }
-  local repo
   repo="$(git rev-parse --show-toplevel)" || exit 2
   git -C "$repo" fetch -q origin +refs/heads/develop:refs/remotes/origin/develop </dev/null || exit 2
 
   # A real path: a guard started through a symlink such as /tmp can skip itself.
-  work="$(cd "$(mktemp -d)" && pwd -P)"
-  trap 'cleanup "'"$repo"'"' EXIT
+  # Each step checked: an empty path would make `cd` stay in the checkout, and
+  # cleanup would delete it.
+  local made
+  made="$(mktemp -d "${TMPDIR:-/tmp}/questlog-merge.XXXXXXXX")" || exit 2
+  [ -n "$made" ] && is_work_dir "$made" && [ -d "$made" ] && [ -z "$(ls -A "$made")" ] || {
+    echo "No new temp directory: '$made'" >&2
+    exit 2
+  }
+  work="$(cd "$made" && pwd -P)" || exit 2
+  trap cleanup EXIT
   git -C "$repo" worktree add -q --detach "$work/develop" origin/develop </dev/null || exit 2
   cd "$work/develop"
   pnpm install --frozen-lockfile --prefer-offline --filter "@questlog/ci..." </dev/null >&2 || exit 2
@@ -29,8 +36,16 @@ main() {
   exit "$code"
 }
 
+is_work_dir() {
+  case "$(basename "$1")" in
+    questlog-merge.????????) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 cleanup() {
-  cd "$1"
+  is_work_dir "$work" || return 0
+  cd "$repo"
   git worktree remove --force "$work/target" 2>/dev/null || true
   git worktree remove --force "$work/develop" 2>/dev/null || true
   rm -rf "$work"

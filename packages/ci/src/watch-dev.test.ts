@@ -1,8 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
+import {
+	chmodSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type Health,
 	type SmokeRun,
 	type WatchDeps,
+	runCli,
 	watchDev,
 } from "./watch-dev.js";
 
@@ -13,8 +23,10 @@ const smoke = (
 	id: number,
 	conclusion: string | null,
 	event = "push",
+	head_sha = SHA,
 ): SmokeRun => ({
 	id,
+	head_sha,
 	event,
 	status: conclusion === null ? "in_progress" : "completed",
 	conclusion,
@@ -88,6 +100,22 @@ describe("watchDev", () => {
 		expect(code).toBe(4);
 	});
 
+	it.each(["success", "failure"])(
+		"is unknown when the run it started (%s) tested another commit",
+		async (conclusion) => {
+			const runs = [smoke(1, "success")];
+			const d = deps("success", {
+				developRuns: () => runs,
+				dispatchSmoke: () => {
+					runs.push(smoke(2, conclusion, "workflow_dispatch", OLD));
+				},
+			});
+			const { code, text } = await watch(d);
+			expect(code).toBe(4);
+			expect(text).not.toContain("git revert");
+		},
+	);
+
 	it.each(["cancelled", "skipped"])(
 		"is unknown when the smoke run ends %s",
 		async (conclusion) => {
@@ -135,5 +163,37 @@ describe("watchDev", () => {
 			pushRuns: () => [],
 		});
 		expect((await watch(d)).code).toBe(4);
+	});
+});
+
+describe("watch-dev entry point", () => {
+	const dirs: string[] = [];
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+		for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true });
+	});
+
+	it("reads one page of recent runs, with each run's commit", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "watch-dev-"));
+		dirs.push(dir);
+		const calls = join(dir, "calls");
+		writeFileSync(
+			join(dir, "gh"),
+			`#!/bin/bash
+echo "$*" >> "${calls}"
+echo '${JSON.stringify(smoke(9, "success"))}'
+`,
+		);
+		chmodSync(join(dir, "gh"), 0o755);
+		vi.stubEnv("PATH", `${dir}:${process.env.PATH}`);
+		// Dev names no commit, so nothing is dispatched.
+		vi.stubGlobal("fetch", async () => Response.json({ status: "ok" }));
+		expect((await runCli([SHA])).code).toBe(4);
+		const asked = readFileSync(calls, "utf-8");
+		expect(asked).toContain("per_page=20");
+		expect(asked).toContain("head_sha}");
+		expect(asked).not.toContain("--paginate");
+		expect(asked).not.toContain("dispatches");
 	});
 });

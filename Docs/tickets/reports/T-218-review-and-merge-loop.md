@@ -14,7 +14,7 @@ The judgment rules and the fix loop are in `REVIEW.md`. The reviewer agent has a
 
 ```
 ✓ pnpm turbo lint typecheck build   Tasks: 22 successful, 22 total
-✓ pnpm --filter @questlog/ci test   Test Files 15 passed (15), Tests 460 passed (460)
+✓ pnpm --filter @questlog/ci test   Test Files 15 passed (15), Tests 474 passed (474)
 ```
 
 Red first: the three new factory-control paths and both new suites failed before the code existed; the two "does not blame the merge" cases failed before `watch-dev.ts` changed.

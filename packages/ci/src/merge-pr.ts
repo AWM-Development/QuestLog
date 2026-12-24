@@ -33,7 +33,6 @@ export interface PullRequest {
 }
 
 export interface CheckRun {
-	id: number;
 	name: string;
 	status: string;
 	conclusion: string | null;
@@ -83,28 +82,30 @@ function prRefusals(pr: PullRequest, sha: string): string[] {
 	return refusals;
 }
 
+// The one run that may be ignored: the script runs that guard itself.
+const redoneHere = (r: CheckRun) =>
+	r.name === "Human-list guard" && r.conclusion === "cancelled";
+
+// Every run counts: one name can have a run from each PR on the commit. A re-run
+// stays in its own suite, where `filter=latest` leaves out the earlier attempt.
 function checkState(runs: CheckRun[]) {
-	const latest = new Map<string, CheckRun>();
-	for (const run of runs) {
-		if (run.app?.slug !== "github-actions") continue;
-		if (run.id > (latest.get(run.name)?.id ?? 0)) latest.set(run.name, run);
-	}
-	const all = [...latest.values()];
+	const counted = runs.filter(
+		(r) => r.app?.slug === "github-actions" && !redoneHere(r),
+	);
+	const names = (list: CheckRun[]) => [...new Set(list.map((r) => r.name))];
+	const done = counted.filter((r) => r.status === "completed");
 	return {
-		missing: EXPECTED_CHECKS.filter((name) => !latest.has(name)),
-		pending: all.filter((r) => r.status !== "completed").map((r) => r.name),
-		failed: all
-			.filter((r) => {
-				if (r.status !== "completed" || r.conclusion === "success") {
-					return false;
-				}
-				// An expected check that was skipped checked nothing.
-				return (
-					EXPECTED_CHECKS.includes(r.name) ||
-					(r.conclusion !== "skipped" && r.conclusion !== "neutral")
-				);
-			})
-			.map((r) => `${r.name} (${r.conclusion})`),
+		missing: EXPECTED_CHECKS.filter(
+			(name) => !counted.some((r) => r.name === name),
+		),
+		pending: names(counted.filter((r) => r.status !== "completed")),
+		failed: [
+			...new Set(
+				done
+					.filter((r) => r.conclusion !== "success")
+					.map((r) => `${r.name} (${r.conclusion})`),
+			),
+		],
 	};
 }
 
@@ -168,9 +169,7 @@ export async function mergePr(
 	const refusals = [...checkMessages(state), ...held, ...switchedOff];
 	if (refusals.length > 0) return refused(refusals);
 
-	// The guard takes a while: look again before merging.
-	const changed = prRefusals(deps.pullRequest(), sha);
-	if (changed.length > 0) return refused(changed);
+	// The guard takes a while: look again, at the PR last.
 	const again = checkState(deps.checkRuns());
 	if (checkMessages(again).length > 0) {
 		return refused(
@@ -178,6 +177,9 @@ export async function mergePr(
 			again.failed.length > 0 ? EXIT.refused : EXIT.pending,
 		);
 	}
+
+	const changed = prRefusals(deps.pullRequest(), sha);
+	if (changed.length > 0) return refused(changed);
 
 	// GitHub refuses this call if the head is no longer `sha`.
 	const merge = deps.merge(sha);
@@ -202,7 +204,7 @@ function realDeps(number: string, sha: string, workDir: string): MergeDeps {
 		pullRequest: () => one<PullRequest>(`repos/${REPO}/pulls/${number}`),
 		checkRuns: () =>
 			ghList<CheckRun>(
-				`repos/${REPO}/commits/${sha}/check-runs?per_page=100`,
+				`repos/${REPO}/commits/${sha}/check-runs?per_page=100&filter=latest`,
 				".check_runs[]",
 			),
 		trialsPassed: () =>

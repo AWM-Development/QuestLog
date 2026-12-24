@@ -2,7 +2,6 @@
 // or "failed" only when the smoke run can be tied to the new code, and never
 // reverts by itself.
 import { isEntryPoint } from "./guard-utils.js";
-import { ghList } from "./human-list-guard.js";
 import {
 	EXIT as MERGE_EXIT,
 	type Polling,
@@ -33,6 +32,8 @@ export interface SmokeRun {
 	event: string;
 	status: string;
 	conclusion: string | null;
+	/** The commit the run checked out. */
+	head_sha: string;
 }
 
 export interface WatchDeps {
@@ -103,12 +104,14 @@ export async function watchDev(
 		(r) => r?.status === "completed",
 	);
 	const after = (await deps.health())?.commit;
-	const tied = deployed && after === sha;
+	// develop may have moved before the run we started picked its commit.
+	const ran = run?.head_sha === sha;
+	const tied = deployed && ran && after === sha;
 	const conclusion = run?.status === "completed" ? run.conclusion : null;
 
 	if (conclusion === "failure" || conclusion === "timed_out") {
 		// The run started on the new code; dev going quiet since is no excuse.
-		if (deployed && (after === sha || after === undefined)) {
+		if (deployed && ran && (after === sha || after === undefined)) {
 			return {
 				code: EXIT.failed,
 				messages: [
@@ -131,20 +134,26 @@ export async function watchDev(
 			messages: [`healthy: dev runs ${sha} and its smoke test passed.`],
 		};
 	}
-	const reason = !deployed
-		? `dev never said it was running ${sha}`
-		: !tied
-			? "dev stopped reporting that commit during the smoke test"
-			: `no finished smoke run for it (${conclusion ?? "none"})`;
+	let reason = `no finished smoke run for it (${conclusion ?? "none"})`;
+	if (!deployed) reason = `dev never said it was running ${sha}`;
+	else if (run && !ran) reason = `the smoke run tested ${run.head_sha}`;
+	else if (after !== sha) {
+		reason = "dev stopped reporting that commit during the smoke test";
+	}
 	return { code: EXIT.unknown, messages: [`unknown: ${reason}.`] };
 }
 
 function realDeps(sha: string): WatchDeps {
+	// One page, newest first: older runs can't be the one we want.
 	const runs = (query: string) =>
-		ghList<SmokeRun>(
-			`${WORKFLOW}/runs?${query}&per_page=30`,
-			".workflow_runs[] | {id, event, status, conclusion}",
-		);
+		ghApi([
+			`${WORKFLOW}/runs?${query}&per_page=20`,
+			"--jq",
+			".workflow_runs[] | {id, event, status, conclusion, head_sha}",
+		])
+			.split("\n")
+			.filter(Boolean)
+			.map((line) => JSON.parse(line) as SmokeRun);
 	return {
 		health: async () => {
 			try {

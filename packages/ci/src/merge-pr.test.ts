@@ -34,13 +34,11 @@ const pull = (overrides: Partial<PullRequest> = {}): PullRequest => ({
 	...overrides,
 });
 
-let nextId = 1;
 const check = (
 	name: string,
 	conclusion: string | null = "success",
 	status = "completed",
 ): CheckRun => ({
-	id: nextId++,
 	name,
 	status,
 	conclusion,
@@ -97,6 +95,14 @@ describe("mergePr", () => {
 			"a fork",
 			{ head: { sha: SHA, ref: "feat/x", repo: { full_name: "x/y" } } },
 			"fork",
+		],
+		[
+			"another repository's PR",
+			{
+				base: { ref: "develop", repo: { full_name: "x/y" } },
+				head: { sha: SHA, ref: "feat/x", repo: { full_name: "x/y" } },
+			},
+			"another repository",
 		],
 		[
 			"a deleted head repo",
@@ -178,14 +184,29 @@ describe("mergePr", () => {
 		expect(d.sleep).toHaveBeenCalledOnce();
 	});
 
-	it("counts the latest run of a check that ran twice", async () => {
-		const failedThenPassed = [check(FIRST, "failure"), ...green()].reverse();
-		expect((await run(deps({ checkRuns: () => failedThenPassed }))).code).toBe(
-			0,
+	it.each(["failure", "cancelled", "skipped", "neutral"])(
+		"is not talked out of a %s run by a newer one with the same name",
+		async (conclusion) => {
+			const name = REST[0] as string;
+			const runs = [check(name, conclusion), ...green()];
+			const { code, text } = await refusal({ checkRuns: () => runs });
+			expect(code).toBe(1);
+			expect(text).toContain(`${name} (${conclusion})`);
+		},
+	);
+
+	it("ignores a cancelled Human-list run, which it redoes itself", async () => {
+		const runs = [check("Human-list guard", "cancelled"), ...green()];
+		expect((await run(deps({ checkRuns: () => runs }))).code).toBe(0);
+	});
+
+	it("does not count a cancelled Human-list run as the check", async () => {
+		const runs = green().map((r) =>
+			r.name === "Human-list guard" ? { ...r, conclusion: "cancelled" } : r,
 		);
-		const passedThenFailed = [...green(), check(FIRST, "failure")];
-		const { code } = await refusal({ checkRuns: () => passedThenFailed });
-		expect(code).toBe(1);
+		const { code, text } = await refusal({ checkRuns: () => runs });
+		expect(code).toBe(3);
+		expect(text).toContain("Check missing: Human-list guard");
 	});
 
 	it("refuses if the PR changes while it waits", async () => {
@@ -203,6 +224,24 @@ describe("mergePr", () => {
 		const checkRuns = vi.fn(() => rerun).mockReturnValueOnce(done);
 		const { code } = await refusal({ checkRuns });
 		expect(code).toBe(3);
+	});
+
+	it("reads the PR again as the last thing before merging", async () => {
+		const done = green();
+		let checked = 0;
+		const d = deps({
+			checkRuns: () => {
+				checked++;
+				return done;
+			},
+			// Retargeted once the final checks have been read.
+			pullRequest: () =>
+				checked < 2
+					? pull()
+					: pull({ base: { ref: "main", repo: { full_name: REPO } } }),
+		});
+		expect((await run(d)).code).toBe(1);
+		expect(d.merge).not.toHaveBeenCalled();
 	});
 
 	it("fails when GitHub does not report the merge", async () => {
@@ -240,7 +279,12 @@ describe("merge-pr entry points", { timeout: 30_000 }, () => {
 		chmodSync(path, mode);
 	}
 
-	function fixture({ guard = "✅ Human-list guard passed." } = {}) {
+	const fakeTsx = (from: string) => `#!/bin/bash\necho "${from} $*"\nexit 3\n`;
+
+	function fixture({
+		guard = "✅ Human-list guard passed.",
+		guardExit = 0,
+	} = {}) {
 		const dir = realpathSync(mkdtempSync(join(tmpdir(), "merge-pr-")));
 		dirs.push(dir);
 		const origin = join(dir, "origin");
@@ -253,12 +297,13 @@ describe("merge-pr entry points", { timeout: 30_000 }, () => {
 		mkdirSync(origin);
 		git(origin, "init", "-q", "-b", "develop");
 		write(join(origin, "Docs/tickets/budget.json"), '{ "trialsPassed": true }');
-		write(join(origin, "scripts/ci-run.sh"), `echo "${guard}"\n`, 0o755);
 		write(
-			join(origin, "packages/ci/node_modules/.bin/tsx"),
-			'#!/bin/bash\necho "tsx $*"\nexit 3\n',
+			join(origin, "scripts/ci-run.sh"),
+			`echo "${guard}"\nexit ${guardExit}\n`,
 			0o755,
 		);
+		const tsx = "packages/ci/node_modules/.bin/tsx";
+		write(join(origin, tsx), fakeTsx("stale"), 0o755);
 		git(origin, "add", "-A", "-f");
 		git(origin, "commit", "-qm", "base");
 		git(origin, "checkout", "-qb", "feat/x");
@@ -295,13 +340,31 @@ esac
 		);
 		write(join(bin, "pnpm"), "#!/bin/bash\nexit 0\n", 0o755);
 		vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
-		return { dir, work, sha, calls: () => readFileSync(calls, "utf-8") };
+		// Leaves the clone's HEAD and its origin/develop both behind the origin.
+		const moveDevelop = () => {
+			const clone = join(work, "develop");
+			git(clone, "checkout", "-qb", "local");
+			write(join(clone, tsx), fakeTsx("local-head"), 0o755);
+			git(clone, "commit", "-qam", "local");
+			write(join(origin, tsx), fakeTsx("origin-develop"), 0o755);
+			git(origin, "commit", "-qam", "newer");
+		};
+		return {
+			dir,
+			bin,
+			work,
+			sha,
+			moveDevelop,
+			calls: () => readFileSync(calls, "utf-8"),
+		};
 	}
 
 	it("merges through gh with the head pinned to the reviewed commit", async () => {
 		const { work, sha, calls } = fixture();
 		const result = await runCli(["7", sha, work]);
 		expect(result).toEqual({ code: 0, messages: [expect.any(String)] });
+		expect(calls()).toContain("--paginate");
+		expect(calls()).toContain("check-runs?per_page=100&filter=latest");
 		expect(calls()).toContain(
 			`api --method PUT repos/${REPO}/pulls/7/merge -f sha=${sha} -f merge_method=squash`,
 		);
@@ -309,6 +372,13 @@ esac
 
 	it("does not take a guard that exits 0 without saying it passed", async () => {
 		const { work, sha, calls } = fixture({ guard: "No projects matched" });
+		const result = await runCli(["7", sha, work]);
+		expect(result.code).toBe(1);
+		expect(calls()).not.toContain("PUT");
+	});
+
+	it("does not take a guard that fails after printing the pass line", async () => {
+		const { work, sha, calls } = fixture({ guardExit: 1 });
 		const result = await runCli(["7", sha, work]);
 		expect(result.code).toBe(1);
 		expect(calls()).not.toContain("PUT");
@@ -323,21 +393,28 @@ esac
 		await expect(runCli(args)).rejects.toThrow("Usage");
 	});
 
-	it("merge-pr.sh runs develop's copy, keeps its exit code and cleans up", () => {
-		const { dir, work } = fixture();
+	// Piped in, as the reviewer runs it.
+	const shell = (cwd: string, env: Record<string, string> = {}) =>
+		spawnSync("bash", ["-s", "--", "7", SHA], {
+			cwd,
+			input: readFileSync(join(root, "scripts/merge-pr.sh"), "utf-8"),
+			encoding: "utf-8",
+			env: { ...process.env, ...env },
+		});
+
+	it("merge-pr.sh runs origin's develop, keeps its exit code and cleans up", () => {
+		const { dir, work, moveDevelop } = fixture();
+		moveDevelop();
 		const scratch = join(dir, "scratch");
 		mkdirSync(scratch);
 		const clone = join(work, "develop");
-		// Piped in, as the reviewer runs it.
-		const result = spawnSync("bash", ["-s", "--", "7", SHA], {
-			cwd: clone,
-			input: readFileSync(join(root, "scripts/merge-pr.sh"), "utf-8"),
-			encoding: "utf-8",
-			env: { ...process.env, TMPDIR: scratch },
-		});
+		const result = shell(clone, { TMPDIR: scratch });
 		expect(result.status).toBe(3);
+		// The path shows the temp dir was made where the last line looks.
 		expect(result.stdout).toMatch(
-			new RegExp(`/develop/packages/ci/src/merge-pr.ts 7 ${SHA} `),
+			new RegExp(
+				`^origin-develop ${scratch}/questlog-merge\\.\\w+/develop/packages/ci/src/merge-pr.ts 7 ${SHA} `,
+			),
 		);
 		expect(readdirSync(scratch)).toEqual([]);
 		expect(
@@ -348,5 +425,20 @@ esac
 				.trim()
 				.split("\n"),
 		).toHaveLength(1);
+	});
+
+	it.each([
+		["fails", () => "exit 1"],
+		["prints nothing", () => "exit 0"],
+		["names a directory it did not make", (clone: string) => `echo ${clone}`],
+	])("merge-pr.sh deletes nothing when mktemp %s", (_label, body) => {
+		const { bin, work } = fixture();
+		const clone = join(work, "develop");
+		write(join(bin, "mktemp"), `#!/bin/bash\n${body(clone)}\n`, 0o755);
+		const result = shell(clone);
+		expect(result.status).toBe(2);
+		expect(readdirSync(clone)).toEqual(
+			expect.arrayContaining([".git", "Docs", "packages", "scripts"]),
+		);
 	});
 });
