@@ -12,7 +12,15 @@ Each shift now leaves a record written by `scripts/shift-record.sh`, the shift l
 
 ## Test evidence
 
-`pnpm lint`, `pnpm typecheck`, `pnpm build`: 9/9, 9/9 and 4/4 tasks successful. `pnpm test`:
+`pnpm lint`, `pnpm typecheck` and `pnpm build`:
+
+```
+lint: pass (9 successful, 9 total)
+typecheck: pass (9 successful, 9 total)
+build: pass (4 successful, 4 total)
+```
+
+`pnpm test`:
 
 ```
 @questlog/mcp-stdio:test:  Test Files  2 passed (2)
