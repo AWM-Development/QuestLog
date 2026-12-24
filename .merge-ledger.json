@@ -516,6 +516,12 @@
     "mergedAt": "2026-12-24T17:34:51Z"
   },
   {
+    "ticketId": "T-220",
+    "prNumber": 365,
+    "branch": "feat/m-autopilot/t-220-orchestrator-routine",
+    "mergedAt": "2026-12-24T21:04:34Z"
+  },
+  {
     "ticketId": "T-225",
     "prNumber": 355,
     "branch": "feat/m-autopilot/t-225-cloud-setup-script",
