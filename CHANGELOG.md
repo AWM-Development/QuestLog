@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 - **Alex's must-approve list is enforced in CI.** A new `Human List` workflow fails a PR into `develop` that carries a destructive migration, touches auth or secrets, removes or renames an MCP tool, changes the factory's own controls, or ships a P0 ticket, until it has the `alex-approved` label. It prints the matching rule and file. A PreToolUse hook denies agents adding or creating that label.
 
+### Added — T-174
+
+- **`generate_encounter` / `confirm_generate_encounter` — build a saved encounter from a freeform description.** `generate_encounter` takes a campaign, an encounter name, and plain text like "three goblins and a bugbear chieftain guard the bridge", extracts the creature groups with a structured LLM call, matches each by name (ignoring case, spacing and simple plurals) against the campaign's existing `monster` entities, and returns a preview token listing `matched` roster monsters (with real `entityId`s) and `newMonsterCandidates` (names with no roster match) — nothing is persisted. `confirm_generate_encounter` applies the whole preview in one transaction: it creates a bare-name `monster` entity per new candidate and saves the encounter (via T-173's `encounterService.save`) over matched and newly created members. Repeated creatures are merged and their counts summed; each `matched` entry lists the `requestedNames` that resolved to it. A description with no creatures, a count that is not a whole number of at least 1, or more than 1000 of one creature is a `VALIDATION_ERROR` and stages nothing. The confirm result includes `createdEntityIds`. Assembles a roster only — no CR/party-size balancing, dice, or stat blocks. New `entityService.extractEncounterCreatures`/`findByNameAndType` and `encounterService.planFromCreatures`/`savePlan`; `encounterService.save` now accepts a transaction.
+
+### Changed — T-213
+
+- **The merge ledger moved off `develop`.** `develop` now requires pull requests, so `ticket-status-ledger.yml`'s direct push was being rejected and merges were going unrecorded. The workflow now writes `.merge-ledger.json` on a data-only `ticket-ledger` branch, without a CI-skip marker, and `Docs/tickets/.merge-ledger.json` is deleted. The executor routine and diff-stat sync read the new location and treat a missing branch or file as empty. The entries lost while the push was failing were added to the new branch.
+
+### Added — T-158
+
+- **Observability dashboard: `/board` ticket board.** A third route beside Trends and Log (new "Board" nav link) rendering `board.list` as six fixed-width columns — Gated, Backlog, Queue, In-progress, Blocked, Done. Each card shows id, title, scope preview, tier badge, priority, and `Blocked on:`/`Gated on:` chips (first two plus a `+N` overflow); clicking a card opens a details modal with the full chip list, branch, and scope excerpt. Empty columns, loading, and `board.list` errors (with Retry) render plain states instead of a blank screen. Read-only — no drag-and-drop or move actions (`G-047`/`G-048` follow-ups).
+
 ### Fixed — T-215
 
 - **MCP end-to-end test upload now sends a bearer token.** `apps/mcp-stdio/src/query-lore.e2e.test.ts` uploaded its fixture without auth and got 401 on the E2E Release Check. It now creates a test access token with `createAccessToken` and sends `authorization: Bearer <token>`, matching `apps/server/src/search.e2e.test.ts`. No other change to the test.
