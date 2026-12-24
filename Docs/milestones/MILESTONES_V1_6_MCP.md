@@ -73,7 +73,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [ ] **M-AUTOPILOT.17 — MCP contract test for stdio and HTTP** (T-211)
 - [ ] **M-AUTOPILOT.18 — One changelog and one notes file per ticket** (T-212)
 - [ ] **M-AUTOPILOT.19 — Stop the ledger pushing to develop with [skip ci]** (T-213)
-- [ ] **M-AUTOPILOT.20 — Fix the MCP end-to-end test's upload call** (T-215)
+- [x] **M-AUTOPILOT.20 — Fix the MCP end-to-end test's upload call** (T-215)
 - [ ] **M-AUTOPILOT.21 — PATTERNS.md: what to copy for each kind of change** (T-216)
 - [ ] **M-AUTOPILOT.22 — Duplicate-code and import-boundary checks** (T-217)
 - [ ] **M-AUTOPILOT.23 — REVIEW.md, a slimmer reviewer, and the fix and merge loop** (T-218)
