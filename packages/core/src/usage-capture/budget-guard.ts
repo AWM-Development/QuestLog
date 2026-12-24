@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { UsageArtifact } from "./artifact.js";
 import { listSessionTranscripts } from "./capture-usage.js";
-import { computeCost, ratesForModel } from "./pricing.js";
 import {
 	BUDGET_MODES,
 	type BudgetMode,
@@ -12,7 +11,11 @@ import {
 	findShiftFile,
 	readShiftFile,
 } from "./shift-file.js";
-import { type MessageUsage, collectMessageUsage } from "./usage-summary.js";
+import {
+	type MessageUsage,
+	collectMessageUsage,
+	unpricedModels,
+} from "./usage-summary.js";
 
 export interface ModeLimits {
 	lanes: number;
@@ -114,11 +117,9 @@ export function checkBudget({
 export function shiftSpend({
 	shift,
 	claudeHomeDir,
-	now,
 }: {
 	shift: ShiftFile;
 	claudeHomeDir: string;
-	now: Date;
 }): { spentUsd: number; unpricedModels: string[] } {
 	const messages = new Map<string, MessageUsage>();
 	for (const path of listSessionTranscripts(claudeHomeDir, shift.sessionId)) {
@@ -126,29 +127,42 @@ export function shiftSpend({
 	}
 
 	const startedAt = Date.parse(shift.startedAt);
-	const unpriced = new Set<string>();
-	let spentUsd = 0;
-	for (const { tokens, model, timestamp } of messages.values()) {
-		// An undated message counts: over-reporting is the safe direction.
-		if (timestamp !== null && timestamp < startedAt) continue;
-
-		const rates = ratesForModel(model ?? "", now);
-		if (rates) spentUsd += computeCost(tokens, rates);
-		else if (Object.values(tokens).some((n) => n > 0)) {
-			unpriced.add(model ?? "unknown");
-		}
-	}
-	return { spentUsd, unpricedModels: [...unpriced].sort() };
+	// An undated message counts: over-reporting is the safe direction.
+	const inShift = [...messages.values()].filter(
+		({ timestamp }) => timestamp === null || timestamp >= startedAt,
+	);
+	return {
+		spentUsd: inShift.reduce((sum, m) => sum + m.tokens.costUsd, 0),
+		unpricedModels: unpricedModels(inShift),
+	};
 }
 
-function evaluate(
-	projectDir: string,
-	claudeHomeDir: string,
-	now: Date,
-): { ok: boolean; line: string } {
-	const stop = (reason: string) => ({
+export interface BudgetVerdict {
+	ok: boolean;
+	/** The line `budget-check` prints. */
+	line: string;
+	/** Both caps are false when something else stopped the shift first. `ticketCapHit` without `spendCapHit` means start no new implementers; work in flight may finish. */
+	spendCapHit: boolean;
+	ticketCapHit: boolean;
+}
+
+/** Throws on anything it cannot read; callers must treat that as stop. */
+export function evaluateBudget({
+	projectDir,
+	claudeHomeDir,
+	now,
+}: {
+	projectDir: string;
+	claudeHomeDir: string;
+	now: Date;
+}): BudgetVerdict {
+	const stop = (
+		reason: string,
+		caps = { spendCapHit: false, ticketCapHit: false },
+	): BudgetVerdict => ({
 		ok: false,
 		line: `BUDGET_EXHAUSTED: ${reason}`,
+		...caps,
 	});
 
 	const config = parseBudgetConfig(
@@ -171,24 +185,31 @@ function evaluate(
 	});
 	if (tooSoon) return stop(tooSoon);
 
-	const { spentUsd, unpricedModels } = shift
-		? shiftSpend({ shift, claudeHomeDir, now })
+	const { spentUsd, unpricedModels: unpriced } = shift
+		? shiftSpend({ shift, claudeHomeDir })
 		: { spentUsd: 0, unpricedModels: [] };
+	if (unpriced.length > 0) {
+		return stop(`no price for model ${unpriced.join(", ")}`);
+	}
+
 	const tickets = shift?.ticketsStarted.length ?? 0;
-	if (unpricedModels.length > 0) {
-		return stop(`no price for model ${unpricedModels.join(", ")}`);
+	const caps = {
+		spendCapHit: spentUsd >= limits.usdCap,
+		ticketCapHit: tickets >= limits.ticketCap,
+	};
+	if (caps.spendCapHit) {
+		return stop(`spent ${spentUsd.toFixed(2)} of ${limits.usdCap} USD`, caps);
 	}
-	if (spentUsd >= limits.usdCap) {
-		return stop(`spent ${spentUsd.toFixed(2)} of ${limits.usdCap} USD`);
-	}
-	if (tickets >= limits.ticketCap) {
+	if (caps.ticketCapHit) {
 		return stop(
 			`started ${tickets} of ${limits.ticketCap} tickets, start no more`,
+			caps,
 		);
 	}
 	return {
 		ok: true,
 		line: `BUDGET_OK ${spentUsd.toFixed(2)}/${limits.usdCap} USD, ${tickets}/${limits.ticketCap} tickets, mode ${mode}`,
+		...caps,
 	};
 }
 
@@ -202,7 +223,11 @@ export function runBudgetCheckCli(
 	print: (line: string) => void = console.log,
 ): number {
 	try {
-		const { ok, line } = evaluate(projectDir, claudeHomeDir, now);
+		const { ok, line } = evaluateBudget({
+			projectDir,
+			claudeHomeDir,
+			now,
+		});
 		print(line);
 		return ok ? 0 : 1;
 	} catch (error) {

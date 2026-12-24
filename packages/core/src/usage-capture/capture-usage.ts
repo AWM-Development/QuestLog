@@ -16,6 +16,7 @@ import {
 import { findShiftFile, readShiftFile } from "./shift-file.js";
 import {
 	type TokenTotals,
+	type UsageSummary,
 	addTokenTotals,
 	resolveArtifactPath,
 	resolveTicketId,
@@ -39,6 +40,7 @@ const ZERO_TOTALS: TokenTotals = {
 	cacheCreation5mTokens: 0,
 	cacheCreation1hTokens: 0,
 	cacheReadInputTokens: 0,
+	costUsd: 0,
 };
 
 /** Claude Code writes subagent transcripts to `<session id>/subagents/` beside the main one; the flat `subagents/` sibling is the older layout. */
@@ -71,13 +73,22 @@ export function listSessionTranscripts(
 	return [...new Set([main.transcript_path, ...subagents])];
 }
 
+function summarizeFile(path: string): UsageSummary {
+	const summary = summarizeUsage(readFileSync(path, "utf-8"));
+	if (summary.unpricedModels?.length) {
+		console.error(
+			`capture-usage: no price for ${summary.unpricedModels.join(", ")} in ${path}; the artifact's cost leaves it out`,
+		);
+	}
+	return summary;
+}
+
 function readSubagentTotals(transcriptPath: string): TokenTotals | null {
 	const files = listSubagentTranscripts(transcriptPath);
 	if (files.length === 0) return null;
 
-	return files.reduce(
-		(acc, file) =>
-			addTokenTotals(acc, summarizeUsage(readFileSync(file, "utf-8"))),
+	return files.reduce<TokenTotals>(
+		(acc, file) => addTokenTotals(acc, summarizeFile(file)),
 		ZERO_TOTALS,
 	);
 }
@@ -105,8 +116,7 @@ export function createClaudeCodeRunnerCostAdapter(
 	return {
 		resolveTicketId: deps.resolveTicketId,
 		captureRun(): RunCaptureResult {
-			const mainJsonl = readFileSync(payload.transcript_path, "utf-8");
-			const mainSummary = summarizeUsage(mainJsonl);
+			const mainSummary = summarizeFile(payload.transcript_path);
 			const reviewerSubagentTotals = readSubagentTotals(
 				payload.transcript_path,
 			);

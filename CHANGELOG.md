@@ -12,10 +12,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ### Added — T-193
 
-- **Shift budget guard.** `pnpm --filter @questlog/core budget-check` says whether a shift may start or continue, from the trial, holiday and normal caps in `Docs/tickets/budget.json`. It counts spend across the orchestrator and its subagents since the shift started, and stops on anything it cannot read or price. Only Sonnet 5 has a price today, so a shift that used another model is stopped. Usage artifacts now record `captured_at` and, inside a shift, `shift_id`.
+- **Shift budget guard.** `pnpm --filter @questlog/core budget-check` says whether a shift may start or continue, from the trial, holiday and normal caps in `Docs/tickets/budget.json`. It counts spend across the orchestrator and its subagents since the shift started, and stops on anything it cannot read or price. Opus 5.6, Sonnet 5.6, Sonnet 5 and Haiku 5.5 have prices; a shift that used any other model is stopped. Usage artifacts now record `captured_at` and, inside a shift, `shift_id`.
 
 ### Fixed — T-193
 
+- **Usage costs were all priced as Sonnet 5.** Artifacts now price each message by the model it used, at current published rates (Sonnet 5 stays at $2/$10), so `intro_usd` and `standard_usd` carry the same number.
 - **Usage capture counted the same message several times and missed subagents.** Transcript lines that repeat one message's usage are now counted once, and subagent transcripts are read from `<session id>/subagents/`. Artifacts written earlier are unchanged.
 
 ### Fixed — T-227

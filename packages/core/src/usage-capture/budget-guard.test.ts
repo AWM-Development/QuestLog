@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	checkBudget,
+	evaluateBudget,
 	parseBudgetConfig,
 	resolveMode,
 	runBudgetCheckCli,
@@ -58,7 +59,7 @@ function write(path: string, content: string) {
 	writeFileSync(path, content);
 }
 
-/** 1M Sonnet 5 output tokens is $15 at the standard rate in pricing.ts. */
+/** 1M Sonnet 5 output tokens is $10. */
 function line(
 	id: string,
 	outputTokens: number,
@@ -143,9 +144,9 @@ describe("shiftSpend", () => {
 		transcript("sess-1/subagents/agent-1.jsonl", line("b", 100_000));
 		transcript("sess-1/subagents/agent-2.jsonl", line("c", 100_000), "wt");
 
-		const spend = shiftSpend({ shift, claudeHomeDir: home, now: NOW });
+		const spend = shiftSpend({ shift, claudeHomeDir: home });
 
-		expect(spend.spentUsd).toBeCloseTo(4.5);
+		expect(spend.spentUsd).toBeCloseTo(3);
 		expect(spend.unpricedModels).toEqual([]);
 	});
 
@@ -153,9 +154,7 @@ describe("shiftSpend", () => {
 		transcript("sess-1.jsonl", line("a", 100_000).repeat(3));
 		transcript("sess-1/subagents/agent-1.jsonl", line("a", 100_000));
 
-		expect(
-			shiftSpend({ shift, claudeHomeDir: home, now: NOW }).spentUsd,
-		).toBeCloseTo(1.5);
+		expect(shiftSpend({ shift, claudeHomeDir: home }).spentUsd).toBeCloseTo(1);
 	});
 
 	it("ignores entries before the shift started", () => {
@@ -164,17 +163,31 @@ describe("shiftSpend", () => {
 			line("old", 900_000, "2026-12-24T08:59:59Z") + line("a", 100_000),
 		);
 
-		expect(
-			shiftSpend({ shift, claudeHomeDir: home, now: NOW }).spentUsd,
-		).toBeCloseTo(1.5);
+		expect(shiftSpend({ shift, claudeHomeDir: home }).spentUsd).toBeCloseTo(1);
+	});
+
+	it("prices each message by the model it used", () => {
+		const at = "2026-12-24T09:30:00Z";
+		transcript("sess-1.jsonl", line("a", 100_000, at, "claude-opus-5-6"));
+		transcript(
+			"sess-1/subagents/agent-1.jsonl",
+			line("b", 100_000, at, "claude-sonnet-5-6"),
+		);
+		transcript(
+			"sess-1/subagents/agent-2.jsonl",
+			line("c", 100_000, at, "claude-haiku-5-5"),
+		);
+
+		const spend = shiftSpend({ shift, claudeHomeDir: home });
+
+		expect(spend.spentUsd).toBeCloseTo(2 + 1 + 0.05);
+		expect(spend.unpricedModels).toEqual([]);
 	});
 
 	it("tolerates a half-written last line", () => {
 		transcript("sess-1.jsonl", `${line("a", 100_000)}{"type":"assis`);
 
-		expect(
-			shiftSpend({ shift, claudeHomeDir: home, now: NOW }).spentUsd,
-		).toBeCloseTo(1.5);
+		expect(shiftSpend({ shift, claudeHomeDir: home }).spentUsd).toBeCloseTo(1);
 	});
 });
 
@@ -241,13 +254,13 @@ describe("runBudgetCheckCli", () => {
 
 		expect(run()).toEqual({
 			exitCode: 0,
-			output: "BUDGET_OK 1.50/15 USD, 1/4 tickets, mode trial",
+			output: "BUDGET_OK 1.00/15 USD, 1/4 tickets, mode trial",
 		});
 	});
 
 	it("stops over the spend cap, naming spend and cap", () => {
 		writeShift();
-		transcript("sess-1.jsonl", line("a", 1_100_000));
+		transcript("sess-1.jsonl", line("a", 1_650_000));
 
 		expect(run()).toEqual({
 			exitCode: 1,
@@ -265,18 +278,37 @@ describe("runBudgetCheckCli", () => {
 		expect(result.output).toContain("4 of 4 tickets");
 	});
 
+	it("reports the last ticket as the ticket cap only, not the spend cap", () => {
+		writeShift({ ...shift, ticketsStarted: ["1", "2", "3", "4"] });
+		transcript("sess-1.jsonl", line("a", 100_000));
+		const evaluate = () =>
+			evaluateBudget({ projectDir: root, claudeHomeDir: home, now: NOW });
+
+		expect(evaluate()).toMatchObject({
+			ok: false,
+			ticketCapHit: true,
+			spendCapHit: false,
+		});
+
+		transcript("sess-1.jsonl", line("a", 1_500_000));
+		expect(evaluate()).toMatchObject({
+			ticketCapHit: true,
+			spendCapHit: true,
+		});
+	});
+
 	it("stops on an unpriced model and names it", () => {
 		writeShift();
 		transcript(
 			"sess-1.jsonl",
-			line("a", 10, "2026-12-24T09:30:00Z", "claude-opus-5-6") +
+			line("a", 10, "2026-12-24T09:30:00Z", "claude-opus-4-8") +
 				line("b", 0, "2026-12-24T09:30:00Z", "<synthetic>"),
 		);
 
 		const result = run();
 
 		expect(result.exitCode).toBe(1);
-		expect(result.output).toContain("no price for model claude-opus-5-6");
+		expect(result.output).toContain("no price for model claude-opus-4-8");
 		expect(result.output).not.toContain("synthetic");
 	});
 
@@ -322,7 +354,7 @@ describe("runBudgetCheckCli", () => {
 			(l) => lines.push(l),
 		);
 
-		expect(lines[0]).toContain("1.50/15 USD");
+		expect(lines[0]).toContain("1.00/15 USD");
 	});
 });
 

@@ -1,4 +1,6 @@
-export interface TokenTotals {
+import { priceMessage } from "./pricing.js";
+
+export interface TokenCounts {
 	inputTokens: number;
 	outputTokens: number;
 	/** Sum of the two buckets below — kept for display; pricing reads the split fields instead. */
@@ -8,7 +10,13 @@ export interface TokenTotals {
 	cacheReadInputTokens: number;
 }
 
+export interface TokenTotals extends TokenCounts {
+	/** Each message priced by the model it used; unpriced messages add nothing. */
+	costUsd: number;
+}
+
 export interface UsageSummary extends TokenTotals {
+	unpricedModels?: string[];
 	durationMs: number;
 	turnCount: number;
 	turnsToGreen: number | null;
@@ -55,6 +63,7 @@ function parseLines(jsonl: string): TranscriptEntry[] {
 export interface MessageUsage {
 	tokens: TokenTotals;
 	model: string | null;
+	unpriced: boolean;
 	timestamp: number | null;
 }
 
@@ -65,9 +74,10 @@ const ZERO_TOTALS: TokenTotals = {
 	cacheCreation5mTokens: 0,
 	cacheCreation1hTokens: 0,
 	cacheReadInputTokens: 0,
+	costUsd: 0,
 };
 
-function toTokenTotals(u: TranscriptUsagePayload): TokenTotals {
+function toTokenCounts(u: TranscriptUsagePayload): TokenCounts {
 	return {
 		inputTokens: u.input_tokens ?? 0,
 		outputTokens: u.output_tokens ?? 0,
@@ -91,13 +101,25 @@ function addMessage(
 	if (entry.type !== "assistant" || !entry.message?.usage) return false;
 	const key = entry.message.id ?? `unidentified-${messages.size}`;
 	const parsed = Date.parse(entry.timestamp ?? "");
+	const counts = toTokenCounts(entry.message.usage);
+	const model = entry.message.model ?? null;
+	const costUsd = priceMessage(counts, model);
 	messages.set(key, {
-		tokens: toTokenTotals(entry.message.usage),
-		model: entry.message.model ?? null,
+		tokens: { ...counts, costUsd: costUsd ?? 0 },
+		model,
+		// Zero-usage entries (e.g. `<synthetic>`) cost nothing whatever they ran on.
+		unpriced: costUsd === null && Object.values(counts).some((n) => n > 0),
 		timestamp:
 			messages.get(key)?.timestamp ?? (Number.isNaN(parsed) ? null : parsed),
 	});
 	return true;
+}
+
+export function unpricedModels(messages: Iterable<MessageUsage>): string[] {
+	const names = [...messages]
+		.filter((message) => message.unpriced)
+		.map((message) => message.model ?? "unknown");
+	return [...new Set(names)].sort();
 }
 
 /** Adds one transcript's messages to `messages`; pass the same map across transcripts to count a copied message once. */
@@ -155,6 +177,7 @@ export function addTokenTotals(a: TokenTotals, b: TokenTotals): TokenTotals {
 		cacheCreation5mTokens: a.cacheCreation5mTokens + b.cacheCreation5mTokens,
 		cacheCreation1hTokens: a.cacheCreation1hTokens + b.cacheCreation1hTokens,
 		cacheReadInputTokens: a.cacheReadInputTokens + b.cacheReadInputTokens,
+		costUsd: a.costUsd + b.costUsd,
 	};
 }
 
@@ -202,7 +225,13 @@ export function summarizeUsage(jsonl: string): UsageSummary {
 		(acc, message) => addTokenTotals(acc, message.tokens),
 		ZERO_TOTALS,
 	);
-	return { ...totals, durationMs, turnCount: messages.size, turnsToGreen };
+	return {
+		...totals,
+		durationMs,
+		turnCount: messages.size,
+		turnsToGreen,
+		unpricedModels: unpricedModels(messages.values()),
+	};
 }
 
 /** Resolves the ticket id a session actively worked, from the `tmp/.active-ticket` marker's contents — trimmed, or null if absent/empty. */

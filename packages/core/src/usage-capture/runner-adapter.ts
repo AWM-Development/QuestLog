@@ -40,6 +40,7 @@ const ZERO_TOTALS: TokenTotals = {
 	cacheCreation5mTokens: 0,
 	cacheCreation1hTokens: 0,
 	cacheReadInputTokens: 0,
+	costUsd: 0,
 };
 
 /**

@@ -12,6 +12,7 @@ const mainSummary: UsageSummary = {
 	durationMs: 60_000,
 	turnCount: 4,
 	turnsToGreen: 3,
+	costUsd: 12,
 };
 
 describe("buildUsageArtifact", () => {
@@ -34,7 +35,9 @@ describe("buildUsageArtifact", () => {
 		expect(artifact.duration_ms).toBe(60_000);
 		expect(artifact.turn_count).toBe(4);
 		expect(artifact.turns_to_green).toBe(3);
-		expect(artifact.theoretical_cost_usd.applies_rate).toBe("intro");
+		expect(artifact.theoretical_cost_usd.applies_rate).toBe("standard");
+		expect(artifact.theoretical_cost_usd.intro_usd).toBe(12);
+		expect(artifact.theoretical_cost_usd.standard_usd).toBe(12);
 		expect(artifact.reviewer_subagent).toBeNull();
 		// no reviewer subagent: total system cost equals the main cost exactly
 		expect(artifact.total_system_cost_usd).toEqual(
@@ -44,6 +47,7 @@ describe("buildUsageArtifact", () => {
 
 	it("keeps main and reviewer_subagent independently visible and sums them into total_system_cost_usd", () => {
 		const reviewerTotals = {
+			costUsd: 3,
 			inputTokens: 100_000,
 			outputTokens: 50_000,
 			cacheCreationInputTokens: 0,
@@ -75,6 +79,7 @@ describe("buildUsageArtifact", () => {
 			expectedTotalIntro,
 			6,
 		);
+		expect(artifact.total_system_cost_usd.standard_usd).toBe(15);
 	});
 
 	it("tags an unresolved run as empty_run with no ticket id", () => {
