@@ -207,3 +207,17 @@ describe("resolveArtifactPath", () => {
 		expect(resolveArtifactPath(null)).toBeNull();
 	});
 });
+
+describe("summarizeUsage — repeated message lines", () => {
+	it("counts a message's usage once when it is split across lines", () => {
+		const line = JSON.stringify({
+			type: "assistant",
+			message: { id: "msg_1", usage: { output_tokens: 7 } },
+		});
+
+		const summary = summarizeUsage(`${line}\n${line}\n`);
+
+		expect(summary.outputTokens).toBe(7);
+		expect(summary.turnCount).toBe(1);
+	});
+});

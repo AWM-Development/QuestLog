@@ -1,0 +1,347 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	checkBudget,
+	parseBudgetConfig,
+	resolveMode,
+	runBudgetCheckCli,
+	shiftSpend,
+} from "./budget-guard.js";
+import { captureUsage } from "./capture-usage.js";
+import type { ShiftFile } from "./shift-file.js";
+
+const limits = {
+	lanes: 1,
+	usdCap: 15,
+	ticketCap: 4,
+	shiftsPerDay: 2,
+	minHoursBetweenShifts: 5,
+};
+const config = {
+	trialsPassed: false,
+	holidayUntil: "2027-01-04T00:00:00Z",
+	modes: {
+		trial: limits,
+		holiday: { ...limits, lanes: 2, usdCap: 30, ticketCap: 8 },
+		normal: { ...limits, shiftsPerDay: 1 },
+	},
+};
+
+const NOW = new Date("2026-12-24T10:00:00Z");
+const shift: ShiftFile = {
+	shiftId: "shift-1",
+	sessionId: "sess-1",
+	startedAt: "2026-12-24T09:00:00Z",
+	deadline: "2026-12-24T11:00:00Z",
+	mode: "trial",
+	ticketsStarted: ["T-001"],
+};
+
+let root: string;
+let home: string;
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "budget-root-"));
+	home = mkdtempSync(join(tmpdir(), "budget-home-"));
+	write(join(root, "Docs/tickets/budget.json"), JSON.stringify(config));
+});
+
+afterEach(() => {
+	rmSync(root, { recursive: true, force: true });
+	rmSync(home, { recursive: true, force: true });
+});
+
+function write(path: string, content: string) {
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(path, content);
+}
+
+/** 1M Sonnet 5 output tokens is $15 at the standard rate in pricing.ts. */
+function line(
+	id: string,
+	outputTokens: number,
+	timestamp = "2026-12-24T09:30:00Z",
+	model = "claude-sonnet-5",
+) {
+	return `${JSON.stringify({
+		type: "assistant",
+		timestamp,
+		message: { id, model, usage: { output_tokens: outputTokens } },
+	})}\n`;
+}
+
+function transcript(relativePath: string, content: string, project = "proj") {
+	write(join(home, ".claude/projects", project, relativePath), content);
+}
+
+function writeShift(value: ShiftFile = shift) {
+	write(join(root, "tmp/shift.json"), JSON.stringify(value));
+}
+
+function artifact(name: string, fields: Record<string, unknown>) {
+	write(
+		join(root, "Docs/tickets/cost-reports", `${name}.usage.json`),
+		JSON.stringify(fields),
+	);
+}
+
+function run(now = NOW) {
+	const lines: string[] = [];
+	const exitCode = runBudgetCheckCli(
+		{ projectDir: root, claudeHomeDir: home, now },
+		(l) => lines.push(l),
+	);
+	return { exitCode, output: lines.join("\n") };
+}
+
+describe("resolveMode", () => {
+	const passed = { ...config, trialsPassed: true };
+
+	it("is trial until trials pass, even during the holiday", () => {
+		expect(resolveMode(config, NOW)).toBe("trial");
+	});
+
+	it("switches from holiday to normal at the cutoff", () => {
+		expect(resolveMode(passed, new Date("2027-01-03T23:59:59Z"))).toBe(
+			"holiday",
+		);
+		expect(resolveMode(passed, new Date("2027-01-04T00:00:01Z"))).toBe(
+			"normal",
+		);
+	});
+});
+
+describe("parseBudgetConfig", () => {
+	it.each([
+		["not json", "{"],
+		["a missing mode", JSON.stringify({ ...config, modes: {} })],
+		[
+			"a non-numeric cap",
+			JSON.stringify({
+				...config,
+				modes: { ...config.modes, trial: { ...limits, usdCap: "15" } },
+			}),
+		],
+		["a bad date", JSON.stringify({ ...config, holidayUntil: "soon" })],
+		[
+			"more than three lanes",
+			JSON.stringify({
+				...config,
+				modes: { ...config.modes, trial: { ...limits, lanes: 4 } },
+			}),
+		],
+	])("rejects %s", (_label, raw) => {
+		expect(() => parseBudgetConfig(raw)).toThrow(/budget\.json/);
+	});
+});
+
+describe("shiftSpend", () => {
+	it("sums the orchestrator and every subagent transcript", () => {
+		transcript("sess-1.jsonl", line("a", 100_000));
+		transcript("sess-1/subagents/agent-1.jsonl", line("b", 100_000));
+		transcript("sess-1/subagents/agent-2.jsonl", line("c", 100_000), "wt");
+
+		const spend = shiftSpend({ shift, claudeHomeDir: home, now: NOW });
+
+		expect(spend.spentUsd).toBeCloseTo(4.5);
+		expect(spend.unpricedModels).toEqual([]);
+	});
+
+	it("counts a message once however many lines or files repeat it", () => {
+		transcript("sess-1.jsonl", line("a", 100_000).repeat(3));
+		transcript("sess-1/subagents/agent-1.jsonl", line("a", 100_000));
+
+		expect(
+			shiftSpend({ shift, claudeHomeDir: home, now: NOW }).spentUsd,
+		).toBeCloseTo(1.5);
+	});
+
+	it("ignores entries before the shift started", () => {
+		transcript(
+			"sess-1.jsonl",
+			line("old", 900_000, "2026-12-24T08:59:59Z") + line("a", 100_000),
+		);
+
+		expect(
+			shiftSpend({ shift, claudeHomeDir: home, now: NOW }).spentUsd,
+		).toBeCloseTo(1.5);
+	});
+
+	it("tolerates a half-written last line", () => {
+		transcript("sess-1.jsonl", `${line("a", 100_000)}{"type":"assis`);
+
+		expect(
+			shiftSpend({ shift, claudeHomeDir: home, now: NOW }).spentUsd,
+		).toBeCloseTo(1.5);
+	});
+});
+
+describe("checkBudget", () => {
+	const check = (now = NOW, currentShiftId?: string) =>
+		checkBudget({
+			costReportsDir: join(root, "Docs/tickets/cost-reports"),
+			limits,
+			now,
+			currentShiftId,
+		});
+
+	it("ignores artifacts without captured_at or shift_id, and old ones", () => {
+		artifact("T-1", { shift_id: "s0" });
+		artifact("T-2", { captured_at: NOW.toISOString() });
+		artifact("T-3", {
+			shift_id: "s1",
+			captured_at: "2026-12-22T10:00:00Z",
+		});
+
+		expect(check()).toBeNull();
+	});
+
+	it("refuses a shift too soon after the last one", () => {
+		artifact("T-1", {
+			shift_id: "s0",
+			captured_at: "2026-12-24T06:00:00Z",
+		});
+
+		expect(check()).toMatch(/5h/);
+	});
+
+	it("refuses a third shift inside 24 hours", () => {
+		artifact("T-1", {
+			shift_id: "s0",
+			captured_at: "2026-12-23T12:00:00Z",
+		});
+		artifact("T-2", {
+			shift_id: "s1",
+			captured_at: "2026-12-23T20:00:00Z",
+		});
+
+		expect(check()).toMatch(/2 shifts/);
+	});
+
+	it("does not count the current shift against itself", () => {
+		artifact("T-1", { shift_id: "s0", captured_at: NOW.toISOString() });
+
+		expect(check(NOW, "s0")).toBeNull();
+	});
+});
+
+describe("runBudgetCheckCli", () => {
+	it("prints BUDGET_OK with no shift running", () => {
+		expect(run()).toEqual({
+			exitCode: 0,
+			output: "BUDGET_OK 0.00/15 USD, 0/4 tickets, mode trial",
+		});
+	});
+
+	it("prints live spend under the cap", () => {
+		writeShift();
+		transcript("sess-1.jsonl", line("a", 100_000));
+
+		expect(run()).toEqual({
+			exitCode: 0,
+			output: "BUDGET_OK 1.50/15 USD, 1/4 tickets, mode trial",
+		});
+	});
+
+	it("stops over the spend cap, naming spend and cap", () => {
+		writeShift();
+		transcript("sess-1.jsonl", line("a", 1_100_000));
+
+		expect(run()).toEqual({
+			exitCode: 1,
+			output: "BUDGET_EXHAUSTED: spent 16.50 of 15 USD",
+		});
+	});
+
+	it("stops at the ticket cap independently of spend", () => {
+		writeShift({ ...shift, ticketsStarted: ["1", "2", "3", "4"] });
+		transcript("sess-1.jsonl", line("a", 1));
+
+		const result = run();
+
+		expect(result.exitCode).toBe(1);
+		expect(result.output).toContain("4 of 4 tickets");
+	});
+
+	it("stops on an unpriced model and names it", () => {
+		writeShift();
+		transcript(
+			"sess-1.jsonl",
+			line("a", 10, "2026-12-24T09:30:00Z", "claude-opus-5-6") +
+				line("b", 0, "2026-12-24T09:30:00Z", "<synthetic>"),
+		);
+
+		const result = run();
+
+		expect(result.exitCode).toBe(1);
+		expect(result.output).toContain("no price for model claude-opus-5-6");
+		expect(result.output).not.toContain("synthetic");
+	});
+
+	it("stops when the shift's transcript is missing", () => {
+		writeShift();
+
+		const result = run();
+
+		expect(result.exitCode).toBe(1);
+		expect(result.output).toContain("no transcript for session sess-1");
+	});
+
+	it("stops after the shift's deadline", () => {
+		writeShift();
+
+		const result = run(new Date("2026-12-24T11:00:01Z"));
+
+		expect(result.exitCode).toBe(1);
+		expect(result.output).toContain("deadline");
+	});
+
+	it.each([
+		["budget.json", "Docs/tickets/budget.json"],
+		["shift.json", "tmp/shift.json"],
+	])("stops on a corrupt %s", (name, path) => {
+		write(join(root, path), "{nope");
+
+		const result = run();
+
+		expect(result.exitCode).toBe(1);
+		expect(result.output).toMatch(new RegExp(`^BUDGET_EXHAUSTED: .*${name}`));
+	});
+
+	it("finds the primary checkout's shift file from a worktree", () => {
+		const worktree = join(root, "tmp/worktrees/T-001");
+		write(join(worktree, "Docs/tickets/budget.json"), JSON.stringify(config));
+		writeShift();
+		transcript("sess-1.jsonl", line("a", 100_000));
+		const lines: string[] = [];
+
+		runBudgetCheckCli(
+			{ projectDir: worktree, claudeHomeDir: home, now: NOW },
+			(l) => lines.push(l),
+		);
+
+		expect(lines[0]).toContain("1.50/15 USD");
+	});
+});
+
+describe("captureUsage in a shift", () => {
+	const capture = (sessionId: string) => {
+		const path = join(root, "transcript.jsonl");
+		write(path, line("a", 1));
+		return captureUsage(
+			{ transcript_path: path, session_id: sessionId },
+			root,
+			{ resolveTicketId: () => "T-001" },
+		).artifact;
+	};
+
+	it("stamps captured_at, and shift_id only for the shift's session", () => {
+		writeShift();
+
+		expect(capture("sess-1")?.shift_id).toBe("shift-1");
+		expect(capture("daytime")?.shift_id).toBeUndefined();
+		expect(capture("daytime")?.captured_at).toMatch(/^\d{4}-.*Z$/);
+	});
+});

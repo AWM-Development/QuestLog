@@ -946,3 +946,11 @@ Database checks are skipped when neither `CLAUDE_CODE_REMOTE=true` nor a `tmp/wo
 `withToolErrors` (`packages/mcp/src/tools/errors.ts`) already maps the error to an `AMBIGUOUS_ENTITY` result carrying the candidates, although the rest of the MCP tool surface is `T-184`'s. Review added it here ahead of `T-184`: the MCP SDK already turns a thrown error into an `isError` result, but without the mapping the agent loses the error code and the candidates.
 
 `createSeeded` checks the parent itself, although `create` checks it again, so that a bad `parentEntityId` fails before the paid embedding search runs.
+
+## T-193 — Budget guard: what the next shift tickets need to know
+
+- `tmp/shift.json` is the `ShiftFile` type in `packages/core/src/usage-capture/shift-file.ts`. It lives in the primary checkout. The shift loop must delete it when the shift ends: a file past its deadline makes `budget-check` stop.
+- The ticket cap trips at `ticketsStarted.length >= ticketCap`, so it also reports exhausted while the last ticket is still in review. A hook that blocks agent launches on it must allow for that.
+- Shift history comes from usage artifacts in the current checkout, so a shift whose tickets have not merged, or that wrote no artifact, is not counted.
+- A model without a rate in `pricing.ts` stops the shift on purpose. Never approximate it with another model's rate.
+- Claude Code writes one transcript line per content block, each repeating the message's usage. Count by `message.id`.

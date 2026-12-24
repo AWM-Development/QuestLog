@@ -37,6 +37,10 @@ export interface UsageArtifact extends TokenTotalsArtifactFields {
 	total_system_cost_usd: CostArtifact;
 	/** Optional so every pre-T-109 fixture/artifact (no runner concept yet) stays a valid UsageArtifact unchanged. Absent means "unknown" — ingest-side defaulting to 'claude-code' happens in upsertTicketRun, not here (T-108). */
 	runner?: string;
+	/** Absent on artifacts written before T-193; the budget guard ignores those. */
+	captured_at?: string;
+	/** Set only when captured inside a shift (`tmp/shift.json`). */
+	shift_id?: string;
 }
 
 function toCostArtifact(cost: TheoreticalCostResult): CostArtifact {
@@ -95,5 +99,6 @@ export function buildUsageArtifact(params: {
 		reviewer_subagent: reviewerArtifact,
 		total_system_cost_usd: totalCostArtifact,
 		runner: params.runner,
+		captured_at: asOf.toISOString(),
 	};
 }

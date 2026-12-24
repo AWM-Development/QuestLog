@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	captureUsage,
+	listSubagentTranscripts,
 	resolveActiveTicketId,
 	resolveHookPayloadFromEnv,
 } from "./capture-usage.js";
@@ -220,5 +221,18 @@ describe("resolveHookPayloadFromEnv", () => {
 			transcript_path: transcriptPath,
 			session_id: "sess-123",
 		});
+	});
+});
+
+describe("listSubagentTranscripts", () => {
+	it("finds Claude Code's <session>/subagents layout", () => {
+		const dir = mkdtempSync(join(tmpdir(), "subagents-"));
+		mkdirSync(join(dir, "sess", "subagents"), { recursive: true });
+		writeFileSync(join(dir, "sess", "subagents", "agent-1.jsonl"), "");
+
+		expect(listSubagentTranscripts(join(dir, "sess.jsonl"))).toEqual([
+			join(dir, "sess", "subagents", "agent-1.jsonl"),
+		]);
+		rmSync(dir, { recursive: true, force: true });
 	});
 });

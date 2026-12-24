@@ -36,6 +36,14 @@ export const SONNET_5_INTRO_RATES: PricingRates = {
 
 export const INTRO_PRICING_EXPIRY = new Date("2026-08-31T23:59:59.999Z");
 
+/** Null for any model whose rates aren't in this file — never approximated by another model's. */
+export function ratesForModel(model: string, asOf: Date): PricingRates | null {
+	if (model !== "claude-sonnet-5") return null;
+	return asOf.getTime() <= INTRO_PRICING_EXPIRY.getTime()
+		? SONNET_5_INTRO_RATES
+		: SONNET_5_STANDARD_RATES;
+}
+
 /** Prices each cache-write bucket at its own TTL multiplier — the transcript's own ephemeral_5m/1h split (see usage-summary.ts), not a guessed default. */
 export function computeCost(tokens: TokenTotals, rates: PricingRates): number {
 	const inputCost = (tokens.inputTokens / 1_000_000) * rates.inputPerMTok;

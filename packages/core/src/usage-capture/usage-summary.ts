@@ -30,6 +30,8 @@ interface TranscriptEntry {
 	type?: string;
 	timestamp?: string;
 	message?: {
+		id?: string;
+		model?: string;
 		role?: string;
 		content?: unknown;
 		usage?: TranscriptUsagePayload;
@@ -37,11 +39,74 @@ interface TranscriptEntry {
 }
 
 function parseLines(jsonl: string): TranscriptEntry[] {
-	return jsonl
-		.split("\n")
-		.map((line) => line.trim())
-		.filter(Boolean)
-		.map((line) => JSON.parse(line) as TranscriptEntry);
+	const lines = jsonl.split("\n");
+	return lines.flatMap((line, index) => {
+		if (!line.trim()) return [];
+		try {
+			return [JSON.parse(line) as TranscriptEntry];
+		} catch (error) {
+			// A running session's transcript can end mid-write.
+			if (index === lines.length - 1) return [];
+			throw error;
+		}
+	});
+}
+
+export interface MessageUsage {
+	tokens: TokenTotals;
+	model: string | null;
+	timestamp: number | null;
+}
+
+const ZERO_TOTALS: TokenTotals = {
+	inputTokens: 0,
+	outputTokens: 0,
+	cacheCreationInputTokens: 0,
+	cacheCreation5mTokens: 0,
+	cacheCreation1hTokens: 0,
+	cacheReadInputTokens: 0,
+};
+
+function toTokenTotals(u: TranscriptUsagePayload): TokenTotals {
+	return {
+		inputTokens: u.input_tokens ?? 0,
+		outputTokens: u.output_tokens ?? 0,
+		cacheCreationInputTokens: u.cache_creation_input_tokens ?? 0,
+		// The API reports which TTL each cache-write actually used; only when
+		// a turn predates that split being logged do we fall back to this
+		// project's 1h-TTL default (see Docs/IMPLEMENTATION_NOTES.md § T-046).
+		cacheCreation5mTokens: u.cache_creation?.ephemeral_5m_input_tokens ?? 0,
+		cacheCreation1hTokens: u.cache_creation
+			? (u.cache_creation.ephemeral_1h_input_tokens ?? 0)
+			: (u.cache_creation_input_tokens ?? 0),
+		cacheReadInputTokens: u.cache_read_input_tokens ?? 0,
+	};
+}
+
+/** Claude Code writes one line per content block, each repeating its message's usage, so usage is keyed by message id and counted once. */
+function addMessage(
+	messages: Map<string, MessageUsage>,
+	entry: TranscriptEntry,
+): boolean {
+	if (entry.type !== "assistant" || !entry.message?.usage) return false;
+	const key = entry.message.id ?? `unidentified-${messages.size}`;
+	const parsed = Date.parse(entry.timestamp ?? "");
+	messages.set(key, {
+		tokens: toTokenTotals(entry.message.usage),
+		model: entry.message.model ?? null,
+		timestamp:
+			messages.get(key)?.timestamp ?? (Number.isNaN(parsed) ? null : parsed),
+	});
+	return true;
+}
+
+/** Adds one transcript's messages to `messages`; pass the same map across transcripts to count a copied message once. */
+export function collectMessageUsage(
+	jsonl: string,
+	messages: Map<string, MessageUsage> = new Map(),
+): Map<string, MessageUsage> {
+	for (const entry of parseLines(jsonl)) addMessage(messages, entry);
+	return messages;
 }
 
 /** Pulls the text of a `tool_result` block out of a user-message content array, if present. */
@@ -97,13 +162,7 @@ export function addTokenTotals(a: TokenTotals, b: TokenTotals): TokenTotals {
 export function summarizeUsage(jsonl: string): UsageSummary {
 	const entries = parseLines(jsonl);
 
-	let inputTokens = 0;
-	let outputTokens = 0;
-	let cacheCreationInputTokens = 0;
-	let cacheCreation5mTokens = 0;
-	let cacheCreation1hTokens = 0;
-	let cacheReadInputTokens = 0;
-	let turnCount = 0;
+	const messages = new Map<string, MessageUsage>();
 	let turnsToGreen: number | null = null;
 	let firstTimestamp: number | null = null;
 	let lastTimestamp: number | null = null;
@@ -117,27 +176,7 @@ export function summarizeUsage(jsonl: string): UsageSummary {
 			}
 		}
 
-		if (entry.type === "assistant" && entry.message?.usage) {
-			turnCount += 1;
-			const u = entry.message.usage;
-			inputTokens += u.input_tokens ?? 0;
-			outputTokens += u.output_tokens ?? 0;
-			cacheCreationInputTokens += u.cache_creation_input_tokens ?? 0;
-			cacheReadInputTokens += u.cache_read_input_tokens ?? 0;
-
-			// The API reports which TTL each cache-write actually used; only when
-			// a turn predates that split being logged do we fall back to this
-			// project's 1h-TTL default (see Docs/IMPLEMENTATION_NOTES.md § T-046).
-			if (u.cache_creation) {
-				cacheCreation5mTokens +=
-					u.cache_creation.ephemeral_5m_input_tokens ?? 0;
-				cacheCreation1hTokens +=
-					u.cache_creation.ephemeral_1h_input_tokens ?? 0;
-			} else {
-				cacheCreation1hTokens += u.cache_creation_input_tokens ?? 0;
-			}
-			continue;
-		}
+		if (addMessage(messages, entry)) continue;
 
 		if (entry.type === "user" && entry.message?.role === "user") {
 			const content = entry.message.content;
@@ -148,7 +187,7 @@ export function summarizeUsage(jsonl: string): UsageSummary {
 					turnsToGreen === null &&
 					isPassingTestRunOutput(toolResultText)
 				) {
-					turnsToGreen = turnCount;
+					turnsToGreen = messages.size;
 				}
 			}
 		}
@@ -159,17 +198,11 @@ export function summarizeUsage(jsonl: string): UsageSummary {
 			? lastTimestamp - firstTimestamp
 			: 0;
 
-	return {
-		inputTokens,
-		outputTokens,
-		cacheCreationInputTokens,
-		cacheCreation5mTokens,
-		cacheCreation1hTokens,
-		cacheReadInputTokens,
-		durationMs,
-		turnCount,
-		turnsToGreen,
-	};
+	const totals = [...messages.values()].reduce(
+		(acc, message) => addTokenTotals(acc, message.tokens),
+		ZERO_TOTALS,
+	);
+	return { ...totals, durationMs, turnCount: messages.size, turnsToGreen };
 }
 
 /** Resolves the ticket id a session actively worked, from the `tmp/.active-ticket` marker's contents — trimmed, or null if absent/empty. */
