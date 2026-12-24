@@ -215,7 +215,9 @@ describe("write-shift-record", () => {
 
 		expect(read().record.mergeOrder).toEqual([9, 11]);
 		const [block] = read().body.split("\n## ");
-		expect(block).toContain("Merge in this order: https://github.com/o/r/pull/11\n");
+		expect(block).toContain(
+			"Merge in this order: https://github.com/o/r/pull/11\n",
+		);
 		expect(block).toContain("pull/12 (no review)");
 		expect(block).toContain("pull/13 (review of an older commit)");
 		expect(block).toContain("pull/14 (check failed: Lint · Typecheck · Test");
@@ -254,26 +256,32 @@ describe("write-shift-record", () => {
 	it.each([
 		["its ticket's", "Ticket T-001: x", null],
 		["the orchestrator's", "plan it", 1],
-	])("records spend it can't price as unknown, %s", (_whose, prompt, ticketUsd) => {
-		shiftFile(["T-001"]);
-		transcripts();
-		put(
-			join(home, ".claude/projects/p/sess/subagents/agent-2.jsonl"),
-			`${JSON.stringify({ type: "user", message: { content: prompt } })}\n${message("c").replace("claude-sonnet-5", "claude-next")}`,
-		);
+	])(
+		"records spend it can't price as unknown, %s",
+		(_whose, prompt, ticketUsd) => {
+			shiftFile(["T-001"]);
+			transcripts();
+			put(
+				join(home, ".claude/projects/p/sess/subagents/agent-2.jsonl"),
+				`${JSON.stringify({ type: "user", message: { content: prompt } })}\n${message("c").replace("claude-sonnet-5", "claude-next")}`,
+			);
 
-		run();
+			run();
 
-		expect(read().record.spentUsd).toBeNull();
-		expect(read().record.tickets).toMatchObject([{ usd: ticketUsd }]);
-	});
+			expect(read().record.spentUsd).toBeNull();
+			expect(read().record.tickets).toMatchObject([{ usd: ticketUsd }]);
+		},
+	);
 
 	it("pushes and looks for the branches the routine names", () => {
 		const routine = readFileSync(
 			resolve(__dirname, "../../../Docs/tickets/EXECUTOR_ROUTINE.md"),
 			"utf-8",
 		);
-		for (const branch of [plansBranch("<shiftId>"), recordBranch("<shiftId>")]) {
+		for (const branch of [
+			plansBranch("<shiftId>"),
+			recordBranch("<shiftId>"),
+		]) {
 			expect(routine).toContain(`HEAD:refs/heads/${branch}\n`);
 		}
 		expect(routine).toContain(

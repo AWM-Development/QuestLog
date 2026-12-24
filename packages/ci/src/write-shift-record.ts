@@ -244,9 +244,7 @@ function ran(
 	]);
 	const tickets = [...ids].map((id) => ({
 		...recordedTicket(id, pulls, blocked),
-		usd: spend?.unpricedTickets.has(id)
-			? null
-			: cents(spend?.byTicket.get(id)),
+		usd: spend?.unpricedTickets.has(id) ? null : cents(spend?.byTicket.get(id)),
 	}));
 
 	return {
@@ -357,9 +355,7 @@ export function runWriteShiftRecord(
 			path,
 			formatRecord(
 				record,
-				trial
-					? withForAlex(body, forAlex(found, deps, print))
-					: body,
+				trial ? withForAlex(body, forAlex(found, deps, print)) : body,
 			),
 		);
 		print(`RECORD_WRITTEN ${path}`);

@@ -177,7 +177,15 @@ describe("readShiftRecords", { timeout: 30_000 }, () => {
 		const date = new Date(Date.now() - hoursOld * 3_600_000).toISOString();
 		execFileSync(
 			"git",
-			["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"],
+			[
+				"-c",
+				"user.name=t",
+				"-c",
+				"user.email=t@example.com",
+				"commit",
+				"-qm",
+				"x",
+			],
 			{ cwd: root, env: { ...process.env, GIT_COMMITTER_DATE: date } },
 		);
 		git("update-ref", ref, "HEAD");

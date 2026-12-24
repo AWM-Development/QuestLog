@@ -73,7 +73,6 @@ describe("start", () => {
 		expect(lines.join("\n")).toContain("already ran 2 shifts");
 	});
 
-
 	it("writes a 120 minute shift file for this session", () => {
 		expect(run(["start"])).toBe(0);
 		const shift = readShiftFile(shiftPath());

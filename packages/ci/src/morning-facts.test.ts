@@ -190,7 +190,10 @@ describe("gatherFacts", () => {
 	});
 
 	it("counts the shift's merged tickets apart from what was merged by day", () => {
-		const done = (number: number, fields: Parameters<typeof pull>[0] | object) =>
+		const done = (
+			number: number,
+			fields: Parameters<typeof pull>[0] | object,
+		) =>
 			pull({
 				number,
 				state: "closed",

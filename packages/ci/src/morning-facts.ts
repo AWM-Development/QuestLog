@@ -11,6 +11,7 @@ import {
 	type StoredRecord,
 	plansBranch,
 	readShiftRecords,
+	recordBranch,
 } from "../../core/src/usage-capture/shift-record.js";
 import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
 import {
@@ -114,10 +115,8 @@ export function gatherFacts(
 
 	const me = attempt<string | null>("account", null, deps.me);
 	const ignored: string[] = [];
-	const allRecords = attempt<StoredRecord[] | null>(
-		"shift records",
-		null,
-		() => deps.records((warning) => ignored.push(warning)),
+	const allRecords = attempt<StoredRecord[] | null>("shift records", null, () =>
+		deps.records((warning) => ignored.push(warning)),
 	);
 	errors.push(...ignored);
 	const recent = (allRecords ?? []).filter((r) => isRecent(r.record.endedAt));
@@ -149,7 +148,10 @@ export function gatherFacts(
 			continue;
 		}
 		if (pr.author !== me || !pr.sameRepo) {
-			waiting.push({ ...brief(pr), waiting: "yours to review: not opened by you" });
+			waiting.push({
+				...brief(pr),
+				waiting: "yours to review: not opened by you",
+			});
 			continue;
 		}
 		const found = attempt(`PR #${pr.number} review or checks`, null, () =>
@@ -175,8 +177,14 @@ export function gatherFacts(
 	const mergedPulls = pulls.filter(
 		(pr) => pr.mergedAt && isRecent(pr.mergedAt),
 	);
+	const ownBranches = new Set(
+		recent.flatMap(({ record: { shiftId } }) => [
+			plansBranch(shiftId),
+			recordBranch(shiftId),
+		]),
+	);
 	const byShift = (pr: PullDetails) =>
-		started.has(ticketOf(pr) ?? "") || SHIFT_BRANCH_RE.test(pr.head);
+		started.has(ticketOf(pr) ?? "") || ownBranches.has(pr.head);
 	const shipped = (pr: PullDetails) => {
 		const entry = changelogs.find((f) =>
 			f.path.endsWith(`/${ticketOf(pr)}.md`),
