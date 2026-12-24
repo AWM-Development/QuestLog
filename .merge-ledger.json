@@ -234,6 +234,12 @@
     "mergedAt": "2026-08-06T21:57:46Z"
   },
   {
+    "ticketId": "T-136",
+    "prNumber": 362,
+    "branch": "chore/m-audit/t-136-dead-code-detection-tooling",
+    "mergedAt": "2026-12-24T20:26:28Z"
+  },
+  {
     "ticketId": "T-138",
     "prNumber": 255,
     "branch": "feat/m-pipeline/t-138-runner-neutral-project-dir-default",
