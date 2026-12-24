@@ -59,35 +59,30 @@ if ! PARSED=$(DATABASE_URL_VALUE="$DATABASE_URL_VALUE" node -e '
 fi
 { read -r DB_USER; read -r DB_PASSWORD; read -r PGPORT; } <<< "$PARSED"
 
-# A boot-time apt operation outside this repo's control (observed: the
-# sandbox's own proxy-CA provisioning for ca-certificates-java) can leave
-# dpkg mid-configure before this hook ever runs, which makes the apt-get
-# below fail immediately with "dpkg was interrupted". Package-agnostic
-# (heals whatever's stuck, not just that one package) and a no-op on a
-# healthy system — never let this line itself fail the hook.
-dpkg --configure -a >/dev/null 2>&1 || true
-
-# Ubuntu's postgresql-16-pgvector is three minors behind the 0.8.5
-# hnsw.iterative_scan needs, and PGDG is unreachable from this sandbox's
-# egress proxy — built from source instead, pinned to match
-# docker-compose.yml/ci.yml. Full investigation: IMPLEMENTATION_NOTES.md
-# § T-125 / § G-034. Readiness check is the .sql file `make install`
-# leaves behind, not dpkg (no record of a source build) — this block runs
-# before Postgres starts below, so a live-DB query isn't possible yet.
-PGVECTOR_VERSION=0.8.5
-PGVECTOR_SQL="/usr/share/postgresql/16/extension/vector--${PGVECTOR_VERSION}.sql"
-if [ ! -f "$PGVECTOR_SQL" ]; then
-  apt-get update -qq
-  apt-get install -y -qq build-essential postgresql-server-dev-16 git
-  rm -rf /tmp/pgvector-build
-  git clone --quiet --branch "v${PGVECTOR_VERSION}" --depth 1 \
-    https://github.com/pgvector/pgvector.git /tmp/pgvector-build
-  # OPTFLAGS="" is load-bearing, not cosmetic — pgvector's default
-  # -march=native segfaulted Postgres on CREATE EXTENSION (§ G-034).
-  make -C /tmp/pgvector-build OPTFLAGS="" -j"$(nproc)" >/dev/null
-  make -C /tmp/pgvector-build OPTFLAGS="" install >/dev/null
-  rm -rf /tmp/pgvector-build
+# The setup step normally installs these; a session without it, or one whose
+# cached copy predates a version bump, installs them here. A part Postgres
+# doesn't need must not stop the databases coming up.
+CLOUD_SETUP="$CLAUDE_PROJECT_DIR/scripts/cloud-setup.sh"
+installed=""
+database_missing=""
+playwright_failed=""
+if ! bash "$CLOUD_SETUP" --check; then
+  started=$SECONDS
+  if bash "$CLOUD_SETUP"; then
+    installed="installed now in $((SECONDS - started))s"
+  else
+    installed="FAILED installing now after $((SECONDS - started))s"
+    if bash "$CLOUD_SETUP" --check database; then
+      playwright_failed=1
+    else
+      database_missing=1
+    fi
+  fi
 fi
+# The line the re-test in EXECUTOR_ROUTINE.md reads.
+bash "$CLOUD_SETUP" --status "$installed"
+[ -z "$database_missing" ] || exit 1
+[ -z "$playwright_failed" ] || echo "session-db-remote.sh: continuing without Playwright"
 
 PG_CONF=/etc/postgresql/16/main/postgresql.conf
 if [ -f "$PG_CONF" ] && ! grep -q "^port = ${PGPORT}" "$PG_CONF"; then

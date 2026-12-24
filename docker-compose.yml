@@ -1,5 +1,8 @@
 services:
   postgres:
+    # scripts/cloud-setup.sh builds the same pgvector version from source and
+    # checks the tag against this commit: change both lines together.
+    # pgvector-commit: 159b79aaad5983fb7459c1e3df2897fbb2d11788
     image: pgvector/pgvector:0.8.5-pg16
     environment:
       POSTGRES_USER: questlog
