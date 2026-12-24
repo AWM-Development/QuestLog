@@ -7,6 +7,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	readdirSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -18,10 +19,28 @@ import { resolveRepoRoot } from "./guard-utils.js";
 
 const repoRoot = resolveRepoRoot();
 
+const CORE_JOURNAL = "packages/core/src/db/migrations/meta/_journal.json";
+const OBS_JOURNAL =
+	"packages/observability/src/db/migrations/meta/_journal.json";
+const journal = (count: number) =>
+	JSON.stringify({
+		entries: Array.from({ length: count }, (_, idx) => ({ idx })),
+	});
+
 // Answers the handful of queries db_readiness_issue and the pgvector check
 // issue, steered by STUB_* env vars so one stub covers every failure class.
 const PSQL_STUB = `#!/bin/bash
 query="\${@: -1}"
+db=""
+prev=""
+for arg in "$@"; do
+  [ "$prev" = "-d" ] && db="$arg"
+  prev="$arg"
+done
+case "$db" in
+  *observability) applied="\${STUB_OBS_MIGRATIONS:-2}" ;;
+  *) applied="\${STUB_MIGRATIONS:-3}" ;;
+esac
 case "$query" in
   *"FROM pg_database"*)
     [[ "$query" == *"'\${STUB_MISSING_DB:-__none__}'"* ]] && exit 0
@@ -29,7 +48,7 @@ case "$query" in
   *"FROM pg_extension"*)
     [[ "$query" == *"'\${STUB_MISSING_EXT:-__none__}'"* ]] && exit 0
     echo 1 ;;
-  *"__drizzle_migrations"*) echo "\${STUB_MIGRATIONS:-3}" ;;
+  *"__drizzle_migrations"*) echo "$applied" ;;
   *"pg_available_extensions"*) echo "\${STUB_PGVECTOR:-0.8.5}" ;;
 esac
 `;
@@ -61,6 +80,8 @@ describe("scripts/executor-env-preflight.sh", () => {
 			"image: pgvector/pgvector:0.8.5-pg16\n",
 		);
 		mkdirSync(join(fixture, "node_modules"));
+		write(join(fixture, CORE_JOURNAL), journal(3));
+		write(join(fixture, OBS_JOURNAL), journal(2));
 		write(join(stubs, "pnpm"), "#!/bin/bash\necho 9.0.0\n", 0o755);
 		write(
 			join(stubs, "pg_isready"),
@@ -121,12 +142,97 @@ describe("scripts/executor-env-preflight.sh", () => {
 		expect(code).toBe(1);
 	});
 
-	it("flags an unmigrated database", () => {
-		const { out, code } = run({ STUB_MIGRATIONS: "0" });
-		expect(out).toMatch(
-			/^ENV_UNHEALTHY: db_migrations: .*no applied migrations/,
-		);
-		expect(code).toBe(1);
+	describe.each([
+		["core", "questlog", "STUB_MIGRATIONS", 3, CORE_JOURNAL],
+		[
+			"observability",
+			"questlog_test_observability",
+			"STUB_OBS_MIGRATIONS",
+			2,
+			OBS_JOURNAL,
+		],
+	])("against the %s journal", (_label, dbname, stubVar, total, path) => {
+		it.each([
+			["none", 0],
+			["all but one", total - 1],
+		])("flags %s of the migrations applied", (_case, applied) => {
+			expect(run({ [stubVar]: String(applied) })).toEqual({
+				out: `ENV_UNHEALTHY: db_migrations: database ${dbname} has ${applied} of ${total} migrations applied`,
+				code: 1,
+			});
+		});
+
+		it("passes with all of them applied", () => {
+			expect(run({ [stubVar]: String(total) })).toEqual({
+				out: "ENV_OK",
+				code: 0,
+			});
+		});
+
+		it("flags more applied than the journal has", () => {
+			const { out, code } = run({ [stubVar]: String(total + 1) });
+			expect(out).toMatch(
+				new RegExp(
+					`^ENV_UNHEALTHY: db_migrations: database ${dbname} has ${total + 1} migrations applied, more than the ${total} in .*${path} \\(migrated from another branch\\?\\)$`,
+				),
+			);
+			expect(code).toBe(1);
+		});
+
+		it.each([
+			["missing", null],
+			["not JSON", "<<<<<<< HEAD\n"],
+			["without entries", "{}"],
+		])("is not ready when the journal is %s", (_case, body) => {
+			// Moved aside rather than removed: the script finds nothing there.
+			if (body === null) renameSync(join(fixture, path), join(fixture, "gone"));
+			else write(join(fixture, path), body);
+			const { out, code } = run();
+			expect(out).toMatch(
+				new RegExp(
+					`^ENV_UNHEALTHY: db_migrations: database \\S+: cannot read migration journal .*${path}$`,
+				),
+			);
+			expect(code).toBe(1);
+		});
+	});
+
+	describe("ensure_database_provisioned", () => {
+		const provision = (applied: string) => {
+			const log = join(fixture, "pnpm.log");
+			writeFileSync(log, "");
+			write(join(stubs, "pnpm"), `#!/bin/bash\necho "$@" >> "${log}"\n`, 0o755);
+			const result = spawnSync(
+				"bash",
+				[
+					"-c",
+					`set -euo pipefail
+source scripts/test-db-names.sh
+source scripts/db-readiness.sh
+q() { psql -d "$1" -tAc "$2"; }
+ensure_database_provisioned q false postgresql://stub "$TEST_DB_NAME_CORE"`,
+				],
+				{
+					cwd: fixture,
+					encoding: "utf8",
+					env: {
+						PATH: `${stubs}:${dirname(process.execPath)}:/usr/bin:/bin`,
+						CLAUDE_PROJECT_DIR: fixture,
+						STUB_MIGRATIONS: applied,
+					},
+				},
+			);
+			expect(result.status).toBe(0);
+			return readFileSync(log, "utf8").trim();
+		};
+
+		it("migrates a database that is one behind", () => {
+			expect(provision("2")).toBe("--filter @questlog/server db:migrate");
+		});
+
+		it("leaves a database that is ahead of the journal alone", () => {
+			expect(provision("4")).toBe("");
+		});
 	});
 
 	it("flags pgvector older than the pinned version", () => {
@@ -318,6 +424,30 @@ describe("scripts/executor-env-preflight.sh", () => {
 		const { out, code } = run({ CLAUDE_CODE_REMOTE: "", STUB_PG_EXIT: "2" });
 		expect(out).toBe("ENV_OK");
 		expect(code).toBe(0);
+	});
+});
+
+describe("test_db_journal_path", () => {
+	it.each([
+		["TEST_DB_NAME_DEV", CORE_JOURNAL],
+		["TEST_DB_NAME_CORE", CORE_JOURNAL],
+		["TEST_DB_NAME_SERVER", CORE_JOURNAL],
+		["TEST_DB_NAME_MCP", CORE_JOURNAL],
+		["TEST_DB_NAME_OBSERVABILITY", OBS_JOURNAL],
+	])("maps $%s to a journal that exists", (name, expected) => {
+		const { stdout } = spawnSync(
+			"bash",
+			[
+				"-c",
+				`source scripts/test-db-names.sh; test_db_journal_path "$${name}"`,
+			],
+			{ cwd: repoRoot, encoding: "utf8" },
+		);
+		expect(stdout.trim()).toBe(expected);
+		const { entries } = JSON.parse(
+			readFileSync(join(repoRoot, expected), "utf8"),
+		);
+		expect(entries.length).toBeGreaterThan(0);
 	});
 });
 
