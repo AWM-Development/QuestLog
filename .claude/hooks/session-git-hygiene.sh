@@ -15,6 +15,9 @@ set -euo pipefail
 
 cd "$CLAUDE_PROJECT_DIR"
 
+source "$CLAUDE_PROJECT_DIR/scripts/hook-timing.sh"
+hook_timing_install session-git-hygiene.sh
+
 # --- shared-primary-directory warning: begin ---
 # The hook itself can't relocate this session (each Bash call's cwd is
 # fixed by the harness for the session's lifetime) — this is a mechanical
@@ -80,3 +83,5 @@ if [ "$current_branch" = "develop" ] && git diff --quiet 2>/dev/null && git diff
   fi
 fi
 # --- develop-ff guard: end ---
+
+hook_exit_ok
