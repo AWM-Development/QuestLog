@@ -13,8 +13,7 @@ const execFileAsync = promisify(execFile);
  * regardless of milestone group or slug, without either being known
  * upfront. Only used when `findMergedPrForTicket` gets a ledger miss (see
  * below) — GitHub's PR search has no head-branch wildcard qualifier, so
- * this pattern is applied client-side against a listed PR's `headRefName`
- * rather than passed to `gh` as a `--search` string.
+ * this pattern is applied client-side against a listed PR's `head.ref`.
  */
 export function ticketBranchPattern(ticketId: string): RegExp {
 	const escaped = ticketId.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -23,14 +22,14 @@ export function ticketBranchPattern(ticketId: string): RegExp {
 
 export interface GhPrListItem {
 	number: number;
-	headRefName: string;
-	mergedAt: string | null;
+	head: { ref: string };
+	merged_at: string | null;
 }
 
 export interface GhPrViewResult {
 	additions: number;
 	deletions: number;
-	changedFiles: number;
+	changed_files: number;
 }
 
 export interface DiffStats {
@@ -39,10 +38,10 @@ export interface DiffStats {
 	linesRemoved: number;
 }
 
-/** Maps a `gh pr view --json additions,deletions,changedFiles` response to the three `ticket_runs` diff-stat columns. */
+/** Maps a REST single-PR (`repos/{owner}/{repo}/pulls/{n}`) response to the three `ticket_runs` diff-stat columns. */
 export function mapPrViewToDiffStats(pr: GhPrViewResult): DiffStats {
 	return {
-		filesChanged: pr.changedFiles,
+		filesChanged: pr.changed_files,
 		linesAdded: pr.additions,
 		linesRemoved: pr.deletions,
 	};
@@ -99,15 +98,17 @@ export async function readLedger(
 	return JSON.parse(raw) as LedgerEntry[];
 }
 
+const PR_PAGE_SIZE = 100;
+
 /**
  * Resolves a ticket's merged PR number. Tries the ledger first (see
- * `readLedger`); falls back to a branch-naming-convention search via `gh
- * pr list` only for tickets the ledger doesn't cover — by design, every
- * ticket merged before T-116 shipped (`Docs/IMPLEMENTATION_NOTES.md` § T-116
- * documents no historical backfill). `--limit 1000`: `gh pr list` defaults
- * to 30, which silently truncated this search against this repo's 280+ PRs
- * before this fix — a ticket outside the default window read as "no PR
- * found" indistinguishably from a genuinely unmerged one.
+ * `readLedger`); falls back to a branch-naming-convention search over every
+ * PR only for tickets the ledger doesn't cover — by design, every ticket
+ * merged before T-116 shipped (`Docs/IMPLEMENTATION_NOTES.md` § T-116
+ * documents no historical backfill). Pages until a match or a short page: a
+ * single page would read an older ticket as "no PR found". REST, because
+ * cloud sessions reject the GraphQL behind `gh pr` (T-204); `--jq` keeps each
+ * page small enough for `execFile`'s output buffer.
  */
 async function findMergedPrForTicket(
 	ticketId: string,
@@ -119,18 +120,18 @@ async function findMergedPrForTicket(
 	if (ledgerHit) return ledgerHit.prNumber;
 
 	const pattern = ticketBranchPattern(ticketId);
-	const prs = (await gh([
-		"pr",
-		"list",
-		"--state",
-		"all",
-		"--limit",
-		"1000",
-		"--json",
-		"number,headRefName,mergedAt",
-	])) as GhPrListItem[];
-	return prs.find((pr) => pr.mergedAt !== null && pattern.test(pr.headRefName))
-		?.number;
+	for (let page = 1; ; page++) {
+		const prs = (await gh([
+			"api",
+			`repos/{owner}/{repo}/pulls?state=all&per_page=${PR_PAGE_SIZE}&page=${page}`,
+			"--jq",
+			"[.[] | {number, merged_at, head: {ref: .head.ref}}]",
+		])) as GhPrListItem[];
+		const match = prs.find(
+			(pr) => pr.merged_at !== null && pattern.test(pr.head.ref),
+		);
+		if (match || prs.length < PR_PAGE_SIZE) return match?.number;
+	}
 }
 
 /**
@@ -152,11 +153,8 @@ export async function syncDiffStatsForTicket(
 	if (!prNumber) return;
 
 	const view = (await gh([
-		"pr",
-		"view",
-		String(prNumber),
-		"--json",
-		"additions,deletions,changedFiles",
+		"api",
+		`repos/{owner}/{repo}/pulls/${prNumber}`,
 	])) as GhPrViewResult;
 
 	await db

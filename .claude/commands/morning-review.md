@@ -9,6 +9,8 @@ Resolve the review target from `$ARGUMENTS` (may be empty):
 - A bare number → treat it as a PR number directly.
 - Anything else → treat it as a head branch name and find the PR whose head matches it.
 
+Look PRs up, and read them, with the calls in `Docs/tickets/COMMANDS.md` § "GitHub calls".
+
 Then:
 
 1. `git fetch origin <head-branch>`, then enter a worktree for it — following the convention `Docs/IMPLEMENTATION_NOTES.md` § T-069 records. `git worktree add` fails if `<head-branch>` is already checked out elsewhere (worktrees aren't reaped automatically — an executor session's own `tmp/worktrees/T-###/` for this exact branch is often still on disk right after it lands a PR, which is precisely when this command tends to run), so check first and reuse it if present, per T-069's own "resume an existing branch" pattern:
