@@ -8,8 +8,6 @@ Strategy-gate flag: yes
 
 Priority: P2
 
-Blocked on: T-158, T-168 — must both be merged into develop first (T-158 stands up the `/board` route this ticket adds the filter/search to; T-168 provides `board.milestones`, the real data this ticket renders against)
-
 Branch: feat/m-obs/t-169-board-done-filter-milestone-search-ui
 
 Context files (load ONLY these):
