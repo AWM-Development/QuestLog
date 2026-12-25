@@ -44,7 +44,7 @@ One routine, one session, 120 minutes maximum. Times are minutes from start.
 | 85 | **No new tickets start.** |
 | 105 | Implementers stop, push what they have, and leave a handoff note. |
 | 105-115 | Reviewers finish PRs that are already green. No other ticket PR merges. |
-| 115-120 | Write the shift record; in normal mode a reviewer merges its PR. Exit. |
+| 115-120 | Write the shift record; except in a trial, a reviewer merges its PR. Exit. |
 
 **Enforcement.** A hook reads `tmp/shift.json` and denies new agent launches after minute 85, and code edits after minute 105. The orchestrator's own sense of time is not the control.
 

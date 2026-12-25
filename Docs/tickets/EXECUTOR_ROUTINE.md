@@ -37,7 +37,7 @@ Only ticket branches (`t-###`, or a title starting `T-###:`) and `chore/shift-*`
 | Ready PR with no verdict on its head commit | Assign a reviewer |
 | CI red on its head commit, whatever the verdict | Apply the red-CI rule (step 5) |
 | Verdict is pass, CI green, waiting on Alex or on `Ready to merge` | Leave it |
-| Normal mode: a `chore/shift-*` PR left unmerged | Assign a reviewer to merge it |
+| Not a trial: a `chore/shift-*` PR left unmerged | Assign a reviewer to merge it |
 | Branch with no PR, or a draft with no note, last commit under 6 hours old | Someone has it: leave it |
 | The same, older | Resume it, or close it with a reason |
 CI for a head commit: `gh api 'repos/{owner}/{repo}/commits/<sha>/check-runs' --jq '.check_runs[] | {name,conclusion}'`.
@@ -103,7 +103,7 @@ gh api 'repos/{owner}/{repo}/pulls' -F title=@tmp/shift-title -f head=chore/<shi
 rm tmp/shift.json
 ```
 If the git proxy rejects the record's branch name, push to the session's `claude/*` branch instead (another if it won't fast-forward) and use it as `head`.
-In normal mode, now launch a `reviewer`: `Record PR #n, branch chore/<shiftId>-record: post your verdict, then merge.` (else the next shift does). Open your closing summary with the `TELL_ALEX` sentence.
+Except in a trial, now launch a `reviewer`: `Record PR #n, branch chore/<shiftId>-record: post your verdict, then merge.` (else the next shift does). Open your closing summary with the `TELL_ALEX` sentence.
 ## Sandbox facts
 - No Docker Hub in cloud sessions: instead of `docker build`, run the bundled `dist/*.js` under `node`, simulate `COPY` by hand, and say so.
 - Cloud sessions reject GraphQL, so `gh pr` and `gh issue` fail. Use the REST calls in `COMMANDS.md`.
