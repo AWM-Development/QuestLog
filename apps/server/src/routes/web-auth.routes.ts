@@ -55,9 +55,9 @@ function sendForeignOrigin(reply: FastifyReply) {
 }
 
 /**
- * Lets a request through with a bearer token or a website session. An
- * `Authorization` header is judged alone, so the cookie never rescues a bad
- * token. As a `preHandler`, resolves to the reply whenever one was sent.
+ * Lets a request through with a bearer token or a website session
+ * (Docs/implementation-notes.d/T-223.md). As a `preHandler`, resolves to the
+ * reply whenever one was sent.
  */
 export async function requireSignIn(
 	db: Database,

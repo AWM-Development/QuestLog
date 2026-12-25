@@ -15,7 +15,7 @@ The API can sign Alex in with his passphrase and keep him signed in for 30 days.
 `pnpm test`, exit 0:
 
 ```
-@questlog/server:test:  ✓ src/routes/web-auth.routes.test.ts (22 tests) 595ms
+@questlog/server:test:  ✓ src/routes/web-auth.routes.test.ts (23 tests) 595ms
 @questlog/server:test:  ✓ src/server.trpc.test.ts (138 tests) 371ms
 @questlog/server:test:  ✓ src/server.upload.test.ts (9 tests) 210ms
 @questlog/core:test:  ✓ |core| src/services/web-session.service.test.ts (6 tests) 56ms
@@ -32,7 +32,7 @@ The API can sign Alex in with his passphrase and keep him signed in for 30 days.
 @questlog/ci:test:  Test Files  27 passed (27)
 @questlog/ci:test:       Tests  1078 passed (1078)
 @questlog/server:test:  Test Files  21 passed (21)
-@questlog/server:test:       Tests  318 passed (318)
+@questlog/server:test:       Tests  319 passed (319)
 @questlog/core:test:  Test Files  42 passed (42)
 @questlog/core:test:       Tests  792 passed (792)
  Tasks:    8 successful, 8 total

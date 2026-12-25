@@ -285,6 +285,18 @@ describe("a session cookie on protected routes", () => {
 		);
 	});
 
+	it("sets the cookie again on /trpc when the session is renewed", async () => {
+		const cookie = await sessionCookie();
+		vi.setSystemTime(START + DAY + 1);
+
+		const response = await listCampaigns({ cookie });
+
+		expect(response.statusCode).toBe(200);
+		expect(response.cookies).toEqual([
+			expect.objectContaining({ name: COOKIE, maxAge: 30 * 24 * 60 * 60 }),
+		]);
+	});
+
 	it.each([
 		["a foreign", { origin: "https://evil.example" }],
 		["another scheme's", { origin: `https://${HOST}` }],

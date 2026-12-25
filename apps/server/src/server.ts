@@ -125,7 +125,7 @@ export function buildApp({
 	app.register(formbody);
 	app.register(cookie);
 
-	// One limiter, so wrong passphrases count together across both sign-ins.
+	// Shared by both sign-ins: Docs/implementation-notes.d/T-223.md.
 	const signInLimiter = createAttemptLimiter({ now: signInClock });
 	registerMcpOauthRoutes(app, { db, accessPassphrase, signInLimiter });
 	registerWebAuthRoutes(app, { db, accessPassphrase, signInLimiter });
@@ -151,7 +151,7 @@ export function buildApp({
 	app.post<{ Params: { campaignId: string } }>(
 		"/api/campaigns/:campaignId/sources/upload",
 		// Closes the gap flagged by T-038's security review, resolved via G-017:
-		// reuse /mcp's bearer-token scheme rather than leaving this write path open.
+		// this write path needs a bearer token or a website session.
 		{ preHandler: (request, reply) => requireSignIn(db, request, reply) },
 		async (request, reply) => {
 			const { campaignId } = request.params;

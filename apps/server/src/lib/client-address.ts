@@ -22,7 +22,7 @@ function ipv6Groups(address: string): number[] {
  * of one subscriber's allocation; an IPv4-mapped address counts as IPv4.
  * Anything else is returned unchanged.
  */
-export function clientAddressKey(address: string): string {
+function clientAddressKey(address: string): string {
 	if (isIP(address) !== 6) return address;
 	const groups = ipv6Groups(address);
 	const mapped =
