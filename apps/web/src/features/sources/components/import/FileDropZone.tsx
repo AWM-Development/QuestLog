@@ -105,7 +105,7 @@ export function FileDropZone({ onFilesSelected }: FileDropZoneProps) {
 				<span
 					style={{
 						fontSize: "0.75rem",
-						color: "var(--text-muted)",
+						color: "var(--text-secondary)",
 					}}
 				>
 					PDF · MD · TXT · DOCX — up to 50 MB

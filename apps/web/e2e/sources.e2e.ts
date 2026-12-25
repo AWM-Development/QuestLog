@@ -6,25 +6,21 @@ import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
 import { apiUrl, seed } from "./seed.js";
 
+type Finding = { rule: string; target: string; html: string };
+
 const WIDTHS = [375, 768, 1280];
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 // index.html links Google Fonts. Answered here, so nothing is sent; screenshots
 // use the fallback fonts.
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
-// Serious and critical axe findings already on the page, as "rule: selector",
-// the same at all three widths. Anything else fails.
-const KNOWN_A11Y_VIOLATIONS = [
-	// The status dot on each source row: aria-label on a div with no role.
-	'aria-prohibited-attr: div:nth-child(1) > div > div[aria-label="Imported"]',
-	'aria-prohibited-attr: div:nth-child(2) > div > div[aria-label="Imported"]',
-	// --text-muted on the dark backgrounds: 3.37:1, and 2.98:1 in source rows.
-	'color-contrast: button[data-dragging="false"] > span:nth-child(3)',
-	"color-contrast: div:nth-child(1) > span",
-	"color-contrast: div:nth-child(1) > div > div:nth-child(2) > p:nth-child(2)",
-	"color-contrast: div:nth-child(2) > div > div:nth-child(2) > p:nth-child(2)",
-	"color-contrast: section:nth-child(5) > div > p:nth-child(2)",
-	"color-contrast: p:nth-child(3)",
-];
+// Serious and critical axe findings accepted on the page, the same at all three
+// widths. A finding is known only when all three fields match; any other fails,
+// and so does an entry that matches nothing.
+const KNOWN_A11Y_VIOLATIONS: Finding[] = [];
+
+function sameFinding(a: Finding, b: Finding) {
+	return a.rule === b.rule && a.target === b.target && a.html === b.html;
+}
 
 /** Stands in for website sign-in (T-223): the token is added in the browser, to API calls only. */
 async function signIn(page: Page, accessToken: string) {
@@ -90,11 +86,24 @@ for (const width of WIDTHS) {
 		const found = violations
 			.filter((v) => v.impact === "serious" || v.impact === "critical")
 			.flatMap((v) =>
-				v.nodes.map((node) => `${v.id}: ${node.target.join(" ")}`),
+				v.nodes.map((node) => ({
+					rule: v.id,
+					target: node.target.join(" "),
+					html: node.html,
+				})),
 			);
 		expect(
-			found.filter((finding) => !KNOWN_A11Y_VIOLATIONS.includes(finding)),
+			found.filter(
+				(finding) =>
+					!KNOWN_A11Y_VIOLATIONS.some((known) => sameFinding(known, finding)),
+			),
 			"new serious or critical accessibility findings",
+		).toEqual([]);
+		expect(
+			KNOWN_A11Y_VIOLATIONS.filter(
+				(known) => !found.some((finding) => sameFinding(known, finding)),
+			),
+			"baseline entries that match nothing",
 		).toEqual([]);
 	});
 }

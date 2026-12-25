@@ -16,18 +16,18 @@ export function SuggestedEntities() {
 			>
 				Suggested entities
 			</h2>
-			<p style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}>
-				Auto-detected from your imports — click + to add to your campaign
+			<p style={{ fontSize: "0.8125rem", color: "var(--text-secondary)" }}>
+				Characters, places and factions found in your sources.
 			</p>
 			<p
 				style={{
 					fontSize: "0.8125rem",
-					color: "var(--text-muted)",
+					color: "var(--text-secondary)",
 					fontStyle: "italic",
 					marginTop: "var(--space-3)",
 				}}
 			>
-				Entity suggestions will appear here after processing completes.
+				Suggestions aren't available on this page yet.
 			</p>
 		</div>
 	);

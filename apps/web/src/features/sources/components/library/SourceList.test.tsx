@@ -36,7 +36,7 @@ describe("SourceList", () => {
 		const sources = [makeSource()];
 		render(<SourceList sources={sources} />);
 
-		expect(screen.getByLabelText("Imported")).toBeInTheDocument();
+		expect(screen.getByRole("img", { name: "Imported" })).toBeInTheDocument();
 	});
 
 	it("shows page count when metadata.pageCount is set", () => {
