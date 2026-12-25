@@ -21,15 +21,19 @@ export function registerGetEntity(server: McpServer, { db }: ToolDeps) {
 		},
 		withToolErrors(async (input) => {
 			const { campaignId, entityId, name, includeArchived } = input;
-			const entity = entityId
-				? await entityService.getById(db, campaignId, entityId)
-				: await entityService.getByName(
+			const byName = entityId
+				? null
+				: await entityService.getByNameWithMatch(
 						db,
 						campaignId,
 						name as string,
 						includeArchived,
 						input.parentEntityId,
+						input.exact,
 					);
+			const entity =
+				byName?.entity ??
+				(await entityService.getById(db, campaignId, entityId as string));
 			// Any entity type can carry loot, not just "pc" (T-144, M-INVENTORY.3).
 			const { items } = await inventoryService.listInventory(db, {
 				campaignId,
@@ -55,6 +59,15 @@ export function registerGetEntity(server: McpServer, { db }: ToolDeps) {
 						text: JSON.stringify({
 							...entity,
 							items,
+							...(byName
+								? {
+										match: {
+											type: byName.match,
+											score: byName.score,
+											query: name,
+										},
+									}
+								: {}),
 							...(linkedEntity
 								? { linkedEntity: summarize(linkedEntity) }
 								: {}),

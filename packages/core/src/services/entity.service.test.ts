@@ -1495,6 +1495,91 @@ describe("entityService.getByName ties (T-183 follow-up)", () => {
 
 		expect(found.id).toBe(exact.id);
 	});
+
+	describe("getByNameWithMatch (T-188)", () => {
+		function lookup(name: string, exactOnly = false) {
+			return entityService.getByNameWithMatch(
+				db,
+				campaignId,
+				name,
+				false,
+				undefined,
+				exactOnly,
+			);
+		}
+
+		it("reports an exact match with score 1", async () => {
+			const keep = await location("Ash Keep");
+
+			const found = await lookup("Ash Keep");
+
+			expect(found).toMatchObject({
+				entity: { id: keep.id },
+				match: "exact",
+				score: 1,
+			});
+		});
+
+		it("reports a fuzzy match with a score below 1", async () => {
+			const keep = await location("Ash Keep");
+
+			const found = await lookup("Ash Keep — Caldera Heat");
+
+			expect(found.entity.id).toBe(keep.id);
+			expect(found.match).toBe("fuzzy");
+			expect(found.score).toBeLessThan(1);
+		});
+
+		it("ignores case and outer spaces, still scoring 1", async () => {
+			await location("Ash Keep");
+
+			const found = await lookup("  ash keep ");
+
+			expect(found).toMatchObject({ match: "exact", score: 1 });
+		});
+
+		// "Bananana" has the same trigram set as "Banana", so it also scores 1.
+		it("picks the exact name over a fuzzy row that scores as high", async () => {
+			const keep = await location("Ash Keep");
+			await location("Bananana", keep.id);
+			const exact = await location("Banana");
+
+			const found = await lookup("Banana");
+
+			expect(found).toMatchObject({
+				entity: { id: exact.id },
+				match: "exact",
+			});
+		});
+
+		it("throws NotFoundError for a fuzzy-only match when exactOnly", async () => {
+			await location("Ash Keep");
+
+			await expect(lookup("Ash Keep — Caldera Heat", true)).rejects.toThrow(
+				NotFoundError,
+			);
+		});
+
+		it("throws NotFoundError, not AmbiguousEntityError, for tied fuzzy rows when exactOnly", async () => {
+			const keep = await location("Ash Keep");
+			await location("Entrance Hall");
+			await location("Entrance Hall", keep.id);
+
+			await expect(lookup("Entrance Halls", true)).rejects.toThrow(
+				NotFoundError,
+			);
+		});
+
+		it("throws AmbiguousEntityError for two exact rows under different parents", async () => {
+			const keep = await location("Ash Keep");
+			await location("Entrance Hall");
+			await location("Entrance Hall", keep.id);
+
+			await expect(lookup("entrance hall", true)).rejects.toThrow(
+				AmbiguousEntityError,
+			);
+		});
+	});
 });
 
 describe("entityService.detectCandidates", () => {
