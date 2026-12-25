@@ -13,11 +13,11 @@ Context files (load ONLY these):
   - Docs/tickets/backlog/T-181-implementation-notes-citation-repoint.md
   - Docs/AUTOPILOT_MANDATE.md §§ 5 and 6
 
-Open question: When a maintained GitHub wiki replaces the implementation notes as what agents trust, is it edited directly on GitHub, or written in the repo and published to the wiki?
+Open question: Now that the wiki is decided (option B, see "Decided so far"), where do strategy gates live: in milestones, in the wiki, or open in one and recorded in the other?
 
 Blocks: none yet
 
-Notes: Alex wants the wiki maintained, and to replace the notes as the source of truth. This would supersede `G-040`'s five topic files and `T-212`'s "fragments are never folded" rule. T-181 (backlog, P2) repoints citations to files this would move, so running it first is likely wasted work. The repo's wiki is switched on but has no pages.
+Notes: Alex wants the wiki maintained, and to replace the notes as the source of truth. This would supersede `G-040`'s five topic files and `T-212`'s "fragments are never folded" rule. T-181 (backlog, P2) repoints citations to files this would move, so running it first is likely wasted work. The repo's wiki is switched on but has no pages. Follow-on tickets wait for this answer and for the switch to GitHub issues (T-253), whose import was running when this was written.
 
 ## Why now
 
@@ -56,3 +56,27 @@ Changelog fragments, tickets, reports and `.claude/rules/` stay as they are.
 Under B, little: the pages are ordinary files and the wiki is a copy. The rewrite is the risk, since condensing can lose a rationale; the archive keeps the original text. Under A, moving back means reconciling edits nobody reviewed. The repo is public, so the wiki is too.
 
 Untested: whether a workflow's built-in token can push to the wiki, or a separate credential is needed; and, for A only, whether a cloud shift can reach the wiki repository.
+
+## Decided so far (2026-12-25)
+
+Alex chose **B**: pages live in `Docs/wiki/` and CI publishes them to the GitHub wiki on merge to `develop`. The sections above are the record of that choice.
+
+## Discussion: where strategy gates live
+
+A gate has two lives. While open it is work: ranked, waiting on Alex, holding up tickets. Once resolved it is knowledge: why things are the way they are.
+
+After T-253, open gates are GitHub issues, in a GitHub milestone where they name one, and a gate resolved from then on stays as a closed issue. The 52 already resolved stay as files, cited from 158 files. At least 11 of those 52 belong to no milestone, being about the pipeline or tooling, as this one is.
+
+**1. Milestones only.** Keep what T-253 sets up: the issue is the gate, and closing it is the record.
+- For: nothing to build. Open decisions sit beside the work they block, and the picker and CI already read the labels.
+- Against: the reasoning ends up in closed issues, which agents don't read unless pointed there. Gates with no milestone have no natural home.
+
+**2. Wiki only.** Each gate is a page, open or resolved.
+- For: every decision in one place, reviewed like code.
+- Against: a page has no status, labels or blocking links, so the picker, CI guard, morning report and `/ungate` just moved to issues would change again. Ranking a gate would take a PR.
+
+**3. Open in milestones, recorded in the wiki.** An open gate is an issue, in a milestone when it has one. Resolving it closes the issue and, in the same step, updates the wiki page it affects: what is true now, why, and a link to the issue.
+- For: each half sits where it is used, and agents find the decision on the page they already read. `/ungate` already writes a short note on resolution; that note becomes the page edit.
+- Against: a decision is told twice, briefly on the page and in full in the issue, so the page must summarise and link, not copy. `/ungate` needs a small change.
+
+**Recommendation: 3.** The issue holds the argument, the wiki holds the outcome. Already resolved gates stay where they are; their outcomes reach the wiki as each area is migrated. No separate decisions section: a list of past decisions is what the implementation notes became.
