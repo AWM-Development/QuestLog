@@ -32,8 +32,9 @@ Scope:
   2. The `archive_entity` and `unarchive_entity` descriptions must tell the model to summarize before confirming, as the MCP rules require.
   3. Moving router logic into services is a refactor: behaviour and API stay the same.
   4. **Added 2026-12-24:** remove the unused code listed in `knip-baseline.json`. The groups, and how sure we are of each, are in the T-136 report. Start with the ones marked high. Leave the agent-chat and session-log code alone.
+  5. **Added 2026-12-25:** the "does not make a real network call" test in `packages/core/src/services/llm.service.test.ts` only checks that a mock is a mock. Make it fail if the service ignores the client it was given, or delete it (found reviewing #398).
 
-Out of scope: New patterns. Anything not on those two lists.
+Out of scope: New patterns. Anything not listed above.
 
 Exit condition (machine-checkable):
   - all tests green, typecheck clean, lint clean
