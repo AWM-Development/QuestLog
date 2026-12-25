@@ -4,7 +4,7 @@ Milestone ref: M-AUTOPILOT.37 (`Docs/milestones/MILESTONES_V1_6_MCP.md`)
 
 **⚠️ NOT ELIGIBLE FOR AUTONOMOUS NIGHTLY EXECUTION.** Alex runs this in a session, between shifts.
 
-Blocked on: T-247, T-248, T-249, T-250, T-251, T-252 — must be merged into develop first
+Blocked on: T-247, T-248, T-249, T-250, T-251, T-252, T-258 — must be merged into develop first
 
 Complexity tier: M
 
