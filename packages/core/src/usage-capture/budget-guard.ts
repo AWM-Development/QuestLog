@@ -30,6 +30,10 @@ export interface ModeLimits {
 export interface BudgetConfig {
 	trialsPassed: boolean;
 	holidayUntil: string;
+	/** Where the picker will read tickets from (G-059); nothing switches on it yet. */
+	ticketSource: "files" | "issues";
+	/** Only this login's issues are to count as tickets. */
+	ticketAuthor: string;
 	modes: Record<BudgetMode, ModeLimits>;
 }
 
@@ -46,6 +50,12 @@ export function parseBudgetConfig(raw: string): BudgetConfig {
 		}
 		if (Number.isNaN(Date.parse(config.holidayUntil))) {
 			throw new Error("holidayUntil must be an ISO date");
+		}
+		if (config.ticketSource !== "files" && config.ticketSource !== "issues") {
+			throw new Error('ticketSource must be "files" or "issues"');
+		}
+		if (typeof config.ticketAuthor !== "string" || !config.ticketAuthor) {
+			throw new Error("ticketAuthor must be a login");
 		}
 		for (const mode of BUDGET_MODES) {
 			for (const key of [

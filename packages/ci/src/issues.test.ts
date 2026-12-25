@@ -1,0 +1,215 @@
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { listBlockers, listIssueTickets } from "./issues.js";
+import { probeIssues } from "./probe-issues.js";
+
+const LIST = "repos/{owner}/{repo}/issues?state=all&per_page=100";
+const PULLS = "repos/{owner}/{repo}/pulls?state=all&per_page=100";
+const blockedBy = (n: number) =>
+	`repos/{owner}/{repo}/issues/${n}/dependencies/blocked_by`;
+
+let dir: string;
+
+beforeEach(() => {
+	dir = mkdtempSync(join(tmpdir(), "issues-"));
+	mkdirSync(join(dir, "bin"));
+	// Real jq over canned responses, so the --jq projection is tested too.
+	const gh = join(dir, "bin/gh");
+	writeFileSync(
+		gh,
+		`#!/bin/bash
+# gh api --paginate <path> --jq <expression>
+file="${dir}/$(printf %s "$3" | tr -c 'a-zA-Z0-9' _)"
+if [ -f "$file.refused" ]; then cat "$file.refused" >&2; exit 1; fi
+[ -f "$file" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+exec jq -c "$5" "$file"
+`,
+	);
+	chmodSync(gh, 0o755);
+	vi.stubEnv("PATH", `${join(dir, "bin")}:${process.env.PATH}`);
+});
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+	rmSync(dir, { recursive: true, force: true });
+});
+
+const fixture = (path: string) => join(dir, path.replace(/[^a-zA-Z0-9]/g, "_"));
+const respond = (path: string, body: unknown) =>
+	writeFileSync(fixture(path), JSON.stringify(body));
+const refuse = (path: string, message: string) =>
+	writeFileSync(`${fixture(path)}.refused`, `${message}\n`);
+
+const issue = (number: number, extra: Record<string, unknown> = {}) => ({
+	number,
+	title: `Issue ${number}`,
+	user: { login: "someone" },
+	labels: [],
+	milestone: null,
+	state: "open",
+	state_reason: null,
+	body: "",
+	...extra,
+});
+const labels = (...names: string[]) => names.map((name) => ({ name }));
+
+describe("listIssueTickets", () => {
+	it("maps each label kind and the other ticket fields", () => {
+		respond(LIST, [
+			issue(400, {
+				title: "T-007: faster search",
+				user: { login: "alexmeyer27" },
+				labels: labels(
+					"priority:P0",
+					"tier:M",
+					"model:sonnet",
+					"status:ready",
+					"gate:strategy",
+					"bug",
+				),
+				milestone: { title: "v1.6" },
+				body: "line one\nline two",
+			}),
+		]);
+		respond(blockedBy(400), [{ number: 12, title: "T-003: first" }]);
+
+		const [ticket] = listIssueTickets(dir);
+
+		expect(ticket).toEqual({
+			id: "T-007",
+			issueNumber: 400,
+			title: "T-007: faster search",
+			author: "alexmeyer27",
+			priority: "P0",
+			tier: "M",
+			model: "sonnet",
+			status: "ready",
+			gate: "strategy",
+			milestone: "v1.6",
+			body: "line one\nline two",
+			state: "open",
+			stateReason: null,
+		});
+		expect(listBlockers(dir, 400)).toEqual(["T-003"]);
+	});
+
+	it("leaves a missing label, milestone and body unset", () => {
+		respond(LIST, [issue(401, { body: null })]);
+		expect(listIssueTickets(dir)[0]).toMatchObject({
+			priority: undefined,
+			tier: undefined,
+			model: undefined,
+			status: undefined,
+			gate: undefined,
+			milestone: undefined,
+			body: "",
+		});
+	});
+
+	it("takes the id from the issue number without T-### in the title", () => {
+		respond(LIST, [issue(402, { title: "Follow-up to T-003" })]);
+		respond(blockedBy(402), [{ number: 390, title: "Another" }]);
+		expect(listIssueTickets(dir)[0]?.id).toBe("T-402");
+		expect(listBlockers(dir, 402)).toEqual(["T-390"]);
+	});
+
+	it("does not return a pull request as a ticket", () => {
+		respond(LIST, [
+			issue(403, { pull_request: { url: "u" } }),
+			issue(404, { state: "closed", state_reason: "not_planned" }),
+		]);
+		expect(listIssueTickets(dir)).toMatchObject([
+			{ issueNumber: 404, state: "closed", stateReason: "not_planned" },
+		]);
+	});
+
+	it("throws on two labels of one kind, naming the issue", () => {
+		respond(LIST, [
+			issue(405, { labels: labels("priority:P0", "priority:P1") }),
+		]);
+		expect(() => listIssueTickets(dir)).toThrow(/#405.*priority/);
+	});
+});
+
+describe("probeIssues", () => {
+	const probe = () => {
+		mkdirSync(join(dir, "Docs/tickets"), { recursive: true });
+		writeFileSync(
+			join(dir, "Docs/tickets/budget.json"),
+			JSON.stringify({
+				trialsPassed: false,
+				holidayUntil: "2027-01-04T00:00:00Z",
+				ticketSource: "files",
+				ticketAuthor: "alexmeyer27",
+				modes: Object.fromEntries(
+					["trial", "holiday", "normal"].map((mode) => [
+						mode,
+						{
+							lanes: 1,
+							usdCap: 15,
+							ticketCap: 4,
+							shiftsPerDay: 2,
+							minHoursBetweenShifts: 5,
+						},
+					]),
+				),
+			}),
+		);
+		const lines: string[] = [];
+		probeIssues(dir, (line) => lines.push(line));
+		return lines;
+	};
+
+	it("asks for the dependencies of the newest issue or pull request", () => {
+		respond(LIST, [issue(5)]);
+		respond(PULLS, [pullResponse(9)]);
+		respond(blockedBy(9), []);
+		expect(probe()).toEqual([
+			"budget.json: ticketSource files, ticketAuthor alexmeyer27",
+			"list issues: allowed (HTTP 200), 1 ticket(s)",
+			"dependencies of #9: allowed (HTTP 200), 0 blocker(s)",
+		]);
+	});
+
+	it("reports a refusal with its status and carries on", () => {
+		refuse(LIST, "gh: Resource not accessible by integration (HTTP 403)");
+		respond(PULLS, [pullResponse(9)]);
+		refuse(blockedBy(9), "gh: Not Found (HTTP 404)");
+		expect(probe().slice(1)).toEqual([
+			"list issues: refused (HTTP 403): gh: Resource not accessible by integration (HTTP 403)",
+			"dependencies of #9: refused (HTTP 404): gh: Not Found (HTTP 404)",
+		]);
+	});
+
+	it("says so when there is no number to ask about", () => {
+		respond(LIST, []);
+		respond(PULLS, []);
+		expect(probe().at(-1)).toBe(
+			"dependencies: not probed, no issue or pull request number",
+		);
+	});
+});
+
+function pullResponse(number: number) {
+	const ref = { ref: "x", repo: { full_name: "o/r" }, sha: "s" };
+	return {
+		number,
+		title: "t",
+		head: ref,
+		base: ref,
+		state: "open",
+		merged_at: null,
+		draft: false,
+		user: { login: "someone" },
+		created_at: "2026-12-24T00:00:00Z",
+		html_url: "u",
+	};
+}

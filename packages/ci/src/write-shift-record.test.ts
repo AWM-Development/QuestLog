@@ -42,6 +42,8 @@ beforeEach(() => {
 		JSON.stringify({
 			trialsPassed: false,
 			holidayUntil: "2027-01-04T00:00:00Z",
+			ticketSource: "files",
+			ticketAuthor: "someone",
 			modes: { trial: limits, holiday: limits, normal: limits },
 		}),
 	);
@@ -505,6 +507,8 @@ describe("write-shift-record, For Alex", () => {
 			JSON.stringify({
 				trialsPassed: true,
 				holidayUntil: "2027-01-04T00:00:00Z",
+				ticketSource: "files",
+				ticketAuthor: "someone",
 				modes: { trial: limits, holiday: limits, normal: limits },
 			}),
 		);

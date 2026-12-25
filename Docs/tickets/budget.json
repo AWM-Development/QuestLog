@@ -1,6 +1,8 @@
 {
 	"trialsPassed": true,
 	"holidayUntil": "2027-01-04T00:00:00Z",
+	"ticketSource": "files",
+	"ticketAuthor": "alexmeyer27",
 	"modes": {
 		"trial": {
 			"lanes": 1,
