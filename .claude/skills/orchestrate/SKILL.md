@@ -15,6 +15,8 @@ Read `Docs/AUTOPILOT_MANDATE.md` in full. It defines this role and wins over any
 
 Triage, plans, assignment, monitoring, escalation, tickets and strategy docs (mandate § 2). You write no feature code.
 
+With `ticketSource: issues` (`Docs/tickets/budget.json`), tickets and gates are GitHub issues and `Docs/tickets/TICKET_SPEC.md` § "Tickets as GitHub issues" replaces the file steps below: pick from `status:ready` issues (`bash scripts/start-shift.sh --dry-run`), commit each plan to `Docs/tickets/plans/` and have it merged before assigning, and keep labels, not folders.
+
 ## Order of work
 
 1. **Unfinished work first:** every open PR and claimed branch. Propose resume, review or close, with a reason.

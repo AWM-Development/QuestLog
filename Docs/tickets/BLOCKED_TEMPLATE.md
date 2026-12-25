@@ -7,6 +7,8 @@
 
 Copy this into `Docs/tickets/blocked/T-###-slug.md` (moved from `in-progress/`) when a ticket hits its iteration cap — 3 distinct approaches attempted on the same blocking failure — without reaching its exit condition. Do not attempt a 4th approach. Stop, fill this out, and end the session.
 
+With `ticketSource: issues`, no ticket moves: the report goes in `Docs/tickets/reports/T-###-slug.md`, not on a `feat/` branch (CI expects a morning report there), and the issue gets `status:blocked` (`TICKET_SPEC.md` § "Tickets as GitHub issues").
+
 ```markdown
 # T-### — <title> — BLOCKED
 

@@ -7,6 +7,8 @@ Parse `$ARGUMENTS` as `<ticket-id> [target-tier]` (e.g. `T-050`, `T-050 P0`, `T-
 
 This is an interactive-session command, run with Alex present — it does not run unattended and is never picked up by the nightly executor itself.
 
+With `ticketSource: issues` (`Docs/tickets/budget.json`), steps 1, 2, 6 and 7 change: find the ticket's open issue, swap its `priority:` label (`Docs/tickets/COMMANDS.md` § "GitHub calls"), and open a PR only if `Docs/tickets/plans/T-###.md` needs its `Priority:` line changed to match. A `P0` there overrides a lower label (`TICKET_SPEC.md` § "Tickets as GitHub issues").
+
 ## Procedure
 
 1. `git fetch origin develop`. Locate the ticket file by searching, in order, `Docs/tickets/in-progress/T-###-*.md`, then `Docs/tickets/queue/T-###-*.md`, then `Docs/tickets/backlog/T-###-*.md` (on `origin/develop`, not a stale local checkout). If none match, report `T-### NOT FOUND` and stop.

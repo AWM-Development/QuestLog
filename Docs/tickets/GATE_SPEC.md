@@ -1,10 +1,10 @@
 # Gate Spec
 
 **Location:** `Docs/tickets/GATE_SPEC.md`
-**Last Updated:** 2026-12-24
+**Last Updated:** 2026-12-25
 **Purpose:** The exact format for a gate-stub, also called a strategy doc — a placeholder for work that's blocked on a human decision (🎨 design or 🧠 strategy), not on a code dependency. `.claude/skills/ticket-writer/SKILL.md` and the night shift both file these; `.claude/skills/ungate/SKILL.md` (the `/ungate` command) is the only thing that resolves them. See `TICKET_SPEC.md`'s `Gated on:` field for how a ticket references one.
 
-Every gate-stub lives at `Docs/tickets/gated/G-###-slug.md` (`###` sequential, zero-padded, never reused — its own sequence, separate from tickets' `T-###`, since a gate-stub isn't yet an executable unit of work and shouldn't consume a ticket number before it becomes one — see "Claiming a number" below for how a filer picks `###` without colliding with a concurrent session) and contains these fields and sections, in this order:
+With `ticketSource: files`, every gate-stub lives at `Docs/tickets/gated/G-###-slug.md` (`###` sequential, zero-padded, never reused — its own sequence, separate from tickets' `T-###`, since a gate-stub isn't yet an executable unit of work and shouldn't consume a ticket number before it becomes one — see "Claiming a number" below for how a filer picks `###` without colliding with a concurrent session) and contains these fields and sections, in this order (with `issues`, see "Gates as GitHub issues" below):
 
 ```markdown
 # G-### — <title>
@@ -57,7 +57,17 @@ The whole doc fits on about one page, with no code-level detail unless the decis
 
 ## Claiming a number
 
+With `ticketSource: files` only; an issue's number needs no claim.
+
 Filing a gate-stub is otherwise a look-then-act operation — scan every existing `G-###` file across `gated/` and `gated/resolved/`, take the highest number, use the next one — with nothing in between to stop two concurrent sessions computing the same number (the exact `G-012`/`G-013` collision — see `gated/resolved/G-013-documentation-duplication-reduction-strategy.md`'s Renumbered note). **Run that scan from the filing session's own isolated worktree (already established by `T-069`/`T-070` before any of `ticket-writer`, `/ungate`, or the night shift reaches this point) or from `origin/develop` directly — never against the shared primary directory's live working tree**, which can be checked out to any branch at the instant you look and has already caused a missed collision for the equivalent `T-###` case (`ticket-writer` step 6's note on `T-145`: a branch with a ticket file committed locally but never pushed). Fix mirrors `T-069`'s claim-by-push: **claim the number immediately upon choosing it**, before drafting any of the gate-stub's real content. Commit a placeholder file at `Docs/tickets/gated/G-###-slug.md` containing only the header line (`# G-### — <working title>`) and **push it** — `git push` (to the filing session's own branch). A commit alone is not enough: every filer works in its own git worktree (`T-069`), so an unpushed commit is invisible to a concurrent session's directory scan the same way an uncommitted file was in the `G-012`/`G-013` incident — only the push makes the claim a real mutex instead of a check-then-act race with a different name. Once pushed, fill in the rest of the fields in place and commit/push again once the gate-stub is complete. A second session's scan, run any time after the placeholder is pushed, sees it and picks the next number instead of colliding. If the drafting session is abandoned before finishing, the placeholder is harmless — a near-empty file, easily overwritten by whoever picks the number up for real, or cleaned up by hand. Both filing sites — `ticket-writer` step 3 and the night shift — follow this convention; neither hardcodes its own copy.
+
+## Gates as GitHub issues
+
+With `ticketSource: issues`, a gate is an issue, and what `TICKET_SPEC.md` § "Tickets as GitHub issues" says on who counts, comments and REST calls applies. It wins over the file steps in this spec.
+
+- **Issue.** Titled `G-### — <title>` (a new one: open it, then retitle it `G-<its issue number>`), labelled `gate:design` or `gate:strategy`, with the fields and sections above as its body. No `status:` label.
+- **A ticket waiting on it** has `Gated on: G-###` in its body and `status:gated` in place of `status:ready`. The picker reads both.
+- **Resolving** (`/ungate`): append `## Resolution (<date>)` to the gate's body and close it as completed. The closed issue is the record. Then, on every open ticket that names it, remove the `Gated on:` line and change `status:gated` to `status:ready`, even if a dependency still holds it. A mockup the ticket needs is merged first.
 
 ## Lifecycle
 

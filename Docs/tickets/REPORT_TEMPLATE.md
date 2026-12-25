@@ -3,7 +3,7 @@
 **Location:** `Docs/tickets/REPORT_TEMPLATE.md`
 **Last Updated:** 2026-07-07
 
-Written to `Docs/tickets/reports/T-###-slug.md` on completion (shipped or blocked) and posted as the PR description (shipped tickets only — blocked tickets have no PR). Alex reads this in the 20–45 minute morning review window; it should be scannable in under 2 minutes with detail available if something looks off.
+Written to `Docs/tickets/reports/T-###-slug.md` on completion (shipped or blocked) and posted as the PR description (shipped tickets only — blocked tickets have no PR). Alex reads this in the 20–45 minute morning review window; it should be scannable in under 2 minutes with detail available if something looks off. With `ticketSource: issues`, the PR description also says `Closes #N`.
 
 ```markdown
 # T-### — <title>

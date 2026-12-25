@@ -11,6 +11,8 @@ Resolve the review target from `$ARGUMENTS` (may be empty):
 
 Look PRs up, and read them, with the calls in `Docs/tickets/COMMANDS.md` § "GitHub calls".
 
+With `ticketSource: issues` (`Docs/tickets/budget.json`), wherever a ticket file is read below, read the ticket author's issue and `Docs/tickets/plans/T-###.md` instead (`Docs/tickets/TICKET_SPEC.md` § "Tickets as GitHub issues"). Remaining tasks are the GitHub milestone's open issues, and what a merge unblocks comes from the issue's `blocking` dependencies.
+
 Then:
 
 1. `git fetch origin <head-branch>`, then enter a worktree for it — following the convention `Docs/IMPLEMENTATION_NOTES.md` § T-069 records. `git worktree add` fails if `<head-branch>` is already checked out elsewhere (worktrees aren't reaped automatically — an executor session's own `tmp/worktrees/T-###/` for this exact branch is often still on disk right after it lands a PR, which is precisely when this command tends to run), so check first and reuse it if present, per T-069's own "resume an existing branch" pattern:
