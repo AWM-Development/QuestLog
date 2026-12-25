@@ -8,7 +8,9 @@
 
 import { parseArgs } from "node:util";
 import {
+	type Need,
 	type StoredRecord,
+	needsSentence,
 	plansBranch,
 	readShiftRecords,
 	recordBranch,
@@ -82,6 +84,86 @@ function strategyDocs(deps: FactsDeps) {
 		top: docs.slice(0, DOCS_SHOWN),
 		more: Math.max(0, docs.length - DOCS_SHOWN),
 	};
+}
+
+/** The one list of what Alex is asked for, so its count and the report agree. */
+function needsYouItems({
+	shifts,
+	pulls,
+	ready,
+	blockedByPlans,
+	waiting,
+	decision,
+	waitingDocs,
+}: {
+	shifts: StoredRecord[];
+	/** Null when they couldn't be listed: nothing is struck off. */
+	pulls: PullDetails[] | null;
+	ready: Set<number>;
+	blockedByPlans: (shiftId: string) => boolean;
+	waiting: {
+		number: number;
+		url: string;
+		title: string | null;
+		waiting: Waiting;
+	}[];
+	decision: { id: string; title: string; url: string } | undefined;
+	waitingDocs: number;
+}): { text: string; url: string | null }[] {
+	const items: { text: string; url: string | null }[] = [];
+	const listed = new Set<number>();
+	const url = (n: number) => pulls?.find((pr) => pr.number === n)?.url ?? null;
+	for (const { record } of shifts) {
+		// A record from before `needs` still has its merge order.
+		const needs: Need[] =
+			record.needs ??
+			record.mergeOrder.map((pr) => ({ pr, text: `Merge PR #${pr}` }));
+		const blocked = blockedByPlans(record.shiftId);
+		for (const { pr, text, own } of needs) {
+			if (own) {
+				const mine = pulls?.find(
+					(p) => p.state === "open" && p.head === recordBranch(record.shiftId),
+				);
+				if (mine) {
+					listed.add(mine.number);
+					items.push({ text, url: mine.url });
+				}
+			} else if (pr === null) {
+				items.push({ text, url: null });
+			} else {
+				listed.add(pr);
+				if (pulls === null || (ready.has(pr) && !blocked)) {
+					items.push({ text, url: url(pr) });
+				}
+			}
+		}
+	}
+
+	// With merging on, what only needs merging is the shift's own job.
+	const last = shifts.at(-1)?.record;
+	const merging = last !== undefined && last.mode !== "trial";
+	for (const pr of waiting) {
+		const full = pulls?.find((p) => p.number === pr.number);
+		const shiftOwned =
+			full !== undefined &&
+			(ticketOf(full) !== undefined || full.head.startsWith("chore/shift-"));
+		if (listed.has(pr.number)) continue;
+		if (merging && shiftOwned && pr.waiting === "ready to merge") continue;
+		items.push({
+			text: `${pr.title ?? `PR #${pr.number}`}: ${pr.waiting}`,
+			url: pr.url,
+		});
+	}
+
+	// The backlog of decisions counts as one thing: the next one.
+	if (decision) {
+		const more = waitingDocs ? ` (${waitingDocs} more waiting)` : "";
+		items.push({
+			text: `Decide ${decision.id}: ${decision.title}${more}`,
+			url: decision.url,
+		});
+	}
+	return items;
 }
 
 export function gatherFacts(
@@ -185,6 +267,27 @@ export function gatherFacts(
 	);
 	const byShift = (pr: PullDetails) =>
 		started.has(ticketOf(pr) ?? "") || ownBranches.has(pr.head);
+	// Ticket PRs wait for their shift's plans PR, so it must be ready too.
+	const blockedByPlans = (shiftId: string) =>
+		pulls.some(
+			(pr) =>
+				pr.state === "open" &&
+				pr.head === plansBranch(shiftId) &&
+				!ready.has(pr.number),
+		);
+	const docs = attempt("strategy docs", { top: [], more: 0 }, () =>
+		strategyDocs(deps),
+	);
+	const items = needsYouItems({
+		shifts: recent,
+		pulls: listed === null ? null : pulls,
+		ready,
+		blockedByPlans,
+		waiting,
+		decision: docs.top[0],
+		waitingDocs: Math.max(0, docs.top.length + docs.more - 1),
+	});
+
 	const shipped = (pr: PullDetails) => {
 		const entry = changelogs.find((f) =>
 			f.path.endsWith(`/${ticketOf(pr)}.md`),
@@ -220,14 +323,6 @@ export function gatherFacts(
 			: null;
 	};
 	const recorded = new Set((allRecords ?? []).map((r) => r.record.shiftId));
-	// Ticket PRs wait for their shift's plans PR, so it must be ready too.
-	const blockedByPlans = (shiftId: string) =>
-		pulls.some(
-			(pr) =>
-				pr.state === "open" &&
-				pr.head === plansBranch(shiftId) &&
-				!ready.has(pr.number),
-		);
 	const mergeOrder = shifts.flatMap((s) => {
 		// With no list of PRs, nothing can be struck off.
 		if (listed === null) return s.mergeOrder;
@@ -257,11 +352,15 @@ export function gatherFacts(
 		}),
 		shifts,
 		needsYou: {
+			opening: !unknown.length
+				? needsSentence(items.length)
+				: items.length
+					? `At least ${needsSentence(items.length)}`
+					: "Could not check what needs you",
+			items,
 			unknown,
 			mergeOrder: [...new Set(mergeOrder)],
-			strategyDocs: attempt("strategy docs", { top: [], more: 0 }, () =>
-				strategyDocs(deps),
-			),
+			strategyDocs: docs,
 			pullRequests: waiting,
 		},
 		merged: mergedPulls.filter(byShift).map(shipped),

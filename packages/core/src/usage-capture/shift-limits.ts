@@ -69,6 +69,11 @@ const RECORD_SOURCES = [
 	"packages/core/src/usage-capture",
 ];
 
+/** A shift's paperwork is merged by a reviewer, up to the end of the save window. */
+const MERGE_RE =
+	/^\s*(git fetch (-q )?origin develop\s*&&\s*)?git show origin\/develop:scripts\/merge-pr\.sh\s*\|\s*bash -s -- \d+ [0-9a-f]{40}(\s+2>&1)?\s*$/;
+const NEW_TICKET_RE = /^Docs\/tickets\/(queue|backlog)\/T-\d+[\w-]*\.md$/;
+
 /** All that may be written from minute 105. Paths are relative to a checkout; a trailing slash means the whole folder. */
 const WRITABLE_AFTER_WRAP_UP = [
 	"tmp/shift.json",
@@ -121,6 +126,7 @@ export interface HookInput {
 	tool_use_id?: string;
 	tool_input?: {
 		subagent_type?: string;
+		prompt?: string;
 		name?: string;
 		to?: string;
 		recipient?: string;
@@ -166,6 +172,43 @@ function isWritable(relative: string): boolean {
 	return WRITABLE_AFTER_WRAP_UP.some((entry) =>
 		entry.endsWith("/") ? `${relative}/`.startsWith(entry) : relative === entry,
 	);
+}
+
+/** Whether the shift has written its record, so only paperwork is left to merge. */
+function recordWritten(shift: ShiftFile, { root }: Context): boolean {
+	const dir = join(
+		root,
+		"tmp/worktrees",
+		shift.shiftId,
+		"Docs/tickets/shift-records",
+	);
+	return (
+		existsSync(dir) &&
+		readdirSync(dir).some((name) => name.endsWith(`-${shift.shiftId}.md`))
+	);
+}
+
+/** A ticket develop doesn't have, in the shift's own worktree: a finding being filed. */
+function isNewTicket(
+	path: string,
+	shift: ShiftFile,
+	context: Context,
+): boolean {
+	const worktree = join(context.root, "tmp/worktrees", shift.shiftId);
+	const absolute = resolve(context.cwd, path);
+	if (!absolute.startsWith(`${worktree}/`)) return false;
+	const relative = absolute.slice(worktree.length + 1);
+	if (!NEW_TICKET_RE.test(relative) || !context.developCommit) return false;
+	try {
+		gitOutput(context.root, [
+			"cat-file",
+			"-e",
+			`${context.developCommit}:${relative}`,
+		]);
+		return false;
+	} catch {
+		return true;
+	}
 }
 
 function isHookState(path: string, context: Context): boolean {
@@ -367,7 +410,13 @@ function agentDenial(
 	context: Context,
 ): string | null {
 	const messaging = input.tool_name === "SendMessage";
-	if (minute >= WRAP_UP_MINUTE) {
+	// The record PR's reviewer, which can only start once there is a record.
+	const paperwork =
+		input.tool_input?.subagent_type === REVIEWER &&
+		input.tool_input.prompt?.includes(`chore/${shift.shiftId}-record`) ===
+			true &&
+		recordWritten(shift, context);
+	if (minute >= WRAP_UP_MINUTE && !paperwork) {
 		return "minute 105 passed: no agent may be started or continued. Push what exists, leave a handoff note, then write the shift record.";
 	}
 	const reviewer = input.tool_input?.subagent_type === REVIEWER;
@@ -379,8 +428,16 @@ function agentDenial(
 			? (input.tool_input?.to ?? input.tool_input?.recipient ?? "")
 			: undefined;
 		return (
-			budgetDenial(input, shift, messaging || reviewer, context) ??
-			reserveLane(input, shift, context, target)
+			// Past the deadline the budget refuses everything, and the record PR
+			// is judged as of the deadline instead.
+			budgetDenial(input, shift, messaging || reviewer, {
+				...context,
+				now: paperwork
+					? new Date(
+							Math.min(context.now.getTime(), Date.parse(shift.deadline)),
+						)
+					: context.now,
+			}) ?? reserveLane(input, shift, context, target)
 		);
 	} catch (error) {
 		return `the budget can't be read (${(error as Error).message}): start no more work until that is fixed.`;
@@ -684,8 +741,16 @@ function writesHookState(command: string, context: Context): boolean {
 function shellDenial(
 	command: string,
 	deadline: { past: boolean; saving: boolean },
+	shift: ShiftFile,
 	context: Context,
 ): string | null {
+	if (
+		deadline.saving &&
+		MERGE_RE.test(command) &&
+		recordWritten(shift, context)
+	) {
+		return null;
+	}
 	let { cwd } = context;
 	const segments = shellSegments(command);
 	if (deadline.past && segments.some((s) => s.words.includes(RECORD_SCRIPT))) {
@@ -704,7 +769,11 @@ function shellDenial(
 			const relative = /^(\d|-|\/dev\/null)?$/.test(target)
 				? null
 				: repoPath(target, here);
-			if (relative !== null && !isWritable(relative))
+			if (
+				relative !== null &&
+				!isWritable(relative) &&
+				(deadline.past || !isNewTicket(target, shift, here))
+			)
 				return `writes ${relative}`;
 		}
 
@@ -757,19 +826,23 @@ function denialFor(
 		tool === "SendMessage" &&
 		(input.tool_input?.to ?? input.tool_input?.recipient) !== "main";
 	if (LAUNCH_TOOLS.includes(tool) || messaging) {
-		return past ? over : agentDenial(input, shift, minute, context);
+		if (past && !saving) return over;
+		// In the save window only the record PR's reviewer gets through.
+		const why = agentDenial(input, shift, minute, context);
+		return why !== null && past ? over : why;
 	}
 	if (tool === "SendMessage") return null;
 	if (EDIT_TOOLS.includes(tool)) {
 		const relative = file ? repoPath(file, context) : null;
 		if (!wrapUp || (relative !== null && isWritable(relative))) return null;
+		if (!past && isNewTicket(file, shift, context)) return null;
 		return past
 			? `${over} ${writable}`
 			: `minute 105 passed: no code edits. ${handOver}`;
 	}
 	if (SHELL_TOOLS.includes(tool)) {
 		if (!wrapUp) return null;
-		const why = shellDenial(command, { past, saving }, context);
+		const why = shellDenial(command, { past, saving }, shift, context);
 		if (why === null) return null;
 		return past
 			? `${over} (${why}.)`

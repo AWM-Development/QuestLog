@@ -33,6 +33,22 @@ export interface RecordedTicket {
 	usd: number | null;
 }
 
+/** One thing only Alex can do. */
+export interface Need {
+	/** The PR it is about, so it can be dropped once that is merged. */
+	pr: number | null;
+	text: string;
+	/** About the record's own PR. */
+	own?: boolean;
+}
+
+export const needsSentence = (count: number) =>
+	count === 0
+		? "Nothing needs you"
+		: count === 1
+			? "1 thing needs you"
+			: `${count} things need you`;
+
 export interface ShiftRecord {
 	shiftId: string;
 	sessionId: string | null;
@@ -47,6 +63,12 @@ export interface ShiftRecord {
 	tickets: RecordedTicket[];
 	/** Open PRs in the order to merge them, for a trial. */
 	mergeOrder: number[];
+	/** The "For Alex" list. Absent from records written before it was kept. */
+	needs?: Need[];
+	/** Decisions and escalations the orchestrator passed with `--ask`. */
+	asks?: string[];
+	/** Per PR, the tickets filed for its findings, or "none: <why>". */
+	filed?: Record<string, string[]>;
 	reverts: number[];
 	/** The finding itself never goes in the repo. */
 	securityFinding: boolean;
@@ -60,7 +82,10 @@ export interface StoredRecord {
 	body: string;
 }
 
-export function recordPath({ shiftId, startedAt }: ShiftRecord): string {
+export function recordPath({
+	shiftId,
+	startedAt,
+}: Pick<ShiftRecord, "shiftId" | "startedAt">): string {
 	return `${RECORDS_DIR}/${startedAt.slice(0, 10)}-${shiftId}.md`;
 }
 

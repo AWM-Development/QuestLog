@@ -35,6 +35,8 @@ export interface PullRequest {
 }
 
 export interface CheckRun {
+	/** For GitHub Actions, the job's id too. */
+	id?: number;
 	name: string;
 	status: string;
 	conclusion: string | null;

@@ -84,9 +84,9 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
   Found while reviewing #378 (2026-12-25): the gap M-BUG.7 describes, in the package's other script.
   Exit: see `Docs/tickets/backlog/T-239-diff-stat-sync-dotenv.md`.
 
-- [ ] **M-BUG.17 — A review comment with a footer counts as no review** (T-241)
+- [x] **M-BUG.17 — A review comment with a footer counts as no review** (T-241)
   Found closing the 2026-12-25 shift: the record called #377 unreviewed after it had passed.
-  Exit: see `Docs/tickets/queue/T-241-review-verdict-with-footer.md`.
+  Exit: see `Docs/tickets/done/T-241-review-verdict-with-footer.md`.
 
 - [ ] **M-BUG.18 — Stat-block numbers too large for the database give a raw error** (T-243)
   Found while reviewing #376 (2026-12-25).

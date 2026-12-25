@@ -856,3 +856,33 @@ esac
 		expect(stale.stderr).toContain("remove the label and add it again");
 	}, 30_000);
 });
+
+describe("a shift's record PR", () => {
+	const record = [
+		{ path: "Docs/tickets/shift-records/2026-12-24-s.md", status: "added" },
+		{ path: "Docs/tickets/backlog/T-238-x.md", status: "added" },
+		{ path: "Docs/tickets/queue/T-241-x.md", status: "added" },
+		{ path: "Docs/tickets/queue/T-175-x.md", status: "deleted" },
+		{ path: "Docs/tickets/done/T-175-x.md", status: "added" },
+		{ path: "Docs/milestones/MILESTONES_BUGS.md", status: "modified" },
+	] as ChangedFile[];
+	const ticket = "Priority: P1\n";
+
+	it("is not held by the must-approve list", () => {
+		const result = runHumanListGuard(
+			deps(
+				record,
+				{},
+				{
+					headBranch: "chore/shift-20261225T000049Z-7e18-record",
+					prTitle:
+						"Night shift Dec 24: report and new tickets (T-238 to T-241)",
+					readFile: () => ticket,
+					readBaseFile: () => ticket,
+					baseTickets: () => [{ path: "x", content: "Priority: P0\n" }],
+				},
+			),
+		);
+		expect(result).toMatchObject({ ok: true, matches: [] });
+	});
+});
