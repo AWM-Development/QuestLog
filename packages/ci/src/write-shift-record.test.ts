@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -9,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	parseRecord,
 	plansBranch,
@@ -18,7 +19,7 @@ import {
 import type { ListedIssue } from "./issues.js";
 import type { PullDetails } from "./pulls.js";
 import { checkRuns, pull, verdict } from "./test-helpers.js";
-import { runWriteShiftRecord } from "./write-shift-record.js";
+import { realDeps, runWriteShiftRecord } from "./write-shift-record.js";
 
 const START = "2026-12-24T09:00:00.000Z";
 const RECORD = "Docs/tickets/shift-records/2026-12-24-shift-1.md";
@@ -768,20 +769,109 @@ describe("write-shift-record, with ticketSource issues", () => {
 		expect(title()).toBe("Night shift Dec 24: plans for T-007");
 	});
 
-	it("records unknown, and still writes, when the issues can't be read", () => {
-		const code = run(["--filed", "11=T-412,T-413"], {
-			...twoOpen,
-			ownIssues: down,
-		});
+	it.each([
+		["without --filed", []],
+		["with --filed", ["--filed", "11=T-412,T-413"]],
+	])(
+		"records no ticket as certain when the issues can't be read, %s",
+		(_, argv) => {
+			shiftFile(["T-001", "T-002", "T-003"]);
+			const code = run(argv, {
+				pulls: [
+					pull({ number: 11, head: "feat/m/t-001-a", draft: true }),
+					pull({
+						number: 12,
+						head: "feat/m/t-003-c",
+						state: "closed",
+						mergedAt: "2026-12-24T10:00:00Z",
+					}),
+				],
+				ownIssues: down,
+			});
 
-		expect(code).toBe(0);
-		expect(read().record.tickets).toMatchObject([
-			{ id: "T-001", outcome: "ready" },
-			{ id: "T-002", outcome: "unknown" },
-		]);
-		expect(section("Problems")).toContain("filed tickets weren't checked");
-		expect(lines.join("\n")).toContain("RECORD_WARNING: issues unknown");
-		expect(title()).toBe("Night shift Dec 24: report");
+			expect(code).toBe(0);
+			expect(read().record.tickets).toMatchObject([
+				{ id: "T-001", outcome: "unknown", prs: [11] },
+				{ id: "T-002", outcome: "unknown" },
+				{ id: "T-003", outcome: "merged" },
+			]);
+			expect(section("Problems")).toContain("- Blocked tickets unknown:");
+			expect(section("Problems").includes("filed tickets weren't")).toBe(
+				argv.length > 0,
+			);
+			expect(lines.join("\n")).toContain("RECORD_WARNING: issues unknown");
+			expect(title()).toBe("Night shift Dec 24: report");
+		},
+	);
+
+	it("drops the unknown line once the issues can be read", () => {
+		run([], { ownIssues: down });
+		run([], { ownIssues: () => [] });
+
+		expect(section("Problems")).not.toContain("Blocked tickets unknown");
+	});
+});
+
+describe("write-shift-record, the real dependencies", () => {
+	const budget = (ticketSource: "files" | "issues") =>
+		JSON.stringify({
+			trialsPassed: false,
+			holidayUntil: "2027-01-04T00:00:00Z",
+			ticketSource,
+			ticketAuthor: "Alex",
+			modes: { trial: limits, holiday: limits, normal: limits },
+		});
+	const git = (...args: string[]) =>
+		execFileSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+			{ cwd: root, stdio: "pipe" },
+		);
+	const commit = (ticketSource: "files" | "issues") => {
+		put(join(root, "Docs/tickets/budget.json"), budget(ticketSource));
+		git("init", "-q");
+		git("add", "Docs/tickets/budget.json");
+		git("commit", "-qm", "c");
+		git("update-ref", "refs/remotes/origin/develop", "HEAD");
+	};
+	afterEach(() => vi.unstubAllEnvs());
+
+	it("reads only the ticket author's issues", () => {
+		commit("issues");
+		const raw = (number: number, login: string) => ({
+			number,
+			title: `T-${number}: x`,
+			user: { login },
+			labels: [],
+			milestone: null,
+			state: "open",
+			state_reason: null,
+			body: "",
+			created_at: "2026-12-24T09:30:00Z",
+			html_url: "u",
+		});
+		const responses = join(root, "issues.json");
+		put(responses, JSON.stringify([raw(1, "alex"), raw(2, "stranger")]));
+		put(join(root, "bin/gh"), `#!/bin/sh\nexec jq -c "$5" "${responses}"\n`);
+		chmodSync(join(root, "bin/gh"), 0o755);
+		vi.stubEnv("PATH", `${join(root, "bin")}:${process.env.PATH}`);
+
+		expect(
+			realDeps(root)
+				.ownIssues?.()
+				?.map((i) => i.id),
+		).toEqual(["T-1"]);
+	});
+
+	it("stays with the files when develop's budget.json can't be read", () => {
+		// No origin/develop here, and the checkout says files.
+		expect(realDeps(root).ownIssues?.()).toBeNull();
+	});
+
+	it("says it couldn't read them when the checkout says issues", () => {
+		put(join(root, "Docs/tickets/budget.json"), budget("issues"));
+
+		expect(() => realDeps(root).ownIssues?.()).toThrow(/origin\/develop/);
 	});
 });
 

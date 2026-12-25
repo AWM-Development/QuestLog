@@ -44,6 +44,32 @@ The new cases, and the totals of the four files they are in:
       Tests  176 passed (176)
 ```
 
+After review, with develop merged in, red first:
+
+```
+   × write-shift-record, with ticketSource issues > records no ticket as certain when the issues can't be read, without --filed 9ms
+   × write-shift-record, with ticketSource issues > records no ticket as certain when the issues can't be read, with --filed 3ms
+   × write-shift-record, the real dependencies > reads only the ticket author's issues 425ms
+   × write-shift-record, the real dependencies > stays with the files when develop's budget.json can't be read 2ms
+   × gatherFacts, with ticketSource issues > says blocked tickets are unknown when a record does 4ms
+ Test Files  2 failed (2)
+      Tests  5 failed | 81 passed (86)
+```
+
+Then green, `packages/ci`:
+
+```
+ Test Files  29 passed (29)
+      Tests  1140 passed (1140)
+```
+
+The fixes go in a follow-up PR (`feat/m-autopilot/t-250-unread-issues`), since #409 merged first. On develop with #404, #405 and #406:
+
+```
+ Test Files  30 passed (30)
+      Tests  1230 passed (1230)
+```
+
 `pnpm lint` (9 of 9 tasks), `pnpm typecheck` (9 of 9) and `pnpm build` (4 of 4) pass.
 
 ## Exit condition check

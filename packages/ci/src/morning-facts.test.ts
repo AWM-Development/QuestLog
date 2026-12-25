@@ -573,6 +573,30 @@ describe("gatherFacts, with ticketSource issues", () => {
 		expect(facts.numbers.bugsFiled).toBeUndefined();
 	});
 
+	it("says blocked tickets are unknown when a record does", () => {
+		const unread = (tickets: ShiftRecord["tickets"]) =>
+			gatherFacts(
+				deps({
+					records: () => [
+						{
+							path: "r.md",
+							record: { ...record, tickets },
+							body: "## Problems\n\n- Blocked tickets unknown: the issues couldn't be listed\n",
+						},
+					],
+				}),
+				24,
+			);
+
+		const none = unread([]);
+		expect(none.problems.blocked).toBeNull();
+		expect(none.errors).toContain(
+			"blocked tickets: unknown, shift-20261224T090000Z-ab12 couldn't list the issues",
+		);
+		// What is known to be blocked is still named.
+		expect(unread(record.tickets).problems.blocked).toEqual(["T-003"]);
+	});
+
 	it("reads the files where tickets are files", () => {
 		const facts = gatherFacts(deps({ ownIssues: () => null }), 24);
 		expect(facts.needsYou.strategyDocs.top[0]?.id).toBe("G-003");
