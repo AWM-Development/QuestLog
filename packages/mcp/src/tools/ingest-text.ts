@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
+import { continuityService } from "@questlog/core/services/continuity.service.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
 import { importService } from "@questlog/core/services/import.service.js";
 import { sourceService } from "@questlog/core/services/source.service.js";
@@ -67,27 +68,66 @@ export function registerIngestText(
 						});
 				}
 
-				const candidates = await entityService.detectCandidates(db, {
-					campaignId: resolvedCampaignId,
-					text: content,
-					llmService,
-				});
-				const entityCandidates = candidates.length
-					? {
-							token: (
-								await writeRequestService.createPreview(db, {
-									campaignId: resolvedCampaignId,
-									toolName: "ingest_entities",
-									payload: {
+				let entityCandidates: {
+					token: string;
+					candidates: Awaited<
+						ReturnType<typeof entityService.detectCandidates>
+					>;
+				} | null = null;
+				try {
+					const candidates = await entityService.detectCandidates(db, {
+						campaignId: resolvedCampaignId,
+						text: content,
+						llmService,
+					});
+					entityCandidates = candidates.length
+						? {
+								token: (
+									await writeRequestService.createPreview(db, {
 										campaignId: resolvedCampaignId,
-										sourceId: source.id,
-										candidates,
-									},
-								})
-							).token,
-							candidates,
-						}
-					: null;
+										toolName: "ingest_entities",
+										payload: {
+											campaignId: resolvedCampaignId,
+											sourceId: source.id,
+											candidates,
+										},
+									})
+								).token,
+								candidates,
+							}
+						: null;
+				} catch (err: unknown) {
+					// detectCandidates/createPreview is a best-effort enrichment
+					// step (T-159) — the source row already exists by this point,
+					// so a failure here must not hide source.id from the caller,
+					// which would otherwise leave the source orphaned on retry.
+					console.error(
+						`[ingest_text] Error detecting entity candidates for source ${source.id}:`,
+						err,
+					);
+				}
+
+				// Informational, non-blocking — same shape/rationale as
+				// entityCandidates above (T-164), except this stays an empty
+				// array rather than null on both "none found" and "detection
+				// failed", since it's a plain list with no staged token/preview
+				// step to omit.
+				let contradictionCandidates: Awaited<
+					ReturnType<typeof continuityService.detectContradictions>
+				> = [];
+				try {
+					contradictionCandidates =
+						await continuityService.detectContradictions(db, {
+							campaignId: resolvedCampaignId,
+							text: content,
+							llmService,
+						});
+				} catch (err: unknown) {
+					console.error(
+						`[ingest_text] Error detecting contradictions for source ${source.id}:`,
+						err,
+					);
+				}
 
 				return {
 					content: [
@@ -97,6 +137,7 @@ export function registerIngestText(
 								campaign: newCampaign ? { id: resolvedCampaignId } : undefined,
 								source: { id: source.id, status: source.status },
 								entityCandidates,
+								contradictionCandidates,
 							}),
 						},
 					],

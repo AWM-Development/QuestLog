@@ -13,6 +13,7 @@ import { sourceService } from "@questlog/core/services/source.service.js";
 import {
 	type StorageProvider,
 	createLocalFilesystemStorage,
+	sourceStorageKey,
 } from "@questlog/core/services/storage.service.js";
 import type { Database as ObservabilityDatabase } from "@questlog/observability/db/index.js";
 import {
@@ -20,6 +21,7 @@ import {
 	fastifyTRPCPlugin,
 } from "@trpc/server/adapters/fastify";
 import Fastify from "fastify";
+import { createAttemptLimiter } from "./lib/attempt-limiter.js";
 import { type AppRouter, appRouter } from "./routers/_app.js";
 import {
 	conversationStreamBodySchema,
@@ -72,6 +74,8 @@ export interface BuildAppOptions {
 	autoProcessOptions?: ProcessOptions;
 	/** Shared passphrase gating the MCP OAuth shim's `/authorize` screen. Defaults to `MCP_ACCESS_PASSPHRASE`; unset in most existing tests, which never hit those routes. */
 	accessPassphrase?: string;
+	/** Clock for the sign-in attempt limit. Defaults to `Date.now`. */
+	signInClock?: () => number;
 }
 
 /** Postgres SQLSTATE from driver-wrapped errors (42P01 = undefined_table). */
@@ -90,6 +94,7 @@ export function buildApp({
 	autoProcessUploads = false,
 	autoProcessOptions,
 	accessPassphrase: accessPassphraseOption,
+	signInClock,
 }: BuildAppOptions) {
 	const storage =
 		storageOption ??
@@ -99,7 +104,11 @@ export function buildApp({
 	const accessPassphrase =
 		accessPassphraseOption ?? process.env.MCP_ACCESS_PASSPHRASE;
 	// trustProxy: see IMPLEMENTATION_NOTES.md § T-034 for why this is required.
-	const app = Fastify({ trustProxy: true });
+	// maxParamLength: tRPC batches put every procedure name in one path param; the 100-char default 404s them.
+	const app = Fastify({
+		trustProxy: true,
+		routerOptions: { maxParamLength: 5000 },
+	});
 
 	app.register(cors, {
 		origin: process.env.CORS_ORIGIN || true,
@@ -113,11 +122,16 @@ export function buildApp({
 
 	app.register(formbody);
 
-	registerMcpOauthRoutes(app, { db, accessPassphrase });
+	registerMcpOauthRoutes(app, {
+		db,
+		accessPassphrase,
+		signInLimiter: createAttemptLimiter({ now: signInClock }),
+	});
 	registerMcpHttpRoutes(app, { db, storage });
 
+	// BUILD_COMMIT is replaced with a literal by scripts/build.mjs.
 	app.get("/health", async () => {
-		return { status: "ok" };
+		return { status: "ok", commit: process.env.BUILD_COMMIT || "unknown" };
 	});
 
 	/**
@@ -213,11 +227,8 @@ export function buildApp({
 				hash,
 			});
 
-			// Store file: uploads/{campaignId}/{sourceId}/{filename}
-			const ext = file.filename.includes(".")
-				? file.filename.slice(file.filename.lastIndexOf("."))
-				: "";
-			const storageKey = `${campaignId}/${source.id}${ext}`;
+			// Store file: uploads/{campaignId}/{sourceId}{ext}
+			const storageKey = sourceStorageKey(campaignId, source.id, file.filename);
 			await storage.saveFile({ storageKey, content });
 			await sourceService.setStorageKey(db, source.id, storageKey);
 

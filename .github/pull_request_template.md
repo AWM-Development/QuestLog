@@ -42,9 +42,9 @@
 ## Documentation
 
 - [ ] `Docs/PRD.md` updated if behaviour changed or spec was wrong
-- [ ] `Docs/IMPLEMENTATION_NOTES.md` updated if a non-obvious decision was made
-- [ ] `Docs/milestones/MILESTONES_V1_MCP.md` task checked off
-- [ ] `CHANGELOG.md` entry added under `[Unreleased]`
+- [ ] `Docs/implementation-notes.d/T-###.md` written if a non-obvious decision was made
+- [ ] `Docs/milestones/MILESTONES_V1_MCP.md` task checked off (in an orchestrated shift, left to the orchestrator)
+- [ ] `Docs/changelog.d/T-###.md` written
 
 ## Migration Guard
 
@@ -57,4 +57,4 @@
 
 ---
 
-<!-- Code review: for ticket-pipeline PRs this is the `reviewer` subagent's verdict (see Docs/tickets/EXECUTOR_ROUTINE.md Step 5); for interactive work, run the /code-review skill before marking ready. -->
+<!-- Code review: for ticket-pipeline PRs this is the `reviewer` agent's verdict (see REVIEW.md); for interactive work, run the /code-review skill before marking ready. -->

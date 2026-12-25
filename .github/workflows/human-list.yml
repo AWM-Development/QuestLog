@@ -1,0 +1,41 @@
+name: Human List
+# The guard finds the run that adding the label started by this exact title.
+run-name: "human-list ${{ github.event.action }} ${{ github.event.label.name }} #${{ github.event.pull_request.number }}"
+
+# Separate from ci.yml so that adding the label re-runs only this check.
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+
+permissions:
+  contents: read
+  # Which commit the label approved: its event, and this workflow's runs.
+  actions: read
+  issues: read
+
+concurrency:
+  group: human-list-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  human-list:
+    name: Human-list guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/checkout-guard-base
+
+      - name: "Human-list guard — PRs on Alex's must-approve list need his label"
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/actions/checkout-guard-base/run-guard.sh human-list

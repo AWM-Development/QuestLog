@@ -3,7 +3,7 @@ name: Smoke Test (prod)
 # Read-only post-merge check against real prod — no write path, ever.
 # Rationale: Docs/IMPLEMENTATION_NOTES.md § T-037.
 #
-# The actual checkout/poll/run steps live in the shared smoke-test.yml
+# The actual checkout/wait/run steps live in the shared smoke-test.yml
 # (T-123) — this file only carries the trigger and this environment's
 # inputs/secrets, so `on:` stays visible here without opening that file.
 
@@ -18,6 +18,8 @@ jobs:
     with:
       base-url-env-name: PROD_BASE_URL
       base-url: https://questlog-prod.fly.dev
+      environment-name: prod
+      deploy-branch: main
       smoke-script: smoke:prod
     secrets:
       DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}

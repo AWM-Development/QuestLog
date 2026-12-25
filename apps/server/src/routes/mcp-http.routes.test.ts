@@ -3,6 +3,11 @@ import {
 	createAccessToken,
 	createTestDb,
 } from "@questlog/core/db/test-helpers.js";
+import {
+	REGENERATE_HINT,
+	readSnapshot,
+	serializeContract,
+} from "@questlog/mcp/contract/snapshot.js";
 import { sql } from "drizzle-orm";
 import {
 	afterAll,
@@ -34,35 +39,6 @@ beforeEach(async () => {
 afterEach(async () => {
 	await db.execute(sql`ROLLBACK`);
 });
-
-const EXPECTED_TOOLS = [
-	"query_lore",
-	"prep_brief",
-	"list_campaigns",
-	"create_campaign",
-	"list_entities",
-	"get_entity",
-	"create_entity",
-	"append_entity_note",
-	"update_entity",
-	"confirm_update_entity",
-	"archive_entity",
-	"confirm_archive_entity",
-	"unarchive_entity",
-	"confirm_unarchive_entity",
-	"log_session",
-	"confirm_log_session",
-	"ingest_text",
-	"get_source_status",
-	"confirm_ingest_entities",
-	"correct_lore",
-	"confirm_correct_lore",
-	"add_item",
-	"transfer_item",
-	"adjust_wealth",
-	"list_inventory",
-	"help",
-];
 
 function initializeRequestBody() {
 	return {
@@ -136,7 +112,7 @@ describe("mcp-http routes", () => {
 	});
 
 	describe("POST /mcp — with a valid bearer token", () => {
-		it("completes the initialize handshake and tools/list returns all 25 tools", async () => {
+		it("completes the initialize handshake and tools/list serves the committed contract", async () => {
 			const accessToken = await createAccessToken(db);
 
 			const initResponse = await app.inject({
@@ -189,10 +165,9 @@ describe("mcp-http routes", () => {
 					)
 				: toolsResponse.json();
 
-			const names = (body.result.tools as Array<{ name: string }>)
-				.map((tool) => tool.name)
-				.sort();
-			expect(names).toEqual([...EXPECTED_TOOLS].sort());
+			expect(serializeContract(body.result.tools), REGENERATE_HINT).toBe(
+				readSnapshot(),
+			);
 		});
 	});
 });

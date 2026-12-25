@@ -10,15 +10,36 @@
       "outputs": ["dist/**"]
     },
     "test": {
-      "passThroughEnv": ["QUESTLOG_PG_PORT"]
+      "passThroughEnv": ["QUESTLOG_PG_PORT", "CLAUDE_CODE_REMOTE"]
     },
-    "@questlog/server#test": {
-      "passThroughEnv": ["QUESTLOG_PG_PORT"],
-      "dependsOn": ["@questlog/observability#test"]
+    "@questlog/core#test": {
+      "passThroughEnv": ["QUESTLOG_PG_PORT", "CLAUDE_CODE_REMOTE"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/test-db-names.sh",
+        "$TURBO_ROOT$/packages/ci/src/test-setup.ts"
+      ]
+    },
+    "@questlog/ci#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/.claude/hooks/**",
+        "$TURBO_ROOT$/.claude/settings.json",
+        "$TURBO_ROOT$/.github/workflows/human-list.yml",
+        "$TURBO_ROOT$/.github/actions/checkout-guard-base/**",
+        "$TURBO_ROOT$/docker-compose.yml",
+        "$TURBO_ROOT$/packages/core/src/db/migrate.ts"
+      ]
     },
     "test:e2e": {
       "cache": false,
-      "passThroughEnv": ["ANTHROPIC_API_KEY", "VOYAGE_API_KEY", "QUESTLOG_PG_PORT"]
+      "passThroughEnv": [
+        "ANTHROPIC_API_KEY",
+        "VOYAGE_API_KEY",
+        "QUESTLOG_PG_PORT",
+        "CLAUDE_CODE_REMOTE"
+      ]
     },
     "lint": {},
     "typecheck": {}

@@ -34,9 +34,14 @@ export {
 	UnarchiveEntityInput,
 } from "./entity.js";
 export {
+	BorrowEntityInput,
+	Combatant,
 	ConfirmCorrectLoreInput,
 	ConfirmIngestEntitiesInput,
 	CorrectLoreInput,
+	DetectContradictionsInput,
+	EncounterUtilityInput,
+	GetChunkHistoryInput,
 	GetSourceStatusInput,
 	IngestTextInput,
 	PrepBriefInput,
@@ -54,7 +59,22 @@ export {
 	TransferItemInput,
 } from "./inventory.js";
 export {
+	ENCOUNTER_MEMBER_MAX_COUNT,
+	EncounterCreatureExtraction,
+	ConfirmGenerateEncounterInput,
+	GenerateEncounterInput,
+	GetEncounterInput,
+	ListEncountersInput,
+	SaveEncounterInput,
+} from "./encounter.js";
+export {
 	GetTicketRunInput,
 	ListReportsInput,
 	ListTrendsInput,
 } from "./observability.js";
+export {
+	BoardListOutput,
+	TicketCardSchema,
+	TicketStatusSchema,
+} from "./board.js";
+export type { TicketCard, TicketStatus } from "./board.js";

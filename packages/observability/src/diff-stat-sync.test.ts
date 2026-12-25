@@ -34,23 +34,23 @@ describe("ticketBranchPattern", () => {
 });
 
 describe("mapPrViewToDiffStats", () => {
-	it("maps a gh pr view JSON response's additions/deletions/changedFiles to the three diff-stat fields", () => {
+	it("maps a REST single-PR response's additions/deletions/changed_files to the three diff-stat fields", () => {
 		expect(
 			mapPrViewToDiffStats({
-				additions: 42,
-				deletions: 7,
-				changedFiles: 5,
+				additions: 730,
+				deletions: 37,
+				changed_files: 13,
 			}),
 		).toEqual({
-			filesChanged: 5,
-			linesAdded: 42,
-			linesRemoved: 7,
+			filesChanged: 13,
+			linesAdded: 730,
+			linesRemoved: 37,
 		});
 	});
 
 	it("maps a zero-diff PR (e.g. a docs-only rename) without dropping any field", () => {
 		expect(
-			mapPrViewToDiffStats({ additions: 0, deletions: 0, changedFiles: 0 }),
+			mapPrViewToDiffStats({ additions: 0, deletions: 0, changed_files: 0 }),
 		).toEqual({ filesChanged: 0, linesAdded: 0, linesRemoved: 0 });
 	});
 });

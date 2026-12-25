@@ -1,8 +1,12 @@
 export const QUERY_LORE_DESCRIPTION =
-	"Query campaign lore via hybrid vector + keyword search. Returns assembled context with source citations and a confidence score.";
+	"Query campaign lore via hybrid vector + keyword search. " +
+	'The Campaign Entities section in the assembled text tags each line "[PARTY] ..." (party-safe, safe to read aloud or paraphrase) or "[DM] ..." (that entity\'s DM-only dmNotes — never read aloud or paraphrased to players). ' +
+	"Returns assembled context with source citations and a confidence score.";
 
 export const PREP_BRIEF_DESCRIPTION =
-	"Assemble a session prep brief for a campaign. Returns a recap of recent sessions, active plot threads, likely NPCs, quick links, current campaign wealth, and a short list of notable unassigned/party-pool items.";
+	"Assemble a session prep brief for a campaign. " +
+	"Each likely NPC includes a dmNotes field (null if none set) — for the DM's own prep reading only, never to be read aloud or paraphrased to players. " +
+	"Returns a recap of recent sessions, active plot threads, likely NPCs, quick links, current campaign wealth, and a short list of notable unassigned/party-pool items.";
 
 export const LIST_CAMPAIGNS_DESCRIPTION =
 	"List all campaigns. Call this first when the user hasn't supplied a campaignId, so you can identify theirs and use its id in subsequent tool calls. Returns each campaign's id, name, description, theme, gameSystem, and status.";
@@ -14,16 +18,18 @@ export const LIST_ENTITIES_DESCRIPTION =
 	"List entities in a campaign, optionally filtered by type (npc, location, faction, item, arc). Returns the matching entities.";
 
 export const GET_ENTITY_DESCRIPTION =
-	"Look up a single entity by id or by fuzzy name match. Exactly one of entityId or name must be provided. Returns the matching entity, including any inventory items it owns.";
+	"Look up a single entity by id or by fuzzy name match. Exactly one of entityId or name must be provided. " +
+	"dmNotes is DM-only background information — never read aloud or paraphrased to players — while description/summary are party-safe. " +
+	"Returns the matching entity, including any inventory items it owns, and — only when it's paired with another entity, such as an npc linked to its monster combat stats — a linkedEntity summary with id, name, and type.";
 
 export const CREATE_ENTITY_DESCRIPTION =
-	"Create a new entity (npc, location, faction, item, or arc) in a campaign. Direct write — only ever inserts a new row, no preview/confirm needed. Searches ingested lore for a matching description first: a high-confidence match seeds the description and is cited in the response, a caller-supplied description is never overwritten (a seeded draft is appended alongside it instead), and lower-confidence matches still come back as citations to review. Returns the created entity along with any lore citations, a confidence score, and whether the description was seeded from ingested lore.";
+	"Create a new entity (npc, location, faction, item, arc, pc, or monster) in a campaign. Direct write — only ever inserts a new row, no preview/confirm needed. Searches ingested lore for a matching description first: a high-confidence match seeds the description and is cited in the response, a caller-supplied description is never overwritten (a seeded draft is appended alongside it instead), and lower-confidence matches still come back as citations to review. Optionally accepts dmNotes — a manually-authored, DM-only field for the DM's own eyes, never meant to be read aloud to players or otherwise shared with the party; never lore-seeded, unlike description. Optionally accepts linkedEntityId to pair this entity with an existing one in the same campaign (e.g. a monster's combat-stats entity linked to its npc lore/roleplay entity) — the link is set on both entities symmetrically. Returns the created entity along with any lore citations, a confidence score, and whether the description was seeded from ingested lore.";
 
 export const APPEND_ENTITY_NOTE_DESCRIPTION =
-	"Append a note to an existing entity's description, without overwriting its prior content. Direct write — additive only, no preview/confirm needed. Returns the updated entity.";
+	'Append a note to an existing entity\'s description, without overwriting its prior content. Direct write — additive only, no preview/confirm needed. Pass visibility: "dm" to append to the entity\'s DM-only dmNotes field instead — for the DM\'s own eyes, never meant to be read aloud to players or otherwise shared with the party. Omitted or "party" appends to description exactly as before. Returns the updated entity.';
 
 export const UPDATE_ENTITY_DESCRIPTION =
-	"Preview a change to an existing entity's name, type, or description: returns the proposed before/after field values without persisting anything. Summarize the proposed change to the user in plain language before calling confirm_update_entity with the returned token to save it.";
+	"Preview a change to an existing entity's name, type, description, dmNotes, or linkedEntityId: returns the proposed before/after field values without persisting anything. dmNotes is a manually-authored, DM-only field — for the DM's own eyes, never meant to be read aloud to players or otherwise shared with the party. Pass linkedEntityId to pair this entity with another existing one in the same campaign (set symmetrically on both), or linkedEntityId: null to clear an existing link. Summarize the proposed change to the user in plain language before calling confirm_update_entity with the returned token to save it.";
 
 export const CONFIRM_UPDATE_ENTITY_DESCRIPTION =
 	"Confirm a previously-previewed update_entity change-set: applies the proposed field changes to the entity. Returns the updated entity.";
@@ -61,11 +67,17 @@ export const CONFIRM_INGEST_ENTITIES_DESCRIPTION =
 export const GET_SOURCE_STATUS_DESCRIPTION =
 	"Check the processing status of a source created via ingest_text (or file upload). Returns the source's id, status (pending, extracting, chunking, embedding, done, or error), and errorReason if status is error.";
 
+export const LIST_SOURCES_DESCRIPTION =
+	"List a campaign's ingested sources (from ingest_text or file upload). Direct call-through, no preview/confirm needed. Returns each source's id, name, type, status, sizeBytes, createdAt, and updatedAt — not its raw content or storage key.";
+
 export const CORRECT_LORE_DESCRIPTION =
 	"Preview a lore correction: given correction text plus exactly one of sourceId (all that source's non-superseded chunks), chunkIds (explicit targets), or entityId (attribution only — empty target set, a pure addition). Returns a token and preview payload without marking anything superseded. Summarize the proposed correction and what it would supersede to the user in plain language before calling confirm_correct_lore (separate tool) with the token to apply.";
 
 export const CONFIRM_CORRECT_LORE_DESCRIPTION =
 	"Confirm a previously-previewed correct_lore change-set: chunks + embeds the correction as new authoritative content and marks every target chunk superseded, all inside a single transaction. Returns the ids of the newly created chunks and the ids of the chunks marked superseded.";
+
+export const GET_CHUNK_HISTORY_DESCRIPTION =
+	"Look up what a chunk of lore used to say before a correction superseded it, given a chunkId from a prior query_lore/correct_lore call. Audit-only — call this when the user explicitly asks what changed or what used to be true, not proactively. Returns any correction event(s) that superseded this chunk (the replacement text, the new chunk ids it produced, and when), or an empty list if this chunk has never been superseded.";
 
 export const ADD_ITEM_DESCRIPTION =
 	"Add a new inventory item to a campaign. Direct write — no audit trail; built for fast in-session use. Optionally assign it to an owning entity (pc, npc, location, etc) via ownerEntityId — omit it to place the item in the unassigned/shared party pool. Returns the created item.";
@@ -78,6 +90,34 @@ export const ADJUST_WEALTH_DESCRIPTION =
 
 export const LIST_INVENTORY_DESCRIPTION =
 	"List a campaign's inventory items and current wealth. Optionally filter items to one entity's owned items with ownerEntityId — omit it for the whole campaign (all owners plus unassigned). Returns items and wealth.";
+
+export const SAVE_ENCOUNTER_DESCRIPTION =
+	'Save an encounter roster to a campaign: a name, optional freeform notes (terrain/narrative hook), and a list of members, each { entityId, count? } (count defaults to 1) — e.g. "goblin x 2" is one member referencing the goblin entity with count: 2, not two separate entries. Direct write — only ever inserts a new encounter, no preview/confirm needed. Every entityId must already exist in the campaign (look it up with get_entity/list_entities, or create it with create_entity first). Manual save only — this does not generate a roster from natural language. Returns the created encounter.';
+
+export const GENERATE_ENCOUNTER_DESCRIPTION =
+	'Preview an encounter built from a freeform description (e.g. "three goblins and a bugbear chieftain guard the bridge"): extracts the creature groups, matches each against the campaign\'s existing monster entities, and lists the rest as new-monster candidates. Takes campaignId, a name for the encounter, the description, and optional notes. Persists nothing — returns a token and a preview { matched: [{ entityId, name, type, count, requestedNames }], newMonsterCandidates: [{ name, count }] }. Roster matching is by name only, ignoring case, spacing and simple plurals. Fails with VALIDATION_ERROR if the description yields no creatures, a count that is not a whole number of at least 1, or more than 1000 of one creature. Summarize the proposed roster to the user in plain language — which monsters already exist and which would be created as new bare-name monster entities — before calling confirm_generate_encounter (separate tool) with the token. Confirm applies the whole preview or nothing; to adjust it, call generate_encounter again with a revised description. Assembles a roster only — no difficulty balancing, dice, or stat blocks.';
+
+export const CONFIRM_GENERATE_ENCOUNTER_DESCRIPTION =
+	"Confirm a generate_encounter preview: in one transaction, creates a bare-name monster entity for each newMonsterCandidates entry, then saves the encounter with every matched and newly created monster at its previewed count. Returns the created encounter plus createdEntityIds (the monsters it created); look its full roster up with get_encounter.";
+
+export const LIST_ENCOUNTERS_DESCRIPTION =
+	"List a campaign's saved encounters. Returns each encounter's id, name, notes, and a member-count summary (not full member detail — call get_encounter for that).";
+
+export const GET_ENCOUNTER_DESCRIPTION =
+	"Look up a single saved encounter by id, including its full member roster (each resolved to entityId, name, type, and count). Returns the encounter.";
+
+export const ENCOUNTER_DESCRIPTION =
+	'Stateless combat utility actions — no persisted encounter state, no dice rolling. Two actions: "roll_initiative" takes a list of combatants (each with an already-decided initiative value) and returns them sorted descending by initiative, ties broken by input order. "apply_hp_delta" takes a current/max hp pair and a delta (negative for damage, positive for healing) and returns the clamped newHp (never below 0 or above max) plus a status of "healthy", "bloodied" (at or below 50% of max), or "down" (at 0).';
+
+export const BORROW_ENTITY_DESCRIPTION =
+	"Copy an entity from one campaign into another as an independent new row (a one-time fork, not a live link — the copy never syncs back). Direct write — only ever inserts a new row, no preview/confirm needed. Copies name/type/description verbatim; dmNotes carries over with a provenance line appended noting where it was borrowed from; lore-seeding attributes are not copied, replaced instead with a structured borrowedFrom record. No lore chunks, inventory, or session links are copied — the entity row alone. Returns the newly created entity in the destination campaign.";
+
+export const DETECT_CONTRADICTIONS_DESCRIPTION =
+	"Check for likely factual contradictions between recent campaign content and existing entity lore (e.g. an entity described as dead elsewhere but referenced as alive here). " +
+	"Pass sourceId or sessionId to scope the check to one source or session; omit both to check the campaign's most recent source and session content. " +
+	"Direct read — no preview/confirm needed. " +
+	"For each candidate returned, summarize which entity is affected and the conflicting claims in plain language, and suggest correct_lore as the next step if the DM confirms it's a real contradiction — never just relay the raw JSON. " +
+	"Returns an empty candidates array when nothing conflicts.";
 
 export const HELP_DESCRIPTION =
 	"Call this if you're unsure where to start. Returns a summary of QuestLog's workflow: uploading campaign documents, tracking sessions, and querying lore.";

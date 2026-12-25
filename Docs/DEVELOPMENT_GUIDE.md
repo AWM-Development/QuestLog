@@ -142,7 +142,7 @@ For interactive (non-ticket) work — fixes, chores, exploratory refactors not t
 1. Branch from develop          →  git checkout -b <branch-name> develop
 2. Implement with TDD           →  (see §4)
 3. Self-review                  →  (see §10)
-4. Open a PR into develop       →  never merge it yourself if a ticket; Alex merges
+4. Open a PR into develop       →  if a ticket, only the reviewer or Alex merges it (AGENTS.md)
 5. Delete feature branch        →  after merge
 ```
 
@@ -219,6 +219,18 @@ afterEach(async () => {
   await db.execute(sql`ROLLBACK`);
 });
 ```
+
+### UI tests (Playwright)
+
+```bash
+pnpm --filter @questlog/web test:ui
+```
+
+Needs `pnpm install` and Docker, no `.env`. It starts this worktree's Postgres, recreates a `questlog_test_web` database, installs Chromium if missing, boots the API and Vite on ports derived from the worktree, and checks the sources page at 375, 768 and 1280 px (seeded titles, no load error, axe), then that a production build holds no access token. No paid API is called.
+
+- Screenshots, to attach to UI PRs: `apps/web/screenshots/sources-<width>.png`. Web fonts are blocked, so they show fallback fonts.
+- New serious or critical axe findings fail. Known ones are listed in `KNOWN_A11Y_VIOLATIONS` in `apps/web/e2e/sources.e2e.ts`; remove entries as they are fixed.
+- Files are `*.e2e.ts`, so no Vitest tier runs them. The script is not called `test:e2e` because `turbo test:e2e` calls real paid APIs in the release check.
 
 ### Coverage Target
 
@@ -442,6 +454,8 @@ Each commit should be a single logical change that compiles and passes tests. "A
 ### Leave a Trail
 Write commit messages that explain *why*, not *what*. Add JSDoc comments to service methods that have non-obvious behavior. Use TODO comments sparingly but intentionally for known shortcuts: `// TODO: add pagination when session count exceeds 50`.
 
+**Component doc comments follow the same WHY-not-WHAT bar, not a per-file default.** A `/** ... */` block above a component is warranted when there's a durable reason worth recording — a non-obvious constraint, a bug it structurally prevents, a decision that would otherwise get re-litigated (`DrillDownGridRow.tsx`'s shared-column-template comment is this: it explains *why* the constant is shared, not just *what* it contains). It is not a required header on every component — a component whose purpose is legible from its name, props, and body doesn't need one manufactured for consistency's sake. `.claude/agents/reviewer.md`'s comment-discipline check (short, WHY not WHAT, no ticket/incident narration, no rationale repeated verbatim at multiple call sites — collapse that into one implementation note plus a pointer) is the actual bar this applies against; this paragraph just names it as a rule that also covers component-level doc comments specifically, not only service methods.
+
 ---
 
 ## 7. Feature Completion Checklist
@@ -486,8 +500,8 @@ Run through this before merging **every** feature branch. This is your self-revi
 - [ ] Commit history is clean (squash fixup commits)
 - [ ] Update PRD.md if the implementation deviates from spec (spec stays in sync with reality)
 - [ ] Check off this task in Docs/milestones/MILESTONES_V1_MCP.md
-- [ ] Append an entry to IMPLEMENTATION_NOTES.md for any non-obvious decision made
-- [ ] Add a CHANGELOG.md entry under `[Unreleased]` summarising what shipped
+- [ ] Write Docs/implementation-notes.d/T-###.md (or a short slug) for any non-obvious decision made
+- [ ] Write Docs/changelog.d/T-###.md (or a short slug) summarising what shipped
 - [ ] If a new pattern was established, update DEVELOPMENT_GUIDE.md §5
 
 ---
@@ -623,7 +637,7 @@ The methodology recognizes that AI assistants are powerful executors but weak na
 ### The Five Pillars
 
 **1. Docs before code.**
-Every feature implementation begins with a specification read. Before writing a single line of code, the AI reads the relevant PRD section, IMPLEMENTATION_NOTES, and DEVELOPMENT_GUIDE. The spec is the source of truth; the code is the expression of the spec. When they diverge, the spec is updated to match reality — not silently abandoned.
+Every feature implementation begins with a specification read. Before writing a single line of code, the AI reads the relevant PRD section, implementation notes (`IMPLEMENTATION_NOTES.md` and `implementation-notes.d/`), and DEVELOPMENT_GUIDE. The spec is the source of truth; the code is the expression of the spec. When they diverge, the spec is updated to match reality — not silently abandoned.
 
 **2. AI as guided executor, not autonomous architect.**
 The AI writes code, writes tests, and runs the review protocol. The human makes product decisions: which feature to build next, how to resolve ambiguity, what the UI should look like, which trade-off to accept. Under the ticket pipeline this boundary is enforced mechanically by `Docs/tickets/TICKET_SPEC.md`'s `Mockup:` field (visual direction supplied once, during planning — see below) and by the 🧠 gate in `CLAUDE.md`'s hard rules.
@@ -639,7 +653,7 @@ Good intentions drift. Automated gates do not. The CI workflow (`github/workflow
 These are not perfect enforcement — they are forcing functions that surface the most common forms of drift.
 
 **5. Closed feedback loop via mandatory doc updates.**
-Every unit of work ends with a fixed set of doc update obligations: check off the task in `Docs/milestones/MILESTONES_V1_MCP.md`, append to `IMPLEMENTATION_NOTES.md` if a non-obvious decision was made, add a `CHANGELOG.md` entry, update `PRD.md` if spec diverged, and update this guide's §5 if a new pattern was established. For ticket work these are fixed fields in every ticket's "Definition of done" (`Docs/tickets/TICKET_SPEC.md`) and enforced by `EXECUTOR_ROUTINE.md` Step 7; for interactive work they're the PR template checklist. Each reinforces the other.
+Every unit of work ends with a fixed set of doc update obligations: check off the task in `Docs/milestones/MILESTONES_V1_MCP.md`, write an `implementation-notes.d/` file if a non-obvious decision was made, write a `changelog.d/` file, update `PRD.md` if spec diverged, and update this guide's §5 if a new pattern was established. For ticket work these are fixed fields in every ticket's "Definition of done" (`Docs/tickets/TICKET_SPEC.md`) and enforced by `EXECUTOR_ROUTINE.md` Step 7; for interactive work they're the PR template checklist. Each reinforces the other.
 
 ### The Single Encoding Point
 

@@ -58,6 +58,12 @@ Resolved decisions this checklist assumes (see `Docs/DEPLOY_READINESS.md` §2 fo
 - [ ] Confirm the connected app is configured to build via `fly.dev.toml` (which points at `apps/server/Dockerfile` and carries the `release_command` migration step) — Fly's GitHub integration deploys through the app's own `fly.toml`, so as long as `questlog-dev` was created from `fly.dev.toml` (§2 above), this should already be correct; just double-check in the dashboard before relying on it.
 - [ ] Trigger a real merge into `develop` (or Fly's "redeploy" button) once the above is confirmed, and verify it actually builds + runs the migration `release_command`, not just a bare `fly deploy` default.
 
+**If merges stop reaching dev:** automatic deploys were off from 2026-08-09 to 2026-12-24, and reconnecting GitHub on 2026-08-10 did not turn them back on. Signs: `fly releases -a questlog-dev` shows nothing new after a merge, and the dev smoke test fails. In Fly's dashboard, check that deploying on push is on for `develop`, then merge something small: Fly reacts only to new pushes. `/health` shows whether it arrived (§3.2).
+
+### 3.2 Check which commit is running (T-228)
+
+- [ ] Nothing to set in Fly's dashboard. After the next automatic deploy, run `curl https://questlog-dev.fly.dev/health`: `commit` should be the merged commit's full sha. `"unknown"` means Fly's builder didn't include `.git` in the build, and Fly passes no commit of its own; the alternative is deploying from a GitHub Actions workflow with `fly deploy --build-arg GIT_COMMIT=<sha>`. A manual `fly deploy` reports the checked-out commit even with uncommitted changes, and `"unknown"` from a git worktree unless you pass that build argument.
+
 ## 4. DNS (only if a custom domain is wanted)
 
 - [ ] Not required — Fly.io's `*.fly.dev` subdomains work out of the box for both apps. Skip unless Alex specifically wants `questlog.example.com`-style custom domains, in which case: add a CNAME/A record per Fly's custom-domain docs, then update `CORS_ORIGIN` in prod's secrets and `deploy/env.prod.example`'s placeholder to match.
@@ -65,3 +71,13 @@ Resolved decisions this checklist assumes (see `Docs/DEPLOY_READINESS.md` §2 fo
 ## 5. Local `apps/mcp-stdio` client — unaffected by any of the above
 
 - [ ] Nothing to do here. Per `Docs/DEPLOY_READINESS.md` §0/§2.2, `apps/mcp-stdio` stays stdio-only, spawned locally by Claude Desktop, pointed at whichever `DATABASE_URL`/API keys Alex puts in its own config (`apps/mcp-stdio/README.md`) — unaffected by the Fly/Neon setup above unless Alex chooses to point his local MCP client at the hosted dev or prod database instead of his local docker-compose Postgres, which is an existing, already-documented config choice, not a new one this ticket introduces.
+
+## Cloud environment for the night shift (Alex only)
+
+The environment's **Setup script** field holds:
+
+```
+cd "$(git rev-parse --show-toplevel 2>/dev/null || echo /home/user/QuestLog)" && bash scripts/cloud-setup.sh --setup || true
+```
+
+Also allow `cdn.playwright.dev`. To test caching (paused since `G-035`), start two sessions a few minutes apart: both must print `cloud-setup: ran at setup at` with the same time. Anything else, leave the trigger off and copy both lines into `Docs/implementation-notes.d/T-192.md`. `FAILED` in the hook output means an install failed; a cached environment keeps it until the setup field is edited.

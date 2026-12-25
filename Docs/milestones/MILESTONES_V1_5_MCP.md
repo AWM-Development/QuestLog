@@ -13,7 +13,7 @@ Two independent, unrelated pieces of scope both landed here at once:
 
 These two milestones are otherwise unconnected — they're bundled into one version number only because both needed a home and Alex chose not to spread them across two version bumps. Whichever gate resolves first (per `GATE_SPEC.md`'s oldest-first `/ungate` ordering, `G-022` before `G-023`) gets its task list written into this file first; the other's section stays a placeholder until its own gate resolves.
 
-**Open gates:** none for this milestone doc — both `G-022` and `G-023` are resolved. (`G-041`, filed during `G-023`'s resolution, is a separate speculative future-scope stub for generalized freeform-text detection — not tied to a milestone task here, see the gate-stub itself.)
+**Open gates:** none for this milestone doc — both `G-022` and `G-023` are resolved. (`G-041`, filed during `G-023`'s resolution, covers generalized freeform-text detection. It is resolved separately and ticketed under v1.9's M-DETECT, not tied to a milestone task here.)
 
 **Resolved gates going into this milestone:**
 - `G-022` (`Docs/tickets/gated/resolved/G-022-mcp-app-polish-milestone.md`) — resolved 2026-08-06 via `/ungate`, together with Alex. Scoped M-POLISH to three concrete pieces: tool-description naming/format consistency (beyond v1.4's interaction-philosophy axes), an `ONBOARDING_INSTRUCTIONS` drift test tying it to `server.ts`'s registered tool list, and `apps/mcp-stdio` startup diagnostics (no known concrete UX complaints from Alex — the rough edge was found by inspecting `apps/mcp-stdio/src/main.ts` itself: no error handling or logging around DB/storage connect). See the resolved gate-stub for full rationale.
@@ -42,7 +42,7 @@ These two milestones are otherwise unconnected — they're bundled into one vers
   Refactor `main.ts` into an exported, testable `main()` that wraps storage init + `server.connect` in try/catch: a diagnosable stderr message + non-zero exit on failure, a one-line stderr "ready" message on success.
   Exit: unit tests cover both paths; manual proof (broken DB connection string → diagnosable stderr, not a raw stack trace) pasted in the ticket report.
 
-- [ ] **M-POLISH.4 — `get_chunk_history` MCP tool** (T-152)
+- [x] **M-POLISH.4 — `get_chunk_history` MCP tool** (T-152)
   New `chunk_corrections` table persisting each `confirm_correct_lore` event (superseded chunk ids, replacement text, new chunk ids, timestamp), plus a dedicated audit/on-demand read tool exposing it — resolves `G-025` (superseded-lore history was fully mechanized by M-CANON but never surfaced back to the user).
   Exit: migration applies cleanly; a correction's `chunk_corrections` row round-trips through `chunkHistoryService.listForChunk`; `get_chunk_history` returns the correction event for a superseded chunk and `[]` for one never superseded.
 

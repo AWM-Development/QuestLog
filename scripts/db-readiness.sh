@@ -1,11 +1,12 @@
 #!/bin/bash
-# Shared "is this database actually ready" check, used by both branches of
-# .claude/hooks/session-start.sh's verification gate (and the remote
-# branch's T-125 fast-path pre-check) so "ready" is defined in exactly one
-# place instead of two independently-drifting copies. Why this file exists
-# separately from session-start.sh itself: Docs/IMPLEMENTATION_NOTES.md § T-130
-# — it also makes the check independently sourceable for live verification
-# without paying the full hook's pnpm-install/docker-compose/migrate cost.
+# Shared "is this database actually ready" check, used by both
+# .claude/hooks/session-db-local.sh's and session-db-remote.sh's
+# verification gates (and the remote script's T-125 fast-path pre-check)
+# so "ready" is defined in exactly one place instead of two
+# independently-drifting copies. Why this file exists separately from those
+# hook scripts: Docs/IMPLEMENTATION_NOTES.md § T-130 — it also makes the
+# check independently sourceable for live verification without paying the
+# full hook's pnpm-install/docker-compose/migrate cost.
 #
 # Requires scripts/test-db-names.sh already sourced (TEST_DB_NAME_DEV,
 # TEST_DB_NAME_OBSERVABILITY) and $CLAUDE_PROJECT_DIR set.
@@ -19,7 +20,8 @@ QUESTLOG_DB_REQUIRED_EXTENSIONS=$(grep 'REQUIRED_EXTENSIONS' "$CLAUDE_PROJECT_DI
 # Returns (via stdout) the first unmet-readiness reason for a database, or
 # nothing if it's fully ready — existence, required extensions (skipped for
 # the observability db, which has its own independent schema with no
-# vector/pg_trgm columns — G-003), and at least one applied migration.
+# vector/pg_trgm columns — G-003), and exactly as many applied migrations as
+# its journal (test_db_journal_path) lists.
 #
 # $1 = the name of a function that runs a scalar `-tAc` query against a
 # given database and prints the result (or "none"/empty on error). The two
@@ -38,7 +40,7 @@ db_readiness_issue() {
 	# works to look it up. $TEST_DB_NAME_DEV itself is guaranteed to exist by
 	# the time either caller runs this, for two different reasons per branch:
 	# locally, docker-compose.yml's POSTGRES_DB creates it at container start,
-	# before session-start.sh ever runs; remotely, it's TEST_DB_NAMES's own
+	# before session-db-local.sh ever runs; remotely, it's TEST_DB_NAMES's own
 	# first entry (test-db-names.sh) and the remote branch's loops check
 	# databases in that array's order, so it's already created/migrated
 	# before any later database's readiness is ever checked.
@@ -47,7 +49,7 @@ db_readiness_issue() {
 		echo "database ${dbname} does not exist"
 		return
 	fi
-	if [ "$dbname" != "$TEST_DB_NAME_OBSERVABILITY" ]; then
+	if ! is_observability_db "$dbname"; then
 		local ext ext_ok
 		for ext in $QUESTLOG_DB_REQUIRED_EXTENSIONS; do
 			ext_ok=$("$run_query" "$dbname" "SELECT 1 FROM pg_extension WHERE extname='${ext}'")
@@ -57,14 +59,21 @@ db_readiness_issue() {
 			fi
 		done
 	fi
-	local migration_count
-	migration_count=$("$run_query" "$dbname" "SELECT count(*) FROM drizzle.__drizzle_migrations")
-	if ! [[ "$migration_count" =~ ^[0-9]+$ ]]; then
-		migration_count=0
-	fi
-	if [ "$migration_count" -lt 1 ]; then
-		echo "database ${dbname} has no applied migrations (drizzle.__drizzle_migrations empty or missing)"
+	local journal expected applied
+	journal="$CLAUDE_PROJECT_DIR/$(test_db_journal_path "$dbname")"
+	expected=$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).entries.length))' "$journal" 2>/dev/null) || expected=""
+	if ! [[ "$expected" =~ ^[1-9][0-9]*$ ]]; then
+		echo "database ${dbname}: cannot read migration journal ${journal}"
 		return
+	fi
+	applied=$("$run_query" "$dbname" "SELECT count(*) FROM drizzle.__drizzle_migrations")
+	if ! [[ "$applied" =~ ^[0-9]+$ ]]; then
+		applied=0
+	fi
+	if [ "$applied" -lt "$expected" ]; then
+		echo "database ${dbname} has ${applied} of ${expected} migrations applied"
+	elif [ "$applied" -gt "$expected" ]; then
+		echo "database ${dbname} has ${applied} migrations applied, more than the ${expected} in ${journal} (migrated from another branch?)"
 	fi
 }
 
@@ -88,8 +97,13 @@ ensure_database_provisioned() {
 	if [ "$db_exists" != "1" ]; then
 		"$create_fn" "$dbname"
 	fi
-	# Subshell so this never touches the calling session-start.sh process's
-	# own OBSERVABILITY_DATABASE_URL. Deliberately pre-SETS it (rather than
+	# A database ahead of this checkout is left exactly as it is; the caller's
+	# verification gate reports it.
+	case "$(db_readiness_issue "$run_query" "$dbname")" in
+	*"migrations applied, more than"*) return ;;
+	esac
+	# Subshell so this never touches the calling hook script's own
+	# OBSERVABILITY_DATABASE_URL. Deliberately pre-SETS it (rather than
 	# unsetting it, as T-156's own ticket text originally proposed) to the
 	# same value as DATABASE_URL — unset doesn't work here, since dotenv
 	# fills in an absent key from .env, but never overwrites an already-set

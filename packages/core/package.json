@@ -11,6 +11,7 @@
 	},
 	"scripts": {
 		"test": "vitest run",
+		"budget-check": "tsx src/usage-capture/budget-guard.ts",
 		"test:e2e": "vitest run --config vitest.e2e.config.ts",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check ."
@@ -28,7 +29,9 @@
 		"@biomejs/biome": "^1.9.4",
 		"@types/node": "^22.13.10",
 		"@types/pdf-parse": "^1.1.5",
+		"tsx": "^4.19.3",
 		"typescript": "^5.8.2",
-		"vitest": "^3.0.9"
+		"vitest": "^3.0.9",
+		"zod": "^3.24.2"
 	}
 }

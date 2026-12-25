@@ -3,7 +3,8 @@ name: Ticket Status Ledger
 # Push-based replacement for EXECUTOR_ROUTINE.md Step 1's per-run full PR/
 # branch history scan (T-116, M-EFFICIENCY.6). Fires once, at merge time,
 # and records { ticketId, prNumber, branch, mergedAt } into
-# Docs/tickets/.merge-ledger.json so most nightly runs can resolve an
+# .merge-ledger.json on the data-only `ticket-ledger` branch (T-213, so
+# nothing is ever committed to develop) so most nightly runs can resolve an
 # already-merged candidate from one small file instead of re-deriving it
 # from GitHub's full PR history every night. See Docs/IMPLEMENTATION_NOTES.md
 # § T-116 for the ledger format and the empirical contents:write outcome.
@@ -35,7 +36,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  LEDGER_PATH: Docs/tickets/.merge-ledger.json
+  LEDGER_BRANCH: ticket-ledger
+  LEDGER_DIR: .ledger-branch
+  LEDGER_PATH: .ledger-branch/.merge-ledger.json
+  # Where the ledger lived before T-213; only used to seed a missing branch.
+  SEED_PATH: Docs/tickets/.merge-ledger.json
 
 jobs:
   update-ledger:
@@ -128,6 +133,41 @@ jobs:
             echo "dry_run=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # ── Check out the ledger branch into its own directory ───────────────
+      # A missing branch is seeded from develop's old ledger file, locally —
+      # only the commit step below ever pushes, so dry runs create nothing.
+      # Only ls-remote's exit code 2 means "no such branch"; any other
+      # failure must not be read as one.
+      - name: Check out ledger branch
+        if: steps.ticket.outputs.found == 'true'
+        id: ledger
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          status=0
+          git ls-remote --exit-code --heads origin "$LEDGER_BRANCH" > /dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
+            git fetch origin "$LEDGER_BRANCH"
+            git worktree add -B "$LEDGER_BRANCH" "$LEDGER_DIR" FETCH_HEAD
+            echo "created=false" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -eq 2 ]; then
+            git worktree add --detach "$LEDGER_DIR"
+            git -C "$LEDGER_DIR" switch --orphan "$LEDGER_BRANCH"
+            if [ -f "$SEED_PATH" ]; then
+              cp "$SEED_PATH" "$LEDGER_PATH"
+            else
+              echo "[]" > "$LEDGER_PATH"
+            fi
+            git -C "$LEDGER_DIR" add .merge-ledger.json
+            git -C "$LEDGER_DIR" commit -m "chore: create ticket ledger branch"
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "❌ Could not query origin for $LEDGER_BRANCH (ls-remote exit $status)."
+            exit 1
+          fi
+
       # ── Idempotent upsert (computed, not yet written) ────────────────────
       # Filters out any existing entry for this ticket id, then appends the
       # fresh one — running this twice for the same PR produces the exact
@@ -174,27 +214,30 @@ jobs:
           # of the shell string. Routed through env for the same reason.
           ENTRY: ${{ steps.compute.outputs.entry }}
         run: |
-          echo "🧪 dry_run — would upsert into $LEDGER_PATH:"
+          echo "🧪 dry_run — would upsert into .merge-ledger.json on $LEDGER_BRANCH:"
           echo "$ENTRY" | jq .
           echo "Ledger would change: ${{ steps.compute.outputs.changed }}"
 
-      - name: Commit ledger update to develop
-        if: steps.ticket.outputs.found == 'true' && steps.mode.outputs.dry_run != 'true' && steps.compute.outputs.changed == 'true'
+      - name: Commit ledger update
+        if: steps.ticket.outputs.found == 'true' && steps.mode.outputs.dry_run != 'true' && (steps.compute.outputs.changed == 'true' || steps.ledger.outputs.created == 'true')
+        env:
+          TICKET_ID: ${{ steps.ticket.outputs.ticket_id }}
+          CHANGED: ${{ steps.compute.outputs.changed }}
         run: |
           set -euo pipefail
-          cp /tmp/ledger-updated.json "$LEDGER_PATH"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "$LEDGER_PATH"
-          git commit -m "chore: record ${{ steps.ticket.outputs.ticket_id }} merge in ledger [skip ci]"
+          if [ "$CHANGED" = "true" ]; then
+            cp /tmp/ledger-updated.json "$LEDGER_PATH"
+            git -C "$LEDGER_DIR" add .merge-ledger.json
+            git -C "$LEDGER_DIR" commit -m "chore: record $TICKET_ID merge in ledger"
+          fi
 
           for attempt in 1 2 3; do
-            if git push origin HEAD:develop; then
+            if git -C "$LEDGER_DIR" push origin "HEAD:refs/heads/$LEDGER_BRANCH"; then
               echo "✅ Pushed ledger update (attempt $attempt)."
               exit 0
             fi
             echo "⚠️ Push rejected (attempt $attempt) — pulling and retrying."
-            git pull --rebase origin develop
+            git -C "$LEDGER_DIR" pull --rebase origin "$LEDGER_BRANCH"
           done
           echo "❌ Failed to push ledger update after 3 attempts."
           exit 1

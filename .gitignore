@@ -38,6 +38,13 @@ coverage/
 # interactive confirmation by the harness, which stalls unattended runs (T-062).
 tmp/.active-ticket
 
+# Night-shift state (packages/core/src/usage-capture/shift-limits.ts).
+tmp/shift*
+tmp/handoff/
+
 # Per-ticket executor worktrees (T-069) — see Docs/IMPLEMENTATION_NOTES.md § T-069.
 tmp/worktrees/
 
+
+# Playwright screenshots (`pnpm --filter @questlog/web test:ui`); its other output is under coverage/.
+apps/web/screenshots/

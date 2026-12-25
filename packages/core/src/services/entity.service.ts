@@ -1,9 +1,17 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { ENTITY_TYPES, type EntityType } from "@questlog/shared";
+import {
+	ENTITY_TYPES,
+	EncounterCreatureExtraction,
+	type EntityType,
+} from "@questlog/shared";
 import { and, eq, sql } from "drizzle-orm";
 import type { Database, Transaction } from "../db/index.js";
 import { entities } from "../db/schema/index.js";
-import { NotFoundError } from "../lib/errors.js";
+import {
+	AmbiguousEntityError,
+	NotFoundError,
+	ValidationError,
+} from "../lib/errors.js";
 import { first } from "../lib/utils.js";
 import { CONTEXT_CONFIG, contextService } from "./context.service.js";
 import type { ContextCitation } from "./context.service.js";
@@ -109,6 +117,36 @@ function toCandidateEntityType(raw: string): EntityCandidateEntityType {
 		? (raw as EntityType)
 		: "unclassified";
 }
+
+/** One creature group pulled from a DM's freeform encounter description. */
+export type ExtractedEncounterCreature =
+	EncounterCreatureExtraction["creatures"][number];
+
+const ENCOUNTER_EXTRACTION_SCHEMA_NAME = "extract_encounter_creatures";
+
+const ENCOUNTER_EXTRACTION_PROMPT_PREAMBLE =
+	'List every distinct creature or monster group in the encounter description below, as a creatureName (singular, e.g. "goblin", not "goblins") and the number of that creature present (count, 1 when the text gives no number). Report only creatures that take part in the encounter, not scenery, locations, or named non-combatants.';
+
+/** Marker separating the fixed preamble from the DM's raw description — same role as `CANDIDATE_EXTRACTION_TEXT_MARKER`. */
+export const ENCOUNTER_EXTRACTION_TEXT_MARKER = "\n\nEncounter description:\n";
+
+const ENCOUNTER_EXTRACTION_SCHEMA: Anthropic.Tool.InputSchema = {
+	type: "object",
+	properties: {
+		creatures: {
+			type: "array",
+			items: {
+				type: "object",
+				properties: {
+					creatureName: { type: "string" },
+					count: { type: "integer" },
+				},
+				required: ["creatureName", "count"],
+			},
+		},
+	},
+	required: ["creatures"],
+};
 
 interface EntityCandidate {
 	id: string;
@@ -284,6 +322,69 @@ function buildSeededDraft(
 // inferred types collapse to `any`.
 type EntityRow = typeof entities.$inferSelect;
 
+/**
+ * Append `note` to `existing`, separated by a blank line — or return `note`
+ * alone if `existing` is empty/whitespace-only. Shared join logic behind
+ * `appendToDescription`, `appendToDmNotes`, and `borrow_entity`'s dmNotes
+ * provenance line (T-170) — distinct from `createSeeded`'s own `---`-divided
+ * append, which labels a multi-paragraph lore draft rather than a short note.
+ */
+export function appendWithSeparator(
+	existing: string | null | undefined,
+	note: string,
+): string {
+	return existing?.trim() ? `${existing.trim()}\n\n${note}` : note;
+}
+
+/**
+ * Every row tied at the top score, among rows scoring at or above
+ * `FUZZY_THRESHOLD` — the scoring loop `getByName` and `findByNameAndType`
+ * share (each with its own scoring). Empty when nothing clears the threshold.
+ */
+function topScoringRows<T>(rows: T[], score: (row: T) => number): T[] {
+	let bestScore = -1;
+	let tied: T[] = [];
+	for (const row of rows) {
+		const rowScore = score(row);
+		if (rowScore < FUZZY_THRESHOLD) continue;
+		if (rowScore > bestScore) {
+			bestScore = rowScore;
+			tied = [row];
+		} else if (rowScore === bestScore) {
+			tied.push(row);
+		}
+	}
+	return tied;
+}
+
+function normalizeName(name: string): string {
+	return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** The normalized name plus the singulars it could be a simple plural of. */
+function singularForms(name: string): string[] {
+	const normalized = normalizeName(name);
+	const forms = [normalized];
+	if (normalized.endsWith("ies")) forms.push(`${normalized.slice(0, -3)}y`);
+	if (normalized.endsWith("ves")) {
+		const stem = normalized.slice(0, -3);
+		forms.push(`${stem}f`, `${stem}fe`);
+	}
+	if (/(ch|sh|ss|x|z|o)es$/.test(normalized)) {
+		forms.push(normalized.slice(0, -2));
+	}
+	if (/[^s]s$/.test(normalized)) forms.push(normalized.slice(0, -1));
+	return forms;
+}
+
+/** True when two creature names differ only by case, whitespace or a simple plural. Deliberately not fuzzy: a "hobgoblin" is not a "goblin". */
+export function isSameCreatureName(a: string, b: string): boolean {
+	return (
+		singularForms(a).includes(normalizeName(b)) ||
+		singularForms(b).includes(normalizeName(a))
+	);
+}
+
 export const entityService = {
 	async detectSpans(
 		db: Database,
@@ -441,24 +542,82 @@ export const entityService = {
 			name: string;
 			type: string;
 			description?: string;
+			dmNotes?: string;
 			sourceId?: string;
 			attributes?: Record<string, unknown>;
+			linkedEntityId?: string;
+			parentEntityId?: string;
 		},
 	) {
-		const rows = await db
-			.insert(entities)
-			.values({
-				campaignId: input.campaignId,
-				name: input.name,
-				type: input.type,
-				description: input.description ?? null,
-				sourceId: input.sourceId ?? null,
-				attributes: input.attributes ?? {},
-			})
-			.returning();
-		const row = rows[0];
-		if (!row) throw new Error("Entity creation failed");
-		return row;
+		// Campaign-scoped lookup (.claude/rules/mcp.md); no parent type restriction (G-053).
+		if (input.parentEntityId !== undefined) {
+			await entityService.getById(db, input.campaignId, input.parentEntityId);
+		}
+
+		if (input.linkedEntityId === undefined) {
+			const rows = await db
+				.insert(entities)
+				.values({
+					campaignId: input.campaignId,
+					name: input.name,
+					type: input.type,
+					description: input.description ?? null,
+					// Never lore-seeded or auto-populated, unlike description — a plain
+					// passthrough (T-161, G-032).
+					dmNotes: input.dmNotes ?? null,
+					sourceId: input.sourceId ?? null,
+					attributes: input.attributes ?? {},
+					parentEntityId: input.parentEntityId ?? null,
+				})
+				.returning();
+			const row = rows[0];
+			if (!row) throw new Error("Entity creation failed");
+			return row;
+		}
+
+		// Links are symmetric (T-171) — both sides set in one transaction so
+		// no reader ever sees a one-directional pointer.
+		const linkedEntityId = input.linkedEntityId;
+		return db.transaction(async (tx) => {
+			const target = await entityService.getById(
+				tx,
+				input.campaignId,
+				linkedEntityId,
+			);
+
+			const rows = await tx
+				.insert(entities)
+				.values({
+					campaignId: input.campaignId,
+					name: input.name,
+					type: input.type,
+					description: input.description ?? null,
+					dmNotes: input.dmNotes ?? null,
+					sourceId: input.sourceId ?? null,
+					attributes: input.attributes ?? {},
+					linkedEntityId,
+					parentEntityId: input.parentEntityId ?? null,
+				})
+				.returning();
+			const row = rows[0];
+			if (!row) throw new Error("Entity creation failed");
+
+			// Target may already have a partner — clear its stale back-pointer
+			// before re-pointing it here.
+			if (target.linkedEntityId) {
+				await tx
+					.update(entities)
+					.set({ linkedEntityId: null })
+					.where(eq(entities.id, target.linkedEntityId));
+			}
+
+			await tx
+				.update(entities)
+				.set({ linkedEntityId: row.id })
+				.where(eq(entities.id, linkedEntityId));
+
+			return row;
+		});
 	},
 
 	/**
@@ -477,6 +636,9 @@ export const entityService = {
 			name: string;
 			type: string;
 			description?: string;
+			dmNotes?: string;
+			linkedEntityId?: string;
+			parentEntityId?: string;
 			fetchFn?: FetchFn;
 		},
 	): Promise<{
@@ -485,6 +647,11 @@ export const entityService = {
 		confidence: number;
 		seeded: boolean;
 	}> {
+		// Fail fast before the (paid) embedding search below.
+		if (input.parentEntityId !== undefined) {
+			await entityService.getById(db, input.campaignId, input.parentEntityId);
+		}
+
 		const results = await contextService.searchChunks(db, {
 			campaignId: input.campaignId,
 			// `type` is a hint appended to the query text, not a hard filter —
@@ -529,7 +696,10 @@ export const entityService = {
 			name: input.name,
 			type: input.type,
 			description,
+			dmNotes: input.dmNotes,
 			attributes,
+			linkedEntityId: input.linkedEntityId,
+			parentEntityId: input.parentEntityId,
 		});
 
 		return { entity, citations, confidence, seeded };
@@ -543,6 +713,8 @@ export const entityService = {
 			name?: string;
 			type?: string;
 			description?: string;
+			dmNotes?: string;
+			linkedEntityId?: string | null;
 		},
 	) {
 		const { id, campaignId, ...fields } = input;
@@ -551,6 +723,9 @@ export const entityService = {
 		if ("name" in fields) updateData.name = fields.name;
 		if ("type" in fields) updateData.type = fields.type;
 		if ("description" in fields) updateData.description = fields.description;
+		if ("dmNotes" in fields) updateData.dmNotes = fields.dmNotes;
+		if ("linkedEntityId" in fields)
+			updateData.linkedEntityId = fields.linkedEntityId;
 
 		if (Object.keys(updateData).length === 0) {
 			const rows = await db
@@ -562,16 +737,74 @@ export const entityService = {
 			return row;
 		}
 
-		const rows = await db
-			.update(entities)
-			.set(updateData)
-			.where(and(eq(entities.id, id), eq(entities.campaignId, campaignId)))
-			.returning();
+		if (!("linkedEntityId" in fields)) {
+			const rows = await db
+				.update(entities)
+				.set(updateData)
+				.where(and(eq(entities.id, id), eq(entities.campaignId, campaignId)))
+				.returning();
 
-		if (rows.length === 0) {
-			throw new NotFoundError("Entity", id);
+			if (rows.length === 0) {
+				throw new NotFoundError("Entity", id);
+			}
+			return first(rows);
 		}
-		return first(rows);
+
+		// Symmetric link (T-171) — look up the current value first so both
+		// sides stay in sync, including on clear (null).
+		const newLinkedEntityId = fields.linkedEntityId as string | null;
+		return db.transaction(async (tx) => {
+			const currentRows = await tx
+				.select()
+				.from(entities)
+				.where(and(eq(entities.id, id), eq(entities.campaignId, campaignId)));
+			const current = currentRows[0];
+			if (!current) throw new NotFoundError("Entity", id);
+
+			// Clear the old target's back-pointer on any transition away from
+			// it, not just on null.
+			if (
+				current.linkedEntityId &&
+				current.linkedEntityId !== newLinkedEntityId
+			) {
+				await tx
+					.update(entities)
+					.set({ linkedEntityId: null })
+					.where(eq(entities.id, current.linkedEntityId));
+			}
+
+			// New target may already have its own partner — clear that stale
+			// back-pointer too, unless it already points back at us.
+			if (newLinkedEntityId !== null) {
+				const target = await entityService.getById(
+					tx,
+					campaignId,
+					newLinkedEntityId,
+				);
+				if (target.linkedEntityId && target.linkedEntityId !== id) {
+					await tx
+						.update(entities)
+						.set({ linkedEntityId: null })
+						.where(eq(entities.id, target.linkedEntityId));
+				}
+			}
+
+			const rows = await tx
+				.update(entities)
+				.set(updateData)
+				.where(and(eq(entities.id, id), eq(entities.campaignId, campaignId)))
+				.returning();
+			const row = first(rows);
+
+			if (newLinkedEntityId !== null) {
+				await tx
+					.update(entities)
+					.set({ linkedEntityId: row.id })
+					.where(eq(entities.id, newLinkedEntityId));
+			}
+
+			return row;
+		});
 	},
 
 	async list(
@@ -579,6 +812,7 @@ export const entityService = {
 		campaignId: string,
 		type?: string,
 		includeArchived = false,
+		opts?: { parentEntityId?: string },
 	) {
 		return db
 			.select()
@@ -588,11 +822,18 @@ export const entityService = {
 					eq(entities.campaignId, campaignId),
 					type ? eq(entities.type, type) : undefined,
 					includeArchived ? undefined : eq(entities.status, "active"),
+					opts?.parentEntityId !== undefined
+						? eq(entities.parentEntityId, opts.parentEntityId)
+						: undefined,
 				),
 			);
 	},
 
-	async getById(db: Database, campaignId: string, entityId: string) {
+	async getById(
+		db: Database | Transaction,
+		campaignId: string,
+		entityId: string,
+	) {
 		const rows = await db
 			.select()
 			.from(entities)
@@ -609,23 +850,95 @@ export const entityService = {
 		campaignId: string,
 		name: string,
 		includeArchived = false,
+		parentEntityId?: string,
 	) {
 		const candidateRows = await db
 			.select()
 			.from(entities)
-			.where(wordSimilarityCandidateFilter(campaignId, name, !includeArchived));
+			.where(
+				and(
+					wordSimilarityCandidateFilter(campaignId, name, !includeArchived),
+					parentEntityId !== undefined
+						? eq(entities.parentEntityId, parentEntityId)
+						: undefined,
+				),
+			);
 
-		let best: { row: (typeof candidateRows)[number]; score: number } | null =
-			null;
-		for (const row of candidateRows) {
-			const score = trigramSimilarity(name, row.name);
-			if (score >= FUZZY_THRESHOLD && (!best || score > best.score)) {
-				best = { row, score };
-			}
+		// Every top-score tie, because a cross-parent tie must surface (G-053).
+		const tied = topScoringRows(candidateRows, (row) =>
+			trigramSimilarity(name, row.name),
+		);
+		const [match] = tied;
+		if (!match) throw new NotFoundError("Entity", name);
+
+		// Scoped lookups already target one parent; ties there stay first-wins.
+		if (
+			parentEntityId === undefined &&
+			new Set(tied.map((row) => row.parentEntityId)).size > 1
+		) {
+			throw new AmbiguousEntityError(
+				tied.map((row) => ({
+					id: row.id,
+					name: row.name,
+					type: row.type,
+					parentEntityId: row.parentEntityId,
+				})),
+			);
 		}
-		if (!best) throw new NotFoundError("Entity", name);
 
-		return best.row;
+		return match;
+	},
+
+	/** Active entity of one type whose name is `name` up to case, whitespace or a simple plural (see `isSameCreatureName`), or null — "no match" is an expected outcome for a caller deciding whether to create. Never throws on ties. */
+	async findByNameAndType(
+		db: Database,
+		campaignId: string,
+		name: string,
+		type: EntityType,
+	) {
+		const candidateRows = await db
+			.select()
+			.from(entities)
+			.where(
+				and(
+					eq(entities.campaignId, campaignId),
+					eq(entities.type, type),
+					eq(entities.status, "active"),
+				),
+			);
+		// An exact name outranks a plural form of it.
+		const [match] = topScoringRows(candidateRows, (row) => {
+			if (normalizeName(row.name) === normalizeName(name)) return 1;
+			return isSameCreatureName(row.name, name) ? 0.5 : 0;
+		});
+		return match ?? null;
+	},
+
+	/** Structured-extraction of creature groups from a DM's freeform encounter description. Never touches the DB. */
+	async extractEncounterCreatures(
+		description: string,
+		llmService: Pick<LlmService, "callClaudeStructured"> = defaultLlmService,
+	): Promise<ExtractedEncounterCreature[]> {
+		if (!description.trim()) return [];
+
+		const { data } = await llmService.callClaudeStructured<unknown>({
+			prompt: `${ENCOUNTER_EXTRACTION_PROMPT_PREAMBLE}${ENCOUNTER_EXTRACTION_TEXT_MARKER}${description}`,
+			schemaName: ENCOUNTER_EXTRACTION_SCHEMA_NAME,
+			schema: ENCOUNTER_EXTRACTION_SCHEMA,
+			schemaDescription:
+				"Structured list of creature groups (name + count) extracted from an encounter description.",
+		});
+
+		const parsed = EncounterCreatureExtraction.safeParse(data);
+		if (!parsed.success) {
+			const reasons = parsed.error.issues.map(
+				(issue) => `${issue.path.join(".")}: ${issue.message}`,
+			);
+			throw new ValidationError(
+				`Could not read the creatures from that description (${reasons.join("; ")}). Rephrase it with a whole-number count for each creature.`,
+			);
+		}
+		return parsed.data.creatures;
 	},
 
 	async archive(
@@ -685,13 +998,39 @@ export const entityService = {
 		const row = rows[0];
 		if (!row) throw new NotFoundError("Entity", entityId);
 
-		const updated = row.description?.trim()
-			? `${row.description.trim()}\n\n${note}`
-			: note;
+		const updated = appendWithSeparator(row.description, note);
 
 		const updatedRows = await db
 			.update(entities)
 			.set({ description: updated })
+			.where(eq(entities.id, entityId))
+			.returning();
+		return first(updatedRows);
+	},
+
+	/**
+	 * Append a deterministic note to an entity's DM-only `dmNotes` field
+	 * (append, never overwrite) — exact structural mirror of
+	 * `appendToDescription`, but reading/writing `dmNotes` instead of
+	 * `description` (T-161, G-032).
+	 */
+	async appendToDmNotes(
+		db: Database | Transaction,
+		entityId: string,
+		note: string,
+	) {
+		const rows = await db
+			.select({ dmNotes: entities.dmNotes })
+			.from(entities)
+			.where(eq(entities.id, entityId));
+		const row = rows[0];
+		if (!row) throw new NotFoundError("Entity", entityId);
+
+		const updated = appendWithSeparator(row.dmNotes, note);
+
+		const updatedRows = await db
+			.update(entities)
+			.set({ dmNotes: updated })
 			.where(eq(entities.id, entityId))
 			.returning();
 		return first(updatedRows);

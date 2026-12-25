@@ -72,4 +72,4 @@ valid, common answer.>
 
 - If blocked, use `Docs/tickets/BLOCKED_TEMPLATE.md` instead — that's the full report for a blocked ticket, there's no separate morning report on top of it.
 - "Test evidence" means pasted output. A report that says "tests pass" without showing the run is not acceptable — this is the same discipline as `AGENTS.md`'s "never claim done without showing output."
-- Definition of done (per `TICKET_SPEC.md`) includes updating `Docs/milestones/MILESTONES_V1_MCP.md`'s checkbox, `IMPLEMENTATION_NOTES.md` if applicable, and a `CHANGELOG.md` entry under `[Unreleased]` — confirm all three happened before writing "shipped."
+- Definition of done (per `TICKET_SPEC.md`) includes the milestone checkbox, `Docs/implementation-notes.d/T-###.md` if applicable, and `Docs/changelog.d/T-###.md` — confirm each happened before writing "shipped." In an orchestrated shift the checkbox is the orchestrator's (`AGENTS.md` § "Wrap-up files").

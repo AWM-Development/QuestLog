@@ -11,6 +11,7 @@
 	},
 	"scripts": {
 		"test": "vitest run",
+		"contract:update": "UPDATE_MCP_CONTRACT=1 vitest run --config vitest.contract.config.ts",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check ."
 	},
@@ -25,6 +26,7 @@
 		"@types/node": "^22.13.10",
 		"postgres": "^3.4.8",
 		"typescript": "^5.8.2",
-		"vitest": "^3.0.9"
+		"vitest": "^3.0.9",
+		"zod": "^3.24.2"
 	}
 }

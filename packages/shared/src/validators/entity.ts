@@ -13,6 +13,10 @@ export const EntityCreateInput = z.object({
 	name: z.string().min(1).max(200),
 	type: z.enum(ENTITY_TYPES),
 	description: z.string().max(2000).optional(),
+	dmNotes: z.string().max(2000).optional(),
+	// Links this entity to an existing one (in the same campaign) at creation
+	// time, symmetrically — see entity.service.ts (T-171, G-036).
+	linkedEntityId: z.string().uuid().optional(),
 });
 export type EntityCreateInput = z.infer<typeof EntityCreateInput>;
 
@@ -26,6 +30,9 @@ export type ListEntitiesInput = z.infer<typeof ListEntitiesInput>;
 export const AppendEntityNoteInput = z.object({
 	entityId: z.string().uuid(),
 	note: z.string().min(1).max(2000),
+	// Omitted or "party" preserves today's exact behavior (appends to
+	// description); "dm" appends to dmNotes instead (T-161, G-032).
+	visibility: z.enum(["party", "dm"]).optional(),
 });
 export type AppendEntityNoteInput = z.infer<typeof AppendEntityNoteInput>;
 
@@ -36,13 +43,23 @@ export const EntityUpdateInput = z
 		name: z.string().min(1).max(200).optional(),
 		type: z.enum(ENTITY_TYPES).optional(),
 		description: z.string().max(2000).optional(),
+		dmNotes: z.string().max(2000).optional(),
+		// null explicitly clears the link, undefined/omitted leaves it unchanged
+		// (T-171, G-036) — same optional-vs-explicit-null convention as the rest
+		// of this input.
+		linkedEntityId: z.string().uuid().nullable().optional(),
 	})
 	.refine(
 		(input) =>
 			input.name !== undefined ||
 			input.type !== undefined ||
-			input.description !== undefined,
-		{ message: "At least one of name, type, or description must be provided" },
+			input.description !== undefined ||
+			input.dmNotes !== undefined ||
+			input.linkedEntityId !== undefined,
+		{
+			message:
+				"At least one of name, type, description, dmNotes, or linkedEntityId must be provided",
+		},
 	);
 export type EntityUpdateInput = z.infer<typeof EntityUpdateInput>;
 

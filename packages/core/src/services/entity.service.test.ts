@@ -16,7 +16,11 @@ import {
 	deleteCampaignTree,
 	similarityVector,
 } from "../db/test-helpers.js";
-import { NotFoundError } from "../lib/errors.js";
+import {
+	AmbiguousEntityError,
+	NotFoundError,
+	ValidationError,
+} from "../lib/errors.js";
 import { campaignService } from "./campaign.service.js";
 import { entityService, extractExcerpt } from "./entity.service.js";
 import type { LlmService } from "./llm.service.js";
@@ -512,6 +516,85 @@ describe("entityService.create", () => {
 
 		expect(entity.type).toBe("pc");
 	});
+
+	it("stores dmNotes when provided (T-161), separate from description", async () => {
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Vespera Nightveil",
+			type: "npc",
+			description: "A hooded merchant.",
+			dmNotes: "Secretly a Voss agent.",
+		});
+
+		expect(entity.description).toBe("A hooded merchant.");
+		expect(entity.dmNotes).toBe("Secretly a Voss agent.");
+	});
+
+	it("defaults dmNotes to null when omitted", async () => {
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Ismark",
+			type: "npc",
+		});
+
+		expect(entity.dmNotes).toBeNull();
+	});
+});
+
+describe("entityService.update", () => {
+	let campaignId: string;
+
+	beforeEach(async () => {
+		await db.execute(sql`BEGIN`);
+		const campaign = await campaignService.create(db, {
+			name: "Test Campaign",
+			theme: "fantasy",
+		});
+		campaignId = campaign.id;
+	});
+
+	afterEach(async () => {
+		await db.execute(sql`ROLLBACK`);
+	});
+
+	it("updates dmNotes independently of description (T-161)", async () => {
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Vespera Nightveil",
+			type: "npc",
+			description: "A hooded merchant.",
+			dmNotes: "Secretly a Voss agent.",
+		});
+
+		const updated = await entityService.update(db, {
+			id: entity.id,
+			campaignId,
+			dmNotes: "Secretly a Voss agent, now turned double agent.",
+		});
+
+		expect(updated.description).toBe("A hooded merchant.");
+		expect(updated.dmNotes).toBe(
+			"Secretly a Voss agent, now turned double agent.",
+		);
+	});
+
+	it("leaves dmNotes untouched when not in the update payload", async () => {
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Vespera Nightveil",
+			type: "npc",
+			dmNotes: "Secretly a Voss agent.",
+		});
+
+		const updated = await entityService.update(db, {
+			id: entity.id,
+			campaignId,
+			name: "Vespera Nightveil-Voss",
+		});
+
+		expect(updated.name).toBe("Vespera Nightveil-Voss");
+		expect(updated.dmNotes).toBe("Secretly a Voss agent.");
+	});
 });
 
 describe("entityService.createSeeded", () => {
@@ -775,6 +858,318 @@ describe("entityService.appendToDescription", () => {
 	});
 });
 
+describe("entityService.appendToDmNotes", () => {
+	let campaignId: string;
+
+	beforeEach(async () => {
+		await db.execute(sql`BEGIN`);
+		const campaign = await campaignService.create(db, {
+			name: "Test Campaign",
+			theme: "fantasy",
+		});
+		campaignId = campaign.id;
+	});
+
+	afterEach(async () => {
+		await db.execute(sql`ROLLBACK`);
+	});
+
+	it("appends to existing dmNotes with a separator, leaving description untouched", async () => {
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Strahd",
+			type: "npc",
+			description: "The vampire lord of Barovia.",
+			dmNotes: "Secretly seeks a new consort.",
+		});
+
+		const updated = await entityService.appendToDmNotes(
+			db,
+			entity.id,
+			"Will target Ireena first.",
+		);
+
+		expect(updated.dmNotes).toBe(
+			"Secretly seeks a new consort.\n\nWill target Ireena first.",
+		);
+		expect(updated.description).toBe("The vampire lord of Barovia.");
+	});
+
+	it("sets dmNotes when none exists yet", async () => {
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Ismark",
+			type: "npc",
+		});
+
+		const updated = await entityService.appendToDmNotes(
+			db,
+			entity.id,
+			"Plans to betray the party for gold.",
+		);
+
+		expect(updated.dmNotes).toBe("Plans to betray the party for gold.");
+	});
+
+	it("throws NotFoundError for a nonexistent entity", async () => {
+		const unknownId = "00000000-0000-0000-0000-000000000000";
+		await expect(
+			entityService.appendToDmNotes(db, unknownId, "note"),
+		).rejects.toThrow(NotFoundError);
+	});
+
+	it("appends two dm notes across separate calls, concatenated with a blank line (T-161 exit condition)", async () => {
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Strahd",
+			type: "npc",
+		});
+
+		await entityService.appendToDmNotes(db, entity.id, "First note.");
+		const updated = await entityService.appendToDmNotes(
+			db,
+			entity.id,
+			"Second note.",
+		);
+
+		expect(updated.dmNotes).toBe("First note.\n\nSecond note.");
+	});
+});
+
+describe("entityService linkedEntityId (T-171)", () => {
+	// entityService.create/update open their own db.transaction() when
+	// linkedEntityId is present (symmetric write) — doesn't compose with a
+	// raw BEGIN/ROLLBACK wrapper (.claude/rules/backend.md "Test DB
+	// pattern"), same reason createSeeded's describe block above uses this.
+	let campaignId: string;
+
+	beforeEach(async () => {
+		const campaign = await campaignService.create(db, {
+			name: "Test Campaign",
+			theme: "fantasy",
+		});
+		campaignId = campaign.id;
+	});
+
+	afterEach(async () => {
+		await deleteCampaignTree(db, campaignId);
+	});
+
+	it("sets both sides symmetrically when creating a monster linked to an npc", async () => {
+		const npc = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni",
+			type: "npc",
+		});
+		const monster = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni (combat)",
+			type: "monster",
+			linkedEntityId: npc.id,
+		});
+
+		expect(monster.linkedEntityId).toBe(npc.id);
+		const refetchedNpc = await entityService.getById(db, campaignId, npc.id);
+		expect(refetchedNpc.linkedEntityId).toBe(monster.id);
+	});
+
+	it("throws NotFoundError creating with a linkedEntityId from a different campaign", async () => {
+		const otherCampaign = await campaignService.create(db, {
+			name: "Other Campaign",
+			theme: "fantasy",
+		});
+		const outsider = await entityService.create(db, {
+			campaignId: otherCampaign.id,
+			name: "Outsider",
+			type: "npc",
+		});
+
+		await expect(
+			entityService.create(db, {
+				campaignId,
+				name: "Izek Strazni (combat)",
+				type: "monster",
+				linkedEntityId: outsider.id,
+			}),
+		).rejects.toThrow(NotFoundError);
+
+		await deleteCampaignTree(db, otherCampaign.id);
+	});
+
+	it("sets both sides symmetrically via update, on an initially-unlinked pair", async () => {
+		const npc = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni",
+			type: "npc",
+		});
+		const monster = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni (combat)",
+			type: "monster",
+		});
+
+		const updated = await entityService.update(db, {
+			id: monster.id,
+			campaignId,
+			linkedEntityId: npc.id,
+		});
+
+		expect(updated.linkedEntityId).toBe(npc.id);
+		const refetchedNpc = await entityService.getById(db, campaignId, npc.id);
+		expect(refetchedNpc.linkedEntityId).toBe(monster.id);
+	});
+
+	it("clears both sides symmetrically when update sets linkedEntityId to null", async () => {
+		const npc = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni",
+			type: "npc",
+		});
+		const monster = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni (combat)",
+			type: "monster",
+			linkedEntityId: npc.id,
+		});
+
+		const updated = await entityService.update(db, {
+			id: monster.id,
+			campaignId,
+			linkedEntityId: null,
+		});
+
+		expect(updated.linkedEntityId).toBeNull();
+		const refetchedNpc = await entityService.getById(db, campaignId, npc.id);
+		expect(refetchedNpc.linkedEntityId).toBeNull();
+	});
+
+	it("clears the old target's back-pointer when relinking to a different entity", async () => {
+		const npcA = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni",
+			type: "npc",
+		});
+		const monster = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni (combat)",
+			type: "monster",
+			linkedEntityId: npcA.id,
+		});
+		const npcB = await entityService.create(db, {
+			campaignId,
+			name: "Rictavio",
+			type: "npc",
+		});
+
+		const updated = await entityService.update(db, {
+			id: monster.id,
+			campaignId,
+			linkedEntityId: npcB.id,
+		});
+
+		expect(updated.linkedEntityId).toBe(npcB.id);
+		const refetchedA = await entityService.getById(db, campaignId, npcA.id);
+		expect(refetchedA.linkedEntityId).toBeNull();
+		const refetchedB = await entityService.getById(db, campaignId, npcB.id);
+		expect(refetchedB.linkedEntityId).toBe(monster.id);
+	});
+
+	it("clears the old target's back-pointer when create() links to an already-linked entity", async () => {
+		const npcA = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni",
+			type: "npc",
+		});
+		const monsterA = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni (combat)",
+			type: "monster",
+			linkedEntityId: npcA.id,
+		});
+
+		const monsterB = await entityService.create(db, {
+			campaignId,
+			name: "Rictavio's true form",
+			type: "monster",
+			linkedEntityId: npcA.id,
+		});
+
+		expect(monsterB.linkedEntityId).toBe(npcA.id);
+		const refetchedNpcA = await entityService.getById(db, campaignId, npcA.id);
+		expect(refetchedNpcA.linkedEntityId).toBe(monsterB.id);
+		const refetchedMonsterA = await entityService.getById(
+			db,
+			campaignId,
+			monsterA.id,
+		);
+		expect(refetchedMonsterA.linkedEntityId).toBeNull();
+	});
+
+	it("clears the third entity's back-pointer when update() relinks to an already-linked target", async () => {
+		const npcA = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni",
+			type: "npc",
+		});
+		const monsterA = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni (combat)",
+			type: "monster",
+			linkedEntityId: npcA.id,
+		});
+		const monsterUnlinked = await entityService.create(db, {
+			campaignId,
+			name: "Rictavio's true form",
+			type: "monster",
+		});
+
+		// monsterUnlinked relinks to npcA, which is already linked to monsterA
+		// — monsterA's back-pointer must be cleared, not left stale.
+		const updated = await entityService.update(db, {
+			id: monsterUnlinked.id,
+			campaignId,
+			linkedEntityId: npcA.id,
+		});
+
+		expect(updated.linkedEntityId).toBe(npcA.id);
+		const refetchedNpcA = await entityService.getById(db, campaignId, npcA.id);
+		expect(refetchedNpcA.linkedEntityId).toBe(monsterUnlinked.id);
+		const refetchedMonsterA = await entityService.getById(
+			db,
+			campaignId,
+			monsterA.id,
+		);
+		expect(refetchedMonsterA.linkedEntityId).toBeNull();
+	});
+
+	it("throws NotFoundError updating with a linkedEntityId from a different campaign", async () => {
+		const otherCampaign = await campaignService.create(db, {
+			name: "Other Campaign",
+			theme: "fantasy",
+		});
+		const outsider = await entityService.create(db, {
+			campaignId: otherCampaign.id,
+			name: "Outsider",
+			type: "npc",
+		});
+		const monster = await entityService.create(db, {
+			campaignId,
+			name: "Izek Strazni (combat)",
+			type: "monster",
+		});
+
+		await expect(
+			entityService.update(db, {
+				id: monster.id,
+				campaignId,
+				linkedEntityId: outsider.id,
+			}),
+		).rejects.toThrow(NotFoundError);
+
+		await deleteCampaignTree(db, otherCampaign.id);
+	});
+});
+
 describe("extractExcerpt", () => {
 	it("returns the sentence containing the span when surrounded by other sentences", () => {
 		const text =
@@ -795,6 +1190,259 @@ describe("extractExcerpt", () => {
 		const excerpt = extractExcerpt(text, { startIndex, endIndex });
 
 		expect(excerpt).toBe("Mira Duskwood met the party at the gates.");
+	});
+});
+
+describe("entityService parentEntityId (T-183, G-053)", () => {
+	let campaignId: string;
+
+	beforeEach(async () => {
+		await db.execute(sql`BEGIN`);
+		const campaign = await campaignService.create(db, {
+			name: "Test Campaign",
+			theme: "fantasy",
+		});
+		campaignId = campaign.id;
+	});
+
+	afterEach(async () => {
+		await db.execute(sql`ROLLBACK`);
+	});
+
+	it("persists parentEntityId when creating a child with a valid parent", async () => {
+		const dungeon = await entityService.create(db, {
+			campaignId,
+			name: "Ash Keep",
+			type: "location",
+		});
+		const room = await entityService.create(db, {
+			campaignId,
+			name: "Entrance Hall",
+			type: "location",
+			parentEntityId: dungeon.id,
+		});
+
+		expect(room.parentEntityId).toBe(dungeon.id);
+	});
+
+	it("throws NotFoundError creating with a parentEntityId from a different campaign", async () => {
+		const otherCampaign = await campaignService.create(db, {
+			name: "Other Campaign",
+			theme: "fantasy",
+		});
+		const outsideParent = await entityService.create(db, {
+			campaignId: otherCampaign.id,
+			name: "Castle Ravenloft",
+			type: "location",
+		});
+
+		await expect(
+			entityService.create(db, {
+				campaignId,
+				name: "Entrance Hall",
+				type: "location",
+				parentEntityId: outsideParent.id,
+			}),
+		).rejects.toThrow(NotFoundError);
+	});
+
+	it("throws NotFoundError creating with a nonexistent parentEntityId", async () => {
+		await expect(
+			entityService.create(db, {
+				campaignId,
+				name: "Entrance Hall",
+				type: "location",
+				parentEntityId: "00000000-0000-0000-0000-000000000000",
+			}),
+		).rejects.toThrow(NotFoundError);
+	});
+
+	it("createSeeded throws NotFoundError for a nonexistent parentEntityId before searching", async () => {
+		const fetchFn = vi.fn();
+		await expect(
+			entityService.createSeeded(db, {
+				campaignId,
+				name: "Entrance Hall",
+				type: "location",
+				parentEntityId: "00000000-0000-0000-0000-000000000000",
+				fetchFn,
+			}),
+		).rejects.toThrow(NotFoundError);
+		expect(fetchFn).not.toHaveBeenCalled();
+	});
+
+	it("list scoped by parentEntityId returns only that parent's children", async () => {
+		const dungeon = await entityService.create(db, {
+			campaignId,
+			name: "Ash Keep",
+			type: "location",
+		});
+		const otherDungeon = await entityService.create(db, {
+			campaignId,
+			name: "Castle Ravenloft",
+			type: "location",
+		});
+		const room = await entityService.create(db, {
+			campaignId,
+			name: "Entrance Hall",
+			type: "location",
+			parentEntityId: dungeon.id,
+		});
+		await entityService.create(db, {
+			campaignId,
+			name: "Great Hall",
+			type: "location",
+			parentEntityId: otherDungeon.id,
+		});
+
+		const results = await entityService.list(db, campaignId, undefined, false, {
+			parentEntityId: dungeon.id,
+		});
+
+		expect(results).toHaveLength(1);
+		expect(results[0]?.id).toBe(room.id);
+	});
+
+	it("getByName scoped to a parentEntityId returns only that parent's matching child, ignoring a same-named entity under a different parent", async () => {
+		const dungeon = await entityService.create(db, {
+			campaignId,
+			name: "Ash Keep",
+			type: "location",
+		});
+		const otherDungeon = await entityService.create(db, {
+			campaignId,
+			name: "Castle Ravenloft",
+			type: "location",
+		});
+		const room = await entityService.create(db, {
+			campaignId,
+			name: "Entrance Hall",
+			type: "location",
+			parentEntityId: dungeon.id,
+		});
+		await entityService.create(db, {
+			campaignId,
+			name: "Entrance Hall",
+			type: "location",
+			parentEntityId: otherDungeon.id,
+		});
+
+		const found = await entityService.getByName(
+			db,
+			campaignId,
+			"Entrance Hall",
+			false,
+			dungeon.id,
+		);
+
+		expect(found.id).toBe(room.id);
+	});
+
+	it("getByName (unscoped) throws AmbiguousEntityError when two same-named entities under two different parents tie for top fuzzy-match score", async () => {
+		const dungeon = await entityService.create(db, {
+			campaignId,
+			name: "Ash Keep",
+			type: "location",
+		});
+		const otherDungeon = await entityService.create(db, {
+			campaignId,
+			name: "Castle Ravenloft",
+			type: "location",
+		});
+		await entityService.create(db, {
+			campaignId,
+			name: "Entrance Hall",
+			type: "location",
+			parentEntityId: dungeon.id,
+		});
+		await entityService.create(db, {
+			campaignId,
+			name: "Entrance Hall",
+			type: "location",
+			parentEntityId: otherDungeon.id,
+		});
+
+		await expect(
+			entityService.getByName(db, campaignId, "Entrance Hall"),
+		).rejects.toThrow(AmbiguousEntityError);
+	});
+});
+
+describe("entityService.getByName ties (T-183 follow-up)", () => {
+	let campaignId: string;
+
+	beforeEach(async () => {
+		await db.execute(sql`BEGIN`);
+		const campaign = await campaignService.create(db, {
+			name: "Test Campaign",
+			theme: "fantasy",
+		});
+		campaignId = campaign.id;
+	});
+
+	afterEach(async () => {
+		await db.execute(sql`ROLLBACK`);
+	});
+
+	async function location(name: string, parentEntityId?: string) {
+		return entityService.create(db, {
+			campaignId,
+			name,
+			type: "location",
+			parentEntityId,
+		});
+	}
+
+	it("returns a row when tied entities share one parent", async () => {
+		const keep = await location("Ash Keep");
+		const first = await location("Entrance Hall", keep.id);
+		const second = await location("Entrance Hall", keep.id);
+
+		const found = await entityService.getByName(
+			db,
+			campaignId,
+			"Entrance Hall",
+		);
+
+		expect([first.id, second.id]).toContain(found.id);
+	});
+
+	it("returns a row when tied entities have no parent", async () => {
+		const first = await location("Entrance Hall");
+		const second = await location("Entrance Hall");
+
+		const found = await entityService.getByName(
+			db,
+			campaignId,
+			"Entrance Hall",
+		);
+
+		expect([first.id, second.id]).toContain(found.id);
+	});
+
+	it("throws AmbiguousEntityError when a top-level entity ties with a child", async () => {
+		const keep = await location("Ash Keep");
+		await location("Entrance Hall");
+		await location("Entrance Hall", keep.id);
+
+		await expect(
+			entityService.getByName(db, campaignId, "Entrance Hall"),
+		).rejects.toThrow(AmbiguousEntityError);
+	});
+
+	it("returns the unique higher score even under a different parent", async () => {
+		const keep = await location("Ash Keep");
+		const other = await location("Castle Ravenloft");
+		await location("Entrance Halls", other.id);
+		const exact = await location("Entrance Hall", keep.id);
+
+		const found = await entityService.getByName(
+			db,
+			campaignId,
+			"Entrance Hall",
+		);
+
+		expect(found.id).toBe(exact.id);
 	});
 });
 
@@ -935,5 +1583,107 @@ describe("entityService.detectCandidates", () => {
 		});
 		expect(candidates).toEqual([]);
 		expect(llmService.callClaudeStructured).not.toHaveBeenCalled();
+	});
+});
+
+describe("entityService.findByNameAndType (T-174)", () => {
+	let campaignId: string;
+
+	beforeEach(async () => {
+		await db.execute(sql`BEGIN`);
+		const campaign = await campaignService.create(db, {
+			name: "Test Campaign",
+			theme: "fantasy",
+		});
+		campaignId = campaign.id;
+	});
+
+	afterEach(async () => {
+		await db.execute(sql`ROLLBACK`);
+	});
+
+	async function monster(name: string) {
+		return entityService.create(db, { campaignId, name, type: "monster" });
+	}
+
+	it.each([
+		["Goblin", "  GOBLIN "],
+		["Goblin", "goblins"],
+		["Goblins", "goblin"],
+		["Wolf", "wolves"],
+		["Harpy", "harpies"],
+		["Witch", "witches"],
+		["Goblin Boss", "goblin   bosses"],
+	])("matches %s from %j", async (stored, requested) => {
+		const entity = await monster(stored);
+		const found = await entityService.findByNameAndType(
+			db,
+			campaignId,
+			requested,
+			"monster",
+		);
+		expect(found?.id).toBe(entity.id);
+	});
+
+	it.each([
+		["Goblin", "hobgoblin"],
+		["Goblin", "goblin boss"],
+		["Goblin", "Goblinn"],
+		["Wolf", "werewolf"],
+	])("does not match %s from %j", async (stored, requested) => {
+		await monster(stored);
+		await expect(
+			entityService.findByNameAndType(db, campaignId, requested, "monster"),
+		).resolves.toBeNull();
+	});
+
+	it("returns null instead of throwing when the only name match has another type", async () => {
+		await entityService.create(db, {
+			campaignId,
+			name: "Goblin",
+			type: "npc",
+		});
+		await expect(
+			entityService.findByNameAndType(db, campaignId, "Goblin", "monster"),
+		).resolves.toBeNull();
+	});
+});
+
+describe("entityService.extractEncounterCreatures (T-174)", () => {
+	it("returns the structured creature list from the LLM response", async () => {
+		const callClaudeStructured = vi.fn().mockResolvedValue({
+			data: { creatures: [{ creatureName: "goblin", count: 3 }] },
+			usage: { inputTokens: 0, outputTokens: 0 },
+		});
+		const creatures = await entityService.extractEncounterCreatures(
+			"three goblins",
+			{ callClaudeStructured },
+		);
+		expect(creatures).toEqual([{ creatureName: "goblin", count: 3 }]);
+		expect(callClaudeStructured.mock.calls[0]?.[0].prompt).toContain(
+			"three goblins",
+		);
+	});
+
+	it.each([
+		["a blank name", { creatures: [{ creatureName: "  ", count: 2 }] }],
+		["a zero count", { creatures: [{ creatureName: "ogre", count: 0 }] }],
+		["a missing creature list", {}],
+	])("throws ValidationError on model output with %s", async (_label, data) => {
+		const callClaudeStructured = vi.fn().mockResolvedValue({
+			data,
+			usage: { inputTokens: 0, outputTokens: 0 },
+		});
+		await expect(
+			entityService.extractEncounterCreatures("x", { callClaudeStructured }),
+		).rejects.toThrow(ValidationError);
+	});
+
+	it("skips the LLM call for a blank description", async () => {
+		const callClaudeStructured = vi.fn();
+		await expect(
+			entityService.extractEncounterCreatures("   ", { callClaudeStructured }),
+		).resolves.toEqual([]);
+		expect(callClaudeStructured).not.toHaveBeenCalled();
 	});
 });

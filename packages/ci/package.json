@@ -14,9 +14,15 @@
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check .",
 		"gate-guard": "tsx src/gate-guard.ts",
+		"duplicate-guard": "tsx src/duplicate-guard.ts",
+		"boundary-guard": "tsx src/boundary-guard.ts",
 		"scope-guard": "tsx src/scope-guard.ts",
 		"report-guard": "tsx src/report-guard.ts",
-		"red-check-guard": "tsx src/red-check-guard.ts"
+		"red-check-guard": "tsx src/red-check-guard.ts",
+		"human-list-guard": "tsx src/human-list-guard.ts",
+		"fold-changelog": "tsx src/fold-changelog.ts",
+		"dead-code-guard": "tsx src/dead-code-guard.ts",
+		"wait-for-deploy": "tsx src/wait-for-deploy.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^1.9.4",

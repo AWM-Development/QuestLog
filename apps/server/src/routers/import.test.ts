@@ -1,6 +1,7 @@
 import { createTestDb } from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
 import { importService } from "@questlog/core/services/import.service.js";
+import { sourceService } from "@questlog/core/services/source.service.js";
 import { createMemoryStorage } from "@questlog/core/services/storage.service.js";
 import { sql } from "drizzle-orm";
 import {
@@ -75,6 +76,42 @@ describe("import router", () => {
 			expect(data.status).toBe("pending");
 			expect(data.campaignId).toBe(campaignId);
 		});
+
+		it.each([
+			["folder/sub/notes.md", ".md"],
+			["..\\..\\notes.v2.txt", ".txt"],
+			["../../notes", ""],
+			["README", ""],
+			["notes.abcdefghijk", ""],
+			["notes.t t", ""],
+		])(
+			"keys %j by ids and a plain extension, keeping the name",
+			async (filename, ext) => {
+				const response = await app.inject({
+					method: "POST",
+					url: "/trpc/import.uploadSource",
+					headers: { "content-type": "application/json" },
+					payload: {
+						json: {
+							campaignId,
+							filename,
+							mimeType: "text/plain",
+							sizeBytes: 4,
+							contentBase64: Buffer.from("body").toString("base64"),
+						},
+					},
+				});
+
+				expect(response.statusCode).toBe(200);
+				const { id } = response.json().result.data.json;
+				const source = await sourceService.getByIdUnscoped(db, id);
+				expect(source.name).toBe(filename);
+				expect(source.storageKey).toBe(`${campaignId}/${id}${ext}`);
+				expect(
+					(await storage.getFileBuffer(`${campaignId}/${id}${ext}`)).toString(),
+				).toBe("body");
+			},
+		);
 
 		it("rejects invalid campaign id", async () => {
 			const response = await app.inject({

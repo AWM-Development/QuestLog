@@ -71,6 +71,11 @@ jobs:
       - name: Typecheck
         run: pnpm turbo typecheck
 
+      # The PR's own copy, unlike the guards below: it judges the PR's tree
+      # under the PR's knip.jsonc and knip-baseline.json.
+      - name: Dead-code check
+        run: scripts/ci-dead-code-guard.sh
+
       # ── Build ─────────────────────────────────────────────────────────────
       - name: Build
         run: pnpm turbo build
@@ -195,25 +200,6 @@ jobs:
 
           echo "✅ Mockup guard passed — Docs/mockups/ untouched."
 
-      - name: Check IMPLEMENTATION_NOTES.md size
-        if: always()
-        run: |
-          FILE="Docs/IMPLEMENTATION_NOTES.md"
-          LINE_COUNT=$(wc -l < "$FILE")
-          LIMIT=800
-
-          echo "ℹ️ $FILE is $LINE_COUNT lines (limit: $LIMIT)."
-
-          if [ "$LINE_COUNT" -gt "$LIMIT" ]; then
-            echo ""
-            echo "❌ IMPLEMENTATION_NOTES.md has grown past $LIMIT lines ($LINE_COUNT)."
-            echo "   Archive resolved or stable entries to Docs/IMPLEMENTATION_NOTES_ARCHIVE.md"
-            echo "   before merging, to keep session startup reads fast."
-            exit 1
-          else
-            echo "✅ Size check passed."
-          fi
-
       - name: Check write obligation for sensitive file changes
         if: always()
         env:
@@ -228,7 +214,9 @@ jobs:
             if echo "$file" | grep -qE "\.(service|schema|router)\.(ts|tsx)$|schema/tables\.ts|/ai/"; then
               SENSITIVE_CHANGED=true
             fi
-            if echo "$file" | grep -qE "^Docs/IMPLEMENTATION_NOTES\.md$"; then
+            if echo "$file" | grep -qE "^Docs/(IMPLEMENTATION_NOTES\.md|implementation-notes\.d/.+\.md)$" \
+              && [ "$file" != "Docs/implementation-notes.d/README.md" ] \
+              && grep -q '[^[:space:]]' "$file" 2>/dev/null; then
               IMPL_NOTES_CHANGED=true
             fi
           done <<< "$CHANGED"
@@ -239,7 +227,8 @@ jobs:
               exit 0
             fi
             echo ""
-            echo "❌ Service, schema, or AI files changed without updating IMPLEMENTATION_NOTES.md."
+            echo "❌ Service, schema, or AI files changed without an implementation note."
+            echo "   Add Docs/implementation-notes.d/<T-### or slug>.md (see its README.md)."
             echo "   Document the non-obvious decision before merging, or add [skip-impl-notes] to your PR title."
             exit 1
           else
@@ -259,20 +248,20 @@ jobs:
     if: github.event_name == 'pull_request'
 
     steps:
-      # Bare checkout first so the runner can resolve the local composite
-      # action below (a `uses: ./...` reference requires the repo already
-      # checked out) — setup-repo's own checkout step then re-checks out
-      # with the real ref/fetch-depth, superseding this one.
+      # The PR's files are only read here, so it needs no install. Guard code
+      # comes from the base branch: Docs/IMPLEMENTATION_NOTES.md § T-210.
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup-repo
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/checkout-guard-base
 
       - name: "Gate Guard — check for unresolved Gated on: / unmet Blocked on:"
         if: always()
-        run: scripts/ci-gate-guard.sh origin/${{ github.base_ref }}
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: .github/actions/checkout-guard-base/run-guard.sh gate
 
-      - name: "Scope Guard — check diff is confined to declared Context files:, base is develop"
+      - name: "Scope Guard — check diff is confined to the ticket's plan, base is develop"
         if: always()
         # github.head_ref is attacker-controlled (a fork's branch name) — pass
         # it through env, never interpolate it directly into the run: script,
@@ -280,13 +269,28 @@ jobs:
         env:
           HEAD_BRANCH: ${{ github.head_ref }}
           BASE_BRANCH: ${{ github.base_ref }}
-        run: scripts/ci-scope-guard.sh "origin/$BASE_BRANCH" "$HEAD_BRANCH" "$BASE_BRANCH"
+        run: .github/actions/checkout-guard-base/run-guard.sh scope
 
       - name: "Report Guard — check any newly-added report is structurally complete"
         if: always()
         env:
           HEAD_BRANCH: ${{ github.head_ref }}
-        run: scripts/ci-report-guard.sh "origin/${{ github.base_ref }}" "$HEAD_BRANCH"
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: .github/actions/checkout-guard-base/run-guard.sh report
+
+      # Both from the base branch too, so a PR can't loosen the sizes or the
+      # exception list that judge it.
+      - name: "Duplicate Guard — the PR adds no duplicated block"
+        if: always()
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: .github/actions/checkout-guard-base/run-guard.sh duplicate
+
+      - name: "Boundary Guard — no forbidden import between apps and packages"
+        if: always()
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: .github/actions/checkout-guard-base/run-guard.sh boundary
 
   # ── Red-Check (TDD Enforcement) ──────────────────────────────────────────
   # For a ticket-implementation PR (head branch prefix `feat/*`, same
@@ -331,10 +335,15 @@ jobs:
 
       - uses: ./.github/actions/provision-test-databases
 
+      # The guard comes from the base branch; the tests it runs, and their
+      # install, stay the PR's.
+      - uses: ./.github/actions/checkout-guard-base
+
       - name: "Red-check — PR's new tests must fail against develop's pre-change implementation"
         env:
           HEAD_BRANCH: ${{ github.head_ref }}
-        run: scripts/ci-red-check-guard.sh "origin/${{ github.base_ref }}" "$HEAD_BRANCH"
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: .github/actions/checkout-guard-base/run-guard.sh red-check
 
   # ── Workflow Self-Validation ──────────────────────────────────────────────
   actionlint:

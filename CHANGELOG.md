@@ -4,11 +4,247 @@ All notable changes to QuestLog are documented here.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioned starting at `1.1.0` (the `develop` → `main` promotion that first applied this file's own cut-on-promote convention; everything shipped before that point is folded into that same first cut rather than reconstructed retroactively). `packages/*`/`apps/*` stay pinned at a placeholder `0.0.0` — they're private, unpublished workspace members; only the root `package.json` version tracks real releases.
 
-**Obligation:** Every ticket PR merged into `develop` must add an entry here — this is part of the nightly executor's definition of done (`Docs/tickets/TICKET_SPEC.md`, `Docs/tickets/EXECUTOR_ROUTINE.md` Step 7). `[Unreleased]` accumulates entries across `develop` until Alex promotes `develop` → `main` for a release, at which point it's cut into a dated version section.
+**Obligation:** Every ticket PR merged into `develop` must add an entry as its own file in `Docs/changelog.d/` (see its `README.md`), not here. When Alex promotes `develop` → `main` for a release, `scripts/fold-changelog.sh <X.Y.Z>` cuts those files, and anything still under `[Unreleased]`, into a dated version section.
 
 ---
 
 ## [Unreleased]
+
+## [1.1.5] - 2026-12-24
+
+### Added — T-136
+
+- A dead-code check in CI: `knip` across the workspace, failing on unused files, exports or dependencies that `knip-baseline.json` doesn't list, and on listed ones that are gone. Run it with `pnpm dead-code:check`; `--update` removes entries that no longer occur. A PR that adds a baseline entry or changes `knip.jsonc` waits for Alex.
+
+### Changed — T-204
+
+- **The ticket pipeline reads and opens PRs through GitHub's REST API.** Cloud sessions reject the GraphQL that `gh pr` uses. The shared `gh api` calls are in `Docs/tickets/COMMANDS.md` § "GitHub calls", and the diff-stat sync uses the same API.
+
+### Changed — T-205
+
+- Two lanes can run the test suites at once. In a cloud session, where every worktree shares one Postgres, a worktree's test databases carry a `_lane_<hash>` suffix; local worktrees still get their own port, and the primary checkout and CI are unchanged.
+- `apps/server` has its own observability test database, `questlog_test_server_observability`, and `turbo.json` no longer orders its tests after `packages/observability`'s.
+- Script-spawning tests have longer timeouts, so a loaded machine does not fail them.
+
+### Added — T-205
+
+- `scripts/provision-lane-db.sh` creates and migrates the databases of the worktree it is run in.
+- `scripts/reap-worktree.sh` drops a reaped lane's cloud databases.
+
+### Added — T-206
+
+- `pnpm --filter @questlog/web test:ui`: a Playwright run that boots the API and web app on seeded local data, screenshots the sources page at 375, 768 and 1280 px, fails on new serious or critical accessibility findings, and checks that a production build holds no access token.
+
+### Changed — T-212
+
+- **Each ticket now writes its own changelog and implementation-note files**, in `Docs/changelog.d/` and `Docs/implementation-notes.d/`, so tickets finishing together no longer conflict. CI accepts a note in either place.
+- **`scripts/fold-changelog.sh <X.Y.Z> [--dry-run]` folds the changelog files into `CHANGELOG.md` for a release.**
+
+### Added — T-217
+
+- CI fails a PR that adds a duplicated block of code (9 lines, or 12 between two test files) and names both places. Duplication already there never fails, and release PRs into main are not checked.
+- CI fails on an app importing another app, a package importing an app, or product code importing `packages/ci`.
+
+### Changed — T-217
+
+- For a ticket with a `## Plan`, the scope guard now fails a PR that changes a file outside its Files in scope, reading the plan from the base branch by the `t-###` in the branch name. Without a plan it still only warns.
+
+### Added — T-218
+
+- `REVIEW.md`: what blocks a merge and how findings go back and forth. The reviewer agent keeps only its own inputs, checks and merge step.
+- `scripts/merge-pr.sh`: the reviewer's squash-merge into `develop`, pinned to the reviewed commit. It refuses on a red or missing check, a moved head, a must-approve match, or while `trialsPassed` is false.
+- `scripts/watch-dev.sh`: after a merge, reports dev as healthy, failed (with revert steps) or unknown.
+
+### Changed — T-218
+
+- `AGENTS.md`: the reviewer may merge into `develop`, only through `scripts/merge-pr.sh`.
+- The must-approve list's factory controls include both scripts and `Docs/tickets/budget.json`.
+
+### Changed — T-219
+
+- Tickets may name `haiku` as their model, and get a `## Plan` section written before work starts.
+- Strategy docs fit one page and carry a `Rank:`; `/ungate` takes the lowest rank, or the gate you name, instead of the oldest.
+
+### Changed — T-220
+
+- **The nightly routine is now a night shift.** One orchestrator finishes unfinished work, picks tickets, writes plans, runs implementers and reviewers within the shift's time and budget, and records what happened.
+- `scripts/start-shift.sh` starts a shift; `--dry-run` shows what it would pick and why it skips the rest.
+- New `implementer` and `orchestrator` agents. `/executor` and `/promote-execute` run the shift loop.
+- After the deadline a shift can still open a PR, edit its body and comment on it by REST.
+- Tickets an agent files itself carry a `Self-filed: bug | cleanup` line.
+- CI holds a code PR for Alex when its ticket is P0 on `develop`, found by branch or title.
+
+### Added — T-221
+
+- **Every shift leaves a record**, `Docs/tickets/shift-records/<date>-<shiftId>.md`: spend against the cap, tickets and their PRs, reverts, merge order and why it stopped. `scripts/shift-record.sh` writes it, also after the deadline, for a shift that never started, and for one that crashed.
+- **A morning report by email.** `Docs/tickets/MORNING_REPORT.md` is what the reporter routine follows; `scripts/morning-facts.sh` gathers its facts and writes nothing.
+
+### Fixed — T-221
+
+- The shifts-per-day and hours-between-shifts limits now count shift records, merged or not. Before, nothing wrote the data they read.
+
+### Changed — T-221
+
+- `/lineup` and `/morning-review` take open PRs and shift costs from the same script.
+
+### Added — T-225
+
+- **Cloud environment setup script.** `scripts/cloud-setup.sh` installs the apt packages, builds pgvector (checking the tag against the commit pinned in `docker-compose.yml`) and, once the lockfile has Playwright, installs its Chromium, printing the seconds per part and in total. `session-db-remote.sh` now calls it only when something is missing, and prints whether the setup step's cached disk was reused.
+
+### Added — T-228
+
+- `/health` returns `commit`: the full sha the image was built from, or `"unknown"`. It comes from the `GIT_COMMIT` build argument, else from `.git` in the build context.
+
+### Changed — T-228
+
+- The smoke test waits up to 10 minutes for the server to run the pushed commit, or a later one on its branch, and fails with "the deploy did not happen" otherwise. An unknown commit is warned about and tested as before.
+- `watch-dev.sh` no longer waits for a commit when dev answers `"unknown"`.
+
+### Added — T-229
+
+A PreToolUse hook (`.claude/hooks/deny-direct-merge.sh`) refuses agent tool calls that merge a PR, or push to `develop` or `main`, any other way than `scripts/merge-pr.sh`. An interactive session started with `QUESTLOG_ALLOW_MERGE=1` is not restricted.
+
+### Added — role-skills
+
+- **One slash command per agent role.** `/investigate` answers a one-off question without changing anything, and runs `/ungate` when given none. `/orchestrate` triages, plans and assigns work in a daytime session. `/implement` covers everything else.
+
+### Added — T-208
+
+- **Shift limit hooks.** While `tmp/shift.json` exists, `.claude/hooks/shift-limits.sh` refuses new agents from minute 85 (reviewers until 105), at the spend or ticket cap, or when the lanes are full; refuses code edits from minute 105 (commits until 5 minutes past the deadline); and after the deadline allows only reading, pushing and writing the shift record. The limits apply to the shift's own session, use the values first seen for the shift, and lift 60 minutes after its deadline. Without a shift file it does nothing.
+
+### Changed — T-210
+
+- **CI runs its guards from the base branch's copy.** Gate, scope, report, red-check and human-list run the base branch's guard code against the PR's files, so a change to a guard takes effect once it has merged.
+- **The must-approve list also covers the MCP contract tests and their Vitest configs, the `scripts` block of each app and package `package.json`, `.gitattributes`, `.gitmodules`, and added or changed symlinks and submodules.**
+- **Guards read committed content and plain-text diffs**, include submodule changes, and run from any path to their file.
+
+### Fixed — T-210
+
+- **The MCP contract comparison now reads constraints written beside `anyOf`, `oneOf` or `$ref`**, which it used to drop, and reports a `$ref` it cannot follow.
+
+### Added — T-211
+
+- **MCP contract snapshot.** `packages/mcp/src/contract/tools.snapshot.json` records every tool's name, description and schemas. Tests fail if the in-memory, stdio or HTTP tool list differs from it; `pnpm --filter @questlog/mcp contract:update` regenerates it. The human-list guard now holds a PR whose snapshot breaks a client relative to its base (tool removed or renamed, input removed, required, retyped or narrowed, output field removed or retyped).
+
+### Added — T-216
+
+- **`Docs/PATTERNS.md`: what to copy for each kind of change.** A short lookup from "I need to…" to the file to copy, plus a "Known drift" list of competing patterns, linked from the pointer map in `AGENTS.md`.
+
+### Added — T-193
+
+- **Shift budget guard.** `pnpm --filter @questlog/core budget-check` says whether a shift may start or continue, from the trial, holiday and normal caps in `Docs/tickets/budget.json`. It counts spend across the orchestrator and its subagents since the shift started, and stops on anything it cannot read or price. Opus 5.6, Sonnet 5.6, Sonnet 5 and Haiku 5.5 have prices; a shift that used any other model is stopped. Usage artifacts now record `captured_at` and, inside a shift, `shift_id`.
+
+### Fixed — T-193
+
+- **Usage costs were all priced as Sonnet 5.** Artifacts now price each message by the model it used, at current published rates (Sonnet 5 stays at $2/$10), so `intro_usd` and `standard_usd` carry the same number.
+- **Usage capture counted the same message several times and missed subagents.** Transcript lines that repeat one message's usage are now counted once, and subagent transcripts are read from `<session id>/subagents/`. Artifacts written earlier are unchanged.
+
+### Added — T-209
+
+- **Alex's must-approve list is enforced in CI.** A new `Human List` workflow fails a PR into `develop` that carries a destructive migration, touches auth or secrets, removes or renames an MCP tool, changes the factory's own controls, or ships a P0 ticket, until it has the `alex-approved` label, added while the PR was at its current commit. It prints the matching rule and file. A PreToolUse hook denies agents adding or creating that label.
+
+### Fixed — T-227
+
+- **A database missing any migration is no longer reported ready.** The readiness check used by both session hooks and the cloud preflight now compares the applied migration count with the database's `_journal.json`, so a behind database gets migrated. A database with more applied than the journal lists is reported and left unmigrated.
+
+### Added — T-174
+
+- **`generate_encounter` / `confirm_generate_encounter` — build a saved encounter from a freeform description.** `generate_encounter` takes a campaign, an encounter name, and plain text like "three goblins and a bugbear chieftain guard the bridge", extracts the creature groups with a structured LLM call, matches each by name (ignoring case, spacing and simple plurals) against the campaign's existing `monster` entities, and returns a preview token listing `matched` roster monsters (with real `entityId`s) and `newMonsterCandidates` (names with no roster match) — nothing is persisted. `confirm_generate_encounter` applies the whole preview in one transaction: it creates a bare-name `monster` entity per new candidate and saves the encounter (via T-173's `encounterService.save`) over matched and newly created members. Repeated creatures are merged and their counts summed; each `matched` entry lists the `requestedNames` that resolved to it. A description with no creatures, a count that is not a whole number of at least 1, or more than 1000 of one creature is a `VALIDATION_ERROR` and stages nothing. The confirm result includes `createdEntityIds`. Assembles a roster only — no CR/party-size balancing, dice, or stat blocks. New `entityService.extractEncounterCreatures`/`findByNameAndType` and `encounterService.planFromCreatures`/`savePlan`; `encounterService.save` now accepts a transaction.
+
+### Changed — T-213
+
+- **The merge ledger moved off `develop`.** `develop` now requires pull requests, so `ticket-status-ledger.yml`'s direct push was being rejected and merges were going unrecorded. The workflow now writes `.merge-ledger.json` on a data-only `ticket-ledger` branch, without a CI-skip marker, and `Docs/tickets/.merge-ledger.json` is deleted. The executor routine and diff-stat sync read the new location and treat a missing branch or file as empty. The entries lost while the push was failing were added to the new branch.
+
+### Added — T-158
+
+- **Observability dashboard: `/board` ticket board.** A third route beside Trends and Log (new "Board" nav link) rendering `board.list` as six fixed-width columns — Gated, Backlog, Queue, In-progress, Blocked, Done. Each card shows id, title, scope preview, tier badge, priority, and `Blocked on:`/`Gated on:` chips (first two plus a `+N` overflow); clicking a card opens a details modal with the full chip list, branch, and scope excerpt. Empty columns, loading, and `board.list` errors (with Retry) render plain states instead of a blank screen. Read-only — no drag-and-drop or move actions (`G-047`/`G-048` follow-ups).
+
+### Fixed — T-215
+
+- **MCP end-to-end test upload now sends a bearer token.** `apps/mcp-stdio/src/query-lore.e2e.test.ts` uploaded its fixture without auth and got 401 on the E2E Release Check. It now creates a test access token with `createAccessToken` and sends `authorization: Bearer <token>`, matching `apps/server/src/search.e2e.test.ts`. No other change to the test.
+
+### Added — T-192
+
+- **Cloud executor environment preflight.** New `scripts/executor-env-preflight.sh` checks `node_modules`/`pnpm`, Postgres, that every test database exists and has at least one applied migration (not that all are applied), the pgvector version against the pinned one, git-remote reachability and free disk, printing `ENV_OK` or a single `ENV_UNHEALTHY: <class>: <detail>` line; `EXECUTOR_ROUTINE.md` Step 0 runs it and stops before claiming any ticket on failure. The three `SessionStart` hooks now end with `<script>: completed in <N>s`, and `EXECUTOR_ROUTINE.md` documents the manual caching re-test for re-enabling the paused cloud routine.
+
+### Added — T-058
+
+- **Observability dashboard: Log view + comments.** New `/log` route on `apps/observability-dashboard` (T-057's app shell): a reverse-chronological ticket-run feed fetched from `observability.feed` (T-054) joined client-side against `observability.trends` for each ticket's cost/tokens/tier, since neither read endpoint's shape changed for this ticket. Each entry shows outcome and reviewer-verdict badges, a one-line summary, an always-visible "Efficiency notes" aside, and cost/tokens, and expands (`<details>`, matching the mockup) into the full report — test evidence, exit-condition checks, the reviewer's verbatim verdict, and efficiency notes (including the retry log), all extracted from the report's markdown via a new `features/log/utils/parseReport.ts`. A blocked entry renders with distinct styling and swaps in the blocked-report shape (what was attempted, why it stopped) plus an "Exact question for Alex" callout, open by default. A functional outcome filter (all/shipped/blocked) narrows the rendered list against the fetched data. Every entry carries a comment thread (T-059's `comment.list`/`comment.add` endpoints) — existing comments plus an add-comment form that appends the new comment on success without a full page reload. Alex-authored comments only for v1; agent-authored comments remain deferred. Completes `M-OBS.5`.
+
+### Added — T-183
+
+- **`parentEntityId` — self-referential 1:many entity containment (schema + service layer).** `entities` gains a nullable, self-referential `parentEntityId` FK (indexed) so a content-heavy entity's sub-parts (e.g. a dungeon's rooms) can be individually addressable, scoped-to-parent rows rather than paragraphs in one flat `description` (`G-053`'s resolution). `entityService.create`/`createSeeded` accept an optional `parentEntityId`, validated same-campaign (`NotFoundError` otherwise). `entityService.list` accepts an optional `parentEntityId` filter to scope results to one parent's children. `entityService.getByName` accepts an optional `parentEntityId` to scope its fuzzy match to one parent's children; when unscoped and a same-named tie spans two or more different parents, it now throws a new `AmbiguousEntityError` (carrying the tied candidates) instead of silently picking one by iteration order. No MCP tool surface yet — that's `T-184`.
+
+### Added — T-173
+
+- **Saved encounters: schema + manual `save_encounter` path.** New campaign-scoped `encounters`/`encounter_members` tables (mirroring `inventoryItems`'s shape — an `(entityId, count)` pair per roster row, e.g. "goblin x 2" is one row, not two) and a new `encounter.service.ts` (`save`/`list`/`getById`). Three new MCP tools: `save_encounter` (direct write, additive-only — no preview/confirm), `list_encounters` (member-count summary), `get_encounter` (full roster, each member resolved to `{ entityId, name, type, count }`). A DM can hand-assemble a roster via `get_entity`/`list_entities` and persist it directly, no LLM step required — natural-language generation is `T-174`, built on top of this.
+
+### Changed — T-103
+
+- **`packages/mcp/src/server.test.ts` split into per-tool test files.** The 4,301-line, 23-`describe`-block monolith is now `packages/mcp/src/tools/<tool-name>.test.ts` (one file per tool, mirroring the production `tools/` layout), plus a new `packages/mcp/src/test-helpers.ts` for the shared test fixtures (`connectedClient`, `createMockFetch`/`createFailingFetch`, `waitForStatus`, the shared test DB connection). `server.test.ts` now holds only the cross-cutting `global-setup DB truncation wiring (T-052)` test that isn't tool-shaped. Pure reorganization — no test or assertion content changed, same 158 tests pass before and after. Also fixes a cross-file test-DB isolation gap the split exposed: `packages/mcp/vitest.config.ts` now sets `fileParallelism: false`, since the many new files now share one physical test DB and Vitest's default file-level parallelism let one file's fixtures leak into another's "table is empty" assertions (`Docs/IMPLEMENTATION_NOTES.md` § T-103). Internal test-hygiene only — no user-facing behavior change.
+
+### Added — T-172
+
+- **`encounter` MCP tool — initiative sort + HP-delta, stateless.** New `encounter` tool with two actions: `roll_initiative` takes a list of combatants (each with an already-decided initiative value) and returns them sorted descending by initiative, ties broken by input order; `apply_hp_delta` takes a current/max hp pair plus a delta (negative for damage, positive for healing) and returns the clamped `newHp` (never below 0 or above max) and a `"healthy"`/`"bloodied"`/`"down"` status band. No persisted encounter state — the actual turn-by-turn tracking stays in the conversation itself, per `G-037`'s resolution. First tool in this codebase with no `db`/`storage`/`llmService` dependency at all. New shared `Combatant` Zod shape (`packages/shared/src/validators/mcp.ts`) doubles as the standard reference format for a combatant.
+
+### Added — T-171
+
+- **`monster` entity type + npc↔monster `linkedEntityId` link.** `ENTITY_TYPES` gains `"monster"` — a stat-block-bearing creature is never represented by overloading `npc`. `entities` gains a nullable, self-referential `linkedEntityId` FK (indexed) so a lore-focused `npc` and its combat-focused `monster` counterpart can be paired: setting `linkedEntityId` sets both sides symmetrically in one write (via `entityService.create`/`update`), and clearing it (`null`) clears both sides. `create_entity` accepts an optional `linkedEntityId` to link at creation time; `update_entity`/`confirm_update_entity` accept it to link or (via explicit `null`) unlink an existing pair, validated same-campaign (`NotFoundError` otherwise, no new `*Unscoped` call). `get_entity` returns a `linkedEntity: { id, name, type }` summary when the fetched entity is linked, omitted entirely when it isn't. Schema/plumbing groundwork only — stat-block data itself (AC/HP/traits/etc.), templates, and image rendering are later `M-STATBLOCK` tickets (`G-036`).
+
+### Added — T-057
+
+- **Observability dashboard: Trends view.** New standalone `apps/observability-dashboard` app (Vite + React + react-router, mirroring `apps/web`'s tooling shape) with a real-data Trends route: 30/90-day/all-time range filter and an exclude-empty-runs toggle, both wired to the `observability.trends` endpoint (`T-054`); four aggregate stat tiles (avg/median cost, avg turns-to-green, total system cost); a per-tier (S/M/L) granularity row; `recharts` tokens-per-run stacked bar and cost-vs-diff-size scatter (with a fit line) charts; and a per-ticket drill-down that expands on click, with header/rows sharing one CSS grid column template so columns can't drift out of alignment as the window resizes. Shares its top-nav chrome with `T-058`'s upcoming Log view. Design per `Docs/mockups/observability-dashboard/`, resolved via `G-004`.
+- **Shared base design tokens.** Extracted the entity-agnostic subset of `DESIGN_SYSTEM.md`'s tokens (depth planes, text/border/status colors, default accent, typography, spacing, radius) to `packages/shared/src/styles/design-tokens.css`, now imported by both `apps/web` and `apps/observability-dashboard` instead of each hand-maintaining its own copy. No visual change in either app.
+
+### Added — T-170
+
+- **`borrow_entity` MCP tool — copy-once cross-campaign entity fork.** New direct-write tool that reads one entity from a source campaign and writes an independent copy into a destination campaign: `name`/`type`/`description` copy verbatim, `dmNotes` carries over with a provenance line appended (`Borrowed from campaign "<source>" (entity "<name>"), forked <date>.`), and `attributes` is replaced with a structured `borrowedFrom` record (`{ campaignId, entityId, name, forkedAt }`) rather than copying the source's own lore-seeding attributes, which would otherwise reference chunks scoped to the wrong campaign. No lore chunks, inventory, or session links copy over — the entity row alone, no ongoing sync with the original (`G-033`'s resolution).
+
+### Added — T-164
+
+- **Continuity contradiction detection surfaced on ingest and on-demand.** `ingest_text` now runs `continuityService.detectContradictions` (`T-163`) against the freshly-ingested text alongside its existing entity-candidate detection, returning a new `contradictionCandidates` array in its response (empty when nothing conflicts, same non-blocking/best-effort shape as `entityCandidates`). A new `detect_contradictions` MCP tool checks recent content on demand — pass `sourceId` or `sessionId` to scope the check, or omit both to check the campaign's most recent source and session content. No preview/confirm plumbing; the DM triages candidates via plain conversation with the calling model and applies real fixes through the existing `correct_lore`/`confirm_correct_lore` flow, unchanged (`G-031`'s resolution). Completes `M-CONTINUITY`.
+
+### Fixed — T-179
+
+- **Ticket-board `Scope:` excerpt no longer truncates on a hard-wrapped false-positive line.** `parseTicketFile`'s field parsing is unified into one `parseAllFields` pass over an explicit allowlist of `TICKET_SPEC.md`'s actual top-level field names, replacing the old shape-based boundary heuristic (`/^[A-Z][\w /-]*:/`) that could mistake a hard-wrapped `Scope:` prose line like "Note: fall back to null." for the start of the next field and silently cut the excerpt short. No behavior change for any existing field — same output for `Priority`/`Complexity tier`/`Blocked on`/`Gated on`/`Branch`/`Scope` on every well-formed ticket file, verified by the full existing fixture suite.
+
+### Added — T-163
+
+- **Continuity contradiction-detection service.** New `continuityService.detectContradictions` (`packages/core/src/services/continuity.service.ts`) checks new document text against the existing lore of any entity it names, and returns confidence-gated `ContradictionCandidate`s for real factual contradictions (e.g. an NPC described as dead in existing lore but referenced as alive in the new text). Mirrors `entityService.detectCandidates`'s shape: reuses `detectSpans`'s existing-entity matching, one `callClaudeStructured` call per document (not per entity), threshold `CONTRADICTION_CONFIDENCE_THRESHOLD = 0.6` (moderate tolerance per `G-031`'s resolution). Service-layer only — no MCP tool surface yet, no wiring into `ingest_text` or `correct_lore`; that's `T-164`.
+
+### Added — T-165
+
+- **`board.list` gains `branch` and `scopeExcerpt` fields.** `parseTicketFile` now also extracts each ticket file's `Branch:` field (same `matchField` pattern as `Priority`/`Complexity tier`) and a `scopeExcerpt` — the `Scope:` field's value, truncated to 160 characters at the nearest word boundary with a trailing `…`, `null` for a ticket file with no `Scope:` (gate-stubs, or a ticket predating the field). No router or caching changes — this is the data `T-158`'s (still-blocked) `/board` ticket-details modal needs, which `T-157` didn't return.
+
+### Added — T-152
+
+- **`get_chunk_history` MCP tool — superseded-lore audit trail.** `confirm_correct_lore` now persists a `chunk_corrections` row (the correction text, which chunks it superseded, which new chunks it created) atomically with the supersede, via a new `chunkHistoryService`. `get_chunk_history` is a new audit-only, on-demand read tool: given a `chunkId`, returns any correction event(s) that superseded it, or `[]` if it was never superseded. No change to `correct_lore`'s own preview narration and no UI surface (`G-025`'s resolution).
+
+### Fixed — T-159
+
+- **`ingest_text` no longer hides a written source's id on an entity-detection failure.** If the synchronous entity-candidate-detection step (`entityService.detectCandidates`) throws — a transient LLM error, a rate limit, etc. — after the source row already exists, the tool now logs the error and returns `entityCandidates: null` instead of letting the error propagate and hide `source.id`/`source.status` from the caller. Previously a caller retrying on that error created a duplicate source with identical content, since the original had already been written but never reported back.
+
+### Added — T-162
+
+- **DM-only notes, read path.** `query_lore`, `prep_brief`, and `get_entity` now surface `entities.dmNotes`. `query_lore`'s assembled Campaign Entities section tags each entity line `[PARTY] ...` (party-safe) and, only when `dmNotes` is set, a following `[DM] ...` line — no empty `[DM]` line is ever emitted for an entity without one. `prep_brief`'s `likelyNpcs` entries gain a plain `dmNotes` field (`null` when unset) since that tool already returns structured JSON, not one narrative blob. `get_entity` required no code change — it already selects the full entity row — just an updated tool description. Completes the read side of `G-032`; write side (`create_entity`/`update_entity`/`append_entity_note`) was `T-161`.
+
+### Added — T-157
+
+- **Observability API: ticket-board read endpoint.** New `board.list` tRPC procedure (`apps/server/src/routers/board.ts`), backed by a new `boardService` (`packages/core/src/services/board.service.ts`) that reads `Docs/tickets/**/*.md` live off GitHub's `develop` branch (via `gh api`), parses each ticket file's id/title/priority/complexity tier/`Blocked on:`/`Gated on:` fields, and derives its pipeline status from which top-level `Docs/tickets/` folder it lives in. Gate-stub files (no `T-###` header) are skipped rather than returned as malformed cards. Results are cached in-memory for ~60 seconds so repeated calls don't re-hit the GitHub API. Not surfaced in any UI yet — `T-158` (the `/board` frontend route) is the consumer, still blocked on `T-057` merging and gated on `G-043`'s visual design.
+
+### Added — T-160
+
+- **`list_sources` MCP tool.** Returns a campaign's ingested sources (id, name, type, status, sizeBytes, createdAt, updatedAt — no raw `metadata`/`storageKey`), wiring the already-existing `sourceService.listByCampaign`/`ListSourcesInput` into a real tool. Follow-up to `T-159`: duplicate sources from that bug were previously only discoverable incidentally via `create_entity`'s `citations` array.
+
+### Added — T-161
+
+- **DM-only notes, write path.** `create_entity` and `update_entity` now accept an optional `dmNotes` field — a manually-authored, DM-only note per entity, separate from the party-safe `description`. `append_entity_note` gains a `visibility: "party" | "dm"` param (defaults to `"party"`, preserving existing behavior) so a DM can append a note to either field. Reuses the existing `entities.dmNotes` column (live in the DB since migration `0000`, previously unwired) — no migration needed. Resolves the write side of `G-032`; read-side surfacing (`query_lore`/`prep_brief`/`get_entity`) is `T-162`.
+
+### Changed — T-154
+
+- **Worktree Postgres port is now derived from the working directory, not exported by a separate script.** `packages/core/src/db/test-db-url.ts`'s new `resolveWorktreePort()` (mirrored in bash by `scripts/test-db-names.sh`'s `worktree_port()`) computes a worktree's Postgres port from `process.cwd()` itself — no `QUESTLOG_PG_PORT` env var to forget to export, and no separate `worktree-postgres-env.sh` sourcing step required. A `vitest run` or `psql` invoked directly, with no setup script sourced at all, now still resolves the correct worktree's Postgres. Each worktree still gets its own dedicated container (unchanged from before) — the local-DB hook now also fails loudly with an actionable message if two worktrees' derived ports ever collide, instead of silently sharing one. See `IMPLEMENTATION_NOTES.md` § T-154.
+- **New drift guard on `packages/shared/src/validators/index.ts`'s barrel export.** `packages/mcp/src/content/validators-barrel-drift.test.ts` fails if a validator module's `export const` is ever added without a matching re-export in the barrel — the exact silent-failure class documented in `T-152`'s report (a missing re-export makes an MCP tool's `inputSchema` resolve to `undefined`, which the MCP SDK treats as "no arguments," silently dropping every caller-supplied argument). Full rationale: `IMPLEMENTATION_NOTES.md` § "`validators/index.ts` barrel-export drift guard".
+- **`session-start.sh` split into three separate `SessionStart` hooks, by responsibility.** The single ~370-line script conflated git/session hygiene, local worktree Postgres provisioning, and remote-sandbox Postgres provisioning — three unrelated jobs that happened to all need to run at session start. Now `.claude/hooks/session-git-hygiene.sh`, `session-db-local.sh`, and `session-db-remote.sh`, registered as three entries under `.claude/settings.json`'s `SessionStart` array (Claude Code runs multiple hook entries for the same event in parallel — the documented shape, not a workaround). No behavior change: each DB script still no-ops immediately outside its own case (worktree-vs-primary, local-vs-remote), and the fast-path/verification-gate logic is unchanged. Full rationale: `IMPLEMENTATION_NOTES.md` § "session-start.sh split into three SessionStart hooks".
 
 ## [1.1.4] - 2026-08-19
 

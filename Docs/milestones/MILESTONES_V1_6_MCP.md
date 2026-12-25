@@ -12,7 +12,7 @@ This doc exists so those four gates' eventual resolutions have a milestone to la
 
 **Open gates:**
 - `G-026` — resolved (`Docs/tickets/gated/resolved/G-026-second-runner-parallel-execution-lane.md`); drafted `T-153`.
-- `G-027` (`Docs/tickets/gated/G-027-external-visibility-surfaces-slack-tracker.md`) — blocks M-ROBUST.2.
+- `G-027` — resolved (`Docs/tickets/gated/resolved/G-027-external-visibility-surfaces-slack-tracker.md`); neither surface built, M-ROBUST.2 closed WON'T FIX.
 - `G-029` — resolved (`Docs/tickets/gated/resolved/G-029-ci-event-driven-triggers.md`); no event-driven triggers, M-ROBUST.4 closed WON'T FIX.
 - `G-028` — resolved (`Docs/tickets/gated/resolved/G-028-automated-review-bots-second-opinion.md`); no second reviewer, M-ROBUST.3 closed WON'T FIX.
 
@@ -26,11 +26,11 @@ This doc exists so those four gates' eventual resolutions have a milestone to la
 
 ### Tasks
 
-- [ ] **M-ROBUST.1 — Second runner as a parallel execution lane** (T-153)
-  Devin cloud fan-out, one ticket at a time, alongside the nightly Claude Code executor. `T-069`'s claim-push mutex is trusted as-is for cross-lane ticket collision safety (no additional lane-assignment rule). Sequenced after `T-109`'s cost adapter lands — see `T-153`'s `Blocked on:` — per `G-026`'s resolution.
+- [x] **M-ROBUST.1 — Second runner as a parallel execution lane — SUPERSEDED** (was T-153, archived)
+  Superseded 2026-10-17 by Alex: the Devin lane (`G-026`) is replaced by parallel Claude Code executor fires, which reuse `T-069`'s claim-push mutex with no new vendor or cost adapter. See `M-AUTOPILOT.3` (T-194). `Docs/tickets/archive/T-153-second-runner-devin-cloud-lane.md` is kept as a point-in-time record.
 
-- [ ] **M-ROBUST.2 — External visibility surfaces: Slack delivery + ticket-tracker mirror** (Gated on: G-027)
-  `/lineup`/blocked-run/`/ungate` delivery to Slack, and whether an external tracker (Linear/Jira) mirrors `Docs/tickets/` without displacing it as canonical. Two candidates under one gate — see `G-027`.
+- [x] **M-ROBUST.2 — External visibility surfaces: Slack delivery + ticket-tracker mirror — WON'T FIX** (resolved via `G-027`)
+  Resolved 2026-08-22: neither surface built. (a) Slack delivery of `/lineup`/blocked-run/`/ungate` — declined; no Slack app/bot token installed anywhere and Alex judged the provisioning cost not worth it for a solo-dev pipeline. (b) External tracker mirror (Linear/Jira) — declined; would add a second surface to keep in sync for no clear gap over `Docs/tickets/` as sole canonical source. See `Docs/tickets/gated/resolved/G-027-external-visibility-surfaces-slack-tracker.md` § Resolution.
 
 - [x] **M-ROBUST.3 — Automated review bots as a second opinion — WON'T FIX** (resolved via `G-028`)
   Resolved 2026-08-10: no second reviewer. `T-114`'s red-check CI job now covers the mechanical invariant a second opinion would otherwise have caught; a second reviewer (hosted bot or subagent, advisory or gating) was judged added cost without a clear remaining gap for a solo-dev pipeline. See `Docs/tickets/gated/resolved/G-028-automated-review-bots-second-opinion.md` § Resolution.
@@ -41,3 +41,61 @@ This doc exists so those four gates' eventual resolutions have a milestone to la
 ### Ordering constraint
 
 No task here depends on another — each is gated independently and can resolve in any order. `M-ROBUST.3` has a soft sequencing preference (after `T-114`, per its gate's Notes) but isn't hard-blocked on it; `/ungate` can still resolve `G-028` earlier and simply scope `M-ROBUST.3`'s eventual ticket(s) to land after `T-114` merges. None of these four are auto-promoted or picked up by the nightly executor — each stays in `gated/` until `/ungate` resolves it, same as any other 🧠 gate.
+
+---
+
+## Milestone M-AUTOPILOT: Unattended Pipeline Autopilot
+
+**Goal:** get development agents working through milestone tickets with minimal human relay — safe environment, hard spend limits, parallel fires, self-driving PRs, narrow auto-merge, automated ticketing — without loosening the human gates (🧠 decisions, P0 priority, `/ungate`).
+
+**Context:** Opened 2026-10-17 in an interactive planning session with Alex, reacting to Claude Desktop/Code advances. Decisions made in that session: (1) auto-merge approved for XS/D PRs only; (2) daily spend cap of ~10% of the weekly Claude limit and never exceeding the session limit, enforced via a configurable USD/day proxy (`T-193`) because the limit is not programmatically readable; (3) `G-029(b)` reopened for the executor's own PR only (`T-196`); (4) the Devin lane (`G-026`/`T-153`) is replaced by parallel Claude fires (`T-194`); (5) automated ticketing may draft P2/P1 but never P0 (`T-199`). The nightly cloud routine has been paused since `G-035` (environment caching not working); `T-192` gates everything else, and the trigger stays paused until Alex runs its re-test and re-enables it.
+
+**Extended 2026-12-24 by Alex:** `Docs/AUTOPILOT_MANDATE.md` now governs this milestone and wins where they conflict.
+
+### Tasks
+
+- [x] **M-AUTOPILOT.1 — Cloud executor environment preflight, timing, caching re-test procedure** (T-192)
+- [x] **M-AUTOPILOT.2 — Executor usage budget guard (daily USD cap, session-limit stop)** (T-193)
+- [x] ~~**M-AUTOPILOT.3 — Multi-fire schedule + Context-file overlap rule**~~ (T-194, archived 2026-12-24: replaced by T-220)
+- [x] ~~**M-AUTOPILOT.4 — `/drain` continuous executor loop**~~ (T-195, archived 2026-12-24: replaced by T-220)
+- [x] ~~**M-AUTOPILOT.5 — Executor self-drives its own PR**~~ (T-196, archived 2026-12-24: replaced by T-218)
+- [x] ~~**M-AUTOPILOT.6 — Auto-merge for XS/D low-risk PRs**~~ (T-197, archived 2026-12-24: replaced by T-209, T-218)
+- [x] ~~**M-AUTOPILOT.7 — Multi-PR morning-review digest**~~ (T-198, archived 2026-12-24: replaced by T-221)
+- [x] ~~**M-AUTOPILOT.8 — Scheduled automated ticketing pass**~~ (T-199, archived 2026-12-24: replaced by T-220)
+- [x] **M-AUTOPILOT.9 — Cloud environment setup script, timed** (T-225)
+- [x] **M-AUTOPILOT.10 — Replace `gh pr` with REST calls in the pipeline** (T-204)
+- [x] **M-AUTOPILOT.11 — Separate test databases for each lane and package** (T-205)
+- [x] **M-AUTOPILOT.12 — Playwright harness with screenshots and accessibility checks** (T-206)
+- [ ] **M-AUTOPILOT.13 — Prove merging, commenting, email and built-in commands work unattended** (T-207)
+- [x] **M-AUTOPILOT.14 — Hooks that enforce the shift's time limits** (T-208)
+- [x] **M-AUTOPILOT.15 — Enforce Alex's must-approve list in CI** (T-209)
+- [x] **M-AUTOPILOT.16 — Run CI guards from develop's copy** (T-210)
+- [x] **M-AUTOPILOT.17 — MCP contract test for stdio and HTTP** (T-211)
+- [x] **M-AUTOPILOT.18 — One changelog and one notes file per ticket** (T-212)
+- [x] **M-AUTOPILOT.19 — Stop the ledger pushing to develop with [skip ci]** (T-213)
+- [x] **M-AUTOPILOT.20 — Fix the MCP end-to-end test's upload call** (T-215)
+- [x] **M-AUTOPILOT.21 — PATTERNS.md: what to copy for each kind of change** (T-216)
+- [x] **M-AUTOPILOT.22 — Duplicate-code and import-boundary checks** (T-217)
+- [x] **M-AUTOPILOT.23 — REVIEW.md, a slimmer reviewer, and the fix and merge loop** (T-218)
+- [x] **M-AUTOPILOT.24 — Ticket plan format, Haiku option and one-page strategy docs** (T-219)
+- [x] **M-AUTOPILOT.25 — Orchestrator routine and agents** (T-220)
+- [x] **M-AUTOPILOT.26 — Shift record and emailed morning report** (T-221)
+- [x] **M-AUTOPILOT.27 — The health check says which commit is running** (T-228)
+- [x] **M-AUTOPILOT.28 — Agents merge only through the merge script** (T-229)
+- [ ] **M-AUTOPILOT.29 — Clean up the known drift in PATTERNS.md** (T-232)
+
+### Ordering constraint
+
+Follow the build order in `Docs/AUTOPILOT_MANDATE.md` section 12. Each ticket's `Blocked on:` line carries its exact dependencies.
+
+---
+
+## Milestone M-WEB: Website Foundations
+
+**Goal:** Alex can open the website, sign in and use it. Decided in `G-058` (2026-12-24). Page design follows step 0 of `Docs/AUTOPILOT_MANDATE.md` section 12 and is not ticketed here.
+
+### Tasks
+
+- [ ] **M-WEB.1 — Website sessions: sign in, sign out, stay signed in for 30 days** (T-223)
+- [ ] **M-WEB.2 — Sign-in page, and the website served from the API's address** (T-224)
+- [ ] **M-WEB.3 — Sources page: readable text and accessible status** (T-230)

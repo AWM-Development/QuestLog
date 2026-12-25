@@ -3,7 +3,9 @@ import type { Database } from "@questlog/core/db/index.js";
 import { OAuthError } from "@questlog/core/lib/errors.js";
 import { first } from "@questlog/core/lib/utils.js";
 import { mcpOauthService } from "@questlog/core/services/mcp-oauth.service.js";
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { AttemptLimiter } from "../lib/attempt-limiter.js";
+import { clientAddressKey } from "../lib/client-address.js";
 import {
 	authorizeFormBodySchema,
 	authorizeRequestSchema,
@@ -46,15 +48,26 @@ function sendOAuthError(reply: FastifyReply, error: unknown) {
 	throw error;
 }
 
+/** Not `request.ip`: with `trustProxy` that is read from `X-Forwarded-For`. `Fly-Client-IP` is set by Fly's proxy. */
+function clientKey(request: FastifyRequest): string {
+	const flyClientIp = request.headers["fly-client-ip"];
+	const address =
+		typeof flyClientIp === "string" && flyClientIp
+			? flyClientIp
+			: (request.socket.remoteAddress ?? "unknown");
+	return clientAddressKey(address);
+}
+
 export interface McpOauthRouteOptions {
 	db: Database;
 	/** Falsy = server misconfigured; /authorize rejects with a 500 rather than silently failing every passphrase check. */
 	accessPassphrase?: string;
+	signInLimiter: AttemptLimiter;
 }
 
 export function registerMcpOauthRoutes(
 	app: FastifyInstance,
-	{ db, accessPassphrase }: McpOauthRouteOptions,
+	{ db, accessPassphrase, signInLimiter }: McpOauthRouteOptions,
 ) {
 	app.get("/.well-known/oauth-authorization-server", async (request) => {
 		const issuer = baseUrl(request);
@@ -133,6 +146,22 @@ export function registerMcpOauthRoutes(
 			fields.redirect_uri,
 		);
 
+		const client = clientKey(request);
+		// No `await` from here to `recordFailure`, so concurrent requests are counted one at a time.
+		const retryAfter = signInLimiter.retryAfterSeconds(client);
+		if (retryAfter > 0) {
+			return reply
+				.status(429)
+				.header("retry-after", retryAfter)
+				.type("text/html")
+				.send(
+					renderAuthorizeForm(
+						fields,
+						"Too many attempts. Please try again later.",
+					),
+				);
+		}
+
 		// A tampered hidden field and a wrong passphrase produce the identical
 		// generic error below — an attacker resubmitting this form can't use the
 		// response to tell which one they got wrong (Scope §3).
@@ -147,6 +176,7 @@ export function registerMcpOauthRoutes(
 					error_description: "MCP_ACCESS_PASSPHRASE is not configured",
 				});
 			}
+			signInLimiter.recordFailure(client);
 			return reply
 				.status(401)
 				.type("text/html")
@@ -158,6 +188,7 @@ export function registerMcpOauthRoutes(
 				);
 		}
 
+		signInLimiter.clear(client);
 		const { code } = await mcpOauthService.createAuthorizationCode(db, {
 			clientId: fields.client_id,
 			codeChallenge: fields.code_challenge,

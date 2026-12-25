@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+	type AnyPgColumn,
 	boolean,
 	customType,
 	index,
@@ -108,6 +109,21 @@ export const entities = pgTable(
 			.default({}),
 		dmNotes: text("dm_notes"),
 		status: text("status").notNull().default("active"),
+		// Self-referential npc<->monster pairing (T-171, G-036) — a symmetric
+		// 1:1 link, not an entity_relationships edge, since it's a well-defined
+		// structural pairing rather than an arbitrary narrative relationship.
+		// No type restriction enforced at the schema level; see entity.service.ts.
+		linkedEntityId: uuid("linked_entity_id").references(
+			(): AnyPgColumn => entities.id,
+		),
+		// Self-referential 1:many structural containment (T-183, G-053) — a
+		// content-heavy entity's addressable sub-parts (e.g. a dungeon's rooms).
+		// Structurally like linkedEntityId, but a plain parent pointer with no
+		// symmetric-pairing logic. No type restriction at the schema level; see
+		// entity.service.ts.
+		parentEntityId: uuid("parent_entity_id").references(
+			(): AnyPgColumn => entities.id,
+		),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),
@@ -122,6 +138,8 @@ export const entities = pgTable(
 			sql`${table.name} gin_trgm_ops`,
 		),
 		index("entities_campaign_id_idx").using("btree", table.campaignId),
+		index("entities_linked_entity_id_idx").using("btree", table.linkedEntityId),
+		index("entities_parent_entity_id_idx").using("btree", table.parentEntityId),
 	],
 );
 
@@ -233,6 +251,57 @@ export const campaignWealth = pgTable(
 	],
 );
 
+// A saved encounter: a name, freeform notes (terrain/narrative hook), and a
+// roster of (entity, count) pairs via `encounterMembers` below. Manual save
+// path only — no LLM/NL parsing (T-174, built on top of this table).
+export const encounters = pgTable(
+	"encounters",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		campaignId: uuid("campaign_id")
+			.references(() => campaigns.id)
+			.notNull(),
+		name: text("name").notNull(),
+		notes: text("notes"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.defaultNow()
+			.notNull()
+			.$onUpdate(() => new Date()),
+	},
+	(table) => [
+		index("encounters_campaign_id_idx").using("btree", table.campaignId),
+	],
+);
+
+// One row per (entity, count) pair in an encounter's roster — e.g.
+// "goblin x 2" is one row referencing the goblin entity with count: 2, not
+// two separate entity rows.
+export const encounterMembers = pgTable(
+	"encounter_members",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		encounterId: uuid("encounter_id")
+			.references(() => encounters.id)
+			.notNull(),
+		entityId: uuid("entity_id")
+			.references(() => entities.id)
+			.notNull(),
+		count: integer("count").notNull().default(1),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(table) => [
+		index("encounter_members_encounter_id_idx").using(
+			"btree",
+			table.encounterId,
+		),
+	],
+);
+
 export const sources = pgTable(
 	"sources",
 	{
@@ -289,6 +358,34 @@ export const chunks = pgTable(
 			"hnsw",
 			table.embedding.op("vector_cosine_ops"),
 		),
+	],
+);
+
+// One row per confirm_correct_lore transaction — the audit trail T-152 adds
+// so a superseded chunk's replacement is discoverable via get_chunk_history
+// instead of evaporating once the transaction commits (G-025).
+export const chunkCorrections = pgTable(
+	"chunk_corrections",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		campaignId: uuid("campaign_id")
+			.references(() => campaigns.id)
+			.notNull(),
+		correctionText: text("correction_text").notNull(),
+		supersededChunkIds: jsonb("superseded_chunk_ids")
+			.$type<string[]>()
+			.notNull()
+			.default([]),
+		createdChunkIds: jsonb("created_chunk_ids")
+			.$type<string[]>()
+			.notNull()
+			.default([]),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(table) => [
+		index("chunk_corrections_campaign_id_idx").using("btree", table.campaignId),
 	],
 );
 

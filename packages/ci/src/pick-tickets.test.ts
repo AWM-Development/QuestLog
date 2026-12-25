@@ -1,0 +1,512 @@
+import { spawnSync } from "node:child_process";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	type PickInput,
+	type TicketDoc,
+	pickTickets,
+	realDeps,
+	runPickTickets,
+} from "./pick-tickets.js";
+import type { PullRequest } from "./pulls.js";
+
+interface TicketOptions {
+	dir?: TicketDoc["dir"];
+	priority?: string;
+	files?: string[];
+	extra?: string;
+	scope?: string;
+}
+
+function ticket(
+	n: number,
+	{
+		dir = "queue",
+		priority = "P1",
+		files = [`src/f${n}.ts`],
+		extra = "",
+		scope = "do it",
+	}: TicketOptions = {},
+): TicketDoc {
+	return {
+		id: `T-${n}`,
+		dir,
+		content: `# T-${n} — title ${n}
+
+Priority: ${priority}
+${extra}
+Branch: feat/m-x/t-${n}-slug
+
+Context files (load ONLY these):
+${files.map((f) => `  - ${f}`).join("\n")}
+
+Model: sonnet
+
+Scope: ${scope}
+`,
+	};
+}
+
+const plan = (...files: string[]) =>
+	`\n## Plan\n\n**Goal:** g\n\n**Files in scope:**\n${files.map((f) => `  - ${f}`).join("\n")}\n\n**Risk:** routine\n`;
+
+const pr = (
+	number: number,
+	head: string,
+	overrides: Partial<PullRequest> = {},
+): PullRequest => ({
+	number,
+	title: "x",
+	head,
+	base: "develop",
+	state: "open",
+	mergedAt: null,
+	sameRepo: true,
+	...overrides,
+});
+
+const pick = (tickets: TicketDoc[], overrides: Partial<PickInput> = {}) =>
+	pickTickets({
+		tickets,
+		doneIds: new Set(),
+		blockedIds: new Set(),
+		prs: [],
+		branches: [],
+		prFiles: () => [],
+		branchFiles: () => [],
+		room: 10,
+		cap: 10,
+		started: [],
+		named: new Set(),
+		only: new Set(),
+		...overrides,
+	});
+
+const picked = (result: ReturnType<typeof pickTickets>) =>
+	result.picks.map((p) => p.id);
+const reason = (result: ReturnType<typeof pickTickets>, id: string) =>
+	result.skips.find((s) => s.id === id)?.reason ?? "";
+
+describe("order", () => {
+	it("is priority, then number, with a missing priority as P1", () => {
+		const unlabelled = ticket(5);
+		unlabelled.content = unlabelled.content.replace("Priority: P1\n", "");
+		const result = pick([
+			ticket(30, { priority: "P2" }),
+			ticket(20),
+			unlabelled,
+			ticket(100),
+		]);
+		expect(picked(result)).toEqual(["T-5", "T-20", "T-100", "T-30"]);
+	});
+});
+
+describe("eligibility", () => {
+	it.each([
+		["Gated on: G-004 — decide first", "gated on G-004"],
+		["Blocked on: T-1, T-2 — merged first (T-2 adds it)", "blocked on T-2"],
+		[
+			"**⚠️ NOT ELIGIBLE FOR AUTONOMOUS NIGHTLY EXECUTION.** Alex runs it.",
+			"not eligible",
+		],
+		["Runner: devin", "devin"],
+	])("skips a ticket with %s", (extra, why) => {
+		const result = pick([ticket(9, { dir: "backlog", extra })], {
+			doneIds: new Set(["T-1"]),
+		});
+		expect(picked(result)).toEqual([]);
+		expect(reason(result, "T-9")).toContain(why);
+		expect(reason(result, "T-9")).not.toContain("T-2, T-2");
+	});
+
+	it("counts a merged PR as clearing a blocker not yet moved to done/", () => {
+		const result = pick(
+			[ticket(9, { dir: "backlog", extra: "Blocked on: T-2" })],
+			{
+				prs: [
+					pr(4, "feat/m-x/t-2-slug", { state: "closed", mergedAt: "2026" }),
+				],
+			},
+		);
+		expect(picked(result)).toEqual(["T-9"]);
+	});
+
+	it("skips a ticket with a blocked report or already in done/", () => {
+		const result = pick([ticket(1), ticket(2)], {
+			blockedIds: new Set(["T-1"]),
+			doneIds: new Set(["T-2"]),
+		});
+		expect(picked(result)).toEqual([]);
+		expect(reason(result, "T-1")).toContain("blocked report");
+		expect(reason(result, "T-2")).toContain("done");
+	});
+
+	it("skips a merged ticket still in queue/ and lists it for the move", () => {
+		const result = pick([ticket(2)], {
+			prs: [pr(4, "chore/m-x/t-2-slug", { state: "closed", mergedAt: "2026" })],
+		});
+		expect(reason(result, "T-2")).toContain("merged (PR #4)");
+		expect(result.toClose).toEqual(["T-2 (PR #4)"]);
+	});
+
+	it("ignores a PR from a fork, or one that only mentions the ticket", () => {
+		const result = pick([ticket(2)], {
+			prs: [
+				pr(4, "feat/m-x/t-2-slug", { sameRepo: false }),
+				pr(5, "tickets/m-x", {
+					title: "file T-2 and T-3",
+					state: "closed",
+					mergedAt: "2026",
+				}),
+			],
+		});
+		expect(picked(result)).toEqual(["T-2"]);
+	});
+});
+
+describe("a merged PR known only by its title", () => {
+	const merged = pr(9, "claude/abc", {
+		title: "T-1: thing",
+		state: "closed",
+		mergedAt: "2026-12-24T00:00:00Z",
+	});
+
+	it("counts as merged, for itself and what it blocks", () => {
+		const result = pick(
+			[
+				ticket(1),
+				ticket(2, { dir: "backlog", extra: "Blocked on: T-1 — merged first" }),
+			],
+			{ prs: [merged] },
+		);
+		expect(picked(result)).toEqual(["T-2"]);
+		expect(result.toClose).toEqual(["T-1 (PR #9)"]);
+	});
+});
+
+describe("priority spellings", () => {
+	it.each([
+		"**Priority:** P0",
+		"**Priority**: P0",
+		"Priority: p0",
+		"- priority: **P0**",
+		"Priority: P0   # urgent",
+	])("reads %s as P0", (line) => {
+		const t = ticket(1);
+		t.content = t.content.replace("Priority: P1", line);
+		expect(reason(pick([t]), "T-1")).toContain("P0");
+	});
+
+	it.each([
+		"Priority: high",
+		"Priority: P0/P1",
+		"Priority - P0",
+		"## Priority\n\nP0",
+		"Priority: P1\nPriority: P0",
+		"| Priority | P0 |",
+	])("refuses to pick on %j", (line) => {
+		const t = ticket(1);
+		t.content = t.content.replace("Priority: P1", line);
+		const result = pick([t], { named: new Set(["T-1"]) });
+		expect(picked(result)).toEqual([]);
+		expect(reason(result, "T-1")).toContain("priority");
+	});
+});
+
+describe("a plan that can't be read", () => {
+	it("skips that ticket and picks the rest", () => {
+		const bad = ticket(1);
+		bad.content += "\n## Plan\n\n**Files in scope:**\n  - a.ts, b.ts\n";
+		const result = pick([bad, ticket(2)]);
+		expect(picked(result)).toEqual(["T-2"]);
+		expect(reason(result, "T-1")).toContain("can't read");
+	});
+});
+
+describe("overlapping globs", () => {
+	it.each([
+		["src/a/*.ts", "src/a/x*"],
+		["src/**/*.ts", "src/a/*.tsx"],
+		["src/**/x.ts", "src/a/"],
+		["src/{a,b}.ts", "src/b*"],
+	])("treats %s and %s as overlapping", (one, other) => {
+		const result = pick([
+			ticket(1, { extra: "", files: [one] }),
+			ticket(2, { files: [other] }),
+		]);
+		expect(picked(result)).toEqual(["T-1"]);
+	});
+
+	it("keeps globs apart when their folders are", () => {
+		const result = pick([
+			ticket(1, { files: ["src/a/*.ts"] }),
+			ticket(2, { files: ["src/b/*.ts"] }),
+		]);
+		expect(picked(result)).toEqual(["T-1", "T-2"]);
+	});
+});
+
+describe("unfinished work", () => {
+	it.each([
+		["an open PR", { prs: [pr(4, "feat/m-x/t-2-slug")] }, "open PR #4"],
+		[
+			"an open PR on another branch titled for it",
+			{ prs: [pr(4, "claude/abc", { title: "T-2: thing" })] },
+			"open PR #4",
+		],
+		[
+			"a branch with no PR",
+			{ branches: ["feat/m-x/t-2-slug"] },
+			"branch feat/m-x/t-2-slug has no open PR",
+		],
+	])("is left to step 2: %s", (_, overrides, why) => {
+		const result = pick([ticket(2)], overrides);
+		expect(picked(result)).toEqual([]);
+		expect(reason(result, "T-2")).toContain(why);
+	});
+
+	it("retries a PR closed unmerged only when Alex names it", () => {
+		const prs = [pr(4, "feat/m-x/t-2-slug", { state: "closed" })];
+		expect(reason(pick([ticket(2)], { prs }), "T-2")).toContain(
+			"closed without merge",
+		);
+		expect(picked(pick([ticket(2)], { prs, named: new Set(["T-2"]) }))).toEqual(
+			["T-2"],
+		);
+	});
+});
+
+describe("shared files", () => {
+	it("skips a ticket sharing a file with an open PR's diff", () => {
+		const result = pick([ticket(1, { files: ["src/a.ts"] }), ticket(2)], {
+			prs: [pr(7, "chore/role-skills")],
+			prFiles: () => ["src/a.ts"],
+		});
+		expect(picked(result)).toEqual(["T-2"]);
+		expect(reason(result, "T-1")).toBe("shares src/a.ts with PR #7");
+	});
+
+	it("skips a ticket sharing a file with an earlier pick", () => {
+		const result = pick([
+			ticket(1, { files: ["src/a.ts"] }),
+			ticket(2, { files: ["src/a.ts", "src/b.ts"] }),
+			ticket(3, { files: ["src/b.ts"] }),
+		]);
+		expect(picked(result)).toEqual(["T-1", "T-3"]);
+		expect(reason(result, "T-2")).toBe("shares src/a.ts with T-1");
+	});
+
+	it("counts what a claimed branch changed, directories included", () => {
+		const result = pick(
+			[ticket(1), ticket(2, { files: ["src/c/"] }), ticket(3)],
+			{
+				branches: ["feat/m-x/t-1-slug"],
+				branchFiles: () => ["src/c/d.ts"],
+			},
+		);
+		expect(picked(result)).toEqual(["T-3"]);
+		expect(reason(result, "T-2")).toBe("shares src/c/ with T-1");
+	});
+
+	it("treats a ticket already started this shift as in flight", () => {
+		const result = pick(
+			[ticket(1, { files: ["src/a.ts"] }), ticket(2, { files: ["src/a.ts"] })],
+			{ started: ["T-1"] },
+		);
+		expect(picked(result)).toEqual([]);
+		expect(reason(result, "T-1")).toContain("already started");
+		expect(reason(result, "T-2")).toBe("shares src/a.ts with T-1");
+	});
+
+	it("uses the plan's files, not the reading list, once there is a plan", () => {
+		const one = ticket(1, { files: ["src/read.ts"] });
+		one.content += plan("`src/a.ts` (new)");
+		const two = ticket(2, { files: ["src/read.ts"] });
+		two.content += plan("src/b.ts");
+		const result = pick([one, two]);
+		expect(picked(result)).toEqual(["T-1", "T-2"]);
+		expect(result.picks[0]?.files).toEqual(["src/a.ts"]);
+	});
+
+	it("matches a plan's globs, and counts one over the schema as a migration", () => {
+		const one = ticket(1);
+		one.content += plan("packages/core/src/db/**");
+		const two = ticket(2);
+		two.content += plan("packages/core/src/db/test-helpers.ts");
+		const three = ticket(3, {
+			files: ["packages/observability/src/db/schema.ts"],
+		});
+		const result = pick([one, two, three]);
+		expect(reason(result, "T-2")).toContain("with T-1");
+		expect(reason(result, "T-3")).toContain("migration");
+	});
+
+	it("without a plan, ignores reference-only documents", () => {
+		const files = [
+			"Docs/AUTOPILOT_MANDATE.md § 4",
+			"Docs/mockups/x/index.html",
+		];
+		expect(picked(pick([ticket(1, { files }), ticket(2, { files })]))).toEqual([
+			"T-1",
+			"T-2",
+		]);
+	});
+});
+
+describe("migrations", () => {
+	const schema = "packages/core/src/db/schema/tables.ts";
+	const sql = "packages/core/src/db/migrations/0009_x.sql";
+
+	it("allows one at a time, judged by the files", () => {
+		const result = pick([
+			ticket(1, { files: [schema] }),
+			ticket(2, { files: ["packages/observability/src/db/schema.ts"] }),
+			ticket(3, { scope: "migration of the notes into topic files" }),
+		]);
+		expect(picked(result)).toEqual(["T-1", "T-3"]);
+		expect(reason(result, "T-2")).toContain("migration");
+	});
+
+	it("counts one in flight", () => {
+		const result = pick([ticket(2, { files: [schema] })], {
+			prs: [pr(7, "feat/m-x/t-99-slug")],
+			prFiles: () => [sql],
+		});
+		expect(reason(result, "T-2")).toContain("migration");
+	});
+});
+
+describe("P0 and self-filed", () => {
+	it("runs a P0 only when Alex names it", () => {
+		const tickets = [ticket(1, { priority: "P0" })];
+		expect(reason(pick(tickets), "T-1")).toContain("Alex names it");
+		expect(picked(pick(tickets, { named: new Set(["T-1"]) }))).toEqual(["T-1"]);
+	});
+
+	it("never runs a self-filed P0", () => {
+		const tickets = [ticket(1, { priority: "P0", extra: "Self-filed: bug" })];
+		expect(reason(pick(tickets, { named: new Set(["T-1"]) }), "T-1")).toContain(
+			"never P0",
+		);
+	});
+
+	it("takes one self-filed cleanup in four, counting those already started", () => {
+		const cleanup = { extra: "Self-filed: cleanup" };
+		const tickets = [
+			ticket(1, cleanup),
+			ticket(2, cleanup),
+			ticket(3, { extra: "Self-filed: bug" }),
+		];
+		expect(picked(pick(tickets, { cap: 4 }))).toEqual(["T-1", "T-3"]);
+		expect(picked(pick(tickets, { cap: 8 }))).toEqual(["T-1", "T-2", "T-3"]);
+		expect(picked(pick(tickets, { cap: 4, started: ["T-1"] }))).toEqual([
+			"T-3",
+		]);
+	});
+});
+
+describe("cap and only", () => {
+	it("stops at the room left", () => {
+		const result = pick([ticket(1), ticket(2)], { room: 1 });
+		expect(picked(result)).toEqual(["T-1"]);
+		expect(reason(result, "T-2")).toContain("cap");
+	});
+
+	it("looks only at the named ticket with --only", () => {
+		const result = pick([ticket(1), ticket(2, { priority: "P0" })], {
+			only: new Set(["T-2"]),
+			named: new Set(["T-2"]),
+		});
+		expect(picked(result)).toEqual(["T-2"]);
+		expect(result.skips).toEqual([]);
+	});
+});
+
+describe("the CLI", () => {
+	let root: string | null = null;
+	const path = process.env.PATH;
+	afterEach(() => {
+		process.env.PATH = path;
+		if (root) rmSync(root, { recursive: true, force: true });
+		root = null;
+	});
+
+	/** An origin with two queued tickets, a clone of it, and a `gh` that lists one open PR. */
+	function repo(ghScript: string) {
+		root = mkdtempSync(join(tmpdir(), "pick-"));
+		const origin = join(root, "origin");
+		const clone = join(root, "clone");
+		const git = (cwd: string, ...args: string[]) => {
+			const result = spawnSync(
+				"git",
+				["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+				{ cwd, encoding: "utf-8" },
+			);
+			expect(result.status, result.stderr).toBe(0);
+		};
+		mkdirSync(join(origin, "Docs/tickets/queue"), { recursive: true });
+		mkdirSync(join(origin, "Docs/tickets/done"), { recursive: true });
+		for (const n of [1, 2]) {
+			writeFileSync(
+				join(origin, `Docs/tickets/queue/T-${n}-slug.md`),
+				ticket(n).content,
+			);
+		}
+		writeFileSync(join(origin, "Docs/tickets/done/.gitkeep"), "");
+		git(origin, "init", "-q", "-b", "develop");
+		git(origin, "add", "-A");
+		git(origin, "commit", "-qm", "init");
+		git(origin, "branch", "feat/m-x/t-2-slug");
+		git(root, "clone", "-q", origin, clone);
+		const bin = join(root, "bin");
+		mkdirSync(bin);
+		writeFileSync(join(bin, "gh"), `#!/bin/sh\n${ghScript}\n`);
+		chmodSync(join(bin, "gh"), 0o755);
+		process.env.PATH = `${bin}:${path}`;
+		return clone;
+	}
+
+	const run = (cwd: string, args: string[]) => {
+		const lines: string[] = [];
+		const code = runPickTickets(args, realDeps(cwd), (line) =>
+			lines.push(line),
+		);
+		return { code, out: lines.join("\n") };
+	};
+
+	it("reads tickets from the ref and branches from origin", () => {
+		const clone = repo("exit 0");
+		const { code, out } = run(clone, ["--room", "4", "--cap", "4"]);
+		expect(code).toBe(0);
+		expect(out).toContain("pick  T-1  P1  sonnet  title 1");
+		expect(out).toContain("plan: none yet");
+		expect(out).toContain("skip  T-2  branch feat/m-x/t-2-slug has no open PR");
+	});
+
+	it("fails, picking nothing, when GitHub can't be read", () => {
+		const clone = repo("echo boom >&2; exit 1");
+		const { code, out } = run(clone, ["--room", "4", "--cap", "4"]);
+		expect(code).toBe(1);
+		expect(out).toContain("PICK_FAILED");
+		expect(out).not.toContain("pick ");
+	});
+
+	it.each([
+		[["--room", "4"]],
+		[["--room", "x", "--cap", "4"]],
+		[["--room", "4", "--cap", "4", "--nmaed", "T-1"]],
+		[["--room", "4", "--cap", "4", "--named"]],
+		[["--room", "4", "--cap", "4", "--ref", "nope"]],
+	])("refuses %j", (args) => {
+		const clone = repo("exit 0");
+		expect(run(clone, args).code).toBe(1);
+	});
+});

@@ -1,0 +1,58 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+	// Without these two, a package's "./*" export makes every source file an
+	// entry point, and nothing in packages/ is ever reported.
+	"includeSubpathExports": true,
+	"includeEntryExports": true,
+	// Unused package.json export subpaths aren't dead code.
+	"exclude": ["subpaths"],
+	// An exported type that its own file's signatures use is not dead.
+	"ignoreExportsUsedInFile": { "interface": true, "type": true },
+	// v2-deferred surfaces stay as they are (.claude/rules/frontend.md).
+	"ignore": [
+		"apps/web/src/features/agent-chat/**",
+		"apps/web/src/features/session-log/**"
+	],
+	// A file run from a package.json script, a hook or CI is an entry point knip
+	// finds by itself, but then skips its exports. Listing it here checks them.
+	// Add new scripts to their workspace's list. The "!" keeps them entry points
+	// in the second, --production pass.
+	"workspaces": {
+		".": {
+			// Run by the shell hooks beside them.
+			"entry": [".claude/hooks/lib/*.cjs!"]
+		},
+		"apps/mcp-stdio": {
+			"entry": ["src/main.ts!", "scripts/*.{ts,mjs}!"]
+		},
+		"apps/observability-dashboard": {
+			"entry": ["src/main.tsx!"]
+		},
+		"apps/server": {
+			// scripts/ also holds verification and smoke scripts run by hand.
+			"entry": ["src/{main,process-imports}.ts!", "scripts/{*.ts,build.mjs}!"],
+			// Not imported here, but esbuild leaves them external, so they must be
+			// runtime dependencies: scripts/build.externals.mjs.
+			"ignoreDependencies": ["@anthropic-ai/sdk", "mammoth", "pdf-parse"]
+		},
+		"apps/web": {
+			"entry": ["src/main.tsx!", "e2e/seed.ts!"]
+		},
+		"packages/ci": {
+			"entry": [
+				"src/{boundary,dead-code,duplicate,gate,human-list,red-check,report,scope}-guard.ts!",
+				"src/{fold-changelog,merge-pr,morning-facts,pick-tickets,wait-for-deploy,watch-dev}.ts!",
+				"src/write-shift-record.ts!"
+			]
+		},
+		"packages/core": {
+			"entry": [
+				"src/db/migrate.ts!",
+				"src/usage-capture/{budget-guard,capture-usage,shift-limits,start-shift}.ts!"
+			]
+		},
+		"packages/observability": {
+			"entry": ["src/{cli,diff-stat-sync}.ts!", "src/db/migrate.ts!"]
+		}
+	}
+}
