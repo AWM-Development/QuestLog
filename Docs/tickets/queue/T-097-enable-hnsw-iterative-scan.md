@@ -125,16 +125,18 @@ Definition of done includes: checkbox flip in a milestone doc is NOT
   5. `relaxed_order` may return rows slightly out of order, and `search` promises highest score first, so sort the mapped results by score, descending, with a one-line comment saying why.
   6. Tests that wrap `search` in a raw `BEGIN`/`ROLLBACK` no longer isolate. Switch those to `deleteCampaignTree`: `search.service.test.ts`, and `search.e2e.test.ts` in `apps/server` (it needs a Voyage key, so say it wasn't run). `routers/search.test.ts` mocks the service and needs no change.
   7. Re-run step 2's script after the change. Paste both runs in the PR and the implementation note.
+  8. Added after the first build: the transaction wrapper makes the duplicate guard compare this select with `keywordSearch`'s, which already repeated it. Export the shared chunk columns and the campaign-and-not-superseded filter from `search.service.ts`, and use them in both services. `keywordSearch`'s results and ranking don't change.
 
 **Reuse map:**
   - `SET LOCAL` in a transaction → `keywordSearch` in `packages/core/src/services/context.service.ts`
   - cleanup without rollback → `packages/core/src/services/context.service.test.ts` (`deleteCampaignTree`)
 
-**New abstractions allowed:** none
+**New abstractions allowed:** one shared column set and one shared filter for chunk queries, exported from `search.service.ts`
 
 **Files in scope:**
   - packages/core/src/services/search.service.ts
   - packages/core/src/services/search.service.test.ts
+  - packages/core/src/services/context.service.ts
   - apps/server/src/search.e2e.test.ts
 
 **Tests:** the setting test fails first and passes after; every search, context and entity test passes. The reproduction returns too few rows before and the full `LIMIT` after.
