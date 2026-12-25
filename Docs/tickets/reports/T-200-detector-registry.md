@@ -42,6 +42,24 @@ Green: `pnpm lint && pnpm typecheck && pnpm build` exited 0. `pnpm test`:
  Tasks:    8 successful, 8 total
 ```
 
+The new tests and `log_session`'s existing ones:
+
+```
+ ✓ |core| src/services/detector-registry.service.test.ts > detectorRegistry > invokes a registered detector with db and the input and returns its result 3ms
+ ✓ |core| src/services/detector-registry.service.test.ts > detectorRegistry > rejects with NotFoundError for an unregistered type 1ms
+ ✓ |core| src/services/detector-registry.service.test.ts > detectorRegistry > the "entity" detector > is registered on import and returns the same spans as entityService.detectSpans 29ms
+      Tests  3 passed (3)
+ ✓ src/tools/log-session.test.ts > log_session + confirm_log_session tools > previews a session with a confirmed entity link and writes nothing yet 62ms
+ ✓ src/tools/log-session.test.ts > log_session + confirm_log_session tools > creates the session and links the confirmed entity on confirm 35ms
+ ✓ src/tools/log-session.test.ts > log_session + confirm_log_session tools > returns a structured not-found error on a second confirm with the same token and does not create a second session 29ms
+ ✓ src/tools/log-session.test.ts > log_session + confirm_log_session tools > previews an ambiguous entity mention and does not link it on confirm 27ms
+ ✓ src/tools/log-session.test.ts > log_session + confirm_log_session tools > includes chunkPreview and entityConsolidation in the preview for a confirmed entity mention 16ms
+ ✓ src/tools/log-session.test.ts > log_session + confirm_log_session tools > chunks + embeds the session content and appends the consolidation note on confirm 35ms
+ ✓ src/tools/log-session.test.ts > log_session + confirm_log_session tools > leaves the chunks table and entity description unchanged when a preview is never confirmed 15ms
+ ✓ src/tools/log-session.test.ts > log_session + confirm_log_session tools > finds entity mentions through the detector registry with unchanged spans 20ms
+      Tests  8 passed (8)
+```
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above.
