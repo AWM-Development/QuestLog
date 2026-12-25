@@ -44,6 +44,8 @@ The new cases:
       Tests  34 passed (34)
 ```
 
+After review was requested, the listing was narrowed to ask GitHub only for the ticket author's issues, and `develop` was merged in. On that tree: `board.service.test.ts` `Tests 35 passed (35)`; the new case failed before the change.
+
 ## Exit condition check
 
 - Existing board tests pass unedited: only new cases and imports were added to the test file.

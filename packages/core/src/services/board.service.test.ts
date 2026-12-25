@@ -420,7 +420,7 @@ describe("listBoard with ticketSource issues", () => {
 			if (paginated && blockedBy) {
 				return [(blockers[Number(blockedBy)] ?? []).map(apiIssue)];
 			}
-			if (paginated && url.endsWith("/issues?state=all&per_page=100")) {
+			if (paginated && url.includes("/issues?state=all&per_page=100")) {
 				return pages.map((page) => page.map(apiIssue));
 			}
 			throw new Error(`unexpected gh invocation: ${args.join(" ")}`);
@@ -519,6 +519,17 @@ describe("listBoard with ticketSource issues", () => {
 			]),
 		);
 		expect(cards.map((c) => c.id)).toEqual(["T-004"]);
+	});
+
+	it("asks GitHub only for the ticket author's issues", async () => {
+		const config = budget("issues").replace(AUTHOR, "a b&c");
+		const gh = makeGh([[]], {}, config);
+
+		await list(gh);
+
+		expect(gh.mock.calls.flatMap(([args]) => args.at(-1))).toContain(
+			"repos/AWM-Development/QuestLog/issues?state=all&per_page=100&creator=a%20b%26c",
+		);
 	});
 
 	it("gives another login's issue no effect on any card", async () => {

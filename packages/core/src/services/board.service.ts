@@ -347,7 +347,11 @@ async function fetchCards(gh: GhRunner): Promise<TicketCard[]> {
 	}
 
 	const { ticketAuthor } = config;
-	const issues = await fetchIssuePages(gh, "issues?state=all&per_page=100");
+	// Keeps other logins' issues from counting against `runGh`'s buffer; `isTicket` still checks each one.
+	const issues = await fetchIssuePages(
+		gh,
+		`issues?state=all&per_page=100&creator=${encodeURIComponent(ticketAuthor)}`,
+	);
 	return Promise.all(
 		issues
 			.filter((issue) => isTicket(issue, ticketAuthor))
