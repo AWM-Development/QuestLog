@@ -28,7 +28,7 @@ Plain text. The first line is `needsYou.opening`, as written, with a full stop. 
 1. **Needs you:** `needsYou.items`, all of them and nothing else, in that order, each with its `url`. They are the merges in order, the approvals, the asks and the next decision. Under the decision item, its question from `strategyDocs.top` in a short sentence. When `needsYou.unknown` lists pull requests or a PR's review, keep the items and say they could not be checked.
 2. **Shipped:** what a DM or Alex can now do, from `changelog` (the title when there is none). Not ticket jargon. Group internal work into one line. `merged` is the shift's work; list `mergedByDay` separately as "Merged by day".
 3. **Unfinished:** `unfinished` (`state` is why it isn't ready: say it) and records' "Unfinished" prose: what happens next, and who does it.
-4. **Problems:** reverts, blocked tickets, a failed preflight or budget check, a shift that stopped early (`stopReason`), `errors`.
+4. **Problems:** reverts, blocked tickets (null is unknown), a failed preflight or budget check, a shift that stopped early (`stopReason`), `errors`.
 5. **Numbers:** tickets merged of those the shift started, minutes, spend of cap (USD-equivalent; "unknown" when null), reverts, bugs filed. Spend is per shift. A ticket's `usd` covers only the agents launched for it; say nothing per ticket when it is null.
 
 ## 3. Send

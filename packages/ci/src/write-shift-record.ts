@@ -43,7 +43,13 @@ import {
 	readFilesAtRef,
 	resolveRepoRoot,
 } from "./guard-utils.js";
-import { type ListedIssue, isGate, ownIssuesAt } from "./issues.js";
+import {
+	BLOCKED_UNKNOWN,
+	type ListedIssue,
+	isGate,
+	ownIssuesAt,
+	ticketConfigAt,
+} from "./issues.js";
 import {
 	type ReviewSources,
 	readiness,
@@ -208,19 +214,22 @@ function recordedTicket(
 	const merged = mine.filter((pr) => pr.mergedAt);
 	const open = mine.filter((pr) => pr.state === "open");
 	const kept = merged.length + open.length > 0 ? [...merged, ...open] : mine;
+	// Unmerged, with blocked unread, any state could be wrong.
 	const outcome = merged.length
 		? "merged"
-		: blocked?.has(id)
-			? "blocked"
-			: open.some((pr) => !pr.draft)
-				? "ready"
-				: open.length
-					? "draft"
-					: pulls === null || blocked === null
-						? "unknown"
-						: mine.length
-							? "closed"
-							: "no PR";
+		: blocked === null
+			? "unknown"
+			: blocked.has(id)
+				? "blocked"
+				: pulls === null
+					? "unknown"
+					: open.some((pr) => !pr.draft)
+						? "ready"
+						: open.length
+							? "draft"
+							: mine.length
+								? "closed"
+								: "no PR";
 	return { id, outcome, prs: kept.map((pr) => pr.number) };
 }
 
@@ -520,8 +529,13 @@ export function runWriteShiftRecord(
 		body = withLines(
 			body,
 			"Problems",
-			["- Review findings: "],
-			problems.map((problem) => `- Review findings: ${problem}`),
+			["- Review findings: ", BLOCKED_UNKNOWN],
+			[
+				...(issues === null
+					? [`${BLOCKED_UNKNOWN} the issues couldn't be listed`]
+					: []),
+				...problems.map((problem) => `- Review findings: ${problem}`),
+			],
 		);
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(
@@ -545,19 +559,36 @@ export function runWriteShiftRecord(
 	}
 }
 
-if (isEntryPoint(import.meta.url)) {
-	const root = primaryCheckout(resolveRepoRoot());
-	process.exitCode = runWriteShiftRecord(process.argv.slice(2), {
+/** The ticket author's issues as develop's budget.json has it. */
+function developIssues(root: string): ListedIssue[] | null {
+	try {
+		ticketConfigAt(root, "origin/develop");
+	} catch (error) {
+		// Where the checkout still says files, they need no develop.
+		const local = readFileSync(join(root, "Docs/tickets/budget.json"), "utf-8");
+		if (parseBudgetConfig(local).ticketSource === "files") return null;
+		throw error;
+	}
+	return ownIssuesAt(root, "origin/develop");
+}
+
+export function realDeps(root: string): WriteDeps {
+	return {
 		root,
 		claudeHomeDir: homedir(),
 		now: new Date(),
 		sessionId: process.env.CLAUDE_CODE_SESSION_ID,
 		pulls: () => listPulls(root),
 		...reviewSources(root),
-		ownIssues: () => ownIssuesAt(root, "origin/develop"),
+		ownIssues: () => developIssues(root),
 		developTickets: () =>
 			readFilesAtRef(root, "origin/develop", (p) =>
 				p.startsWith("Docs/tickets/"),
 			),
-	});
+	};
+}
+
+if (isEntryPoint(import.meta.url)) {
+	const root = primaryCheckout(resolveRepoRoot());
+	process.exitCode = runWriteShiftRecord(process.argv.slice(2), realDeps(root));
 }

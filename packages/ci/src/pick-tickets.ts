@@ -18,6 +18,7 @@ import {
 	listIssueTickets,
 	oneLine,
 	planPath,
+	sameLogin,
 	ticketConfigAt,
 } from "./issues.js";
 import { inScope, parseFilesInScope } from "./plan-scope.js";
@@ -347,7 +348,7 @@ function issueTickets(
 ): Omit<Repo, "prs" | "branches" | "prFiles" | "branchFiles"> {
 	const issues = listIssueTickets(repoRoot, ticketAuthor);
 	const byAuthor = (issue: IssueTicket) =>
-		issue.author.toLowerCase() === ticketAuthor.toLowerCase();
+		sameLogin(issue.author, ticketAuthor);
 	// Anyone can open an issue: only the ticket author's become tickets.
 	const own = issues.filter(byAuthor);
 	const open = own.filter((issue) => issue.state === "open");
