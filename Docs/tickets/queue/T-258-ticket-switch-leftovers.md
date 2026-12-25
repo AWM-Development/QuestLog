@@ -16,6 +16,9 @@ Context files (load ONLY these):
   - packages/ci/src/gate-guard.ts
   - packages/ci/src/issues.ts (`listBlockers`)
   - packages/ci/src/shift-wrapup.ts
+  - packages/ci/src/write-shift-record.ts
+  - packages/ci/src/morning-facts.ts
+  - packages/ci/src/pulls.ts (`commandLines`; read only)
   - packages/ci/src/import-tickets.test.ts
   - turbo.json
 
@@ -40,7 +43,7 @@ Exit condition (machine-checkable):
   - the `@questlog/ci#test` hash changes when a file in `packages/core/src/usage-capture/` changes
   - the flaky case passes 30 times in a row
   - an issue read that fails once and then works records normal states and no warning
-  - one that fails twice puts the reason from `gh` in the record's Problems line and in the morning facts' `errors`
+  - one that fails twice puts the reason from `gh` in the record's Problems line and in the morning facts' `errors`, tested with a stand-in `gh` that writes to stderr
 
 Iteration cap: 3 distinct approaches on any single failure, then Blocked Protocol
 
@@ -57,7 +60,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6
   3. `packages/ci/src/shift-wrapup.ts`: the message depends on the source; `packages/ci/src/write-shift-record.ts` already knows it and passes it in.
   4. `turbo.json`: one input line beside `packages/core/src/db/migrate.ts`.
   5. `packages/ci/src/import-tickets.test.ts`: start both handlers in the `it.each` with `cat >/dev/null;`, as `created` does. Loop only that case 30 times.
-  6. `packages/ci/src/write-shift-record.ts`: read the issues again once, after a wait the tests can set to zero. On a second failure add the first line of the error, cut to 200 characters, after `BLOCKED_UNKNOWN`. `packages/ci/src/morning-facts.ts` copies that reason from the line into its `errors` entry. Only failures of our own `gh` and `git` calls go there, never issue text.
+  6. `packages/ci/src/write-shift-record.ts`: read the issues again once, after a wait the tests can set to zero. On a second failure add the reason after `BLOCKED_UNKNOWN`: the first non-empty line of the error's `stderr`, cut to 200 characters. Not its `message`, whose first line is only the command that ran. With no `stderr`, use the error's `code` (such as `ETIMEDOUT`), else `no reason given; see the shift's output`. `packages/ci/src/morning-facts.ts` copies that reason from the line into its `errors` entry. Only failures of our own `gh` and `git` calls go there, never issue text.
 
 **Reuse map:**
   - passing the author → the `listBlockers` call in `packages/ci/src/pick-tickets.ts`
