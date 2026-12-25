@@ -96,5 +96,9 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
   Found while reviewing #380 (2026-12-25).
   Exit: see `Docs/tickets/backlog/T-244-ui-test-run-lock.md`.
 
+- [ ] **M-BUG.20 — Labels on the chat and session screens don't match what they show** (T-254)
+  Found while reviewing #394 (2026-12-25).
+  Exit: see `Docs/tickets/backlog/T-254-chat-and-session-screen-labels.md`.
+
 **Noted but deferred — not a ticket yet:**
 - **`create_entity` lore seeding reportedly cites superseded chunks** (Ash Keep field report, 2026-10-01, § item 6: "cited chunks from three sources already superseded with correct_lore"). Didn't reproduce from code reading: both search paths `createSeeded` uses filter `status = "superseded"` (`search.service.ts` vector search; `context.service.ts` keyword search). Most likely explanation: the citations were *non-superseded* chunks from the same three sources (`correct_lore` supersedes chunks, not whole sources, and citations name the source). Next step: reproduce against prod campaign `ef055f1b-c27f-4888-927d-e45eb4633241` by checking the cited `chunkId`s' `status` (a direct read-only DB query, or `get_chunk_history` once prod is on a build that ships it). If any is actually `superseded`, file it as M-BUG.N with that chunk id as the repro.
