@@ -106,3 +106,51 @@ Iteration cap: 3 distinct approaches on any single failure, then Blocked Protoco
 Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_8_MCP.md,
   IMPLEMENTATION_NOTES.md updated if any non-obvious decision was made,
   a CHANGELOG.md entry under [Unreleased], morning report written.
+
+## Plan
+
+**Goal:** Alex can store a monster's full stat block on its entity, at creation or later.
+
+**Steps:**
+  1. Failing tests first: validator, service create/update, and the two MCP tools — `packages/core/src/services/entity.service.test.ts`, `packages/mcp/src/tools/create-entity.test.ts`, `packages/mcp/src/tools/update-entity.test.ts`
+  2. Add the 19 nullable columns from Scope to `entities`, no defaults. `challengeRating` is `numeric("challenge_rating", { mode: "number" })` so it reads back as a number. JSONB columns get a `$type`. — `packages/core/src/db/schema/tables.ts`
+  3. Generate the migration with `pnpm --filter @questlog/server db:generate`; it must hold only `ADD COLUMN`. Then migrate this lane's databases. — `packages/core/src/db/migrations/`
+  4. Define the fields once as a plain object of optional Zod shapes, `statBlockFields`, plus `StatBlockInput = z.object(statBlockFields)` and its type. Spread `statBlockFields` into `EntityCreateInput` and `EntityUpdateInput`, and make update's "at least one field" check count them. Integers are `.int().min(0)`, except save and skill bonuses, which may be negative; `challengeRating` is `.min(0)` with no enum. Cap names at 200 characters, descriptions at 2000 and lists at 50. — `packages/shared/src/validators/entity.ts`, `packages/shared/src/validators/index.ts`
+  5. `create`, `createSeeded` and `update` accept `Partial` of that type and pass it through. `create` has two insert branches (with and without a link): both need it. `update` copies only the keys present, as it does now. No check on `type`. — `packages/core/src/services/entity.service.ts`
+  6. Wire the tools with a rest parameter for the stat-block fields instead of naming 19 of them. The update preview's `before`/`after` keep today's five keys and add only the stat-block fields being changed. — `packages/mcp/src/tools/create-entity.ts`, `packages/mcp/src/tools/update-entity.ts`, `packages/mcp/src/tools/confirm-update-entity.ts`
+  7. Mention the stat-block fields in the two descriptions, then run `pnpm --filter @questlog/mcp contract:update`; the snapshot diff must be additive. — `packages/mcp/src/content/tool-descriptions.ts`, `packages/mcp/src/contract/tools.snapshot.json`
+  8. Write the implementation note (CI requires one): why the columns sit on `entities`, and that `get_entity` and `list_entities` now return them. — `Docs/implementation-notes.d/T-175.md`
+
+**Reuse map:**
+  - columns and migration → `packages/core/src/db/migrations/0021_cuddly_lucky_pierre.sql` and `linkedEntityId` in `packages/core/src/db/schema/tables.ts`
+  - service input type → the shared type imported as `packages/core/src/services/campaign.service.ts` does with `CampaignCreateInput`
+  - input caps → `packages/shared/src/validators/encounter.ts`
+  - tool wiring and preview → `linkedEntityId` in `packages/mcp/src/tools/update-entity.ts`
+  - tests → `packages/mcp/src/tools/update-entity.test.ts`, "previews dmNotes in both before and after"
+
+**New abstractions allowed:** `statBlockFields`, `StatBlockInput` and its type, one shared `{ name, description }` shape for traits and actions; if the tools need it, one exported list of the field names derived from `statBlockFields`
+
+**Files in scope:**
+  - packages/core/src/db/schema/tables.ts
+  - packages/core/src/db/schema/schema.test.ts
+  - packages/core/src/db/migrations/0022_*.sql
+  - packages/core/src/db/migrations/meta/0022_snapshot.json
+  - packages/core/src/db/migrations/meta/_journal.json
+  - packages/core/src/services/entity.service.ts
+  - packages/core/src/services/entity.service.test.ts
+  - packages/shared/src/validators/entity.ts
+  - packages/shared/src/validators/entity.test.ts
+  - packages/shared/src/validators/index.ts
+  - packages/mcp/src/tools/create-entity.ts
+  - packages/mcp/src/tools/create-entity.test.ts
+  - packages/mcp/src/tools/update-entity.ts
+  - packages/mcp/src/tools/update-entity.test.ts
+  - packages/mcp/src/tools/confirm-update-entity.ts
+  - packages/mcp/src/content/tool-descriptions.ts
+  - packages/mcp/src/contract/tools.snapshot.json
+
+**Tests:** Fail before, pass after: a monster created with every field reads back identical through `getById`, `challengeRating` 0.25 as a number; the same when created with `linkedEntityId`; an npc created without them has every new column `null`; previewing then confirming a change to two stat-block fields changes only those two; an update holding only a stat-block field is accepted; a trait without a description is rejected. `campaign-scoping.test.ts` and the contract test pass.
+
+**Risk:** routine — the migration only adds nullable columns and the MCP change only adds optional inputs
+
+**Agent:** Sonnet
