@@ -33,8 +33,8 @@ function reviewOf(body: string): { sha: string | null; passed: boolean }[] {
 }
 
 /** Why the review of the head commit doesn't count as passed, or null. */
-function reviewGap(
-	pr: PullDetails,
+export function reviewGap(
+	pr: Pick<PullDetails, "sha">,
 	me: string,
 	comments: { author: string; body: string }[],
 ): string | null {

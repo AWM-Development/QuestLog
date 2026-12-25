@@ -54,7 +54,7 @@ Alex is on the **Pro** plan. Shifts share its five-hour and weekly limits with h
 
 | Mode | When | Lanes | Cap per shift | Shifts per day |
 |---|---|---|---|---|
-| Trial | First two shifts | 1 | 15 USD-equivalent, 4 tickets | Up to 2 |
+| Trial | Ended 2026-12-24 | 1 | 15 USD-equivalent, 4 tickets | Up to 2 |
 | Holiday | After trials pass, until Jan 3, 4 PM PT | 2 | 30 USD-equivalent, 8 tickets | Up to 2, at least five hours apart |
 | Normal | From Jan 3, 4 PM PT | 1 | 15 USD-equivalent, 4 tickets | 1 |
 
@@ -237,7 +237,7 @@ Steps 1 to 5 run as daytime sessions now, to use the holiday limits. The website
 3. **Safety rails:** time and budget hooks, human list in CI, guards run from `develop`'s copy, MCP contract test, changelog fragments.
 4. **Patterns:** `PATTERNS.md`, duplicate detection, updated reviewer.
 5. **Orchestrator, agents, plan format, morning report.**
-6. **Two trial shifts:** one lane; the reviewer gives verdicts but Alex merges. They can run on the same day.
+6. **Trial shifts:** done. Alex ended them after one, on 2026-12-24.
 7. **Go live:** holiday or normal mode, by date, with merging on.
 
 No website feature ticket is written until Alex has decided the part of step 0 it depends on.
