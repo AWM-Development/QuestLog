@@ -28,6 +28,24 @@ export interface SearchResult {
 	createdAt: Date;
 }
 
+/** The chunk fields of a {@link SearchResult}; queries add their own ranking value. */
+export const searchResultColumns = {
+	chunkId: chunks.id,
+	content: chunks.content,
+	sourceName: sources.name,
+	sourceId: chunks.sourceId,
+	metadata: chunks.metadata,
+	createdAt: chunks.createdAt,
+};
+
+/** A campaign's chunks that haven't been superseded. */
+export function liveCampaignChunks(campaignId: string) {
+	return and(
+		eq(chunks.campaignId, campaignId),
+		ne(chunks.status, "superseded"),
+	);
+}
+
 /** Embed a single query string via Voyage AI. */
 async function embedQuery(query: string, fetchFn?: FetchFn): Promise<number[]> {
 	const result = await callVoyageEmbeddings({
@@ -61,25 +79,27 @@ export const searchService = {
 
 		// Use pgvector cosine distance operator (<=>).
 		// Cosine distance = 1 - cosine_similarity, so score = 1 - distance.
-		const rows = await db
-			.select({
-				chunkId: chunks.id,
-				content: chunks.content,
-				distance: sql<number>`${chunks.embedding} <=> ${vectorLiteral}::vector`,
-				sourceName: sources.name,
-				sourceId: chunks.sourceId,
-				metadata: chunks.metadata,
-				createdAt: chunks.createdAt,
-			})
-			.from(chunks)
-			.leftJoin(sources, eq(chunks.sourceId, sources.id))
-			.where(
-				and(eq(chunks.campaignId, campaignId), ne(chunks.status, "superseded")),
-			)
-			.orderBy(sql`${chunks.embedding} <=> ${vectorLiteral}::vector`)
-			.limit(limit);
+		const rows = await db.transaction(async (tx) => {
+			// Without this the HNSW scan stops at ef_search candidates and the
+			// campaign filter can leave far fewer rows than `limit`. SET takes no
+			// bind parameters.
+			await tx.execute(
+				sql`SET LOCAL hnsw.iterative_scan = ${sql.raw("'relaxed_order'")}`,
+			);
 
-		return rows.map((row) => ({
+			return tx
+				.select({
+					...searchResultColumns,
+					distance: sql<number>`${chunks.embedding} <=> ${vectorLiteral}::vector`,
+				})
+				.from(chunks)
+				.leftJoin(sources, eq(chunks.sourceId, sources.id))
+				.where(liveCampaignChunks(campaignId))
+				.orderBy(sql`${chunks.embedding} <=> ${vectorLiteral}::vector`)
+				.limit(limit);
+		});
+
+		const results = rows.map((row) => ({
 			chunkId: row.chunkId,
 			content: row.content,
 			score: 1 - Number(row.distance),
@@ -88,5 +108,7 @@ export const searchService = {
 			metadata: (row.metadata ?? {}) as Record<string, unknown>,
 			createdAt: row.createdAt,
 		}));
+		// relaxed_order can return rows slightly out of distance order.
+		return results.sort((a, b) => b.score - a.score);
 	},
 };

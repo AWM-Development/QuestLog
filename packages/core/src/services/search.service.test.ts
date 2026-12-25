@@ -8,8 +8,13 @@ import {
 	it,
 	vi,
 } from "vitest";
+import type { Database } from "../db/index.js";
 import { chunks, sources } from "../db/schema/index.js";
-import { basisVector, createTestDb } from "../db/test-helpers.js";
+import {
+	basisVector,
+	createTestDb,
+	deleteCampaignTree,
+} from "../db/test-helpers.js";
 import { campaignService } from "./campaign.service.js";
 import { searchService } from "./search.service.js";
 
@@ -31,13 +36,13 @@ function createMockQueryFetch(embedding: number[]) {
 describe("searchService", () => {
 	let campaignId: string;
 	let sourceId: string;
+	let campaignIds: string[] = [];
 
 	afterAll(async () => {
 		await close();
 	});
 
 	beforeEach(async () => {
-		await db.execute(sql`BEGIN`);
 		vi.clearAllMocks();
 
 		const campaign = await campaignService.create(db, {
@@ -45,6 +50,7 @@ describe("searchService", () => {
 			theme: "fantasy",
 		});
 		campaignId = campaign.id;
+		campaignIds = [campaignId];
 
 		const [source] = await db
 			.insert(sources)
@@ -59,7 +65,9 @@ describe("searchService", () => {
 	});
 
 	afterEach(async () => {
-		await db.execute(sql`ROLLBACK`);
+		for (const id of campaignIds) {
+			await deleteCampaignTree(db, id);
+		}
 	});
 
 	it("returns chunks ordered by cosine similarity (closest first)", async () => {
@@ -106,6 +114,54 @@ describe("searchService", () => {
 		// Scores should be descending
 		expect(results[0]?.score).toBeGreaterThan(results[1]?.score ?? 0);
 		expect(results[1]?.score).toBeGreaterThan(results[2]?.score ?? 0);
+	});
+
+	it("sets hnsw.iterative_scan for the query's transaction only", async () => {
+		const readSetting = async (conn: Pick<Database, "execute">) => {
+			const [row] = await conn.execute(
+				sql`SELECT current_setting('hnsw.iterative_scan', true) AS value`,
+			);
+			return row?.value;
+		};
+
+		await db.transaction(async (tx) => {
+			// SET LOCAL outlives search's nested transaction (a savepoint), so
+			// the enclosing one can still read it.
+			await searchService.search(tx as unknown as Database, {
+				campaignId,
+				query: "dragons",
+				fetchFn: createMockQueryFetch(basisVector(0)),
+			});
+			expect(await readSetting(tx)).toBe("relaxed_order");
+		});
+
+		expect(await readSetting(db)).not.toBe("relaxed_order");
+	});
+
+	it("returns rows in score order when the index scan yields them out of order", async () => {
+		const rows = [0.5, 0.1, 0.3].map((distance) => ({
+			chunkId: `chunk-${distance}`,
+			distance,
+		}));
+		const query = {
+			from: () => query,
+			leftJoin: () => query,
+			where: () => query,
+			orderBy: () => query,
+			limit: async () => rows,
+		};
+		const tx = { execute: vi.fn(), select: () => query };
+		const unorderedDb = {
+			transaction: (run: (handle: typeof tx) => unknown) => run(tx),
+		} as unknown as Database;
+
+		const results = await searchService.search(unorderedDb, {
+			campaignId,
+			query: "dragons",
+			fetchFn: createMockQueryFetch(basisVector(0)),
+		});
+
+		expect(results.map((r) => r.score)).toEqual([0.9, 0.7, 0.5]);
 	});
 
 	it("returns source name alongside each chunk", async () => {
@@ -217,6 +273,7 @@ describe("searchService", () => {
 			name: "Other Campaign",
 			theme: "sci-fi",
 		});
+		campaignIds.push(otherCampaign.id);
 		const [otherSource] = await db
 			.insert(sources)
 			.values({
