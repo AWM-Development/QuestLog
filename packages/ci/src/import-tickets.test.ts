@@ -878,10 +878,14 @@ describe("the command line", () => {
 	});
 
 	it.each([
-		["a lost connection", "echo 'error connecting' >&2; exit 1", "connecting"],
+		[
+			"a lost connection",
+			"cat >/dev/null; echo 'error connecting' >&2; exit 1",
+			"connecting",
+		],
 		[
 			"an error page",
-			"printf 'HTTP/2.0 502 Bad Gateway\\r\\n\\r\\n<html>'; exit 1",
+			"cat >/dev/null; printf 'HTTP/2.0 502 Bad Gateway\\r\\n\\r\\n<html>'; exit 1",
 			"502",
 		],
 	])("ends with the counts on %s", async (_, onWrite, says) => {

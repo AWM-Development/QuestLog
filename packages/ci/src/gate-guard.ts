@@ -221,7 +221,12 @@ function realDeps(baseRef: string, headBranch: string): GateGuardDeps {
 		ticketConfig: () => ticketConfigAt(repoRoot, baseRef),
 		headBranch,
 		listIssues: (bodiesBy) => listIssueTickets(repoRoot, bodiesBy),
-		listBlockers: (issueNumber) => listBlockers(repoRoot, issueNumber),
+		listBlockers: (issueNumber) =>
+			listBlockers(
+				repoRoot,
+				issueNumber,
+				ticketConfigAt(repoRoot, baseRef).ticketAuthor,
+			),
 	};
 }
 

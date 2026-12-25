@@ -349,15 +349,16 @@ export function gatherFacts(
 		};
 	};
 
-	const unlisted = recent.filter((r) =>
-		r.body.split("\n").some((line) => line.startsWith(BLOCKED_UNKNOWN)),
-	);
-	errors.push(
-		...unlisted.map(
-			({ record }) =>
-				`blocked tickets: unknown, ${record.shiftId} couldn't list the issues`,
-		),
-	);
+	const unlisted = recent.flatMap(({ record, body }) => {
+		const line = body.split("\n").find((l) => l.startsWith(BLOCKED_UNKNOWN));
+		if (line === undefined) return [];
+		// An older record's line gives no reason.
+		const why = line.match(/couldn't be listed(: .*)/)?.[1] ?? "";
+		return [
+			`blocked tickets: unknown, ${record.shiftId} couldn't list the issues${why}`,
+		];
+	});
+	errors.push(...unlisted);
 
 	const shifts = recent.map(({ path, record, body }) => ({
 		file: path,

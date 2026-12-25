@@ -384,13 +384,17 @@ describe("gate-guard CLI against a real git repo", () => {
 			JSON.stringify({ ...budget, ticketSource: "files" }),
 		);
 		git("commit", "-qam", "head");
-		// A stand-in `gh` that records its arguments and returns one gated issue.
+		// A stand-in `gh` that records its arguments and returns one gated issue,
+		// blocked by another login's issue whose title claims a ticket id.
 		const bin = join(repo, ".git/stub-bin");
 		mkdirSync(bin);
 		writeFileSync(
 			join(bin, "gh"),
 			`#!/bin/bash
 echo "$@" >> "${bin}/calls"
+case "$*" in
+  *blocked_by*) echo '{"number":7,"title":"T-001: y","author":"stranger"}'; exit 0 ;;
+esac
 echo '{"number":5,"title":"T-200: x","author":"alex","labels":["status:gated"],"state":"open","body":"","pullRequest":false}'
 `,
 		);
@@ -410,6 +414,7 @@ echo '{"number":5,"title":"T-200: x","author":"alex","labels":["status:gated"],"
 		);
 
 		expect(result.stderr).toContain("status:gated");
+		expect(result.stderr).toContain("blocked by T-7");
 		expect(result.status).toBe(1);
 		// Only the ticket author's issue bodies are downloaded.
 		expect(readFileSync(join(bin, "calls"), "utf-8")).toContain('== "alex"');
