@@ -87,13 +87,71 @@ export interface WriteDeps extends ReviewSources {
 	developTickets: () => Map<string, string>;
 	/** The ticket author's issues; absent or null where tickets are files. */
 	ownIssues?: () => ListedIssue[] | null;
+	/** Before the one retry of a failed issue read. */
+	retryWaitMs: number;
 }
 
 /** `list` is null where tickets are files; the whole is null if unread. */
 type Issues = { list: ListedIssue[] | null } | null;
 
-const readIssues = (deps: WriteDeps, print: (line: string) => void): Issues =>
-	attempt(print, "issues", () => ({ list: deps.ownIssues?.() ?? null }));
+const REASON_CHARS = 200;
+const NO_REASON = "no reason given; see the shift's output";
+
+/**
+ * Why a command failed, in one line fit for the record. Only a `gh` or `git`
+ * failure is quoted: any other error may repeat an issue's text. `message`
+ * isn't used, as it starts with the command rather than the reason.
+ */
+function failureReason(error: unknown): string {
+	const { status, code, stderr } = error as {
+		status?: number | null;
+		code?: string;
+		stderr?: string;
+	};
+	// Only a failed command's error has a `status`.
+	if (status === undefined) return NO_REASON;
+	const said = (stderr ?? "")
+		.split(/[\r\n\u2028\u2029]/)
+		.map((line) => line.trim())
+		.find((line) => line !== "")
+		?.replace(/\b(gh[a-z]_|github_pat_)\w+/g, "***")
+		.replace(/\/\/[^/\s@]+@/g, "//")
+		.replace(/\?[^\s"]*/g, "");
+	if (!said) return code ?? NO_REASON;
+	const cut = said.slice(0, REASON_CHARS);
+	// gh puts the HTTP status last, where a long message would lose it.
+	const http = said.match(/\(HTTP \d{3}\)/)?.[0];
+	return http && !cut.includes(http)
+		? `${said.slice(0, REASON_CHARS - http.length - 1)} ${http}`
+		: cut;
+}
+
+/** Tried twice. `unread` is told why the second read failed. */
+function readIssues(
+	deps: WriteDeps,
+	print: (line: string) => void,
+	unread: (reason: string) => void = () => {},
+): Issues {
+	const read = () => ({ list: deps.ownIssues?.() ?? null });
+	try {
+		return read();
+	} catch {
+		Atomics.wait(
+			new Int32Array(new SharedArrayBuffer(4)),
+			0,
+			0,
+			deps.retryWaitMs,
+		);
+	}
+	return attempt(print, "issues", () => {
+		try {
+			return read();
+		} catch (error) {
+			unread(failureReason(error));
+			throw error;
+		}
+	});
+}
 
 const ticketIssues = (list: ListedIssue[]) =>
 	list.filter((issue) => !isGate(issue));
@@ -412,7 +470,10 @@ export function runWriteShiftRecord(
 			return 0;
 		}
 
-		const issues = readIssues(deps, print);
+		let whyUnread = "";
+		const issues = readIssues(deps, print, (reason) => {
+			whyUnread = reason;
+		});
 		let pulls: PullDetails[] | null = null;
 		let machine: Omit<ShiftRecord, "mergeOrder" | "needs">;
 		if (shift === null) {
@@ -483,6 +544,7 @@ export function runWriteShiftRecord(
 					me,
 					filed,
 					new Set(ids),
+					Boolean(issues?.list),
 				);
 				const inTime = shift && deps.now.getTime() < Date.parse(shift.deadline);
 				if (gaps.length > 0 && inTime) {
@@ -532,7 +594,7 @@ export function runWriteShiftRecord(
 			["- Review findings: ", BLOCKED_UNKNOWN],
 			[
 				...(issues === null
-					? [`${BLOCKED_UNKNOWN} the issues couldn't be listed`]
+					? [`${BLOCKED_UNKNOWN} the issues couldn't be listed: ${whyUnread}`]
 					: []),
 				...problems.map((problem) => `- Review findings: ${problem}`),
 			],
@@ -581,6 +643,7 @@ export function realDeps(root: string): WriteDeps {
 		pulls: () => listPulls(root),
 		...reviewSources(root),
 		ownIssues: () => developIssues(root),
+		retryWaitMs: 5000,
 		developTickets: () =>
 			readFilesAtRef(root, "origin/develop", (p) =>
 				p.startsWith("Docs/tickets/"),

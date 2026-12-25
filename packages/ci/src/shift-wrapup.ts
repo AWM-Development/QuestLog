@@ -145,6 +145,7 @@ export function findingGaps(
 	me: string,
 	filed: Record<string, string[]>,
 	ticketIds: Set<string>,
+	fromIssues: boolean,
 ): { gaps: string[]; unread: string[] } {
 	const gaps: string[] = [];
 	const unread: string[] = [];
@@ -157,10 +158,11 @@ export function findingGaps(
 		const known = entries.filter(
 			(e) => e.startsWith("none:") || ticketIds.has(e),
 		);
+		const missing = fromIssues
+			? "and there is no such issue"
+			: "which has no ticket file on the shift's branch";
 		for (const id of entries.filter((e) => !known.includes(e))) {
-			gaps.push(
-				`PR #${number} is filed as ${id}, which has no ticket file on the shift's branch`,
-			);
+			gaps.push(`PR #${number} is filed as ${id}, ${missing}`);
 		}
 		const open = reviewNotes(me, sha, comments).openFindings;
 		if (open === null) {

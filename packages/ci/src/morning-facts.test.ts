@@ -597,6 +597,25 @@ describe("gatherFacts, with ticketSource issues", () => {
 		expect(unread(record.tickets).problems.blocked).toEqual(["T-003"]);
 	});
 
+	it("says why the record couldn't list them", () => {
+		const facts = gatherFacts(
+			deps({
+				records: () => [
+					{
+						path: "r.md",
+						record,
+						body: "## Problems\n\n- Blocked tickets unknown: the issues couldn't be listed: gh: Server Error (HTTP 502)\n",
+					},
+				],
+			}),
+			24,
+		);
+
+		expect(facts.errors).toContain(
+			"blocked tickets: unknown, shift-20261224T090000Z-ab12 couldn't list the issues: gh: Server Error (HTTP 502)",
+		);
+	});
+
 	it("reads the files where tickets are files", () => {
 		const facts = gatherFacts(deps({ ownIssues: () => null }), 24);
 		expect(facts.needsYou.strategyDocs.top[0]?.id).toBe("G-003");

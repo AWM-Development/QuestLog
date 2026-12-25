@@ -17,6 +17,7 @@ import {
 	recordBranch,
 } from "../../core/src/usage-capture/shift-record.js";
 import type { ListedIssue } from "./issues.js";
+import { gatherFacts } from "./morning-facts.js";
 import type { PullDetails } from "./pulls.js";
 import { checkRuns, pull, verdict } from "./test-helpers.js";
 import { realDeps, runWriteShiftRecord } from "./write-shift-record.js";
@@ -127,6 +128,7 @@ function run(
 			checks,
 			developTickets: () => develop,
 			ownIssues,
+			retryWaitMs: 0,
 		},
 		(line) => lines.push(line),
 	);
@@ -729,9 +731,9 @@ describe("write-shift-record, with ticketSource issues", () => {
 				ownIssues: own,
 			}),
 		).toBe(1);
-		expect(lines.join("\n")).toContain("T-413, which has no ticket");
-		expect(lines.join("\n")).toContain("T-500, which has no ticket");
-		expect(lines.join("\n")).not.toContain("T-412, which");
+		expect(lines.join("\n")).toContain("T-413, and there is no such issue");
+		expect(lines.join("\n")).toContain("T-500, and there is no such issue");
+		expect(lines.join("\n")).not.toContain("T-412, and");
 
 		expect(
 			run(["--filed", "11=T-412,T-414"], {
@@ -804,6 +806,92 @@ describe("write-shift-record, with ticketSource issues", () => {
 		},
 	);
 
+	/** As `execFileSync` throws it. */
+	const commandFailure = (fields: object) =>
+		Object.assign(new Error("Command failed: gh api --jq .body"), {
+			status: 1,
+			stderr: "",
+			...fields,
+		});
+	const unreadWith = (error: unknown) => {
+		run([], {
+			ownIssues: () => {
+				throw error;
+			},
+		});
+		return section("Problems")
+			.split("\n")
+			.filter((line) => line.startsWith("- Blocked tickets unknown:"));
+	};
+	const UNREAD = "- Blocked tickets unknown: the issues couldn't be listed: ";
+
+	it("reads the issues again, and says nothing when that works", () => {
+		let reads = 0;
+		run([], {
+			ownIssues: () => {
+				reads += 1;
+				if (reads === 1) down();
+				return [issue(1, { id: "T-001", status: "blocked" })];
+			},
+		});
+
+		expect(reads).toBe(2);
+		expect(read().record.tickets).toMatchObject([
+			{ id: "T-001", outcome: "blocked" },
+			{ id: "T-002", outcome: "no PR" },
+		]);
+		expect(section("Problems")).not.toContain("Blocked tickets unknown");
+		expect(lines.join("\n")).not.toContain("issues unknown");
+	});
+
+	it.each([
+		[
+			"the HTTP status",
+			{ stderr: "gh: Server Error (HTTP 502)\nmore\n" },
+			"gh: Server Error (HTTP 502)",
+		],
+		[
+			"a timeout, without the query",
+			{
+				stderr:
+					'Get "https://api.github.com/x?per_page=100": i/o timeout\r\nmore',
+			},
+			'Get "https://api.github.com/x": i/o timeout',
+		],
+		[
+			"no token",
+			{
+				stderr:
+					"bad ghp_abc123 github_pat_1_b https://u:pw@github.com/o\u2028more",
+			},
+			"bad *** *** https://github.com/o",
+		],
+		[
+			"the code, with nothing on stderr",
+			{ status: null, code: "ETIMEDOUT" },
+			"ETIMEDOUT",
+		],
+		["neither", { status: 4 }, "no reason given; see the shift's output"],
+	])("records why after a second failure: %s", (_, fields, reason) => {
+		expect(unreadWith(commandFailure(fields))).toEqual([`${UNREAD}${reason}`]);
+	});
+
+	it("cuts a long reason to 200 characters and keeps the HTTP status", () => {
+		const [line] = unreadWith(
+			commandFailure({ stderr: `gh: ${"limit ".repeat(60)}(HTTP 403)` }),
+		);
+		const reason = line?.slice(UNREAD.length) ?? "";
+
+		expect(reason).toHaveLength(200);
+		expect(reason).toMatch(/^gh: limit .* \(HTTP 403\)$/);
+	});
+
+	it("passes on no text from an error that isn't a command's", () => {
+		expect(unreadWith(new SyntaxError("Unexpected token in SECRET"))).toEqual([
+			`${UNREAD}no reason given; see the shift's output`,
+		]);
+	});
+
 	it("drops the unknown line once the issues can be read", () => {
 		run([], { ownIssues: down });
 		run([], { ownIssues: () => [] });
@@ -861,6 +949,41 @@ describe("write-shift-record, the real dependencies", () => {
 				.ownIssues?.()
 				?.map((i) => i.id),
 		).toEqual(["T-1"]);
+	});
+
+	it("takes what gh said, twice over, to the morning facts' errors", () => {
+		commit("issues");
+		put(
+			join(root, "bin/gh"),
+			`#!/bin/sh\necho >> "${root}/reads"\necho 'gh: Bad credentials (HTTP 401)' >&2\nexit 1\n`,
+		);
+		chmodSync(join(root, "bin/gh"), 0o755);
+		vi.stubEnv("PATH", `${join(root, "bin")}:${process.env.PATH}`);
+		shiftFile(["T-001"]);
+
+		run([], { ownIssues: realDeps(root).ownIssues });
+
+		expect(section("Problems")).toContain(
+			"- Blocked tickets unknown: the issues couldn't be listed: gh: Bad credentials (HTTP 401)",
+		);
+		expect(readFileSync(join(root, "reads"), "utf-8")).toBe("\n\n");
+		const facts = gatherFacts(
+			{
+				now: new Date("2026-12-24T14:00:00Z"),
+				records: () => [{ path: RECORD, ...read() }],
+				pulls: () => [],
+				me: () => "alex",
+				comments: () => [],
+				checks: () => checkRuns(),
+				developFiles: () => [],
+				addedTickets: () => [],
+				shiftBranches: () => [],
+			},
+			24,
+		);
+		expect(facts.errors).toContain(
+			"blocked tickets: unknown, shift-1 couldn't list the issues: gh: Bad credentials (HTTP 401)",
+		);
 	});
 
 	it("stays with the files when develop's budget.json can't be read", () => {
