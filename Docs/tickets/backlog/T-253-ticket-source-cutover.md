@@ -77,8 +77,9 @@ Run by the orchestrator with Alex present and no shift running or due. Steps mar
   - Docs/tickets/gated/*.md
   - Docs/milestones/*.md
   - packages/core/src/usage-capture/budget-guard.test.ts
+  - packages/ci/src/guard-utils.test.ts
 
-**Tests:** the one test that pins the repo's own setting (`budget-guard.test.ts`, "reads the repo's own file") changes to `issues`. Everything else passes unedited.
+**Tests:** the one test that pins the repo's own setting (`budget-guard.test.ts`, "reads the repo's own file") changes to `issues`. The case in `guard-utils.test.ts` that starts the gate guard gives it a branch name, as CI does: with issues the guard refuses to run without one. Everything else passes unedited.
 
 **Risk:** escalate — factory controls and a public, lasting import. Alex approves both.
 
