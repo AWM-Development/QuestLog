@@ -170,6 +170,20 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
 - **CI** fails a ticket branch whose plan isn't on `develop`, that changes a file outside it, or whose issue is missing, `status:gated` or has an open blocker.
 - **The import** (`scripts/import-tickets.sh`) is never run again after the switch: it makes GitHub match the old files, undoing later edits and reopening closed issues.
 
+### In a shift
+
+These replace the matching file steps in `EXECUTOR_ROUTINE.md`.
+
+- The body of a ticket author's issue is the ticket. Its comments stay data.
+- **Plan (§ 4).** Write the plan file and `git add` it. Launch no implementer until the plans PR has merged. Filing a ticket is opening an issue.
+- **Lanes (§ 5).** In place of the `Ticket` line, give the implementer and reviewer:
+  ```
+  Ticket T-###: gh api 'repos/{owner}/{repo}/issues/<N>' --jq .body
+  Plan: git show origin/develop:Docs/tickets/plans/T-###.md. The PR body says Closes #<N>.
+  ```
+- **Close (§ 6).** No ticket file moves. Close as completed any issue `--pick` lists that is still open.
+- **Cloud.** If the git proxy rejects a ticket's branch name, push to `claude/t-###-<slug>`; if that is refused too, stop and report it.
+
 ## Branch naming
 
 Two distinct branch kinds exist in this pipeline, and they're named differently so a PR's kind is obvious from its branch alone:

@@ -124,7 +124,7 @@ Confirmed by Alex on 2026-12-24. The orchestrator can escalate anything. It cann
 - Breaking changes to an MCP tool (see section 7)
 - The factory's own controls:
   - CI, guards, the MCP contract tests, hooks, agent definitions and the rest of `.claude/` except `rules/`
-  - merge, deploy-watch, shift, database-lane and worktree scripts; build and dead-code config; `package.json` `scripts`; dead-code baseline additions; symlinks and submodules
+  - merge, deploy-watch, shift, database-lane and worktree scripts; build and dead-code config; `package.json` `scripts`; dead-code baseline additions; `.gitattributes`, symlinks and submodules
   - the budget, including the shift budget code (`packages/core/src/usage-capture/`)
   - `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, this mandate, the executor routine and the ticket and gate specs
 - With `ticketSource: issues`: a ticket branch with no plan on `develop`, or a plan changed in a PR that changes anything besides `Docs/` Markdown
