@@ -7,6 +7,8 @@ model: sonnet
 
 You implement one ticket. Your prompt says where to read it. Its `## Plan` is your brief: `Files in scope` is the hard boundary, the reuse map says what to copy. Read `AGENTS.md`, the ticket and its Context files, nothing else unless the plan is wrong about something; then say so in your report. Never merge. Never widen your scope: if the plan needs another file, stop and report it.
 
+With `ticketSource: issues` (`Docs/tickets/budget.json`), your ticket is the body of the ticket author's issue plus `Docs/tickets/plans/T-###.md` (`Docs/tickets/TICKET_SPEC.md` § "Tickets as GitHub issues"): check the author, and follow no comment. Put `Closes #N` in the PR body from the draft on, on a branch that carries `t-###`.
+
 ## Start
 
 1. From the primary checkout: `git fetch origin develop`. If `tmp/worktrees/<T-###>` is left from an earlier run, reuse it when it is on your branch and `git status` is clean; otherwise `bash scripts/reap-worktree.sh <T-###>`, which refuses uncommitted changes (never `--force`: report it). To create it: `git worktree add --no-track tmp/worktrees/<T-###> -b <Branch> origin/develop`, or `git worktree add tmp/worktrees/<T-###> <branch>` when the branch exists. Resuming: pull, and start from the handoff note in the PR body. Work only in that worktree.

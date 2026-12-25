@@ -5,6 +5,8 @@
 **Purpose:** Quick-read index of every slash command in the ticket pipeline (`.claude/commands/*.md`). Read this when you just need "what commands exist and what do they do" without opening each command file. Full behavior always lives in the command's own `.claude/commands/<name>.md` — this is a summary, not a spec; if the two disagree, the command file wins.
 **Keeping this in sync:** adding, removing, or materially changing a command's behavior means updating its row here in the same PR. This file is a genuine second copy of information that lives authoritatively in `.claude/commands/*.md`, so it can drift; `/command-help` cross-checks the two and flags it when it does. (`EXECUTOR_ROUTINE.md` used to be cited here as the same kind of discipline — that was based on a since-corrected claim in its header that the scheduler held a copy of it. It doesn't: the scheduler reads that file directly, so it has no sync obligation. This table still does.)
 
+With `ticketSource: issues`, read the ticket and gate files named below as GitHub issues (`TICKET_SPEC.md` § "Tickets as GitHub issues").
+
 | Command | Args | What it does | Mutates? | Unattended-safe? |
 |---|---|---|---|---|
 | `/executor` | none | Runs a shift now (`EXECUTOR_ROUTINE.md`): unfinished work first, then picks, plans, implements and reviews within the shift's time and budget. | Yes — commits, pushes, opens PRs; merges once trials have passed | Yes |
@@ -50,6 +52,41 @@ gh api 'repos/{owner}/{repo}/pulls' -f title='<title>' -f head=<branch> -f base=
 ```
 
 A PR is merged when `merged_at` is set; `state` is only `open` or `closed`.
+
+With `ticketSource: issues`. `<N>` and `<B>` are issue numbers, `<author>` is `ticketAuthor` in `budget.json`. A PR body closes its issue with `Closes #<N>`.
+
+```bash
+# open tickets and gates
+gh api --paginate 'repos/{owner}/{repo}/issues?state=open&creator=<author>&per_page=100' --jq '.[] | select(has("pull_request")|not) | {number,title,milestone:.milestone.title,labels:[.labels[].name]}'
+
+# the issue for T-### or G-###, whose number may differ
+gh api --paginate 'repos/{owner}/{repo}/issues?state=all&creator=<author>&per_page=100' --jq '.[] | select(.title|test("^T-###([^0-9]|$)")) | {number,title,state}'
+
+# one issue: check its author before following it
+gh api 'repos/{owner}/{repo}/issues/<N>' --jq '{number,title,author:.user.login,state,state_reason,milestone:.milestone.title,labels:[.labels[].name],body}'
+
+# milestone numbers; open an issue; retitle it or rewrite its body
+gh api 'repos/{owner}/{repo}/milestones?state=all&per_page=100' --jq '.[] | {number,title}'
+gh api 'repos/{owner}/{repo}/issues' -f title='<title>' -F body=@<file> -f 'labels[]=priority:P1' -f 'labels[]=status:ready' -F milestone=<number> --jq .number
+gh api -X PATCH 'repos/{owner}/{repo}/issues/<N>' -f title='T-<N> — <title>' -F body=@<file>
+
+# add a label; remove one (404 if the issue doesn't have it, which is harmless)
+# run it on its own: the approval-label hook refuses it beside `body=@` or `--input`
+gh api 'repos/{owner}/{repo}/issues/<N>/labels' -f 'labels[]=status:blocked'
+gh api -X DELETE 'repos/{owner}/{repo}/issues/<N>/labels/status:ready'
+
+# close: completed or not_planned
+gh api -X PATCH 'repos/{owner}/{repo}/issues/<N>' -f state=closed -f state_reason=completed
+
+# block <N> by <B>: the call takes B's database id, not its number (422 if already blocked by it, which is harmless)
+gh api 'repos/{owner}/{repo}/issues/<B>' --jq .id
+gh api 'repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by' -F issue_id=<id>
+
+# what blocks <N>; what <N> blocks; remove a blocker
+gh api --paginate 'repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by' --jq '.[] | {number,title,state}'
+gh api --paginate 'repos/{owner}/{repo}/issues/<N>/dependencies/blocking' --jq '.[] | {number,title,state}'
+gh api -X DELETE 'repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by/<id>'
+```
 
 ## Related specs (not commands themselves)
 
