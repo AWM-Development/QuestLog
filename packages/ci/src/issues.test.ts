@@ -164,15 +164,17 @@ describe("probeIssues", () => {
 			}),
 		);
 		const lines: string[] = [];
-		probeIssues(dir, (line) => lines.push(line));
-		return lines;
+		const exitCode = probeIssues(dir, (line) => lines.push(line));
+		return { exitCode, lines };
 	};
 
 	it("asks for the dependencies of the newest issue or pull request", () => {
 		respond(LIST, [issue(5)]);
 		respond(PULLS, [pullResponse(9)]);
 		respond(blockedBy(9), []);
-		expect(probe()).toEqual([
+		const { exitCode, lines } = probe();
+		expect(exitCode).toBe(0);
+		expect(lines).toEqual([
 			"budget.json: ticketSource files, ticketAuthor alexmeyer27",
 			"list issues: allowed (HTTP 200), 1 ticket(s)",
 			"dependencies of #9: allowed (HTTP 200), 0 blocker(s)",
@@ -183,7 +185,9 @@ describe("probeIssues", () => {
 		refuse(LIST, "gh: Resource not accessible by integration (HTTP 403)");
 		respond(PULLS, [pullResponse(9)]);
 		refuse(blockedBy(9), "gh: Not Found (HTTP 404)");
-		expect(probe().slice(1)).toEqual([
+		const { exitCode, lines } = probe();
+		expect(exitCode).toBe(0);
+		expect(lines.slice(1)).toEqual([
 			"list issues: refused (HTTP 403): gh: Resource not accessible by integration (HTTP 403)",
 			"dependencies of #9: refused (HTTP 404): gh: Not Found (HTTP 404)",
 		]);
@@ -192,9 +196,37 @@ describe("probeIssues", () => {
 	it("says so when there is no number to ask about", () => {
 		respond(LIST, []);
 		respond(PULLS, []);
-		expect(probe().at(-1)).toBe(
+		expect(probe().lines.at(-1)).toBe(
 			"dependencies: not probed, no issue or pull request number",
 		);
+	});
+
+	it("does not call bad issue data a refusal, and exits non-zero", () => {
+		respond(LIST, [issue(5, { labels: labels("tier:S", "tier:M") })]);
+		respond(PULLS, [pullResponse(9)]);
+		respond(blockedBy(9), []);
+		const { exitCode, lines } = probe();
+		expect(exitCode).toBe(1);
+		expect(lines.slice(1)).toEqual([
+			"list issues: error: issue #5 has more than one tier: label (S, M)",
+			"dependencies of #9: allowed (HTTP 200), 0 blocker(s)",
+		]);
+	});
+
+	it.each([
+		["refused (HTTP 403)", "gh: Forbidden (HTTP 403)", 0],
+		["error", "gh: Bad Gateway (HTTP 502)", 1],
+		["error", "error connecting to api.github.com", 1],
+	])("reports a failed pull list as %s: %s", (verdict, message, code) => {
+		respond(LIST, [issue(5)]);
+		refuse(PULLS, message);
+		respond(blockedBy(5), []);
+		const { exitCode, lines } = probe();
+		expect(exitCode).toBe(code);
+		expect(lines.slice(2)).toEqual([
+			`list pulls: ${verdict}: ${message}`,
+			"dependencies of #5: allowed (HTTP 200), 0 blocker(s)",
+		]);
 	});
 });
 

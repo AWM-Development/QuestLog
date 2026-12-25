@@ -8,38 +8,41 @@ import { isEntryPoint, resolveRepoRoot } from "./guard-utils.js";
 import { listBlockers, listIssueTickets } from "./issues.js";
 import { listPulls } from "./pulls.js";
 
-function probe<T>(
+/** `noun` prints a line on success too. Only a 4xx from `gh` is GitHub refusing. */
+function attempt<T>(
 	print: (line: string) => void,
 	what: string,
 	read: () => T[],
-	noun: string,
-): T[] {
+	noun?: string,
+): { found: T[]; failed: boolean } {
 	try {
 		const found = read();
-		print(`${what}: allowed (HTTP 200), ${found.length} ${noun}(s)`);
-		return found;
+		if (noun) {
+			print(`${what}: allowed (HTTP 200), ${found.length} ${noun}(s)`);
+		}
+		return { found, failed: false };
 	} catch (error) {
 		const { stderr, message } = error as Error & { stderr?: string };
 		const reason = (stderr || message).trim().split("\n")[0] ?? "";
-		const status = reason.match(/HTTP (\d{3})/)?.[1];
-		print(
-			`${what}: refused (${status ? `HTTP ${status}` : "no HTTP status"}): ${reason}`,
-		);
-		return [];
+		const status = stderr?.match(/\(HTTP (4\d\d)\)/)?.[1];
+		const verdict = status ? `refused (HTTP ${status})` : "error";
+		print(`${what}: ${verdict}: ${reason}`);
+		return { found: [], failed: !status };
 	}
 }
 
+/** Returns the exit code: a refusal is a result, an error is not. */
 export function probeIssues(
 	repoRoot: string,
 	print: (line: string) => void,
-): void {
+): number {
 	const { ticketSource, ticketAuthor } = parseBudgetConfig(
 		readFileSync(join(repoRoot, "Docs/tickets/budget.json"), "utf-8"),
 	);
 	print(
 		`budget.json: ticketSource ${ticketSource}, ticketAuthor ${ticketAuthor}`,
 	);
-	const tickets = probe(
+	const list = attempt(
 		print,
 		"list issues",
 		() => listIssueTickets(repoRoot),
@@ -47,29 +50,27 @@ export function probeIssues(
 	);
 	// Issues and pull requests share one numbering, and the dependency endpoint
 	// answers for either, so it can be probed before any issue exists.
-	let pulls: { number: number }[] = [];
-	try {
-		pulls = listPulls(repoRoot);
-	} catch {
-		// The ticket numbers will have to do.
-	}
+	const pulls = attempt(print, "list pulls", () => listPulls(repoRoot));
 	const newest = Math.max(
 		0,
-		...tickets.map((t) => t.issueNumber),
-		...pulls.map((p) => p.number),
+		...list.found.map((t) => t.issueNumber),
+		...pulls.found.map((p) => p.number),
 	);
+	let failed = list.failed || pulls.failed;
 	if (newest === 0) {
 		print("dependencies: not probed, no issue or pull request number");
-		return;
+	} else {
+		const blockers = attempt(
+			print,
+			`dependencies of #${newest}`,
+			() => listBlockers(repoRoot, newest),
+			"blocker",
+		);
+		failed ||= blockers.failed;
 	}
-	probe(
-		print,
-		`dependencies of #${newest}`,
-		() => listBlockers(repoRoot, newest),
-		"blocker",
-	);
+	return failed ? 1 : 0;
 }
 
 if (isEntryPoint(import.meta.url)) {
-	probeIssues(resolveRepoRoot(), console.log);
+	process.exitCode = probeIssues(resolveRepoRoot(), console.log);
 }

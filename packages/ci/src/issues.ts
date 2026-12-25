@@ -1,5 +1,4 @@
-// Tickets and gates read from GitHub issues by REST (G-059); `gh issue` doesn't
-// work in cloud shifts. Nothing picks from these yet.
+// Tickets and gates read from GitHub issues (G-059).
 
 import { ghList, ticketInTitle } from "./pulls.js";
 
