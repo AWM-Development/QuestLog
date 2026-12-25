@@ -1,6 +1,6 @@
 # T-097 — Enable `hnsw.iterative_scan` for campaign-filtered chunk search
 
-**Outcome:** shipped
+**Outcome:** blocked
 **Branch:** feat/m-mcp/t-097-enable-hnsw-iterative-scan
 **Diff:** 3 code and test files, plus changelog, note and this report
 **Complexity tier:** S
@@ -22,17 +22,28 @@ Red, before the code change (`search.service.test.ts`):
 Tests  2 failed | 8 passed (10)
 ```
 
-`pnpm test` after the change (exit 0):
+`pnpm test` after the change (exit 0), filtered to file and total lines:
 
 ```
-core                     Test Files 42 passed   Tests  791 passed
-server                   Test Files 20 passed   Tests  228 passed
-mcp                      Test Files 34 passed   Tests  193 passed
-mcp-stdio                Test Files  2 passed   Tests    5 passed
-ci                       Test Files 27 passed   Tests 1078 passed
-observability            Test Files 11 passed   Tests   57 passed
-observability-dashboard  Test Files 15 passed   Tests   77 passed
-web                      Test Files 46 passed   Tests  262 passed
+@questlog/mcp:test:  Test Files  34 passed (34)
+@questlog/mcp:test:       Tests  193 passed (193)
+@questlog/observability:test:  Test Files  11 passed (11)
+@questlog/observability:test:       Tests  57 passed (57)
+@questlog/mcp-stdio:test:  Test Files  2 passed (2)
+@questlog/mcp-stdio:test:       Tests  5 passed (5)
+@questlog/observability-dashboard:test:  Test Files  15 passed (15)
+@questlog/observability-dashboard:test:       Tests  77 passed (77)
+@questlog/web:test:  Test Files  46 passed (46)
+@questlog/web:test:       Tests  262 passed (262)
+@questlog/ci:test:  Test Files  27 passed (27)
+@questlog/ci:test:       Tests  1078 passed (1078)
+@questlog/core:test:  ✓ |core| src/services/context.service.test.ts (19 tests) 467ms
+@questlog/core:test:  ✓ |core| src/services/search.service.test.ts (10 tests) 268ms
+@questlog/server:test:  Test Files  20 passed (20)
+@questlog/server:test:       Tests  228 passed (228)
+@questlog/core:test:  Test Files  42 passed (42)
+@questlog/core:test:       Tests  791 passed (791)
+ Tasks:    8 successful, 8 total
 ```
 
 `pnpm lint` 9/9 tasks, `pnpm typecheck` 9/9 tasks, `pnpm build` 4/4 tasks.
@@ -79,4 +90,6 @@ Each reproduction run takes about 3.5 minutes, mostly HNSW inserts. One retry, `
 
 ## Anything Alex must decide
 
-Nothing required. `hnsw.max_scan_tuples` stays at its default of 20,000, which bounds how far the scan goes on a much larger table.
+The duplicate guard fails: `search.service.ts:77-87` repeats `context.service.ts:202-212`. The two selects already shared these lines; wrapping one in a transaction re-indents it, so they count as added. Sharing them needs `context.service.ts`, which is outside `Files in scope`, and a shared helper, which the plan does not allow. The PR stays a draft until the plan is widened or the guard finding is otherwise settled.
+
+Also, `hnsw.max_scan_tuples` stays at its default of 20,000, which bounds how far the scan goes on a much larger table.
