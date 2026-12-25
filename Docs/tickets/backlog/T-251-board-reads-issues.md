@@ -42,3 +42,38 @@ Iteration cap: 3 distinct approaches on any single failure, then Blocked Protoco
 
 Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6_MCP.md (M-AUTOPILOT.35), the wrap-up
   files in `AGENTS.md`, and a ticket report.
+
+## Plan
+
+**Goal:** The dashboard board keeps showing every ticket after tickets move to GitHub issues.
+
+**Steps:**
+  1. Failing tests first — `packages/core/src/services/board.service.test.ts`, new cases only, with a `GhRunner` fake like `makeGh`.
+  2. `packages/core/src/services/board.service.ts`: on a cache miss, fetch `Docs/tickets/budget.json` from `develop` through the same contents call the ticket files use, and read it with `parseBudgetConfig`. Empty content means `files` (what the existing fake returns for a path it doesn't know); invalid content throws. Cache the resulting cards for 60s as now, so the setting is re-read with them.
+  3. In `issues` mode, call `gh api --paginate --slurp repos/${REPO}/issues?state=all&per_page=100` (`--slurp` gives one array of pages, which `runGh` can parse). Raise `runGh`'s `maxBuffer` to 64 MB, as `commandLines` in `packages/ci/src/pulls.ts` does: the default 1 MiB is smaller than this listing. Drop pull requests, gates (`gate:` label or `G-###` title) and issues not opened by `ticketAuthor`: the repo is public.
+  4. Map each issue to a `TicketCard`:
+     - `id`: `T-###` from the title, else `T-<issue number>`. `title`: without that prefix.
+     - `status`: closed → `done`; else by label `status:ready` → `queue`, or `backlog` while an issue it is blocked by is open (`repos/${REPO}/issues/<n>/dependencies/blocked_by`, called for `status:ready` issues only); `status:in-progress`, `status:blocked`, `status:gated`; anything else open → `backlog`.
+     - `priority`, `complexityTier`: the `priority:` and `tier:` labels, else null.
+     - `blockedOn`: the open blockers' ids, joined with commas, else null. `branch`, `scopeExcerpt`, `gatedOn`: from the body through `parseAllFields`, as for files.
+     - `path`: the issue's `html_url`. The dashboard shows no link today, so this only fills the field; adding one is a visual change and out of scope.
+  5. `TicketCardSchema` doesn't change shape. Correct its comment and the router's, which say cards come only from ticket files.
+
+**Reuse map:**
+  - field parsing → `parseAllFields`, `singleLineValue`, `scopeExcerptValue` in `board.service.ts`
+  - config → `parseBudgetConfig` in `packages/core/src/usage-capture/budget-guard.ts`
+  - label and id rules → the same as `packages/ci/src/issues.ts`. Product code can't import `packages/ci` (boundary guard), so the few lines are repeated; say so in one comment
+
+**New abstractions allowed:** one function that maps an issue to a card, one that fetches issue pages (both in `board.service.ts`)
+
+**Files in scope:**
+  - packages/core/src/services/board.service.ts
+  - packages/core/src/services/board.service.test.ts
+  - packages/shared/src/validators/board.ts
+  - apps/server/src/routers/board.ts
+
+**Tests:** one issue per status lands in its column; two pages return every card; a pull request, a gate and another login's issue are left out; an invalid `budget.json` throws; the real `runGh`, with a `gh` script on `PATH` that prints more than 1 MiB of JSON, returns it all. All fail before and pass after. Existing board tests pass unedited.
+
+**Risk:** routine — nothing changes until the cutover (T-253).
+
+**Agent:** Sonnet
