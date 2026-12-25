@@ -277,4 +277,37 @@ describe("create_entity tool", () => {
 			.where(eq(entities.campaignId, campaignId));
 		expect(rows).toHaveLength(0);
 	});
+
+	it("persists parentEntityId and returns it (T-184)", async () => {
+		const dungeon = await entityService.create(db, {
+			campaignId,
+			name: "Sunken Crypt",
+			type: "location",
+		});
+
+		const stored = await createViaTool({
+			type: "location",
+			parentEntityId: dungeon.id,
+		});
+
+		expect(stored.parentEntityId).toBe(dungeon.id);
+	});
+
+	it("returns NOT_FOUND for a parentEntityId that names no entity (T-184)", async () => {
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+
+		const result = await client.callTool({
+			name: "create_entity",
+			arguments: {
+				campaignId,
+				name: "Flooded Vault",
+				type: "location",
+				parentEntityId: "00000000-0000-0000-0000-000000000000",
+			},
+		});
+
+		expect(result.isError).toBe(true);
+		const content = result.content as Array<{ type: string; text: string }>;
+		expect(JSON.parse(content[0]?.text ?? "{}").error.code).toBe("NOT_FOUND");
+	});
 });

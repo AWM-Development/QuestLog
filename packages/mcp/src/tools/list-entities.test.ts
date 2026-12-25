@@ -132,4 +132,31 @@ describe("list_entities tool", () => {
 		const includePayload = JSON.parse(includeContent[0]?.text ?? "{}");
 		expect(includePayload.entities).toHaveLength(2);
 	});
+
+	it("returns only the children of parentEntityId when passed (T-184)", async () => {
+		const dungeon = await entityService.create(db, {
+			campaignId,
+			name: "Sunken Crypt",
+			type: "location",
+		});
+		const child = await entityService.create(db, {
+			campaignId,
+			name: "Flooded Vault",
+			type: "location",
+			parentEntityId: dungeon.id,
+		});
+
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+		const result = await client.callTool({
+			name: "list_entities",
+			arguments: { campaignId, parentEntityId: dungeon.id },
+		});
+
+		expect(result.isError).toBeFalsy();
+		const content = result.content as Array<{ type: string; text: string }>;
+		const payload = JSON.parse(content[0]?.text ?? "{}");
+		expect(payload.entities.map((e: { id: string }) => e.id)).toEqual([
+			child.id,
+		]);
+	});
 });

@@ -6,6 +6,12 @@ import { GET_ENTITY_DESCRIPTION } from "../content/tool-descriptions.js";
 import { withToolErrors } from "./errors.js";
 import type { ToolDeps } from "./types.js";
 
+const summarize = ({
+	id,
+	name,
+	type,
+}: { id: string; name: string; type: string }) => ({ id, name, type });
+
 export function registerGetEntity(server: McpServer, { db }: ToolDeps) {
 	server.registerTool(
 		"get_entity",
@@ -13,7 +19,8 @@ export function registerGetEntity(server: McpServer, { db }: ToolDeps) {
 			description: GET_ENTITY_DESCRIPTION,
 			inputSchema: GetEntityInput,
 		},
-		withToolErrors(async ({ campaignId, entityId, name, includeArchived }) => {
+		withToolErrors(async (input) => {
+			const { campaignId, entityId, name, includeArchived } = input;
 			const entity = entityId
 				? await entityService.getById(db, campaignId, entityId)
 				: await entityService.getByName(
@@ -21,6 +28,7 @@ export function registerGetEntity(server: McpServer, { db }: ToolDeps) {
 						campaignId,
 						name as string,
 						includeArchived,
+						input.parentEntityId,
 					);
 			// Any entity type can carry loot, not just "pc" (T-144, M-INVENTORY.3).
 			const { items } = await inventoryService.listInventory(db, {
@@ -33,6 +41,13 @@ export function registerGetEntity(server: McpServer, { db }: ToolDeps) {
 			const linkedEntity = entity.linkedEntityId
 				? await entityService.getById(db, campaignId, entity.linkedEntityId)
 				: null;
+			const children = await entityService.list(
+				db,
+				campaignId,
+				undefined,
+				includeArchived,
+				{ parentEntityId: entity.id },
+			);
 			return {
 				content: [
 					{
@@ -41,13 +56,10 @@ export function registerGetEntity(server: McpServer, { db }: ToolDeps) {
 							...entity,
 							items,
 							...(linkedEntity
-								? {
-										linkedEntity: {
-											id: linkedEntity.id,
-											name: linkedEntity.name,
-											type: linkedEntity.type,
-										},
-									}
+								? { linkedEntity: summarize(linkedEntity) }
+								: {}),
+							...(children.length > 0
+								? { children: children.map(summarize) }
 								: {}),
 						}),
 					},
