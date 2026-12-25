@@ -1,7 +1,7 @@
 {
 	"trialsPassed": true,
 	"holidayUntil": "2027-01-04T00:00:00Z",
-	"ticketSource": "files",
+	"ticketSource": "issues",
 	"ticketAuthor": "alexmeyer27",
 	"modes": {
 		"trial": {
