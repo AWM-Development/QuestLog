@@ -1,7 +1,7 @@
 # Pipeline Commands
 
 **Location:** `Docs/tickets/COMMANDS.md`
-**Last Updated:** 2026-12-24
+**Last Updated:** 2026-12-25
 **Purpose:** Quick-read index of every slash command in the ticket pipeline (`.claude/commands/*.md`). Read this when you just need "what commands exist and what do they do" without opening each command file. Full behavior always lives in the command's own `.claude/commands/<name>.md` — this is a summary, not a spec; if the two disagree, the command file wins.
 **Keeping this in sync:** adding, removing, or materially changing a command's behavior means updating its row here in the same PR. This file is a genuine second copy of information that lives authoritatively in `.claude/commands/*.md`, so it can drift; `/command-help` cross-checks the two and flags it when it does. (`EXECUTOR_ROUTINE.md` used to be cited here as the same kind of discipline — that was based on a since-corrected claim in its header that the scheduler held a copy of it. It doesn't: the scheduler reads that file directly, so it has no sync obligation. This table still does.)
 
@@ -14,6 +14,7 @@
 | `/ungate [G-###]` | optional gate id | Resolves the named gate-stub, or the one with the lowest `Rank:` (`Docs/tickets/gated/*.md`) — the 🎨/🧠 decision session with Alex — then drafts/unblocks whatever tickets were waiting on it. | Yes — docs + possibly a mockup, PR'd | No — needs Alex to make the actual decision |
 | `/archive-implementation-notes [milestone id]` | optional milestone id/family to scope the audit | Audits `Docs/IMPLEMENTATION_NOTES.md` section by section, proposes what's safe to retire (shipped milestone or dead surface), moves confirmed entries to `IMPLEMENTATION_NOTES_ARCHIVE.md` on Alex's confirmation. | Yes — on confirmation only | No — proposes, waits for a yes |
 | `/morning-review [T-### \| PR # \| branch]` | optional ticket/PR/branch, defaults to latest PR against `develop` | Checks out and reviews a PR: morning-report recap, independent code review, plain-English explanation for Alex. | No (review only) | No — meant to be read by Alex |
+| `/repo-audit [--clean]` | optional `--clean` | Runs `scripts/repo-audit.sh`: reports `.turbo/` and `dist/` sizes, worktrees under `tmp/worktrees/` whose branch is finished (with the `reap-worktree.sh` command for each), and tracked generated files. | Only with `--clean`, which deletes ignored `.turbo/` and `dist/` folders | Yes without `--clean` |
 | `/command-help` | none | Prints this table (condensed) plus a one-line reminder of where to find the full spec for each command. | No | Yes |
 
 ## Shift script
