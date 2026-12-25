@@ -15,7 +15,7 @@ Context files (load ONLY these):
 
 Open question: Should GitHub issues, milestones and labels replace the ticket files as the source of truth, with finished work imported too?
 
-Blocks: none yet
+Blocks: M-AUTOPILOT.30 to .37 (T-246 to T-253)
 
 Notes: Alex wants finished tickets and milestones visible on GitHub, labels, and PRs tied to milestones and issues. He leans to GitHub as the source of truth; keeping handwritten files as a duplicate is open for discussion. T-166 to T-169 (a writable, milestone-aware board) were archived when this was filed.
 
@@ -53,3 +53,19 @@ A, started after the trial shifts pass, so the trials test one change at a time.
 ## Hard to undo
 
 Issues and their numbers can be closed but are not practical to remove, so a bad import stays visible: rehearse it in a scratch repo. Imported issues carry the import date; the original ship date goes in the body. Untested: whether a cloud shift may call the dependency endpoints (`gh issue` does not work there), and whether an already merged PR can be shown in an issue's Development panel rather than only mentioned.
+
+## Resolution (2026-12-24)
+
+Decided by Alex.
+
+- **Source of truth:** option A. Open tickets and gates become GitHub issues. Plans stay in the repo, committed before a shift builds, and CI reads them.
+- **Timing:** after the trial shifts pass. Tickets sit behind T-207.
+- **History:** every ticket in `done/` is imported as a closed issue under a closed milestone, with its merged PR tagged to match. `archive/` stays as files.
+- **Open ticket files:** deleted at cutover. No mirror and no handwritten duplicate.
+- **Priority:** all eight follow-on tickets are P0.
+
+Why: hand-claimed numbers collide and finished work is invisible on GitHub. A mirror (B) keeps both problems; plans in GitHub (C) would let an agent, acting as Alex's GitHub user, widen its own file list with no review.
+
+One choice made while drafting, not by Alex: old and new run side by side behind a `ticketSource` setting until the cutover ticket flips it.
+
+Tickets: T-246 to T-253 (M-AUTOPILOT.30 to .37).
