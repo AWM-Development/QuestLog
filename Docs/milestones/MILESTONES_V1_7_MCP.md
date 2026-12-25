@@ -1,5 +1,7 @@
 # QuestLog — v1.7 Milestones (Feature Exploration: DM Continuity & Cross-Campaign Tools)
 
+**Open work:** [the v1.7 milestone on GitHub](https://github.com/AWM-Development/QuestLog/milestone/9). The items below without a checkbox are open there; this file keeps the reasoning (G-059).
+
 **Location:** `Docs/milestones/MILESTONES_V1_7_MCP.md`
 **Status:** CANONICAL task source for v1.7 as of `G-024`'s resolution (2026-08-07) — `M-PARTYMODEL` has a real task list. `M-PARTYKNOW` gained a real task list on `G-032`'s resolution (2026-08-19). `M-CONTINUITY` gained a real task list on `G-031`'s resolution (2026-08-20). `M-CROSSCAMPAIGN` gained a real task list on `G-033`'s resolution (2026-08-22). `M-ROSTER` was added with a real task list on `G-044`'s resolution (2026-12-24). `M-NPCVOICE` closed, not pursued. All four original brainstorm gates now resolved. Scoped to new product-feature ideas for the MCP tool surface itself (not pipeline, not UI) — the kind of "cool stuff we haven't tackled yet" that fits QuestLog's premise as an AI campaign co-manager.
 **Created:** 2026-08-03, opened by Alex from a feature-brainstorm session covering capabilities the MCP tool surface doesn't yet have. Takes the next free version slot after `v1.6` (pipeline-robustness, unrelated scope) rather than overloading `v1.5` (already MCP-app-polish + inventory) or `v1.6` (pipeline-only) with unrelated feature ideas.
@@ -94,11 +96,11 @@ No task here depends on another — each of the four gates resolves independentl
 
 ### Tasks
 
-- [ ] **M-PARTYMODEL.1 — `partyId` FK on `campaigns`** (T-150)
+- **M-PARTYMODEL.1 — `partyId` FK on `campaigns`** ([T-150](https://github.com/AWM-Development/QuestLog/issues/560))
   Add a nullable `party_id` column to `campaigns` (self-contained, no `parties` table required yet — a party is just a shared UUID value campaigns can optionally carry in common; promote to a dedicated table only if a future ticket needs party-level attributes). No existing query changes behavior: `query_lore`, `get_entity`, `list_entities`, `prep_brief` all stay `campaignId`-scoped exactly as today.
   Exit: migration applies cleanly against a seeded DB; existing campaign-scoping tests (`campaign-scoping.test.ts` et al.) stay green unmodified, proving the new column is inert until something reads it.
 
-- [ ] **M-PARTYMODEL.2 — `sourceId`-scoped search filter on `query_lore`** (T-151)
+- **M-PARTYMODEL.2 — `sourceId`-scoped search filter on `query_lore`** ([T-151](https://github.com/AWM-Development/QuestLog/issues/561))
   Add an optional `sourceId` to `QueryLoreInput` (`packages/shared/src/validators/mcp.ts`) and thread it through the actual call path `query_lore` uses — `context.service.ts`'s `ContextInput`/`SearchChunksInput` → `assemble`/`searchChunks` → both `searchService.search`'s and `keywordSearch`'s existing `and(eq(chunks.campaignId, campaignId), ...)` filters, as an additional `AND` when present. No schema change — `chunks.sourceId` already exists on both query legs.
   Exit: a `query_lore` call with `sourceId` set returns only chunks from that source (seeded fixture with ≥2 sources in one campaign, asserted narrowed on both the vector and keyword legs); omitting `sourceId` behaves exactly as before (existing tests unmodified and green, including `searchChunks`'s other caller — entity seeding — which doesn't pass `sourceId`).
 
@@ -116,11 +118,11 @@ None — the two tasks touch disjoint files (schema/migration vs. validator+serv
 
 ### Tasks
 
-- [ ] **M-ROSTER.1 — `party_memberships` schema, backfill and service** (T-201)
+- **M-ROSTER.1 — `party_memberships` schema, backfill and service** ([T-201](https://github.com/AWM-Development/QuestLog/issues/600))
   One row per stint with joined/left dates and an optional reason; existing active PCs backfilled with an unknown joined date; archiving a PC closes their stint.
   Exit: join/leave/rejoin history and as-of-date/as-of-session lookups covered by service tests; the database rejects a second open stint.
 
-- [ ] **M-ROSTER.2 — `join_party` / `leave_party` / `list_party` MCP tools** (T-202, Blocked on T-201)
+- **M-ROSTER.2 — `join_party` / `leave_party` / `list_party` MCP tools** ([T-202](https://github.com/AWM-Development/QuestLog/issues/601), Blocked on [T-201](https://github.com/AWM-Development/QuestLog/issues/600))
   Direct-write join, preview/confirm leave, and a read tool for the current party, the party at a past date or session, or one PC's history.
   Exit: tool tests cover all three, including a PC who left and rejoined.
 

@@ -1,5 +1,7 @@
 # QuestLog — v1.9 Milestones (Structured-Content Authoring & Detection Generalization)
 
+**Open work:** [the v1.9 milestone on GitHub](https://github.com/AWM-Development/QuestLog/milestone/11). The items below without a checkbox are open there; this file keeps the reasoning (G-059).
+
 **Location:** `Docs/milestones/MILESTONES_V1_9_MCP.md`
 **Status:** Placeholder — `M-DETECT` (`T-200`) and `M-ITEMTEMPLATE` (`T-185`, `T-186`, `T-187`) have task lists; the other three milestones below are still fully gated. Not yet a task source `CLAUDE.md` points to; gets added there once at least one milestone below has real tasks (mirrors `MILESTONES_V1_5/6/7/8_MCP.md`'s own Status line). Takes the next free version slot after `v1.8` (encounter tracking, unrelated scope).
 **Created:** 2026-08-07, reserved during `G-023`'s `/ungate` resolution — two pieces of future scope Alex raised in that same conversation both needed a home, per the same "bundle unrelated future gates under one version slot" convention `v1.5` and `v1.7` already use.
@@ -68,19 +70,19 @@ reuses `T-178`'s Satori-rendering/`StorageProvider`-caching pipeline
 
 ### Tasks
 
-- [ ] **M-ITEMTEMPLATE.1 — `item_templates` table + template CRUD (create/list)** (T-185)
+- **M-ITEMTEMPLATE.1 — `item_templates` table + template CRUD (create/list)** ([T-185](https://github.com/AWM-Development/QuestLog/issues/590))
   Global, non-campaign-scoped library table (discrete columns for
   category/rarity/baseValue/weight, JSONB for irregular properties) plus
   `create_item_template`/`list_item_templates` quick-action tools. See
   `T-185` for full scope.
 
-- [ ] **M-ITEMTEMPLATE.2 — `add_item` template instantiation (snapshot)** (T-186, Blocked on T-185)
+- **M-ITEMTEMPLATE.2 — `add_item` template instantiation (snapshot)** ([T-186](https://github.com/AWM-Development/QuestLog/issues/591), Blocked on [T-185](https://github.com/AWM-Development/QuestLog/issues/590))
   `AddItemInput` gains an optional `templateId`; `addItem` snapshots the
   template's fields into the new `inventory_items` row (explicit
   caller-supplied fields still win), with `metadata` carrying `templateId`
   as write-once provenance only. See `T-186` for full scope.
 
-- [ ] **M-ITEMTEMPLATE.3 — item template image rendering: fixed card layout + Satori + StorageProvider cache** (T-187, Blocked on T-185, T-178)
+- **M-ITEMTEMPLATE.3 — item template image rendering: fixed card layout + Satori + StorageProvider cache** ([T-187](https://github.com/AWM-Development/QuestLog/issues/592), Blocked on [T-185](https://github.com/AWM-Development/QuestLog/issues/590), [T-178](https://github.com/AWM-Development/QuestLog/issues/583))
   One fixed, code-authored HTML/CSS card layout (not DM-editable),
   rendered per-template (not per-instance) via the same Satori/rasterize
   pipeline and `StorageProvider` cache `T-178` introduces for stat blocks;

@@ -163,13 +163,13 @@ describe("parseBudgetConfig", () => {
 		});
 	});
 
-	it("reads the repo's own file, still on ticket files", () => {
+	it("reads the repo's own file, on GitHub issues", () => {
 		const real = join(
 			import.meta.dirname,
 			"../../../../Docs/tickets/budget.json",
 		);
 		expect(parseBudgetConfig(readFileSync(real, "utf-8"))).toMatchObject({
-			ticketSource: "files",
+			ticketSource: "issues",
 			ticketAuthor: "alexmeyer27",
 		});
 	});

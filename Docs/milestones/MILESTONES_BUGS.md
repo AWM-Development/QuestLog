@@ -1,5 +1,7 @@
 # QuestLog — Bug Tracker
 
+**Open work:** [the Bugs milestone on GitHub](https://github.com/AWM-Development/QuestLog/milestone/1). The items below without a checkbox are open there; this file keeps the reasoning (G-059).
+
 **Location:** `Docs/milestones/MILESTONES_BUGS.md`
 **Status:** CANONICAL task source for bug reports — ongoing, never "shipped". Unlike the versioned `MILESTONES_V1_*_MCP.md` docs, this one has no closing milestone and stays open indefinitely as new bugs are found.
 **Created:** 2026-08-10, to hold Alex's first prod bug report (`ingest_text` 404) rather than force it into an unrelated version milestone.
@@ -37,11 +39,11 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
   Follow-up to M-BUG.3: duplicate sources created by that bug were only discoverable incidentally, via unexpectedly numerous `sourceId`s in `create_entity`'s `citations` array — there was no way to list a campaign's sources at all. `sourceService.listByCampaign` and `ListSourcesInput` already existed, unused; this wires them into a new `list_sources` tool.
   Exit: `list_sources` returns a campaign's sources (id/name/type/status/sizeBytes/createdAt/updatedAt, no raw `metadata`/`storageKey`), scoped to `campaignId`.
 
-- [ ] **M-BUG.5 — `delete_source` MCP tool** (T-203)
+- **M-BUG.5 — `delete_source` MCP tool** ([T-203](https://github.com/AWM-Development/QuestLog/issues/602))
   Follow-up to M-BUG.3: no way exists to actually remove an orphaned/duplicate source once found (M-BUG.3's workaround was `correct_lore`-superseding its chunks, not deleting the row). Resolved via `G-045`: permanent delete with preview/confirm. Also fixes the existing `sourceService.delete`, which the web app uses and which fails partway on any source with entities attached.
   Exit: confirming a delete removes the source, its chunks and its attached corrections in one transaction; entities survive with their source link cleared; the web delete works on a source with entities.
 
-- [ ] **M-BUG.6 — `ingest_text` recognizes repeated text** (T-226)
+- **M-BUG.6 — `ingest_text` recognizes repeated text** ([T-226](https://github.com/AWM-Development/QuestLog/issues/624))
   Follow-up to M-BUG.3: defense in depth for the remaining case M-BUG.3's fix doesn't cover — a response genuinely lost in transit (not a server bug) still leaves a client unable to tell whether a retry will duplicate. Resolved via `G-046`: the server compares text, per campaign, with no client-supplied key.
   Exit: resending the same text returns the existing source instead of creating another; a repeated chunk of a split document is stored once and processing starts once.
 
@@ -49,7 +51,7 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
   Found while diagnosing a "graceful degradation" warning that turned out not to be the intended no-secret-provisioned case (2026-08-24). `db/migrate.ts` calls `dotenv.config({ path: "../../.env" })` before resolving `OBSERVABILITY_DATABASE_URL`; `cli.ts` (the `ingest` script) never does, so it only sees the var when the invoking shell has separately exported it — not merely when `.env` has it. A bulk audit found only 1 of 94 local `*.usage.json` cost-report artifacts had ever actually reached the observability DB despite `.env` carrying a valid `OBSERVABILITY_DATABASE_URL` in every affected worktree since T-131; the missing 93 (plus the pre-existing empty-run artifact, already present) were backfilled manually the same day.
   Exit: see `Docs/tickets/done/T-182-observability-cli-missing-dotenv-config.md`.
 
-- [ ] **M-BUG.8 — Entity `description` has no supported reorder/mid-document-insert path once content-heavy** (T-183, T-184, T-189)
+- **M-BUG.8 — Entity `description` has no supported reorder/mid-document-insert path once content-heavy** ([T-183](https://github.com/AWM-Development/QuestLog/issues/588), [T-184](https://github.com/AWM-Development/QuestLog/issues/589), [T-189](https://github.com/AWM-Development/QuestLog/issues/594))
   Reported by Alex (2026-08-27): `get_entity` returns one flat `description` field per entity. For content-heavy entities (dungeons, keeps, long-running locations) it grows past a few thousand characters session by session, and once it does there's no supported way to reorder it or insert into the middle — only `update_entity`/`confirm_update_entity` (full overwrite, capped at 2,000 chars — can't hold a long-form document) and `append_entity_note` (tail-only append) exist as write paths. `correct_lore` doesn't help: it supersedes ingested/chunked source content via `sourceId`, not an entity's `description`, and directly-created entities (`sourceId: null`) have nothing for it to target. The only current full workaround is archive the entity + recreate it + rebuild the description via sequential ordered `append_entity_note` calls — which mints a new entity id (breaking anything referencing the old UUID by reference), has no built-in audit trail linking old→new, and is still bounded by `append_entity_note`'s own per-call cap during rebuild. Two narrow fixes (raising/removing the `update_entity` cap; a position-aware `insert_entity_note`) were considered and rejected during ticket-writer triage in favor of the real underlying gap: a content-heavy entity like a dungeon needs its rooms/sections to be individually addressable and queryable in their own right (so "the party is in the entrance hall" resolves to the right room under the right parent), not paragraphs within one growing blob. See `Docs/tickets/gated/G-053-composable-sub-entities.md`.
   Interim practice until this resolves: flag out-of-order content with a `[PLACEMENT NOTE]` block at the insertion point rather than attempting a live reorder; batch any actual reordering into a deliberate archive+recreate pass (not mid-session) once placement notes accumulate.
   Follow-up (2026-10-01), from the Ash Keep field report (`Docs/archive/FIELD_REPORT_ASH_KEEP_2026-10.md`): T-184 sets `parentEntityId` only at creation, so existing entities can't be moved under a parent. `T-189` adds it to `update_entity`/`confirm_update_entity`. Whether the 2,000-char cap should change once content is split into child entities is `G-054` (not a blocker for any ticket here). Typed connections between rooms, entity-content search and multi-entity change sets are v1.9 feature work (`G-055`–`G-057`, `Docs/milestones/MILESTONES_V1_9_MCP.md`), not part of this bug.
@@ -58,50 +60,50 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
   Found in the Ash Keep field report (2026-10-01, `Docs/archive/FIELD_REPORT_ASH_KEEP_2026-10.md` § item 6): `get_entity({ name: "Ash Keep — Caldera Heat" })`, before that entity existed, returned the existing "Ash Keep" location. `entityService.getByName` returns the highest trigram score ≥ `FUZZY_THRESHOLD` (0.4) with no exact/fuzzy signal, so a fetch-then-update agent loop writes to the wrong entity. T-183's `AmbiguousEntityError` covers only cross-parent ties, not this. Blocked on T-184 only to avoid conflicting edits to the same function.
   Exit: see `Docs/tickets/backlog/T-188-get-entity-match-quality.md`.
 
-- [ ] **M-BUG.10 — No entity type for campaign-specific rules/mechanics** (T-190)
+- **M-BUG.10 — No entity type for campaign-specific rules/mechanics** ([T-190](https://github.com/AWM-Development/QuestLog/issues/595))
   Found in the Ash Keep field report (2026-10-01): a dungeon-wide "Caldera Heat" rule had to be stored as a `location`. Adds `rule` to `ENTITY_TYPES`. Also fixes `LIST_ENTITIES_DESCRIPTION`'s stale type list (it omits `pc`/`monster`).
-  Exit: see `Docs/tickets/queue/T-190-rule-entity-type.md`.
+  Exit: see [T-190](https://github.com/AWM-Development/QuestLog/issues/595).
 
-- [ ] **M-BUG.11 — Blocked and won't-fix reports are stored as shipped** (T-222)
+- **M-BUG.11 — Blocked and won't-fix reports are stored as shipped** ([T-222](https://github.com/AWM-Development/QuestLog/issues/620))
   Found while reviewing #328 (2026-12-24): `inferReportType` looks for text the report templates don't produce.
-  Exit: see `Docs/tickets/queue/T-222-blocked-report-type.md`.
+  Exit: see [T-222](https://github.com/AWM-Development/QuestLog/issues/620).
 
 - [x] **M-BUG.12 — The database readiness check misses unapplied migrations** (T-227)
   Found while reviewing #335 (2026-12-24): one applied migration is enough to be called ready. Must merge before the cloud routine is turned back on.
   Exit: see `Docs/tickets/done/T-227-database-readiness-check.md`.
 
-- [ ] **M-BUG.13 — A confirm token only works for the tool that issued it** (T-231)
+- **M-BUG.13 — A confirm token only works for the tool that issued it** ([T-231](https://github.com/AWM-Development/QuestLog/issues/629))
 
-- [ ] **M-BUG.14 — Five MCP tools publish an empty input schema** (T-240)
+- **M-BUG.14 — Five MCP tools publish an empty input schema** ([T-240](https://github.com/AWM-Development/QuestLog/issues/638))
   Found while reviewing #376 (2026-12-25): `update_entity`, `get_entity`, `ingest_text`, `correct_lore` and `encounter` tell the calling model nothing about their arguments except in prose.
-  Exit: see `Docs/tickets/queue/T-240-tools-publish-empty-input-schema.md`.
+  Exit: see [T-240](https://github.com/AWM-Development/QuestLog/issues/638).
 
-- [ ] **M-BUG.15 — `borrow_entity` drops a monster's stat block** (T-238)
+- **M-BUG.15 — `borrow_entity` drops a monster's stat block** ([T-238](https://github.com/AWM-Development/QuestLog/issues/636))
   Found while reviewing #376 (2026-12-25).
-  Exit: see `Docs/tickets/backlog/T-238-borrow-entity-stat-block.md`.
+  Exit: see [T-238](https://github.com/AWM-Development/QuestLog/issues/636).
 
-- [ ] **M-BUG.16 — `sync-diff-stats` never loads `.env`** (T-239)
+- **M-BUG.16 — `sync-diff-stats` never loads `.env`** ([T-239](https://github.com/AWM-Development/QuestLog/issues/637))
   Found while reviewing #378 (2026-12-25): the gap M-BUG.7 describes, in the package's other script.
-  Exit: see `Docs/tickets/backlog/T-239-diff-stat-sync-dotenv.md`.
+  Exit: see [T-239](https://github.com/AWM-Development/QuestLog/issues/637).
 
 - [x] **M-BUG.17 — A review comment with a footer counts as no review** (T-241)
   Found closing the 2026-12-25 shift: the record called #377 unreviewed after it had passed.
   Exit: see `Docs/tickets/done/T-241-review-verdict-with-footer.md`.
 
-- [ ] **M-BUG.18 — Stat-block numbers too large for the database give a raw error** (T-243)
+- **M-BUG.18 — Stat-block numbers too large for the database give a raw error** ([T-243](https://github.com/AWM-Development/QuestLog/issues/641))
   Found while reviewing #376 (2026-12-25).
-  Exit: see `Docs/tickets/backlog/T-243-stat-block-number-limits.md`.
+  Exit: see [T-243](https://github.com/AWM-Development/QuestLog/issues/641).
 
-- [ ] **M-BUG.19 — A second UI test run can still replace the first one's database** (T-244)
+- **M-BUG.19 — A second UI test run can still replace the first one's database** ([T-244](https://github.com/AWM-Development/QuestLog/issues/642))
   Found while reviewing #380 (2026-12-25).
-  Exit: see `Docs/tickets/backlog/T-244-ui-test-run-lock.md`.
+  Exit: see [T-244](https://github.com/AWM-Development/QuestLog/issues/642).
 
-- [ ] **M-BUG.20 — Labels on the chat and session screens don't match what they show** (T-254)
+- **M-BUG.20 — Labels on the chat and session screens don't match what they show** ([T-254](https://github.com/AWM-Development/QuestLog/issues/652))
   Found while reviewing #394 (2026-12-25).
-  Exit: see `Docs/tickets/backlog/T-254-chat-and-session-screen-labels.md`.
-- [ ] **M-BUG.21 — `get_entity` doesn't say that `exact` skips archived entities** (T-256)
-- [ ] **M-BUG.22 — The local MCP server may exit silently from a path with a space or symlink** (T-259)
-- [ ] **M-BUG.23 — Removing a worktree leaves its stopped database behind** (T-262)
+  Exit: see [T-254](https://github.com/AWM-Development/QuestLog/issues/652).
+- **M-BUG.21 — `get_entity` doesn't say that `exact` skips archived entities** ([T-256](https://github.com/AWM-Development/QuestLog/issues/654))
+- **M-BUG.22 — The local MCP server may exit silently from a path with a space or symlink** ([T-259](https://github.com/AWM-Development/QuestLog/issues/657))
+- **M-BUG.23 — Removing a worktree leaves its stopped database behind** ([T-262](https://github.com/AWM-Development/QuestLog/issues/660))
 
 **Noted but deferred — not a ticket yet:**
 - **`create_entity` lore seeding reportedly cites superseded chunks** (Ash Keep field report, 2026-10-01, § item 6: "cited chunks from three sources already superseded with correct_lore"). Didn't reproduce from code reading: both search paths `createSeeded` uses filter `status = "superseded"` (`search.service.ts` vector search; `context.service.ts` keyword search). Most likely explanation: the citations were *non-superseded* chunks from the same three sources (`correct_lore` supersedes chunks, not whole sources, and citations name the source). Next step: reproduce against prod campaign `ef055f1b-c27f-4888-927d-e45eb4633241` by checking the cited `chunkId`s' `status` (a direct read-only DB query, or `get_chunk_history` once prod is on a build that ships it). If any is actually `superseded`, file it as M-BUG.N with that chunk id as the repro.
