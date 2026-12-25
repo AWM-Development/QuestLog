@@ -35,6 +35,13 @@ pnpm --filter @questlog/web test      Test Files 47 passed (47) / Tests 283 pass
 pnpm --filter @questlog/web test:ui   10 passed (35.1s)
 ```
 
+```
+  ✓   2 e2e/campaigns.e2e.ts:23:2 › campaign list at 375px (1.1s)
+  ✓   4 e2e/sources.e2e.ts:45:2 › sources page load failure at 375px (8.3s)
+  ✓  10 e2e/sources.e2e.ts:66:1 › production bundle holds no access token (3.6s)
+  10 passed (35.1s)
+```
+
 Suites of the other packages were not run locally: nothing under them changed.
 
 ## Exit condition check
