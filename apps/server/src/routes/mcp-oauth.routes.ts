@@ -1,11 +1,11 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import type { Database } from "@questlog/core/db/index.js";
 import { OAuthError } from "@questlog/core/lib/errors.js";
 import { first } from "@questlog/core/lib/utils.js";
 import { mcpOauthService } from "@questlog/core/services/mcp-oauth.service.js";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { AttemptLimiter } from "../lib/attempt-limiter.js";
-import { clientAddressKey } from "../lib/client-address.js";
+import { clientKey } from "../lib/client-address.js";
+import { timingSafeStringEqual } from "../lib/passphrase.js";
 import {
 	authorizeFormBodySchema,
 	authorizeRequestSchema,
@@ -24,20 +24,6 @@ async function isValidClientRedirect(
 	return client !== null && client.redirectUri === redirectUri;
 }
 
-/**
- * Constant-time string equality. Comparing raw strings with `!==` (or
- * `crypto.timingSafeEqual` on differently-sized buffers, which throws) lets
- * an attacker recover the passphrase byte-by-byte / its length from response
- * timing. Hashing both sides to a fixed 32-byte digest first sidesteps the
- * length-mismatch throw entirely while keeping the comparison itself
- * constant-time.
- */
-function timingSafeStringEqual(a: string, b: string): boolean {
-	const hashA = createHash("sha256").update(a).digest();
-	const hashB = createHash("sha256").update(b).digest();
-	return timingSafeEqual(hashA, hashB);
-}
-
 function sendOAuthError(reply: FastifyReply, error: unknown) {
 	if (error instanceof OAuthError) {
 		return reply.status(error.status).send({
@@ -46,16 +32,6 @@ function sendOAuthError(reply: FastifyReply, error: unknown) {
 		});
 	}
 	throw error;
-}
-
-/** Not `request.ip`: with `trustProxy` that is read from `X-Forwarded-For`. `Fly-Client-IP` is set by Fly's proxy. */
-function clientKey(request: FastifyRequest): string {
-	const flyClientIp = request.headers["fly-client-ip"];
-	const address =
-		typeof flyClientIp === "string" && flyClientIp
-			? flyClientIp
-			: (request.socket.remoteAddress ?? "unknown");
-	return clientAddressKey(address);
 }
 
 export interface McpOauthRouteOptions {

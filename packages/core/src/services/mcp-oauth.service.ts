@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import {
@@ -7,19 +7,11 @@ import {
 	mcpOauthTokens,
 } from "../db/schema/index.js";
 import { OAuthError } from "../lib/errors.js";
+import { generateOpaqueToken, hashSecret } from "../lib/secrets.js";
 import { first } from "../lib/utils.js";
 
 const AUTHORIZATION_CODE_TTL_MS = 60 * 1000;
 const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
-
-function generateOpaqueToken(): string {
-	return randomBytes(32).toString("base64url");
-}
-
-/** SHA-256 hash of a bearer secret (code/access token/refresh token) — see tables.ts's mcp_oauth_* comment for why these are stored hashed, never raw. */
-function hashSecret(raw: string): string {
-	return createHash("sha256").update(raw).digest("hex");
-}
 
 /** RFC 7636 S256: base64url(SHA-256(code_verifier)) must equal the stored code_challenge. */
 function matchesPkceChallenge(

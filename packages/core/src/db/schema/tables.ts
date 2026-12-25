@@ -533,3 +533,12 @@ export const mcpOauthTokens = pgTable(
 		index("mcp_oauth_tokens_client_id_idx").using("btree", table.clientId),
 	],
 );
+
+// Website sign-in sessions: Docs/implementation-notes.d/T-223.md.
+export const webSessions = pgTable("web_sessions", {
+	secretHash: text("secret_hash").primaryKey(),
+	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.defaultNow()
+		.notNull(),
+});

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import formbody from "@fastify/formbody";
 import multipart from "@fastify/multipart";
@@ -27,11 +28,12 @@ import {
 	conversationStreamBodySchema,
 	conversationStreamParamsSchema,
 } from "./routers/conversation.schemas.js";
-import {
-	registerMcpHttpRoutes,
-	requireBearerToken,
-} from "./routes/mcp-http.routes.js";
+import { registerMcpHttpRoutes } from "./routes/mcp-http.routes.js";
 import { registerMcpOauthRoutes } from "./routes/mcp-oauth.routes.js";
+import {
+	registerWebAuthRoutes,
+	requireSignIn,
+} from "./routes/web-auth.routes.js";
 import { createContextFactory } from "./trpc.js";
 
 /** MIME types accepted for upload, per PRD §4.1 */
@@ -72,7 +74,7 @@ export interface BuildAppOptions {
 	autoProcessUploads?: boolean;
 	/** Forwarded to `processSource` when `autoProcessUploads` is set (e.g. to inject a mock `fetchFn` in tests). */
 	autoProcessOptions?: ProcessOptions;
-	/** Shared passphrase gating the MCP OAuth shim's `/authorize` screen. Defaults to `MCP_ACCESS_PASSPHRASE`; unset in most existing tests, which never hit those routes. */
+	/** Shared passphrase gating the MCP OAuth shim's `/authorize` screen and website sign-in. Defaults to `MCP_ACCESS_PASSPHRASE`; unset in most existing tests, which never hit those routes. */
 	accessPassphrase?: string;
 	/** Clock for the sign-in attempt limit. Defaults to `Date.now`. */
 	signInClock?: () => number;
@@ -121,12 +123,12 @@ export function buildApp({
 	});
 
 	app.register(formbody);
+	app.register(cookie);
 
-	registerMcpOauthRoutes(app, {
-		db,
-		accessPassphrase,
-		signInLimiter: createAttemptLimiter({ now: signInClock }),
-	});
+	// Shared by both sign-ins: Docs/implementation-notes.d/T-223.md.
+	const signInLimiter = createAttemptLimiter({ now: signInClock });
+	registerMcpOauthRoutes(app, { db, accessPassphrase, signInLimiter });
+	registerWebAuthRoutes(app, { db, accessPassphrase, signInLimiter });
 	registerMcpHttpRoutes(app, { db, storage });
 
 	// BUILD_COMMIT is replaced with a literal by scripts/build.mjs.
@@ -149,8 +151,8 @@ export function buildApp({
 	app.post<{ Params: { campaignId: string } }>(
 		"/api/campaigns/:campaignId/sources/upload",
 		// Closes the gap flagged by T-038's security review, resolved via G-017:
-		// reuse /mcp's bearer-token scheme rather than leaving this write path open.
-		{ preHandler: (request, reply) => requireBearerToken(db, request, reply) },
+		// this write path needs a bearer token or a website session.
+		{ preHandler: (request, reply) => requireSignIn(db, request, reply) },
 		async (request, reply) => {
 			const { campaignId } = request.params;
 
@@ -265,7 +267,7 @@ export function buildApp({
 	}>(
 		"/api/conversation/:conversationId/stream",
 		// Same auth gap/fix as the upload route above — see its comment.
-		{ preHandler: (request, reply) => requireBearerToken(db, request, reply) },
+		{ preHandler: (request, reply) => requireSignIn(db, request, reply) },
 		async (request, reply) => {
 			const paramsResult = conversationStreamParamsSchema.safeParse(
 				request.params,
@@ -322,7 +324,7 @@ export function buildApp({
 	// Own scope, so the hook applies to every /trpc route and nothing else.
 	app.register(async (scope) => {
 		scope.addHook("preHandler", (request, reply) =>
-			requireBearerToken(db, request, reply),
+			requireSignIn(db, request, reply),
 		);
 
 		scope.register(fastifyTRPCPlugin, {
