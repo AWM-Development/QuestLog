@@ -49,7 +49,7 @@ genuinely read-only sessions that make no edits.
 
 ## Wrap-up files
 
-- Changelog entries and implementation notes are one file per ticket: `Docs/changelog.d/T-###.md` and `Docs/implementation-notes.d/T-###.md` (a short slug without a ticket). Don't add to `CHANGELOG.md` or `Docs/IMPLEMENTATION_NOTES.md`. Format: each folder's `README.md`.
+- Changelog entries and implementation notes are one file per ticket: `Docs/changelog.d/T-###.md` and `Docs/implementation-notes.d/T-###.md` (a short slug without a ticket). Don't add to `CHANGELOG.md` or `Docs/implementation-notes/`. Format: each folder's `README.md`.
 - Older tickets that name `CHANGELOG.md`, `[Unreleased]` or `IMPLEMENTATION_NOTES.md` mean these per-ticket files.
 - Ticket files and milestone checkboxes: in an orchestrated shift (`Docs/AUTOPILOT_MANDATE.md` § 4), the implementer leaves both alone and the orchestrator moves and ticks them in one bookkeeping PR per shift. An ordinary single-ticket PR from an interactive session does both itself.
 
@@ -58,7 +58,7 @@ genuinely read-only sessions that make no edits.
 - Lost in the repo tree / "where does X live" → `Docs/ARCHITECTURE.md`
 - Conventions detail → `Docs/DEVELOPMENT_GUIDE.md`
 - About to build something: which file to copy → `Docs/PATTERNS.md`
-- Non-obvious gotchas → `Docs/IMPLEMENTATION_NOTES.md` and `Docs/implementation-notes.d/`. A `§ T-###` citation may be in either: `grep -rn "T-###" Docs/IMPLEMENTATION_NOTES.md Docs/implementation-notes.d/`
+- Non-obvious gotchas → `Docs/implementation-notes/` and `Docs/implementation-notes.d/`. A `§ T-###` citation may be in either: `grep -rn "T-###" Docs/implementation-notes/ Docs/implementation-notes.d/`. An old `IMPLEMENTATION_NOTES.md § T-###` citation resolves through `Docs/implementation-notes/README.md` until T-181 rewrites them.
 - Pipeline commands quick reference → `Docs/tickets/COMMANDS.md` (or run `/command-help`)
 - Visual reference → `Docs/mockups/` + `Docs/DESIGN_SYSTEM.md`
 - Path-scoped patterns → `.claude/rules/` (loads automatically when matching files are touched)
