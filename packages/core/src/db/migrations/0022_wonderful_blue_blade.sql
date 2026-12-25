@@ -1,0 +1,19 @@
+ALTER TABLE "entities" ADD COLUMN "armor_class" integer;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "hit_points" integer;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "speed" jsonb;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "strength" integer;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "dexterity" integer;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "constitution" integer;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "intelligence" integer;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "wisdom" integer;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "charisma" integer;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "challenge_rating" numeric;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "xp" integer;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "traits" jsonb;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "actions" jsonb;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "saves" jsonb;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "skills" jsonb;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "resistances" jsonb;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "immunities" jsonb;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "senses" jsonb;--> statement-breakpoint
+ALTER TABLE "entities" ADD COLUMN "languages" jsonb;

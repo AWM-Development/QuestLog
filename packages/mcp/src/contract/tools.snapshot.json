@@ -344,22 +344,66 @@
 	},
 	{
 		"name": "create_entity",
-		"description": "Create a new entity (npc, location, faction, item, arc, pc, or monster) in a campaign. Direct write — only ever inserts a new row, no preview/confirm needed. Searches ingested lore for a matching description first: a high-confidence match seeds the description and is cited in the response, a caller-supplied description is never overwritten (a seeded draft is appended alongside it instead), and lower-confidence matches still come back as citations to review. Optionally accepts dmNotes — a manually-authored, DM-only field for the DM's own eyes, never meant to be read aloud to players or otherwise shared with the party; never lore-seeded, unlike description. Optionally accepts linkedEntityId to pair this entity with an existing one in the same campaign (e.g. a monster's combat-stats entity linked to its npc lore/roleplay entity) — the link is set on both entities symmetrically. Returns the created entity along with any lore citations, a confidence score, and whether the description was seeded from ingested lore.",
+		"description": "Create a new entity (npc, location, faction, item, arc, pc, or monster) in a campaign. Direct write — only ever inserts a new row, no preview/confirm needed. Searches ingested lore for a matching description first: a high-confidence match seeds the description and is cited in the response, a caller-supplied description is never overwritten (a seeded draft is appended alongside it instead), and lower-confidence matches still come back as citations to review. Optionally accepts dmNotes — a manually-authored, DM-only field for the DM's own eyes, never meant to be read aloud to players or otherwise shared with the party; never lore-seeded, unlike description. Optionally accepts linkedEntityId to pair this entity with an existing one in the same campaign (e.g. a monster's combat-stats entity linked to its npc lore/roleplay entity) — the link is set on both entities symmetrically. For a monster, also optionally accepts its stat block: armorClass, hitPoints, speed (movement type to distance), strength, dexterity, constitution, intelligence, wisdom, charisma, challengeRating (a number, e.g. 0.25 for CR 1/4), xp, traits and actions (lists of {name, description}), saves (bonus by ability abbreviation), skills (bonus by skill name), resistances, immunities, senses, and languages. Returns the created entity along with any lore citations, a confidence score, and whether the description was seeded from ingested lore.",
 		"inputSchema": {
 			"$schema": "http://json-schema.org/draft-07/schema#",
 			"additionalProperties": false,
 			"properties": {
+				"actions": {
+					"items": {
+						"$ref": "#/properties/traits/items"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"armorClass": {
+					"minimum": 0,
+					"type": "integer"
+				},
 				"campaignId": {
 					"format": "uuid",
 					"type": "string"
+				},
+				"challengeRating": {
+					"minimum": 0,
+					"type": "number"
+				},
+				"charisma": {
+					"$ref": "#/properties/armorClass"
+				},
+				"constitution": {
+					"$ref": "#/properties/armorClass"
 				},
 				"description": {
 					"maxLength": 2000,
 					"type": "string"
 				},
+				"dexterity": {
+					"$ref": "#/properties/armorClass"
+				},
 				"dmNotes": {
 					"maxLength": 2000,
 					"type": "string"
+				},
+				"hitPoints": {
+					"$ref": "#/properties/armorClass"
+				},
+				"immunities": {
+					"items": {
+						"$ref": "#/properties/traits/items/properties/name"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"intelligence": {
+					"$ref": "#/properties/armorClass"
+				},
+				"languages": {
+					"items": {
+						"$ref": "#/properties/traits/items/properties/name"
+					},
+					"maxItems": 50,
+					"type": "array"
 				},
 				"linkedEntityId": {
 					"format": "uuid",
@@ -369,6 +413,76 @@
 					"maxLength": 200,
 					"minLength": 1,
 					"type": "string"
+				},
+				"resistances": {
+					"items": {
+						"$ref": "#/properties/traits/items/properties/name"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"saves": {
+					"additionalProperties": {
+						"type": "integer"
+					},
+					"propertyNames": {
+						"maxLength": 200,
+						"minLength": 1
+					},
+					"type": "object"
+				},
+				"senses": {
+					"items": {
+						"$ref": "#/properties/traits/items/properties/name"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"skills": {
+					"additionalProperties": {
+						"type": "integer"
+					},
+					"propertyNames": {
+						"maxLength": 200,
+						"minLength": 1
+					},
+					"type": "object"
+				},
+				"speed": {
+					"additionalProperties": {
+						"$ref": "#/properties/armorClass"
+					},
+					"propertyNames": {
+						"maxLength": 200,
+						"minLength": 1
+					},
+					"type": "object"
+				},
+				"strength": {
+					"$ref": "#/properties/armorClass"
+				},
+				"traits": {
+					"items": {
+						"additionalProperties": false,
+						"properties": {
+							"description": {
+								"maxLength": 2000,
+								"type": "string"
+							},
+							"name": {
+								"maxLength": 200,
+								"minLength": 1,
+								"type": "string"
+							}
+						},
+						"required": [
+							"description",
+							"name"
+						],
+						"type": "object"
+					},
+					"maxItems": 50,
+					"type": "array"
 				},
 				"type": {
 					"enum": [
@@ -381,6 +495,12 @@
 						"monster"
 					],
 					"type": "string"
+				},
+				"wisdom": {
+					"$ref": "#/properties/armorClass"
+				},
+				"xp": {
+					"$ref": "#/properties/armorClass"
 				}
 			},
 			"required": [
@@ -861,7 +981,7 @@
 	},
 	{
 		"name": "update_entity",
-		"description": "Preview a change to an existing entity's name, type, description, dmNotes, or linkedEntityId: returns the proposed before/after field values without persisting anything. dmNotes is a manually-authored, DM-only field — for the DM's own eyes, never meant to be read aloud to players or otherwise shared with the party. Pass linkedEntityId to pair this entity with another existing one in the same campaign (set symmetrically on both), or linkedEntityId: null to clear an existing link. Summarize the proposed change to the user in plain language before calling confirm_update_entity with the returned token to save it.",
+		"description": "Preview a change to an existing entity's name, type, description, dmNotes, linkedEntityId, or monster stat-block fields: returns the proposed before/after field values without persisting anything. dmNotes is a manually-authored, DM-only field — for the DM's own eyes, never meant to be read aloud to players or otherwise shared with the party. Pass linkedEntityId to pair this entity with another existing one in the same campaign (set symmetrically on both), or linkedEntityId: null to clear an existing link. The stat-block fields are armorClass, hitPoints, speed (movement type to distance), strength, dexterity, constitution, intelligence, wisdom, charisma, challengeRating (a number, e.g. 0.25 for CR 1/4), xp, traits and actions (lists of {name, description}), saves (bonus by ability abbreviation), skills (bonus by skill name), resistances, immunities, senses, and languages; each one provided replaces the stored value whole, including lists and maps. Summarize the proposed change to the user in plain language before calling confirm_update_entity with the returned token to save it.",
 		"inputSchema": {
 			"properties": {},
 			"type": "object"

@@ -3,6 +3,8 @@ import {
 	ENTITY_TYPES,
 	EncounterCreatureExtraction,
 	type EntityType,
+	STAT_BLOCK_FIELD_NAMES,
+	type StatBlockInput,
 } from "@questlog/shared";
 import { and, eq, sql } from "drizzle-orm";
 import type { Database, Transaction } from "../db/index.js";
@@ -322,6 +324,13 @@ function buildSeededDraft(
 // inferred types collapse to `any`.
 type EntityRow = typeof entities.$inferSelect;
 
+/** Only the stat-block keys of a wider service input. */
+function pickStatBlock(input: StatBlockInput): StatBlockInput {
+	return Object.fromEntries(
+		STAT_BLOCK_FIELD_NAMES.map((field) => [field, input[field]]),
+	);
+}
+
 /**
  * Append `note` to `existing`, separated by a blank line — or return `note`
  * alone if `existing` is empty/whitespace-only. Shared join logic behind
@@ -547,17 +556,20 @@ export const entityService = {
 			attributes?: Record<string, unknown>;
 			linkedEntityId?: string;
 			parentEntityId?: string;
-		},
+		} & StatBlockInput,
 	) {
 		// Campaign-scoped lookup (.claude/rules/mcp.md); no parent type restriction (G-053).
 		if (input.parentEntityId !== undefined) {
 			await entityService.getById(db, input.campaignId, input.parentEntityId);
 		}
 
+		const statBlock = pickStatBlock(input);
+
 		if (input.linkedEntityId === undefined) {
 			const rows = await db
 				.insert(entities)
 				.values({
+					...statBlock,
 					campaignId: input.campaignId,
 					name: input.name,
 					type: input.type,
@@ -588,6 +600,7 @@ export const entityService = {
 			const rows = await tx
 				.insert(entities)
 				.values({
+					...statBlock,
 					campaignId: input.campaignId,
 					name: input.name,
 					type: input.type,
@@ -640,7 +653,7 @@ export const entityService = {
 			linkedEntityId?: string;
 			parentEntityId?: string;
 			fetchFn?: FetchFn;
-		},
+		} & StatBlockInput,
 	): Promise<{
 		entity: EntityRow;
 		citations: ContextCitation[];
@@ -692,6 +705,7 @@ export const entityService = {
 		}
 
 		const entity = await entityService.create(db, {
+			...pickStatBlock(input),
 			campaignId: input.campaignId,
 			name: input.name,
 			type: input.type,
@@ -715,7 +729,7 @@ export const entityService = {
 			description?: string;
 			dmNotes?: string;
 			linkedEntityId?: string | null;
-		},
+		} & StatBlockInput,
 	) {
 		const { id, campaignId, ...fields } = input;
 
@@ -726,6 +740,9 @@ export const entityService = {
 		if ("dmNotes" in fields) updateData.dmNotes = fields.dmNotes;
 		if ("linkedEntityId" in fields)
 			updateData.linkedEntityId = fields.linkedEntityId;
+		for (const field of STAT_BLOCK_FIELD_NAMES) {
+			if (field in fields) updateData[field] = fields[field];
+		}
 
 		if (Object.keys(updateData).length === 0) {
 			const rows = await db

@@ -1,4 +1,4 @@
-import { EntityCreateInput } from "@questlog/shared";
+import { EntityCreateInput, EntityUpdateInput } from "@questlog/shared";
 import { sql } from "drizzle-orm";
 import {
 	afterAll,
@@ -555,6 +555,57 @@ describe("entityService.update", () => {
 
 	afterEach(async () => {
 		await db.execute(sql`ROLLBACK`);
+	});
+
+	it("sets and overwrites stat-block fields, leaving the others (T-175)", async () => {
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Ash Wolf",
+			type: "monster",
+			armorClass: 13,
+			languages: ["Common"],
+		});
+
+		const updated = await entityService.update(db, {
+			id: entity.id,
+			campaignId,
+			languages: ["Goblin"],
+			challengeRating: 0.125,
+		});
+
+		expect(updated).toMatchObject({
+			armorClass: 13,
+			languages: ["Goblin"],
+			challengeRating: 0.125,
+			hitPoints: null,
+		});
+	});
+
+	it("accepts an update holding only a stat-block field (T-175)", () => {
+		const ids = { campaignId, entityId: campaignId };
+
+		expect(EntityUpdateInput.safeParse({ ...ids, xp: 0 }).success).toBe(true);
+		expect(EntityUpdateInput.safeParse(ids).success).toBe(false);
+	});
+
+	it("bounds stat-block values (T-175)", () => {
+		const base = { campaignId, name: "Ash Wolf", type: "monster" };
+		const accepts = (fields: Record<string, unknown>) =>
+			EntityCreateInput.safeParse({ ...base, ...fields }).success;
+		const tooMany = Array.from({ length: 51 }, (_, i) => `entry ${i}`);
+
+		expect(accepts({ saves: { str: -1 }, challengeRating: 3.5 })).toBe(true);
+		expect(accepts({ armorClass: -1 })).toBe(false);
+		expect(accepts({ hitPoints: 1.5 })).toBe(false);
+		expect(accepts({ challengeRating: -0.5 })).toBe(false);
+		expect(accepts({ speed: { walk: "30" } })).toBe(false);
+		expect(accepts({ languages: tooMany })).toBe(false);
+		expect(
+			accepts({ skills: Object.fromEntries(tooMany.map((k) => [k, 1])) }),
+		).toBe(false);
+		expect(
+			accepts({ actions: [{ name: "Bite", description: "x".repeat(2001) }] }),
+		).toBe(false);
 	});
 
 	it("updates dmNotes independently of description (T-161)", async () => {

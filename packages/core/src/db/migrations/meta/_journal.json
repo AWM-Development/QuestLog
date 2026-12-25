@@ -155,6 +155,13 @@
       "when": 1790952751702,
       "tag": "0021_cuddly_lucky_pierre",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798157122071,
+      "tag": "0022_wonderful_blue_blade",
+      "breakpoints": true
     }
   ]
 }

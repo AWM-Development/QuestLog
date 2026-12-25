@@ -4,9 +4,33 @@ import {
 	deleteCampaignTree,
 } from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
+import { entityService } from "@questlog/core/services/entity.service.js";
+import { STAT_BLOCK_FIELD_NAMES } from "@questlog/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectedClient, createMockFetch, db } from "../test-helpers.js";
+
+const STAT_BLOCK = {
+	armorClass: 15,
+	hitPoints: 52,
+	speed: { walk: 30, fly: 60 },
+	strength: 16,
+	dexterity: 14,
+	constitution: 15,
+	intelligence: 6,
+	wisdom: 12,
+	charisma: 8,
+	challengeRating: 0.25,
+	xp: 50,
+	traits: [{ name: "Pack Tactics", description: "Advantage near allies." }],
+	actions: [{ name: "Bite", description: "+5 to hit, 7 piercing damage." }],
+	saves: { dex: 4, int: -2 },
+	skills: { Perception: 3, Stealth: -1 },
+	resistances: ["cold"],
+	immunities: ["poison"],
+	senses: ["darkvision 60 ft."],
+	languages: ["Common", "Goblin"],
+};
 
 describe("create_entity tool", () => {
 	// create_entity now searches lore before persisting (T-083), whose
@@ -185,5 +209,72 @@ describe("create_entity tool", () => {
 		const created = JSON.parse(content[0]?.text ?? "{}");
 		expect(created.description).toBe("A road warden.");
 		expect(created.dmNotes).toBe("Secretly reports to Baron Voss.");
+	});
+
+	async function createViaTool(args: Record<string, unknown>) {
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+		const result = await client.callTool({
+			name: "create_entity",
+			arguments: { campaignId, name: "Ash Wolf", ...args },
+		});
+		expect(result.isError).toBeFalsy();
+		const content = result.content as Array<{ type: string; text: string }>;
+		const { id } = JSON.parse(content[0]?.text ?? "{}");
+		return entityService.getById(db, campaignId, id);
+	}
+
+	it("persists a monster's full stat block (T-175)", async () => {
+		expect(Object.keys(STAT_BLOCK).sort()).toEqual(
+			[...STAT_BLOCK_FIELD_NAMES].sort(),
+		);
+
+		const stored = await createViaTool({ type: "monster", ...STAT_BLOCK });
+
+		expect(stored).toMatchObject(STAT_BLOCK);
+	});
+
+	it("persists the stat block when created with linkedEntityId (T-175)", async () => {
+		const npc = await entityService.create(db, {
+			campaignId,
+			name: "Grey Fang",
+			type: "npc",
+		});
+
+		const stored = await createViaTool({
+			type: "monster",
+			linkedEntityId: npc.id,
+			...STAT_BLOCK,
+		});
+
+		expect(stored).toMatchObject({ ...STAT_BLOCK, linkedEntityId: npc.id });
+	});
+
+	it("leaves every stat-block column null when none are given (T-175)", async () => {
+		const stored = await createViaTool({ type: "npc" });
+
+		for (const field of STAT_BLOCK_FIELD_NAMES) {
+			expect(stored[field], field).toBeNull();
+		}
+	});
+
+	it("rejects a trait without a description (T-175)", async () => {
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+
+		const result = await client.callTool({
+			name: "create_entity",
+			arguments: {
+				campaignId,
+				name: "Ash Wolf",
+				type: "monster",
+				traits: [{ name: "Pack Tactics" }],
+			},
+		});
+
+		expect(result.isError).toBe(true);
+		const rows = await db
+			.select()
+			.from(entities)
+			.where(eq(entities.campaignId, campaignId));
+		expect(rows).toHaveLength(0);
 	});
 });

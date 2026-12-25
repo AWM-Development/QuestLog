@@ -160,6 +160,67 @@ describe("update_entity + confirm_update_entity tools", () => {
 		);
 	});
 
+	it("previews and confirms a change to two stat-block fields only (T-175)", async () => {
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Ash Wolf",
+			type: "monster",
+			armorClass: 13,
+			hitPoints: 11,
+			challengeRating: 0.25,
+		});
+
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+		const previewResult = await client.callTool({
+			name: "update_entity",
+			arguments: {
+				campaignId,
+				entityId: entity.id,
+				hitPoints: 22,
+				speed: { walk: 40 },
+			},
+		});
+
+		expect(previewResult.isError).toBeFalsy();
+		const previewContent = previewResult.content as Array<{
+			type: string;
+			text: string;
+		}>;
+		const { token, preview } = JSON.parse(previewContent[0]?.text ?? "{}");
+		const unchanged = {
+			name: "Ash Wolf",
+			type: "monster",
+			description: null,
+			dmNotes: null,
+			linkedEntityId: null,
+		};
+		expect(preview.before).toEqual({
+			...unchanged,
+			hitPoints: 11,
+			speed: null,
+		});
+		expect(preview.after).toEqual({
+			...unchanged,
+			hitPoints: 22,
+			speed: { walk: 40 },
+		});
+
+		const confirmResult = await client.callTool({
+			name: "confirm_update_entity",
+			arguments: { token },
+		});
+		expect(confirmResult.isError).toBeFalsy();
+
+		expect(
+			await entityService.getById(db, campaignId, entity.id),
+		).toMatchObject({
+			hitPoints: 22,
+			speed: { walk: 40 },
+			armorClass: 13,
+			challengeRating: 0.25,
+		});
+	});
+
 	it("rejects an invalid type before it reaches the service", async () => {
 		const entity = await entityService.create(db, {
 			campaignId,
