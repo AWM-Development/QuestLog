@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import type { FastifyRequest } from "fastify";
 
 /** The eight 16-bit groups of an address for which `isIP` returns 6. */
 function ipv6Groups(address: string): number[] {
@@ -34,4 +35,14 @@ export function clientAddressKey(address: string): string {
 	}
 	const prefix = groups.slice(0, 4).map((group) => group.toString(16));
 	return `${prefix.join(":")}::/64`;
+}
+
+/** Not `request.ip`: with `trustProxy` that is read from `X-Forwarded-For`. `Fly-Client-IP` is set by Fly's proxy. */
+export function clientKey(request: FastifyRequest): string {
+	const flyClientIp = request.headers["fly-client-ip"];
+	const address =
+		typeof flyClientIp === "string" && flyClientIp
+			? flyClientIp
+			: (request.socket.remoteAddress ?? "unknown");
+	return clientAddressKey(address);
 }
