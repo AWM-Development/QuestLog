@@ -580,5 +580,11 @@
     "prNumber": 380,
     "branch": "feat/m-web/t-230-sources-page-accessibility",
     "mergedAt": "2026-12-25T01:10:17Z"
+  },
+  {
+    "ticketId": "T-242",
+    "prNumber": 394,
+    "branch": "feat/m-web/t-242-readable-text-everywhere",
+    "mergedAt": "2026-12-25T06:49:19Z"
   }
 ]
