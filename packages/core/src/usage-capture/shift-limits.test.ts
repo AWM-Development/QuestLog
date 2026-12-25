@@ -655,12 +655,14 @@ describe("handing over by REST", () => {
 			join(repo, "Docs/tickets/EXECUTOR_ROUTINE.md"),
 			"utf-8",
 		);
-		const commands = [...routine.matchAll(/^```bash\n([\s\S]*?)^```/gm)]
+		const closing = routine.split(/^## /m).find((s) => s.startsWith("6. "));
+		const commands = [...(closing ?? "").matchAll(/^```bash\n([\s\S]*?)^```/gm)]
 			.map((block) => block[1] as string)
 			.filter((block) => /shift-record\.sh|rm tmp\/shift\.json/.test(block))
 			.join("")
 			.replaceAll("<shiftId>", "s1")
 			.replaceAll("<date>", "2026-12-24")
+			.replaceAll("<pr>", "376")
 			.trim()
 			.split("\n");
 		expect(commands).toHaveLength(5);
