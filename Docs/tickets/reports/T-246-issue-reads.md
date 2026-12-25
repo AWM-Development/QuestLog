@@ -27,6 +27,21 @@ mcp                     192 passed
 core                    793 passed
 ```
 
+`issues.test.ts` alone:
+
+```
+ ✓ src/issues.test.ts > listIssueTickets > maps each label kind and the other ticket fields 30ms
+ ✓ src/issues.test.ts > listIssueTickets > leaves a missing label, milestone and body unset 16ms
+ ✓ src/issues.test.ts > listIssueTickets > takes the id from the issue number without T-### in the title 21ms
+ ✓ src/issues.test.ts > listIssueTickets > does not return a pull request as a ticket 11ms
+ ✓ src/issues.test.ts > listIssueTickets > throws on two labels of one kind, naming the issue 13ms
+ ✓ src/issues.test.ts > probeIssues > asks for the dependencies of the newest issue or pull request 29ms
+ ✓ src/issues.test.ts > probeIssues > reports a refusal with its status and carries on 27ms
+ ✓ src/issues.test.ts > probeIssues > says so when there is no number to ask about 22ms
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+```
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above.
