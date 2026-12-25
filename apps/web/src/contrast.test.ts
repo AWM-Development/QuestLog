@@ -10,14 +10,19 @@ const css = [
 	.join("\n")
 	.replace(/\/\*[\s\S]*?\*\//g, "");
 
-/** The custom properties set by every block with exactly this selector. */
-function tokens(selector: string): Record<string, string> {
+/** The body of every block with exactly this selector. */
+function blocks(selector: string): string[] {
 	const escaped = selector.replace(".", "\\.");
-	const blocks = css.matchAll(
+	const matches = css.matchAll(
 		new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`, "gm"),
 	);
+	return [...matches].map(([, body = ""]) => body);
+}
+
+/** The custom properties those blocks set. */
+function tokens(selector: string): Record<string, string> {
 	return Object.fromEntries(
-		[...blocks].flatMap(([, body = ""]) =>
+		blocks(selector).flatMap((body) =>
 			[...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(
 				([, name, value]) => [name, value?.trim()],
 			),
@@ -64,6 +69,13 @@ describe("--text-secondary contrast", () => {
 				".theme-modern",
 			]),
 		);
+	});
+
+	// A theme named in a grouped or nested selector is not parsed, and would be
+	// checked against the base colours instead of its own.
+	it.each(themes)("parses every rule that names %s", (theme) => {
+		const named = css.match(new RegExp(`\\${theme}(?![\\w-])`, "g"));
+		expect(blocks(theme)).toHaveLength(named?.length ?? 0);
 	});
 
 	it.each(

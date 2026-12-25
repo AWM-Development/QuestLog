@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-web/t-242-readable-text-everywhere
-**Diff:** 34 files changed (see the PR for line counts)
+**Diff:** 39 files changed (see the PR for line counts)
 **Complexity tier:** M
 **Strategy-gate flag:** no
 
@@ -44,11 +44,27 @@ pnpm --filter @questlog/web test:ui   10 passed (35.1s)
 
 Suites of the other packages were not run locally: nothing under them changed.
 
+After review, hover text moved to `--text-primary` on buttons whose resting colour had become the old hover colour, and component tests were added. Those tests against develop's components:
+
+```
+   × Button > ghost variant brightens its text on hover
+   × FormField > hint uses the readable colour
+      Tests  7 failed | 41 passed (48)
+```
+
+and on the branch:
+
+```
+ Test Files  47 passed (47)
+      Tests  293 passed (293)
+  10 passed (40.3s)
+```
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above.
 - `test:ui` with empty baselines: the three `KNOWN_*` lists are empty.
-- Contrast per theme and background: `apps/web/src/contrast.test.ts`, 5 themes by 4 backgrounds, all pass.
+- Contrast per theme and background: `apps/web/src/contrast.test.ts`, 5 themes by 4 backgrounds, all pass. It also fails when a rule naming a theme is not parsed.
 
 ## Reviewer verdict
 
@@ -60,7 +76,6 @@ Pending: reviewed on the PR
 
 ## Anything Alex must decide
 
-- Ghost buttons and icon buttons now show no colour change on hover: their resting colour is the old hover colour. Secondary, chat header and starter-prompt buttons still change their border. Whether to give the first two a new hover style is a design choice.
 - `--text-secondary` on `--bg-focal-hover` is about 4.0:1 in the horror and modern themes (`Docs/implementation-notes.d/T-242.md`).
 - Not covered, since they use no faint token: placeholders of ordinary inputs (browser/Tailwind default) and text dimmed with `opacity`.
 - Screens other than the campaign list and Sources have no automated accessibility check.

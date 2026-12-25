@@ -33,9 +33,9 @@ const hoverByVariant: Record<ButtonVariant, CSSProperties> = {
 	accent: { backgroundColor: "var(--accent-hover)" },
 	secondary: {
 		borderColor: "var(--border-hover)",
-		color: "var(--text-secondary)",
+		color: "var(--text-primary)",
 	},
-	ghost: { color: "var(--text-secondary)" },
+	ghost: { color: "var(--text-primary)" },
 	action: {
 		color: "var(--accent)",
 		borderColor: "var(--ent-npc-border)",

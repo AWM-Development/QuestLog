@@ -47,7 +47,7 @@ const headerBtnStyle: CSSProperties = {
 };
 
 const headerBtnHoverStyle: CSSProperties = {
-	color: "var(--text-secondary)",
+	color: "var(--text-primary)",
 	borderColor: "var(--border-hover)",
 };
 

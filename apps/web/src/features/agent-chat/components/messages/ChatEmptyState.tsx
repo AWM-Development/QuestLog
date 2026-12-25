@@ -60,7 +60,7 @@ const starterStyle: CSSProperties = {
 
 const starterHoverStyle: CSSProperties = {
 	borderColor: "var(--border-hover)",
-	color: "var(--text-secondary)",
+	color: "var(--text-primary)",
 };
 
 const STARTER_PROMPTS = [

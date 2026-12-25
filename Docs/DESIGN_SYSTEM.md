@@ -441,7 +441,7 @@ The rail replaces the full sidebar from the original PRD. It's a 56px-wide verti
 
 **States:**
 - Default: `color: var(--text-secondary)`
-- Hover: `background: rgba(208,228,240,0.04)`
+- Hover: `background: rgba(208,228,240,0.04); color: var(--text-primary)`
 - Active: `background: var(--accent-muted); color: var(--accent)`
 
 **Tooltips:** Each icon has a tooltip that appears 52px to the right on hover. Uses `--bg-focal` background with `--border-hover` border. 11px text, 150ms fade transition.
@@ -461,7 +461,7 @@ Horizontally spans the main content area above the message stream.
 
 **Button states:**
 - Default: `color: var(--text-secondary); border: 0.5px solid var(--border)`
-- Hover: `border-color: var(--border-hover)`
+- Hover: `color: var(--text-primary); border-color: var(--border-hover)`
 - Active (toggled): `color: var(--accent); border-color: var(--ent-npc-border); background: var(--accent-muted)`
 
 ### 7.3 Chat Messages
@@ -556,7 +556,7 @@ border: 0.5px solid var(--border)
 border-radius: var(--r-sm)
 padding: 6px 12px
 ```
-Hover: `border-color: var(--border-hover); background: rgba(208,228,240,0.02)`
+Hover: `color: var(--text-primary); border-color: var(--border-hover); background: rgba(208,228,240,0.02)`
 
 **Ghost (text only):**
 ```
@@ -565,7 +565,7 @@ color: var(--text-secondary)
 border: none
 padding: 3px 10px
 ```
-Hover: `background: rgba(208,228,240,0.03)`
+Hover: `color: var(--text-primary); background: rgba(208,228,240,0.03)`
 
 ### 7.8 Tags & Pills
 

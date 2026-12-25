@@ -27,6 +27,17 @@ describe("Button", () => {
 		expect(btn).toHaveStyle({ border: "0.5px solid var(--border)" });
 	});
 
+	it.each(["secondary", "ghost"] as const)(
+		"%s variant brightens its text on hover",
+		(variant) => {
+			render(<Button variant={variant}>Hover me</Button>);
+			const btn = screen.getByRole("button");
+			expect(btn).toHaveStyle({ color: "var(--text-secondary)" });
+			fireEvent.mouseEnter(btn);
+			expect(btn).toHaveStyle({ color: "var(--text-primary)" });
+		},
+	);
+
 	it("disabled renders with not-allowed cursor and reduced opacity", () => {
 		render(
 			<Button variant="accent" disabled>
