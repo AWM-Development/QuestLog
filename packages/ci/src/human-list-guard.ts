@@ -12,7 +12,9 @@ import {
 	readRepoFile,
 	resolveRepoRoot,
 } from "./guard-utils.js";
+import { planPath, ticketConfigAt } from "./issues.js";
 import { breakingChanges } from "./mcp-contract.js";
+import { BRANCH_TICKET_RE } from "./scope-guard.js";
 
 export const APPROVAL_LABEL = "alex-approved";
 
@@ -58,6 +60,12 @@ export interface HumanListDeps {
 	approvalEvidence: () => ApprovalEvidence;
 	/** Breaking changes to the committed MCP contract snapshot. */
 	mcpContractBreakingChanges: () => RuleMatch[];
+	/** Where the base branch reads tickets from; files when not given. */
+	ticketSource?: () => "files" | "issues";
+	/** The PR's head branch name, which names its ticket. */
+	headBranch?: string;
+	/** Whether the base branch has this ticket's committed plan. */
+	hasBasePlan?: (id: string) => boolean;
 }
 
 export interface HumanListResult {
@@ -343,6 +351,31 @@ function approvalProblem(deps: HumanListDeps): string | null {
 	}
 }
 
+const PLANS_DIR = "Docs/tickets/plans/";
+const DOC_RE = /^Docs\/.*\.md$/;
+
+// With tickets on GitHub, the committed plan is what holds a PR to its scope.
+function planMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
+	if (deps.ticketSource?.() !== "issues") return [];
+	const match = (file: string, detail: string): RuleMatch => ({
+		rule: "factory-controls",
+		file,
+		detail,
+	});
+	const number = deps.headBranch?.match(BRANCH_TICKET_RE)?.[1];
+	const id = number ? `T-${number}` : undefined;
+	const unplanned =
+		id && !deps.hasBasePlan?.(id)
+			? [match(planPath(id), "no plan on the base branch")]
+			: [];
+	const withCode = changed.some((f) => !DOC_RE.test(f.path))
+		? changed
+				.filter((f) => f.path.startsWith(PLANS_DIR))
+				.map((f) => match(f.path, "plan changed alongside code"))
+		: [];
+	return [...unplanned, ...withCode];
+}
+
 export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 	// PRs into main are releases, which only Alex merges.
 	if (deps.baseBranchName !== "develop") {
@@ -362,6 +395,7 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 		...pathMatches(changed, "factory-controls", FACTORY_PATHS),
 		...scriptsMatches(changed, deps),
 		...deadCodeMatches(changed, deps),
+		...planMatches(changed, deps),
 		// A link can stand in for a path the rules above name.
 		...deps.linkedPaths().map((file): RuleMatch => {
 			return { rule: "factory-controls", file, detail: "symlink or submodule" };
@@ -460,6 +494,11 @@ function realDeps(
 		approvalEvidence: fetchApprovalEvidence,
 		mcpContractBreakingChanges: () =>
 			mcpContractMatches(readBaseFile, readFile),
+		ticketSource: () => ticketConfigAt(repoRoot, baseRef).ticketSource,
+		headBranch: process.env.HEAD_REF ?? "",
+		// The tip of the base, where the scope guard reads it.
+		hasBasePlan: (id) =>
+			readFileAtRef(repoRoot, baseRef, planPath(id)) !== null,
 	};
 }
 

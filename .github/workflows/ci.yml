@@ -246,6 +246,10 @@ jobs:
     name: Ticket Guards (Gate · Scope · Report)
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
+    # The gate guard reads the PR's ticket issue and its blockers.
+    permissions:
+      contents: read
+      issues: read
 
     steps:
       # The PR's files are only read here, so it needs no install. Guard code
@@ -258,7 +262,10 @@ jobs:
       - name: "Gate Guard — check for unresolved Gated on: / unmet Blocked on:"
         if: always()
         env:
+          HEAD_BRANCH: ${{ github.head_ref }}
           BASE_BRANCH: ${{ github.base_ref }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: .github/actions/checkout-guard-base/run-guard.sh gate
 
       - name: "Scope Guard — check diff is confined to the ticket's plan, base is develop"

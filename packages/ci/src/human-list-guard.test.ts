@@ -19,6 +19,7 @@ import {
 	mcpContractMatches,
 	runHumanListGuard,
 } from "./human-list-guard.js";
+import { gitFixture } from "./test-helpers.js";
 
 function deps(
 	changed: ChangedFile[],
@@ -731,4 +732,114 @@ describe("a shift's record PR", () => {
 		);
 		expect(result).toMatchObject({ ok: true, matches: [] });
 	});
+});
+
+describe("tickets on GitHub", () => {
+	const PLAN = "Docs/tickets/plans/T-200.md";
+	const issues = (
+		changed: ChangedFile[],
+		overrides: Partial<HumanListDeps> = {},
+	) =>
+		runHumanListGuard(
+			deps(
+				changed,
+				{},
+				{
+					ticketSource: () => "issues",
+					headBranch: "feat/m-pipeline/t-200-example",
+					hasBasePlan: () => true,
+					...overrides,
+				},
+			),
+		);
+
+	it("holds a ticket branch with no plan on the base", () => {
+		const result = issues([modified("apps/web/src/a.ts")], {
+			hasBasePlan: (id) => id !== "T-200",
+		});
+		expect(result.ok).toBe(false);
+		expect(result.matches).toEqual([
+			{
+				rule: "factory-controls",
+				file: PLAN,
+				detail: "no plan on the base branch",
+			},
+		]);
+	});
+
+	it("passes a ticket branch whose plan is on the base", () => {
+		expect(issues([modified("apps/web/src/a.ts")]).ok).toBe(true);
+	});
+
+	it.each([
+		"apps/web/src/a.ts",
+		"Docs/tickets/budget.txt",
+		"Docs/tickets/plans/notes.txt",
+		"README.md",
+	])("holds a plan changed alongside %s", (path) => {
+		const result = issues([added(PLAN), modified(path)], {
+			headBranch: "chore/plans",
+		});
+		expect(result.matches).toContainEqual({
+			rule: "factory-controls",
+			file: PLAN,
+			detail: "plan changed alongside code",
+		});
+	});
+
+	it("does not hold a docs-only plans PR", () => {
+		const result = issues(
+			[added(PLAN), modified("Docs/milestones/MILESTONES_V1.md")],
+			{ headBranch: "chore/plans" },
+		);
+		expect(result).toEqual({ ok: true, approved: false, matches: [] });
+	});
+
+	it("adds neither rule while tickets are files", () => {
+		const result = issues([added(PLAN), modified("apps/web/src/a.ts")], {
+			ticketSource: () => "files",
+			hasBasePlan: () => false,
+		});
+		expect(result.ok).toBe(true);
+	});
+});
+
+describe("human-list CLI with tickets on GitHub", () => {
+	let repo: ReturnType<typeof gitFixture>;
+	afterEach(() => repo.remove());
+
+	it("takes the setting and the plan from the base branch", () => {
+		repo = gitFixture();
+		const budget = JSON.parse(
+			readFileSync(
+				resolve(__dirname, "../../../Docs/tickets/budget.json"),
+				"utf-8",
+			),
+		);
+		const source = (ticketSource: string) =>
+			JSON.stringify({ ...budget, ticketSource });
+		const base = repo.commit({ "Docs/tickets/budget.json": source("issues") });
+		repo.commit({
+			"Docs/tickets/budget.json": source("files"),
+			"Docs/tickets/plans/T-200.md": "## Plan\n",
+		});
+
+		const result = spawnSync(
+			resolve(__dirname, "../node_modules/.bin/tsx"),
+			[resolve(__dirname, "human-list-guard.ts"), base, "develop"],
+			{
+				encoding: "utf-8",
+				env: {
+					...process.env,
+					GUARD_REPO_ROOT: repo.dir,
+					HEAD_REF: "feat/m/t-200-x",
+					PR_LABELS: "[]",
+				},
+			},
+		);
+
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain("no plan on the base branch");
+		expect(result.stderr).toContain("plan changed alongside code");
+	}, 30_000);
 });

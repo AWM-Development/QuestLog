@@ -6,6 +6,13 @@ import {
 	readRepoFile,
 	resolveRepoRoot,
 } from "./guard-utils.js";
+import {
+	type IssueTicket,
+	listBlockers,
+	listIssueTickets,
+	ticketConfigAt,
+} from "./issues.js";
+import { BRANCH_TICKET_RE } from "./scope-guard.js";
 
 const TICKET_FILE_RE =
 	/^Docs\/tickets\/(queue|backlog|in-progress|done)\/(T-\d+)-.*\.md$/;
@@ -44,6 +51,14 @@ export interface GateGuardDeps {
 	readFile: (path: string) => string | null;
 	/** Basenames of files directly under `path`, or [] if the directory doesn't exist. */
 	listDir: (path: string) => string[];
+	/** As the base branch has it; tickets are files when not given. */
+	ticketConfig?: () => ReturnType<typeof ticketConfigAt>;
+	/** The PR's head branch name, which names its ticket. */
+	headBranch?: string;
+	/** Every issue, with the bodies of `bodiesBy`'s only. Throws if GitHub can't answer. */
+	listIssues?: (bodiesBy: string) => IssueTicket[];
+	/** The ids of an issue's blockers. Throws if GitHub can't answer. */
+	listBlockers?: (issueNumber: number) => string[];
 }
 
 function idsFromDir(
@@ -59,8 +74,71 @@ function idsFromDir(
 	return ids;
 }
 
+/** Why the head branch's ticket may not be built, as GitHub has it now. */
+function issueProblems(
+	deps: GateGuardDeps,
+	id: string,
+	ticketAuthor: string,
+): string[] {
+	const issues = deps.listIssues?.(ticketAuthor) ?? [];
+	const byAuthor = (issue: IssueTicket) =>
+		issue.author.toLowerCase() === ticketAuthor.toLowerCase();
+	// Anyone can open an issue: only the ticket author's speak for a ticket.
+	const own = issues.filter((issue) => issue.id === id && byAuthor(issue));
+	if (own.length === 0) return [`no issue by ${ticketAuthor} for this ticket`];
+
+	// An open blocker counts whoever opened it. Where the ticket author has an
+	// issue of that number, another login's can't reopen it.
+	const isOpen = (blocker: string) => {
+		const named = issues.filter((issue) => issue.id === blocker);
+		const theirs = named.filter(byAuthor);
+		const judged = theirs.length > 0 ? theirs : named;
+		return judged.length === 0 || judged.some((i) => i.state === "open");
+	};
+	return own.flatMap((issue) => {
+		const open = (deps.listBlockers?.(issue.issueNumber) ?? []).filter(isOpen);
+		return [
+			...(issue.status === "gated"
+				? [`issue #${issue.issueNumber} is labelled status:gated`]
+				: []),
+			...(open.length > 0
+				? [`issue #${issue.issueNumber} is blocked by ${open.join(", ")}`]
+				: []),
+		];
+	});
+}
+
+function runIssueGate(
+	deps: GateGuardDeps,
+	ticketAuthor: string,
+): GateGuardResult {
+	const result = (path: string, messages: string[]): GateGuardResult => ({
+		ok: messages.length === 0,
+		failures: messages.map((message) => ({ ticketPath: path, message })),
+		warnings: [],
+	});
+	if (!deps.headBranch) {
+		return result("gate", [
+			"not told the head branch, so the ticket is unknown",
+		]);
+	}
+	const number = deps.headBranch.match(BRANCH_TICKET_RE)?.[1];
+	if (!number) return result(deps.headBranch, []);
+	const id = `T-${number}`;
+	try {
+		return result(id, issueProblems(deps, id, ticketAuthor));
+	} catch (error) {
+		return result(id, [`could not read GitHub: ${(error as Error).message}`]);
+	}
+}
+
 /** The CLI's real entry function — everything `main()` does besides argv/exit wiring. Called directly by tests with synthetic-diff deps, and by `main()` with real git/fs deps. */
 export function runGateGuard(deps: GateGuardDeps): GateGuardResult {
+	const config = deps.ticketConfig?.();
+	if (config?.ticketSource === "issues") {
+		return runIssueGate(deps, config.ticketAuthor);
+	}
+
 	const failures: GateGuardIssue[] = [];
 	const warnings: GateGuardIssue[] = [];
 
@@ -130,7 +208,7 @@ export function runGateGuard(deps: GateGuardDeps): GateGuardResult {
 	return { ok: failures.length === 0, failures, warnings };
 }
 
-function realDeps(baseRef: string): GateGuardDeps {
+function realDeps(baseRef: string, headBranch: string): GateGuardDeps {
 	const repoRoot = resolveRepoRoot();
 	return {
 		listChangedFiles: () =>
@@ -140,6 +218,10 @@ function realDeps(baseRef: string): GateGuardDeps {
 			const abs = join(repoRoot, dir);
 			return existsSync(abs) ? readdirSync(abs) : [];
 		},
+		ticketConfig: () => ticketConfigAt(repoRoot, baseRef),
+		headBranch,
+		listIssues: (bodiesBy) => listIssueTickets(repoRoot, bodiesBy),
+		listBlockers: (issueNumber) => listBlockers(repoRoot, issueNumber),
 	};
 }
 
@@ -159,7 +241,8 @@ function printResult(result: GateGuardResult): void {
 
 if (isEntryPoint(import.meta.url)) {
 	const baseRef = process.argv[2] ?? "origin/develop";
-	const result = runGateGuard(realDeps(baseRef));
+	const headBranch = process.argv[3] ?? "";
+	const result = runGateGuard(realDeps(baseRef, headBranch));
 	printResult(result);
 	process.exit(result.ok ? 0 : 1);
 }

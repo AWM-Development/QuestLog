@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	type ScopeGuardDeps,
 	parseContextFiles,
 	runScopeGuard,
 } from "./scope-guard.js";
+import { gitFixture } from "./test-helpers.js";
 
 function deps(overrides: Partial<ScopeGuardDeps>): ScopeGuardDeps {
 	return {
@@ -460,4 +464,124 @@ describe("runScopeGuard branch names", () => {
 	])("passes %s", (headBranch) => {
 		expect(runScopeGuard(deps({ headBranch })).ok).toBe(true);
 	});
+});
+
+describe("runScopeGuard with tickets on GitHub", () => {
+	const plan = (files: string[]) =>
+		[
+			"## Plan",
+			"",
+			"**Files in scope:**",
+			...files.map((f) => `  - ${f}`),
+		].join("\n");
+	const PLAN = "Docs/tickets/plans/T-200.md";
+	const run = (paths: string[], overrides: Partial<ScopeGuardDeps> = {}) =>
+		runScopeGuard(
+			deps({
+				ticketSource: () => "issues",
+				changedFiles: () =>
+					paths.map((path) => ({ path, status: "modified" as const })),
+				baseTickets: () => new Map([[PLAN, plan(["src/a.ts"])]]),
+				...overrides,
+			}),
+		);
+
+	it("holds the PR to the committed plan", () => {
+		expect(run(["src/a.ts"]).ok).toBe(true);
+		expect(run(["src/b.ts"]).failures).toEqual([
+			`src/b.ts is outside the Files in scope of ${PLAN} on the base branch. Stop and tell the orchestrator, or widen the plan on develop.`,
+		]);
+	});
+
+	it("fails a PR that edits its own plan to add a file", () => {
+		const result = run([PLAN, "src/b.ts"], {
+			readFile: () => plan(["src/a.ts", "src/b.ts"]),
+		});
+		expect(result.ok).toBe(false);
+		expect(result.failures.map((f) => f.split(" ")[0])).toEqual([
+			PLAN,
+			"src/b.ts",
+		]);
+	});
+
+	it("reads only the plan file, not a ticket file that has a Plan", () => {
+		const result = run(["src/b.ts"], {
+			baseTickets: () =>
+				new Map([
+					["Docs/tickets/backlog/T-200-example.md", plan(["src/b.ts"])],
+					[PLAN, plan(["src/a.ts"])],
+				]),
+		});
+		expect(result.ok).toBe(false);
+	});
+
+	it.each([
+		"feat/m-pipeline/t-200-example",
+		"fix/m-bug/t-200-example",
+		"t-200-example",
+	])("fails %s with no plan on the base", (headBranch) => {
+		const result = run(["src/a.ts"], {
+			headBranch,
+			baseTickets: () =>
+				new Map([
+					["Docs/tickets/backlog/T-200-example.md", plan(["src/a.ts"])],
+				]),
+		});
+		expect(result.failures).toEqual([
+			`${PLAN}: not on the base branch. Stop and tell the orchestrator, or widen the plan on develop.`,
+		]);
+	});
+
+	it.each([
+		["Priority: P1\n", /no ## Plan section/],
+		["## Plan\n", /lists no paths/],
+	])("fails a plan file holding %j", (content, message) => {
+		const result = run([], { baseTickets: () => new Map([[PLAN, content]]) });
+		expect(result.ok).toBe(false);
+		expect(result.failures[0]).toMatch(message);
+	});
+
+	it("passes a branch that names no ticket", () => {
+		const result = run(["src/b.ts"], { headBranch: "chore/plans" });
+		expect(result.ok).toBe(true);
+	});
+});
+
+describe("scope-guard CLI with tickets on GitHub", () => {
+	let repo: ReturnType<typeof gitFixture>;
+	afterEach(() => repo.remove());
+
+	const budget = (ticketSource: string) =>
+		JSON.stringify({
+			...JSON.parse(
+				readFileSync(
+					resolve(__dirname, "../../../Docs/tickets/budget.json"),
+					"utf-8",
+				),
+			),
+			ticketSource,
+		});
+
+	it("takes the setting and the plan from the base branch", () => {
+		repo = gitFixture();
+		const base = repo.commit({
+			"Docs/tickets/budget.json": budget("issues"),
+			"Docs/tickets/plans/T-200.md": "## Plan\n**Files in scope:**\n- a.ts\n",
+		});
+		repo.commit({
+			"Docs/tickets/budget.json": budget("files"),
+			"Docs/tickets/plans/T-200.md": "## Plan\n**Files in scope:**\n- **\n",
+			"b.ts": "b",
+		});
+
+		const result = spawnSync(
+			resolve(__dirname, "../node_modules/.bin/tsx"),
+			[resolve(__dirname, "scope-guard.ts"), base, "feat/m/t-200-x", "develop"],
+			{ encoding: "utf-8", env: { ...process.env, GUARD_REPO_ROOT: repo.dir } },
+		);
+
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain("b.ts is outside");
+		expect(result.stderr).toContain("Docs/tickets/plans/T-200.md is outside");
+	}, 30_000);
 });

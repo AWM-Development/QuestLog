@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,6 +16,7 @@ import {
 	parseGatedOn,
 	runGateGuard,
 } from "./gate-guard.js";
+import type { IssueTicket } from "./issues.js";
 
 function deps(overrides: Partial<GateGuardDeps>): GateGuardDeps {
 	return {
@@ -200,6 +208,122 @@ describe("runGateGuard", () => {
 	});
 });
 
+describe("runGateGuard with tickets on GitHub", () => {
+	const issue = (fields: Partial<IssueTicket> = {}): IssueTicket => ({
+		id: "T-200",
+		issueNumber: 200,
+		title: "T-200: example",
+		author: "Alex",
+		priority: undefined,
+		tier: undefined,
+		model: undefined,
+		status: "ready",
+		gate: undefined,
+		milestone: undefined,
+		body: "",
+		state: "open",
+		stateReason: null,
+		...fields,
+	});
+	const other = (fields: Partial<IssueTicket> = {}) =>
+		issue({ author: "stranger", issueNumber: 900, ...fields });
+	const blocker = (fields: Partial<IssueTicket> = {}) =>
+		issue({ id: "T-100", issueNumber: 100, state: "closed", ...fields });
+	const run = (
+		issues: IssueTicket[],
+		blockers: string[] = [],
+		overrides: Partial<GateGuardDeps> = {},
+	) =>
+		runGateGuard(
+			deps({
+				ticketConfig: () => ({
+					ticketSource: "issues",
+					ticketAuthor: "alex",
+				}),
+				headBranch: "feat/m-pipeline/t-200-example",
+				listIssues: () => issues,
+				listBlockers: (n) => (n === 200 ? blockers : []),
+				...overrides,
+			}),
+		);
+	const messages = (result: ReturnType<typeof runGateGuard>) =>
+		result.failures.map((f) => f.message).join("\n");
+
+	it("passes a ready ticket with its blockers closed", () => {
+		expect(run([issue(), blocker()], ["T-100"]).ok).toBe(true);
+	});
+
+	it("asks for the ticket author's bodies only", () => {
+		const asked: string[] = [];
+		run([], [], {
+			listIssues: (bodiesBy) => {
+				asked.push(bodiesBy);
+				return [issue()];
+			},
+		});
+		expect(asked).toEqual(["alex"]);
+	});
+
+	it.each([
+		["no issue at all", []],
+		["only another login's issue", [other()]],
+	])("fails a ticket with %s", (_, issues) => {
+		expect(messages(run(issues))).toMatch(/no issue/);
+	});
+
+	it("fails a gated issue", () => {
+		expect(messages(run([issue({ status: "gated" })]))).toMatch(/status:gated/);
+	});
+
+	it("is not failed by another login's gated issue of the same number", () => {
+		expect(run([issue(), other({ status: "gated" })]).ok).toBe(true);
+	});
+
+	it.each([
+		["the ticket author's", blocker({ state: "open" })],
+		["another login's", blocker({ state: "open", author: "stranger" })],
+	])("fails on an open blocker that is %s", (_, open) => {
+		expect(messages(run([issue(), open], ["T-100"]))).toMatch(/T-100/);
+	});
+
+	it("keeps a closed blocker closed when another login reuses its number", () => {
+		const reused = blocker({ author: "stranger", state: "open" });
+		expect(run([issue(), blocker(), reused], ["T-100"]).ok).toBe(true);
+	});
+
+	it("fails on a blocker it can't find", () => {
+		expect(messages(run([issue()], ["T-100"]))).toMatch(/T-100/);
+	});
+
+	it.each(["listIssues", "listBlockers"] as const)(
+		"fails when %s fails",
+		(lookup) => {
+			const result = run([issue()], [], {
+				[lookup]: () => {
+					throw new Error("HTTP 502");
+				},
+			});
+			expect(messages(result)).toContain("HTTP 502");
+		},
+	);
+
+	it("passes a branch that names no ticket, without a lookup", () => {
+		const result = run([], [], {
+			headBranch: "chore/plans",
+			listIssues: () => {
+				throw new Error("looked up");
+			},
+		});
+		expect(result.ok).toBe(true);
+	});
+
+	it("fails when it isn't told the head branch", () => {
+		expect(messages(run([issue()], [], { headBranch: "" }))).toMatch(
+			/head branch/,
+		);
+	});
+});
+
 describe("gate-guard CLI against a real git repo", () => {
 	let repo = "";
 	afterEach(() => rmSync(repo, { recursive: true, force: true }));
@@ -231,5 +355,57 @@ describe("gate-guard CLI against a real git repo", () => {
 		);
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain("Blocked on: T-998");
+	}, 30_000);
+
+	it("reads this PR's issue from GitHub when the base branch says so", () => {
+		repo = mkdtempSync(join(tmpdir(), "gate-guard-"));
+		const budget = JSON.parse(
+			readFileSync(
+				resolve(__dirname, "../../../Docs/tickets/budget.json"),
+				"utf-8",
+			),
+		);
+		mkdirSync(join(repo, "Docs/tickets"), { recursive: true });
+		writeFileSync(
+			join(repo, "Docs/tickets/budget.json"),
+			JSON.stringify({
+				...budget,
+				ticketSource: "issues",
+				ticketAuthor: "Alex",
+			}),
+		);
+		git("init", "-q");
+		git("add", "-A");
+		git("commit", "-qm", "base");
+		git("branch", "base");
+		// A stand-in `gh` that records its arguments and returns one gated issue.
+		const bin = join(repo, ".git/stub-bin");
+		mkdirSync(bin);
+		writeFileSync(
+			join(bin, "gh"),
+			`#!/bin/bash
+echo "$@" >> "${bin}/calls"
+echo '{"number":5,"title":"T-200: x","author":"alex","labels":["status:gated"],"state":"open","body":"","pullRequest":false}'
+`,
+		);
+		chmodSync(join(bin, "gh"), 0o755);
+
+		const result = spawnSync(
+			resolve(__dirname, "../node_modules/.bin/tsx"),
+			[resolve(__dirname, "gate-guard.ts"), "base", "feat/m/t-200-x"],
+			{
+				encoding: "utf-8",
+				env: {
+					...process.env,
+					GUARD_REPO_ROOT: repo,
+					PATH: `${bin}:${process.env.PATH}`,
+				},
+			},
+		);
+
+		expect(result.stderr).toContain("status:gated");
+		expect(result.status).toBe(1);
+		// Only the ticket author's issue bodies are downloaded.
+		expect(readFileSync(join(bin, "calls"), "utf-8")).toContain('== "alex"');
 	}, 30_000);
 });
