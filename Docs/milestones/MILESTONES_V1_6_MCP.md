@@ -91,6 +91,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [ ] **M-AUTOPILOT.35 — Dashboard board reads issues** (T-251)
 - [ ] **M-AUTOPILOT.36 — Specs, commands and agent instructions use issues** (T-252)
 - [ ] **M-AUTOPILOT.37 — Switch the ticket source to GitHub** (T-253)
+- [ ] **M-AUTOPILOT.38 — CI starts the built server** (T-257)
 
 ### Ordering constraint
 
