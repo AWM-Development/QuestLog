@@ -54,6 +54,7 @@ function deps(overrides: Partial<MergeDeps> = {}) {
 		pullRequest: vi.fn(() => pull()),
 		checkRuns: vi.fn(() => runs),
 		trialsPassed: vi.fn((): unknown => true),
+		reviewGap: vi.fn((): string | null => null),
 		humanListGuard: vi.fn(() => ({ ok: true, output: "passed" })),
 		merge: vi.fn(() => ({ merged: true, sha: "c0ffee" })),
 		sleep: vi.fn(async () => {}),
@@ -71,6 +72,23 @@ async function refusal(overrides: Partial<MergeDeps>) {
 }
 
 describe("mergePr", () => {
+	it.each(["no review", "review failed", "review of an older commit"])(
+		"refuses a PR with %s",
+		async (gap) => {
+			const { code, text } = await refusal({ reviewGap: () => gap });
+			expect(code).toBe(1);
+			expect(text).toContain(gap);
+		},
+	);
+
+	it("looks at the review again just before merging", async () => {
+		const reviewGap = vi
+			.fn((): string | null => "review failed")
+			.mockReturnValueOnce(null);
+		const { code } = await refusal({ reviewGap });
+		expect(code).toBe(1);
+	});
+
 	it("merges with the reviewed commit when everything holds", async () => {
 		const d = deps();
 		const result = await run(d);
@@ -346,6 +364,8 @@ echo "$*" >> "${calls}"
 case "$*" in
   *"--method PUT"*) echo '{"merged":true,"sha":"c0ffee"}' ;;
   *check-runs*) cat "${dir}/runs.json" ;;
+  "api --paginate user "*|"api user "*) echo '"alex"' ;;
+  *issues/7/comments*) echo '{"author":"alex","body":"Ready to merge: ${sha}"}' ;;
   *) cat "${dir}/pr.json" ;;
 esac
 `,

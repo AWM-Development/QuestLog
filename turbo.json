@@ -17,6 +17,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/test-db-names.sh",
+        "$TURBO_ROOT$/Docs/tickets/budget.json",
         "$TURBO_ROOT$/packages/ci/src/test-setup.ts"
       ]
     },
