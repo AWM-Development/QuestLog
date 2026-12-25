@@ -685,27 +685,15 @@ describe("the routine", () => {
 	});
 });
 
-const issue = (
-	issueNumber: number,
-	fields: Partial<ListedIssue> = {},
-): ListedIssue => ({
-	id: `T-${issueNumber}`,
-	issueNumber,
-	title: `Issue ${issueNumber}`,
-	author: "alex",
-	priority: undefined,
-	tier: undefined,
-	model: undefined,
-	status: undefined,
-	gate: undefined,
-	milestone: undefined,
-	body: "",
-	state: "open",
-	stateReason: null,
-	createdAt: "2026-12-24T09:30:00Z",
-	url: `https://github.com/o/r/issues/${issueNumber}`,
-	...fields,
-});
+/** Only what the record reads. */
+const issue = (issueNumber: number, fields: Partial<ListedIssue> = {}) =>
+	({
+		id: `T-${issueNumber}`,
+		title: `Issue ${issueNumber}`,
+		state: "open",
+		createdAt: "2026-12-24T09:30:00Z",
+		...fields,
+	}) as ListedIssue;
 
 describe("write-shift-record, with ticketSource issues", () => {
 	const title = () => readFileSync(join(root, "tmp/shift-title"), "utf-8");
