@@ -20,6 +20,30 @@ Red, before the implementation, `board.service.test.ts`: the 17 new tests failed
 core 828 passed, server 319, ci 1090, mcp 213, mcp-stdio 5, observability 57, observability-dashboard 77, web 293
 ```
 
+The new cases:
+
+```
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > puts a ready issue in its column 1ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > puts a unlabelled issue in its column 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > puts a in progress issue in its column 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > puts a blocked issue in its column 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > puts a gated issue in its column 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > puts a closed issue in its column 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > builds the whole card from the issue's title, labels and body 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > numbers a ticket after its issue when the title has no T-### 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > collapses line separators in a title 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > returns every card of a listing with more than one page 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > leaves out pull requests and gates 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > gives another login's issue no effect on any card 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > holds a ready issue in backlog while any blocker is open, whoever opened it 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > queues a ready issue whose blockers are all closed 0ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > refuses two status labels on one issue, as the pipeline does 1ms
+ ✓ |core| src/services/board.service.test.ts > listBoard with ticketSource issues > throws on an invalid budget.json 0ms
+ ✓ |core| src/services/board.service.test.ts > runGh > returns a listing larger than 1 MiB whole 174ms
+ Test Files  1 passed (1)
+      Tests  34 passed (34)
+```
+
 ## Exit condition check
 
 - Existing board tests pass unedited: only new cases and imports were added to the test file.
