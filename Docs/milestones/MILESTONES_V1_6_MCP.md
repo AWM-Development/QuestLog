@@ -93,6 +93,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [ ] **M-AUTOPILOT.37 — Switch the ticket source to GitHub** (T-253)
 - [ ] **M-AUTOPILOT.38 — CI starts the built server** (T-257)
 - [ ] **M-AUTOPILOT.39 — Leftovers before the ticket switch** (T-258)
+- [ ] **M-AUTOPILOT.40 — CI warns when a feature branch names no ticket** (T-260)
 
 ### Ordering constraint
 
