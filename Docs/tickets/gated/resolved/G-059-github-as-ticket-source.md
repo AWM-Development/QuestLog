@@ -59,7 +59,7 @@ Issues and their numbers can be closed but are not practical to remove, so a bad
 Decided by Alex.
 
 - **Source of truth:** option A. Open tickets and gates become GitHub issues. Plans stay in the repo, committed before a shift builds, and CI reads them.
-- **Timing:** after the trial shifts pass. Tickets sit behind T-207.
+- **Timing:** after the trial shifts pass. Updated the same day: Alex dropped the T-207 block, so T-246 is queued now.
 - **History:** every ticket in `done/` is imported as a closed issue under a closed milestone, with its merged PR tagged to match. `archive/` stays as files.
 - **Open ticket files:** deleted at cutover. No mirror and no handwritten duplicate.
 - **Priority:** all eight follow-on tickets are P0.

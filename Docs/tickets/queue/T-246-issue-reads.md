@@ -2,8 +2,6 @@
 
 Milestone ref: M-AUTOPILOT.30 (`Docs/milestones/MILESTONES_V1_6_MCP.md`)
 
-Blocked on: T-207 — must be merged into develop first
-
 Complexity tier: S
 
 Strategy-gate flag: yes
