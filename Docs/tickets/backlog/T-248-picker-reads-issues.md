@@ -37,7 +37,7 @@ Out of scope: Guards (T-249), morning report (T-250), board (T-251), routine and
 Exit condition (machine-checkable):
   - all tests green, typecheck clean, lint clean
   - with `files`, the existing picker tests pass unedited
-  - with `issues`, an issue opened by another login, one without the ready label and a P0 Alex did not name are each skipped with a reason
+  - with `issues`, an issue opened by another login, one without the ready label and a self-filed P0 are each skipped with a reason
   - a failed issue listing picks nothing and prints `PICK_FAILED`
 
 Iteration cap: 3 distinct approaches on any single failure, then Blocked Protocol

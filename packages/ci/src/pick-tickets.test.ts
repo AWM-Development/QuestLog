@@ -202,7 +202,7 @@ describe("priority spellings", () => {
 	])("reads %s as P0", (line) => {
 		const t = ticket(1);
 		t.content = t.content.replace("Priority: P1", line);
-		expect(reason(pick([t]), "T-1")).toContain("P0");
+		expect(pick([t]).picks[0]?.priority).toBe("P0");
 	});
 
 	it.each([
@@ -385,10 +385,9 @@ describe("migrations", () => {
 });
 
 describe("P0 and self-filed", () => {
-	it("runs a P0 only when Alex names it", () => {
-		const tickets = [ticket(1, { priority: "P0" })];
-		expect(reason(pick(tickets), "T-1")).toContain("Alex names it");
-		expect(picked(pick(tickets, { named: new Set(["T-1"]) }))).toEqual(["T-1"]);
+	it("runs a P0 without Alex naming it, ahead of a lower number", () => {
+		const tickets = [ticket(1), ticket(2, { priority: "P0" })];
+		expect(picked(pick(tickets))).toEqual(["T-2", "T-1"]);
 	});
 
 	it("never runs a self-filed P0", () => {
