@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -14,6 +15,7 @@ import {
 	plansBranch,
 	recordBranch,
 } from "../../core/src/usage-capture/shift-record.js";
+import type { ListedIssue } from "./issues.js";
 import type { PullDetails } from "./pulls.js";
 import { checkRuns, pull, verdict } from "./test-helpers.js";
 import { runWriteShiftRecord } from "./write-shift-record.js";
@@ -105,6 +107,7 @@ function run(
 		comments = (n: number) => [verdict(`sha${n}`)],
 		checks = (_sha: string) => checkRuns(),
 		develop = new Map<string, string>(),
+		ownIssues = (): ListedIssue[] | null => null,
 	} = {},
 ) {
 	return runWriteShiftRecord(
@@ -122,6 +125,7 @@ function run(
 			comments,
 			checks,
 			developTickets: () => develop,
+			ownIssues,
 		},
 		(line) => lines.push(line),
 	);
@@ -678,5 +682,136 @@ describe("the routine", () => {
 	it("is no longer than it was", () => {
 		expect(routine.split("\n").length - 1).toBeLessThanOrEqual(112);
 		expect(Buffer.byteLength(routine)).toBeLessThanOrEqual(9524);
+	});
+});
+
+const issue = (
+	issueNumber: number,
+	fields: Partial<ListedIssue> = {},
+): ListedIssue => ({
+	id: `T-${issueNumber}`,
+	issueNumber,
+	title: `Issue ${issueNumber}`,
+	author: "alex",
+	priority: undefined,
+	tier: undefined,
+	model: undefined,
+	status: undefined,
+	gate: undefined,
+	milestone: undefined,
+	body: "",
+	state: "open",
+	stateReason: null,
+	createdAt: "2026-12-24T09:30:00Z",
+	url: `https://github.com/o/r/issues/${issueNumber}`,
+	...fields,
+});
+
+describe("write-shift-record, with ticketSource issues", () => {
+	const title = () => readFileSync(join(root, "tmp/shift-title"), "utf-8");
+	const down = (): ListedIssue[] => {
+		throw new Error("gh is down");
+	};
+	beforeEach(() => shiftFile(["T-001", "T-002"]));
+
+	it("records an open status:blocked issue as blocked, not a blocked file", () => {
+		put(join(root, `${WORKTREE}/Docs/tickets/blocked/T-002-x.md`), "# T-002");
+
+		run([], {
+			ownIssues: () => [
+				issue(1, { id: "T-001", status: "blocked" }),
+				issue(2, { id: "T-002", status: "blocked", state: "closed" }),
+			],
+		});
+
+		expect(read().record.tickets).toMatchObject([
+			{ id: "T-001", outcome: "blocked" },
+			{ id: "T-002", outcome: "no PR" },
+		]);
+	});
+
+	it("accepts an issue's id in --filed, and not a gate's or a file's", () => {
+		ticket("T-500");
+		const own = () => [issue(412), issue(413, { gate: "strategy" })];
+
+		expect(
+			run(["--filed", "11=T-412,T-413,T-500"], {
+				...twoOpen,
+				ownIssues: own,
+			}),
+		).toBe(1);
+		expect(lines.join("\n")).toContain("T-413, which has no ticket");
+		expect(lines.join("\n")).toContain("T-500, which has no ticket");
+		expect(lines.join("\n")).not.toContain("T-412, which");
+
+		expect(run(["--filed", "11=T-412,T-414"], { ...twoOpen, ownIssues: () => [issue(412), issue(414)] })).toBe(0);
+	});
+
+	it("names the report's new tickets from the issues opened in the shift", () => {
+		put(join(root, `${WORKTREE}/Docs/tickets/plans/T-001.md`), "## Plan\n");
+
+		run([], {
+			ownIssues: () => [
+				issue(412),
+				issue(411, { state: "closed" }),
+				issue(300, { createdAt: "2026-12-23T00:00:00Z" }),
+				issue(413, { gate: "strategy" }),
+				issue(414, { title: "G-070 — a question" }),
+			],
+		});
+
+		expect(title()).toBe(
+			"Night shift Dec 24: report and new tickets (T-411 and T-412)",
+		);
+	});
+
+	it("names them with --title too, and keeps the plans title to the plans", () => {
+		put(join(root, `${WORKTREE}/Docs/tickets/plans/T-007.md`), "## Plan\n");
+
+		run(["--title", "report"], { ownIssues: () => [issue(412)] });
+		expect(title()).toBe("Night shift Dec 24: report and new tickets (T-412)");
+
+		run(["--title", "plans"], { ownIssues: () => [issue(412)] });
+		expect(title()).toBe("Night shift Dec 24: plans for T-007");
+	});
+
+	it("records unknown, and still writes, when the issues can't be read", () => {
+		const code = run(["--filed", "11=T-412,T-413"], {
+			...twoOpen,
+			ownIssues: down,
+		});
+
+		expect(code).toBe(0);
+		expect(read().record.tickets).toMatchObject([
+			{ id: "T-001", outcome: "ready" },
+			{ id: "T-002", outcome: "unknown" },
+		]);
+		expect(section("Problems")).toContain("filed tickets weren't checked");
+		expect(lines.join("\n")).toContain("RECORD_WARNING: issues unknown");
+		expect(title()).toBe("Night shift Dec 24: report");
+	});
+});
+
+describe("the merge ledger", () => {
+	it("records a branch whose ticket id is an issue number", () => {
+		const workflow = readFileSync(
+			resolve(__dirname, "../../../.github/workflows/ticket-status-ledger.yml"),
+			"utf-8",
+		);
+		const [, pattern] = workflow.match(/"\$BRANCH" =~ (\S+) \]\]/) ?? [];
+		expect(pattern).toBeDefined();
+
+		const id = execFileSync(
+			"bash",
+			[
+				"-c",
+				`[[ "$1" =~ ${pattern} ]] && echo "T-\${BASH_REMATCH[2]}"`,
+				"bash",
+				"feat/m-x/t-412-slug",
+			],
+			{ encoding: "utf-8" },
+		);
+
+		expect(id.trim()).toBe("T-412");
 	});
 });

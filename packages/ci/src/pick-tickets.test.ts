@@ -577,7 +577,10 @@ describe("the CLI", () => {
 				branches = {},
 			}: {
 				plans?: Record<string, string>;
-				blockers?: Record<number, { number: number; title: string }[]>;
+				blockers?: Record<
+					number,
+					{ number: number; title: string; user?: { login: string } }[]
+				>;
 				config?: string;
 				/** Branches on origin, each changing one file. */
 				branches?: Record<string, string>;
@@ -793,6 +796,20 @@ exec jq -c "$5" "$file"`);
 			expect(out).toContain("pick  T-12");
 			expect(out).not.toContain("T-13");
 			expect(out).toContain("skip  T-14  not labelled status:ready");
+		});
+
+		it("never clears a blocker by another login's title", () => {
+			const { out } = pickIssues(
+				[issue(10), issue(13, { state: "closed" })],
+				{
+					blockers: {
+						10: [
+							{ number: 99, title: "T-13: copy", user: { login: "stranger" } },
+						],
+					},
+				},
+			);
+			expect(out).toContain("skip  T-10  blocked on T-99");
 		});
 
 		it.each([

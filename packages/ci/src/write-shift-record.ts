@@ -43,6 +43,7 @@ import {
 	readFilesAtRef,
 	resolveRepoRoot,
 } from "./guard-utils.js";
+import { type ListedIssue, isGate, ownIssuesAt } from "./issues.js";
 import {
 	type ReviewSources,
 	readiness,
@@ -78,7 +79,18 @@ export interface WriteDeps extends ReviewSources {
 	pulls: () => PullDetails[];
 	/** Every file under Docs/tickets/ on develop, path to content. */
 	developTickets: () => Map<string, string>;
+	/** The ticket author's issues; absent or null where tickets are files. */
+	ownIssues?: () => ListedIssue[] | null;
 }
+
+/** `list` is null where tickets are files; the whole is null if unread. */
+type Issues = { list: ListedIssue[] | null } | null;
+
+const readIssues = (deps: WriteDeps, print: (line: string) => void): Issues =>
+	attempt(print, "issues", () => ({ list: deps.ownIssues?.() ?? null }));
+
+const ticketIssues = (list: ListedIssue[]) =>
+	list.filter((issue) => !isGate(issue));
 
 /** The shift's open PRs, the plans first, each judged. */
 function judged(
@@ -172,7 +184,16 @@ function budgetAt(root: string, at: Date) {
 	return { mode, capUsd: config.modes[mode].usdCap };
 }
 
-function blockedIds(dir: string): Set<string> {
+/** Null when the issues couldn't be read. */
+function blockedIds(dir: string, issues: Issues): Set<string> | null {
+	if (issues === null) return null;
+	if (issues.list) {
+		return new Set(
+			ticketIssues(issues.list)
+				.filter((i) => i.state === "open" && i.status === "blocked")
+				.map((i) => i.id),
+		);
+	}
 	const folder = join(dir, "Docs/tickets/blocked");
 	const names = existsSync(folder) ? readdirSync(folder) : [];
 	return new Set(names.flatMap((name) => name.match(/^T-\d+/) ?? []));
@@ -181,7 +202,7 @@ function blockedIds(dir: string): Set<string> {
 function recordedTicket(
 	id: string,
 	pulls: PullDetails[] | null,
-	blocked: Set<string>,
+	blocked: Set<string> | null,
 ): Omit<RecordedTicket, "usd"> {
 	const mine = (pulls ?? []).filter((pr) => ticketOf(pr) === id);
 	const merged = mine.filter((pr) => pr.mergedAt);
@@ -189,14 +210,14 @@ function recordedTicket(
 	const kept = merged.length + open.length > 0 ? [...merged, ...open] : mine;
 	const outcome = merged.length
 		? "merged"
-		: blocked.has(id)
+		: blocked?.has(id)
 			? "blocked"
-			: pulls === null
-				? "unknown"
-				: open.some((pr) => !pr.draft)
-					? "ready"
-					: open.length
-						? "draft"
+			: open.some((pr) => !pr.draft)
+				? "ready"
+				: open.length
+					? "draft"
+					: pulls === null || blocked === null
+						? "unknown"
 						: mine.length
 							? "closed"
 							: "no PR";
@@ -233,6 +254,7 @@ function ran(
 	shift: ShiftFile,
 	dir: string,
 	pulls: PullDetails[] | null,
+	issues: Issues,
 	{ stop, securityFinding }: { stop?: string; securityFinding: boolean },
 	deps: WriteDeps,
 	print: (line: string) => void,
@@ -247,7 +269,7 @@ function ran(
 			`RECORD_WARNING: no price for ${spend.unpricedModels.join(", ")}: the spend leaves it out`,
 		);
 	}
-	const blocked = blockedIds(dir);
+	const blocked = blockedIds(dir, issues);
 	const ids = new Set([
 		...shift.ticketsStarted,
 		...(spend?.byTicket.keys() ?? []),
@@ -311,9 +333,17 @@ function writeTitle(
 	kind: TitleKind,
 	startedAt: string,
 	dir: string | null,
+	issues: Issues,
 	deps: WriteDeps,
 	print: (line: string) => void,
 ): void {
+	// Unread issues name no new tickets.
+	const filed =
+		issues && issues.list === null
+			? undefined
+			: ticketIssues(issues?.list ?? [])
+					.filter((i) => Date.parse(i.createdAt) >= Date.parse(startedAt))
+					.map((i) => i.id);
 	const develop = attempt(print, "develop's tickets", deps.developTickets);
 	// With no list, every ticket would look new.
 	const title = shiftTitle(
@@ -321,6 +351,7 @@ function writeTitle(
 		startedAt,
 		develop === null ? null : dir,
 		develop ?? new Map(),
+		filed,
 	);
 	mkdirSync(join(deps.root, "tmp"), { recursive: true });
 	writeFileSync(join(deps.root, "tmp/shift-title"), title);
@@ -361,10 +392,18 @@ export function runWriteShiftRecord(
 			if (shift === null || (kind !== "plans" && kind !== "report")) {
 				throw new Error("--title takes plans or report, during a shift");
 			}
-			writeTitle(kind, shift.startedAt, inWorktree(shift.shiftId), deps, print);
+			writeTitle(
+				kind,
+				shift.startedAt,
+				inWorktree(shift.shiftId),
+				kind === "report" ? readIssues(deps, print) : { list: null },
+				deps,
+				print,
+			);
 			return 0;
 		}
 
+		const issues = readIssues(deps, print);
 		let pulls: PullDetails[] | null = null;
 		let machine: Omit<ShiftRecord, "mergeOrder" | "needs">;
 		if (shift === null) {
@@ -383,6 +422,7 @@ export function runWriteShiftRecord(
 				shift,
 				inWorktree(shift.shiftId),
 				pulls,
+				issues,
 				{
 					stop: values.stop,
 					securityFinding: values["security-finding"] === true,
@@ -417,11 +457,24 @@ export function runWriteShiftRecord(
 				const me = reviewed.length
 					? (attempt(print, "account", deps.me) ?? "")
 					: "";
+				// With the issues unread, no filed ticket can be checked.
+				const ids =
+					issues === null
+						? Object.values(filed).flat()
+						: (issues.list
+								? ticketIssues(issues.list)
+								: ticketFiles(dir)
+							).map((t) => t.id);
+				if (issues === null && ids.some((id) => id.startsWith("T-"))) {
+					problems.push(
+						"the issues couldn't be listed, so filed tickets weren't checked",
+					);
+				}
 				const { gaps, unread } = findingGaps(
 					reviewed.map((pr) => (me ? pr : { ...pr, comments: null })),
 					me,
 					filed,
-					new Set(ticketFiles(dir).map((t) => t.id)),
+					new Set(ids),
 				);
 				const inTime = shift && deps.now.getTime() < Date.parse(shift.deadline);
 				if (gaps.length > 0 && inTime) {
@@ -481,6 +534,7 @@ export function runWriteShiftRecord(
 			"report",
 			record.startedAt,
 			dir === deps.root ? null : dir,
+			issues,
 			deps,
 			print,
 		);
@@ -501,6 +555,7 @@ if (isEntryPoint(import.meta.url)) {
 		sessionId: process.env.CLAUDE_CODE_SESSION_ID,
 		pulls: () => listPulls(root),
 		...reviewSources(root),
+		ownIssues: () => ownIssuesAt(root, "origin/develop"),
 		developTickets: () =>
 			readFilesAtRef(root, "origin/develop", (p) =>
 				p.startsWith("Docs/tickets/"),

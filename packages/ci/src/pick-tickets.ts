@@ -13,8 +13,10 @@ import {
 } from "./guard-utils.js";
 import {
 	type IssueTicket,
+	isGate,
 	listBlockers,
 	listIssueTickets,
+	oneLine,
 	planPath,
 	ticketConfigAt,
 } from "./issues.js";
@@ -318,7 +320,7 @@ type Repo = Omit<PickInput, "room" | "cap" | "started" | "named" | "only">;
 
 /** Why an open issue may not run, whatever else is true of it. */
 function issueSkip(issue: IssueTicket): string | undefined {
-	if (issue.gate || /^G-\d+\b/.test(issue.title)) return "is a gate";
+	if (isGate(issue)) return "is a gate";
 	// A blocked one gets its reason from `blockedIds`.
 	if (issue.status !== "ready" && issue.status !== "blocked") {
 		return "not labelled status:ready";
@@ -354,10 +356,7 @@ function issueTickets(
 	const toTicket = (issue: IssueTicket): TicketDoc => {
 		const { id } = issue;
 		const skip = issueSkip(issue);
-		// The `m` regexes that read the fields also break lines at U+2028 and U+2029.
-		const title = issue.title
-			.replace(/^T-\d+\b[\s:—-]*/, "")
-			.replace(/[\r\n\u2028\u2029]+/g, " ");
+		const title = oneLine(issue.title.replace(/^T-\d+\b[\s:—-]*/, ""));
 		const header = [
 			`# ${id} — ${title}`,
 			...(issue.model ? [`Model: ${issue.model}`] : []),
@@ -378,7 +377,7 @@ function issueTickets(
 				(planFile && plan(planFile)) ?? "",
 			].join("\n"),
 			priority: issuePriority(issue.priority, planFile),
-			blockedOn: candidate ? listBlockers(repoRoot, issue.issueNumber) : [],
+			blockedOn: candidate ? listBlockers(repoRoot, issue.issueNumber, ticketAuthor) : [],
 			skip,
 		};
 	};

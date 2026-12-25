@@ -4,7 +4,8 @@
 //   [--hours <n>]   how far back to look, 24 by default
 //
 // PR titles and comments are untrusted: only the titles of the account running
-// this are passed on, and no comment text at all.
+// this are passed on, and no comment text at all. Of issues, only the ticket
+// author's (`ownIssuesAt`).
 
 import { parseArgs } from "node:util";
 import {
@@ -16,6 +17,7 @@ import {
 	recordBranch,
 } from "../../core/src/usage-capture/shift-record.js";
 import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
+import { type ListedIssue, isGate, ownIssuesAt } from "./issues.js";
 import {
 	type ReviewSources,
 	readiness,
@@ -43,6 +45,8 @@ export interface FactsDeps extends ReviewSources {
 	/** Contents of the ticket files added to develop since then. */
 	addedTickets: (since: Date) => string[];
 	shiftBranches: () => string[];
+	/** The ticket author's issues; absent or null where tickets are files. */
+	ownIssues?: () => ListedIssue[] | null;
 }
 
 const WAITING = [
@@ -57,12 +61,35 @@ const clip = (text: string, length: number) => {
 	return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat;
 };
 
-function strategyDocs(deps: FactsDeps) {
-	const docs = deps
+interface Doc {
+	id: string;
+	title: string;
+	content: string;
+	url: string;
+}
+
+const gateFiles = (deps: FactsDeps): Doc[] =>
+	deps
 		.developFiles("Docs/tickets/gated")
 		.flatMap(({ path, content }) => {
-			const [, id, title] = content.match(/^# (G-\d+) — (.*)$/m) ?? [];
-			if (!id) return [];
+			const [, id, title = ""] = content.match(/^# (G-\d+) — (.*)$/m) ?? [];
+			return id ? [{ id, title, content, url: `${BLOB_URL}/${path}` }] : [];
+		});
+
+const gateIssues = (issues: ListedIssue[]): Doc[] =>
+	issues
+		.filter((issue) => issue.state === "open" && issue.gate !== undefined)
+		.map(({ issueNumber, title, body, url }) => ({
+			// Not `issue.id`, which gives a gate a ticket's id.
+			id: title.match(/^G-\d+\b/)?.[0] ?? `#${issueNumber}`,
+			title: title.replace(/^G-\d+\b[\s:—-]*/, ""),
+			content: body.replaceAll("\r\n", "\n"),
+			url,
+		}));
+
+function strategyDocs(found: Doc[]) {
+	const docs = found
+		.map(({ id, title, content, url }) => {
 			const rank = content.match(/^Rank:\s*(\d+)/m)?.[1];
 			const question = content.match(
 				/^Open question:\s*([\s\S]*?)(?=\n\s*\n|\n(?:Blocks|Notes):|$(?![\s\S]))/m,
@@ -70,9 +97,9 @@ function strategyDocs(deps: FactsDeps) {
 			return {
 				id,
 				rank: rank === undefined ? null : Number(rank),
-				title: clip(title ?? "", 100),
+				title: clip(title, 100),
 				question: clip(question ?? "", 200),
-				url: `${BLOB_URL}/${path}`,
+				url,
 			};
 		})
 		.sort(
@@ -84,6 +111,18 @@ function strategyDocs(deps: FactsDeps) {
 		top: docs.slice(0, DOCS_SHOWN),
 		more: Math.max(0, docs.length - DOCS_SHOWN),
 	};
+}
+
+/** Reads once; a failure is thrown again to whoever asks. */
+function readOnce<T>(read: () => T): () => T {
+	try {
+		const value = read();
+		return () => value;
+	} catch (error) {
+		return () => {
+			throw error;
+		};
+	}
 }
 
 /** The one list of what Alex is asked for, so its count and the report agree. */
@@ -275,9 +314,18 @@ export function gatherFacts(
 				pr.head === plansBranch(shiftId) &&
 				!ready.has(pr.number),
 		);
-	const docs = attempt("strategy docs", { top: [], more: 0 }, () =>
-		strategyDocs(deps),
-	);
+	const ownIssues = readOnce(() => deps.ownIssues?.() ?? null);
+	const docs = attempt("strategy docs", { top: [], more: 0 }, () => {
+		const issues = ownIssues();
+		return strategyDocs(issues ? gateIssues(issues) : gateFiles(deps));
+	});
+	const openedSince = (): string[] => {
+		const issues = ownIssues();
+		if (!issues) return deps.addedTickets(since);
+		return issues
+			.filter((issue) => !isGate(issue) && isRecent(issue.createdAt))
+			.map((issue) => issue.body);
+	};
 	const items = needsYouItems({
 		shifts: recent,
 		pulls: listed === null ? null : pulls,
@@ -385,9 +433,9 @@ export function gatherFacts(
 				"bug tickets",
 				null,
 				() =>
-					deps
-						.addedTickets(since)
-						.filter((content) => /^Self-filed:\s*bug\b/m.test(content)),
+					openedSince().filter((content) =>
+						/^Self-filed:\s*bug\b/m.test(content),
+					),
 				{ needed: false },
 			)?.length,
 		},
@@ -420,7 +468,7 @@ export function runMorningFacts(
 	}
 }
 
-function realDeps(repoRoot: string): FactsDeps {
+export function realDeps(repoRoot: string): FactsDeps {
 	const run = commandLines(repoRoot);
 	const read = (path: string) => readFileAtRef(repoRoot, BASE, path) ?? "";
 	return {
@@ -445,6 +493,7 @@ function realDeps(repoRoot: string): FactsDeps {
 				"Docs/tickets/queue",
 				"Docs/tickets/backlog",
 			]).map(read),
+		ownIssues: () => ownIssuesAt(repoRoot, BASE),
 		shiftBranches: () =>
 			run("git", ["ls-remote", "--heads", "origin", "chore/shift-*"]).map(
 				(line) => line.replace(/^.*refs\/heads\//, ""),
