@@ -24,11 +24,16 @@ export interface PullDetails extends PullRequest {
 	url: string;
 }
 
+/** The `T-###` a title starts with. */
+export function ticketInTitle(title: string): string | undefined {
+	const id = title.match(/^T-(\d+)\b/)?.[1];
+	return id === undefined ? undefined : `T-${id}`;
+}
+
 /** The ticket a PR belongs to, by its branch or, for a cloud branch, its title. */
 export function ticketOf(pr: PullRequest): string | undefined {
-	const id =
-		pr.head.match(TICKET_BRANCH_RE)?.[1] ?? pr.title.match(/^T-(\d+)\b/)?.[1];
-	return id === undefined ? undefined : `T-${id}`;
+	const id = pr.head.match(TICKET_BRANCH_RE)?.[1];
+	return id === undefined ? ticketInTitle(pr.title) : `T-${id}`;
 }
 
 /** Runs a command in the repo and returns its non-empty output lines. */

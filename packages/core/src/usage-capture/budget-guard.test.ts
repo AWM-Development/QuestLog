@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -23,6 +29,8 @@ const limits = {
 const config = {
 	trialsPassed: false,
 	holidayUntil: "2027-01-04T00:00:00Z",
+	ticketSource: "files" as const,
+	ticketAuthor: "someone",
 	modes: {
 		trial: limits,
 		holiday: { ...limits, lanes: 2, usdCap: 30, ticketCap: 8 },
@@ -130,8 +138,40 @@ describe("parseBudgetConfig", () => {
 				modes: { ...config.modes, trial: { ...limits, lanes: 4 } },
 			}),
 		],
+		[
+			"an unknown ticket source",
+			JSON.stringify({ ...config, ticketSource: "labels" }),
+		],
+		[
+			"no ticket source",
+			JSON.stringify({ ...config, ticketSource: undefined }),
+		],
+		["an empty ticket author", JSON.stringify({ ...config, ticketAuthor: "" })],
+		[
+			"no ticket author",
+			JSON.stringify({ ...config, ticketAuthor: undefined }),
+		],
 	])("rejects %s", (_label, raw) => {
 		expect(() => parseBudgetConfig(raw)).toThrow(/budget\.json/);
+	});
+
+	it.each(["files", "issues"])("reads ticketSource %s", (ticketSource) => {
+		const raw = JSON.stringify({ ...config, ticketSource });
+		expect(parseBudgetConfig(raw)).toMatchObject({
+			ticketSource,
+			ticketAuthor: "someone",
+		});
+	});
+
+	it("reads the repo's own file, still on ticket files", () => {
+		const real = join(
+			import.meta.dirname,
+			"../../../../Docs/tickets/budget.json",
+		);
+		expect(parseBudgetConfig(readFileSync(real, "utf-8"))).toMatchObject({
+			ticketSource: "files",
+			ticketAuthor: "alexmeyer27",
+		});
 	});
 });
 
