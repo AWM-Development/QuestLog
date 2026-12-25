@@ -60,6 +60,7 @@ Alex is on the **Pro** plan. Shifts share its five-hour and weekly limits with h
 
 - These are starting guesses. After each trial shift, Alex records how far the five-hour and weekly bars moved. Set the caps from that.
 - In normal mode, prefer `XS`, `S` and `D` tickets. Split `M` tickets before planning them.
+- **Trial mode ended on 2026-12-24.** Alex ended it after one shift: 4 tickets, all passed review, in 39 minutes for $6.49.
 - Holiday mode ends by date in the config. Nobody has to remember to switch it off.
 - Never more than 3 lanes.
 - Usage must be counted across the orchestrator and all its subagents. Today's capture assumes one session per ticket and will misattribute a shift.
