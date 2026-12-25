@@ -204,6 +204,12 @@
     "mergedAt": "2026-08-05T01:06:13Z"
   },
   {
+    "ticketId": "T-126",
+    "prNumber": 397,
+    "branch": "feat/m-efficiency/t-126-repo-hygiene-audit-command",
+    "mergedAt": "2026-12-25T14:19:49Z"
+  },
+  {
     "ticketId": "T-127",
     "prNumber": 204,
     "branch": "feat/m-efficiency/t-127-worktree-bootstrap-on-create",
