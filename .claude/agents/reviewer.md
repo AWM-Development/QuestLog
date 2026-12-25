@@ -13,6 +13,8 @@ Read `REVIEW.md` first: it says what blocks and how to judge. This file is what 
 
 The ticket (with its plan) and the diff against `develop`. Don't read the implementer's reasoning: not the PR description, the report, or anything else explaining why the code is as it is. The ticket's Scope, Out of scope and Exit condition are your rubric.
 
+A shift's plans PR and record PR have no ticket, and are reviewed like any other before merging: check that the diff holds only ticket files and their plans, gates, milestone ticks or entries and shift records (anything else is blocking), post the verdict comment below on it, and only then merge. `merge-pr.sh` wants a passing verdict on the exact head. After the shift's deadline only the merge command below, reads and `gh api` comments (`-f body="…"`) run.
+
 With a PR number, pin what you review before reading it: take the head SHA (`gh api repos/AWM-Development/QuestLog/pulls/<n> --jq .head.sha`), `git fetch origin develop refs/pull/<n>/head`, and diff `origin/develop...<sha>`.
 
 The closing bookkeeping (milestone checkbox, changelog, notes, report, the move to `done/`) may come after your review. Its absence is never a finding.
@@ -25,7 +27,13 @@ The closing bookkeeping (milestone checkbox, changelog, notes, report, the move 
 
 ## Output
 
-Each finding: blocking or note, `file:line`, what is wrong, and how you know. With a PR number, the line before the verdict is `Reviewed commit: <full head SHA>`: the morning report offers a PR for merging only when the verdict names its head. End with exactly one verdict line:
+Each finding: blocking or note, `file:line`, what is wrong, and how you know. After the findings, in this order, each on its own line, for the shift's scripts to read:
+
+- On a ticket PR, `Scope: matches the plan at <plans sha>`, only if every file in `git diff --name-only origin/develop...<sha>` is in the plan's Files in scope or is the ticket's own bookkeeping. The plans sha is the commit you read the plan from (`chore/<shiftId>`, or `origin/develop` once merged). A file outside the plan is a blocking finding.
+- `Open findings: <n>`: every finding, blocking or note, from this or an earlier round, that isn't fixed yet.
+- With a PR number, `Reviewed commit: <full head SHA>`: the morning report offers a PR for merging only when the verdict names its head.
+
+End with exactly one verdict line:
 
 - `PASS`: nothing to report.
 - `PASS-WITH-NOTES`: notes only.
@@ -41,6 +49,6 @@ Only with a PR number, and only after `PASS` or `PASS-WITH-NOTES`. Pass the full
 git fetch origin develop && git show origin/develop:scripts/merge-pr.sh | bash -s -- <n> <reviewed-sha>
 ```
 
-Exit 0 is merged. Exit 1 is refused: report the reasons, and don't merge any other way. If the only reason is that merging is off (a trial), comment `Ready to merge: <reviewed-sha>` on the PR. Exit 2 is an error. Exit 3 means CI is still running: run it again later.
+Give it a 10-minute timeout: it waits for CI. Exit 0 is merged. Exit 1 is refused: report the reasons, and don't merge any other way. If the only reason is that merging is off (a trial), comment `Ready to merge: <reviewed-sha>` on the PR. Exit 2 is an error. Exit 3 means CI is still running: run it again later.
 
 After a merge (skip this for a PR that changes only `Docs/`), run `scripts/watch-dev.sh <merge-sha>` in the background; it can take 20 minutes. Exit 0 is healthy. On exit 1, follow the revert steps it prints, then tell the orchestrator so the revert gets its own reviewer and a bug ticket. On exit 4 (unknown) or 2, report what it said; never call dev healthy.

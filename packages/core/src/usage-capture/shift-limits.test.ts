@@ -1002,3 +1002,98 @@ describe("registration", () => {
 		}
 	});
 });
+
+describe("the shift's own paperwork", () => {
+	const RECORD_PR = "Record PR #9, branch chore/s1-record: merge it.";
+	const MERGE = `git show origin/develop:scripts/merge-pr.sh | bash -s -- 9 ${"a".repeat(40)}`;
+	const recordWritten = () =>
+		write("tmp/worktrees/s1/Docs/tickets/shift-records/2026-12-24-s1.md", "x");
+	const reviewer = (prompt = RECORD_PR) =>
+		tool("Agent", { subagent_type: "reviewer", prompt });
+
+	describe.each([110, 122])("at minute %i", (minute) => {
+		beforeEach(() => startShift(minute));
+
+		it("lets a reviewer launch for the record PR once the record is written", () => {
+			recordWritten();
+			expect(reviewer()).toEqual({ status: 0, stderr: "" });
+		});
+
+		it("doesn't before the record is written", () => {
+			expect(reviewer().status).toBe(2);
+		});
+
+		it("doesn't for any other review, or any other agent", () => {
+			recordWritten();
+			expect(reviewer("Ticket T-001, PR #3").status).toBe(2);
+			expect(
+				tool("Agent", { subagent_type: "implementer", prompt: RECORD_PR })
+					.status,
+			).toBe(2);
+		});
+	});
+
+	it("doesn't launch it once the save window has closed", () => {
+		startShift(126);
+		recordWritten();
+		expect(reviewer().status).toBe(2);
+	});
+
+	it.each([MERGE, `git fetch origin develop && ${MERGE} 2>&1`])(
+		"runs the merge in the save window: %s",
+		(command) => {
+			startShift(124);
+			recordWritten();
+			expect(bash(command)).toEqual({ status: 0, stderr: "" });
+		},
+	);
+
+	it.each([
+		["after the window", 126, MERGE],
+		["with more after it", 124, `${MERGE} && rm -rf packages`],
+		["from another ref", 124, MERGE.replace("origin/develop", "HEAD")],
+		["with a short sha", 124, MERGE.slice(0, -30)],
+	])("denies the merge %s", (_why, minute, command) => {
+		startShift(minute);
+		recordWritten();
+		expect(bash(command).status).toBe(2);
+	});
+
+	it("denies the merge in the save window when no record was written", () => {
+		startShift(124);
+		expect(bash(MERGE).status).toBe(2);
+	});
+});
+
+describe("filing a ticket from minute 105", () => {
+	const NEW = "tmp/worktrees/s1/Docs/tickets/backlog/T-900-found.md";
+
+	beforeEach(() => {
+		write("Docs/tickets/queue/T-001-x.md", "on develop");
+		git("add", "Docs/tickets/queue/T-001-x.md");
+		git("commit", "-qm", "ticket");
+		git("update-ref", "refs/remotes/origin/develop", "HEAD");
+		startShift(110);
+	});
+
+	it.each([NEW, NEW.replace("backlog", "queue")])("allows %s", (path) => {
+		expect(tool("Write", { file_path: path }).status).toBe(0);
+		expect(bash(`echo x > ${path}`).status).toBe(0);
+	});
+
+	it.each([
+		"Docs/tickets/backlog/T-900-found.md",
+		"tmp/worktrees/T-001/Docs/tickets/backlog/T-900-found.md",
+		"tmp/worktrees/s1/Docs/tickets/queue/T-001-x.md",
+		"tmp/worktrees/s1/Docs/tickets/done/T-900-found.md",
+		"tmp/worktrees/s1/Docs/tickets/backlog/notes.md",
+		"tmp/worktrees/s1/Docs/tickets/backlog/../../../packages/a.ts",
+	])("denies %s", (path) => {
+		expect(tool("Write", { file_path: path }).status).toBe(2);
+	});
+
+	it("is refused after the deadline", () => {
+		startShift(121);
+		expect(tool("Write", { file_path: NEW }).status).toBe(2);
+	});
+});

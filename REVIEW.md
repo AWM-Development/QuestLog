@@ -17,6 +17,8 @@ Every finding is **blocking** or a **note**, with a `file:line`. Without one, fi
 
 ## How to judge
 
+- Depth follows the change. A docs-only or few-line change gets a short, time-limited review of what it affects. The deep review, the rest of this list, is for code that can lose data, touches sign-in, or merges or deploys by itself.
+
 - Trace each non-trivial function: failure paths and their cleanup, boundaries (empty, one, off by one, null vs. missing), what closures capture, one name used for two things, a value computed twice.
 - Reproduce a suspected failure instead of arguing it. If you can't, say so.
 - For every check or guard, ask what makes it say OK when it shouldn't: nothing matched, empty input, a command that exits 0 without running, a stale checkout.

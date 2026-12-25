@@ -362,3 +362,94 @@ describe("runMorningFacts", () => {
 		expect(lines[0]).toContain("FACTS_FAILED");
 	});
 });
+
+describe("gatherFacts, the opening sentence", () => {
+	const need = (pr: number | null, text: string, own = false) => ({
+		pr,
+		text,
+		...(own && { own }),
+	});
+	const quiet = (changes: Partial<FactsDeps> = {}) =>
+		deps({
+			developFiles: () => [],
+			pulls: () => [],
+			records: () => [],
+			...changes,
+		});
+	const withRecord = (fields: Partial<ShiftRecord>) => () => [
+		{ path: "r.md", record: { ...record, ...fields }, body: "" },
+	];
+	const shiftPr = pull({ number: 11, head: "feat/m/t-002-b" });
+
+	it("says nothing needs him when nothing does", () => {
+		const { needsYou } = gatherFacts(quiet(), 24);
+		expect(needsYou.opening).toBe("Nothing needs you");
+		expect(needsYou.items).toEqual([]);
+	});
+
+	it("counts the record's open merges, its asks and one decision", () => {
+		const { needsYou } = gatherFacts(
+			deps({
+				records: withRecord({
+					needs: [
+						need(9, "Merge the plans first"),
+						need(11, "Merge 11"),
+						need(8, "Merge 8, already merged"),
+						need(null, "Decide on trials"),
+						need(null, "Last, merge this report's own PR.", true),
+					],
+				}),
+				pulls: () => [
+					shiftPr,
+					pull({ number: 9, head: "chore/shift-20261224T090000Z-ab12" }),
+				],
+				comments: (n) => [verdict(`sha${n}`)],
+			}),
+			24,
+		);
+		expect(needsYou.items.map((item) => item.text)).toEqual([
+			"Merge the plans first",
+			"Merge 11",
+			"Decide on trials",
+			"Decide G-003: Title G-003 (3 more waiting)",
+		]);
+		expect(needsYou.opening).toBe("4 things need you");
+	});
+
+	it("leaves a merge to the shift when merging is on", () => {
+		const { needsYou } = gatherFacts(
+			quiet({
+				records: withRecord({ mode: "holiday", needs: [], mergeOrder: [] }),
+				pulls: () => [shiftPr],
+				comments: () => [verdict("sha11")],
+			}),
+			24,
+		);
+		expect(needsYou.opening).toBe("Nothing needs you");
+	});
+
+	it("counts a held PR no record lists", () => {
+		const { needsYou } = gatherFacts(
+			quiet({
+				pulls: () => [shiftPr],
+				comments: () => [verdict("sha11")],
+				checks: () => checkRuns({ "Human-list guard": "failure" }),
+			}),
+			24,
+		);
+		expect(needsYou.opening).toBe("1 thing needs you");
+		expect(needsYou.items[0]?.url).toBe(shiftPr.url);
+	});
+
+	it("never says nothing when it couldn't look", () => {
+		const { needsYou } = gatherFacts(
+			quiet({
+				pulls: () => {
+					throw new Error("gh is down");
+				},
+			}),
+			24,
+		);
+		expect(needsYou.opening).toBe("Could not check what needs you");
+	});
+});

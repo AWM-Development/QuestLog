@@ -102,6 +102,7 @@ function run(
 		fails = false,
 		comments = (n: number) => [verdict(`sha${n}`)],
 		checks = (_sha: string) => checkRuns(),
+		develop = new Map<string, string>(),
 	} = {},
 ) {
 	return runWriteShiftRecord(
@@ -118,11 +119,18 @@ function run(
 			me: () => "alex",
 			comments,
 			checks,
-			runIds: (sha) => (sha === "sha11" ? [501, 502] : []),
+			developTickets: () => develop,
 		},
 		(line) => lines.push(line),
 	);
 }
+
+const forAlex = () => read().body.split("\n## ")[0] ?? "";
+
+const section = (heading: string) =>
+	read()
+		.body.split(/^## /m)
+		.find((part) => part.startsWith(heading)) ?? "";
 
 const read = (dir = WORKTREE) =>
 	parseRecord(readFileSync(join(root, dir, RECORD), "utf-8"), RECORD);
@@ -178,17 +186,21 @@ describe("write-shift-record", () => {
 			reverts: [12],
 			securityFinding: false,
 			stopReason: "nothing left to pick",
+			needs: expect.any(Array),
+			asks: [],
+			filed: {},
 		});
-		expect(read().body).toContain("## Needs Alex");
-		expect(read().body.split("\n## ")[0]).toBe(
+		expect(forAlex()).toBe(
 			`## For Alex
 
-1. Merge the plans PR first: https://github.com/o/r/pull/9
-2. Then re-run ALL checks on each ticket PR, not only the failed ones (the scope check passed without a plan): \`gh run rerun 501\`, \`gh run rerun 502\`
-3. Merge in this order: https://github.com/o/r/pull/11
-4. Merge this record PR last.
+3 things need you, in this order.
+
+1. Merge the plans first: https://github.com/o/r/pull/9
+2. b (T-002): merge: https://github.com/o/r/pull/11. After the plans, first re-run its \`Ticket Guards (Gate · Scope · Report)\` check.
+3. Last, merge this report's own PR.
 `,
 		);
+		expect(lines).toContain("TELL_ALEX: 3 things need you.");
 	});
 
 	const trialPulls = [
@@ -214,13 +226,14 @@ describe("write-shift-record", () => {
 		});
 
 		expect(read().record.mergeOrder).toEqual([9, 11]);
-		const [block] = read().body.split("\n## ");
-		expect(block).toContain(
-			"Merge in this order: https://github.com/o/r/pull/11\n",
+		expect(forAlex()).toContain("merge: https://github.com/o/r/pull/11");
+		expect(forAlex()).not.toMatch(/pull\/1[234]/);
+		const unfinished = section("Unfinished and next command");
+		expect(unfinished).toContain("pull/12 (no review)");
+		expect(unfinished).toContain("pull/13 (review of an older commit)");
+		expect(unfinished).toContain(
+			"pull/14 (check failed: Lint · Typecheck · Test",
 		);
-		expect(block).toContain("pull/12 (no review)");
-		expect(block).toContain("pull/13 (review of an older commit)");
-		expect(block).toContain("pull/14 (check failed: Lint · Typecheck · Test");
 	});
 
 	it("says which PR only the must-approve list holds", () => {
@@ -233,8 +246,8 @@ describe("write-shift-record", () => {
 		});
 
 		expect(read().record.mergeOrder).toEqual([9, 11]);
-		expect(read().body).toContain(
-			"Add `alex-approved` to what only the must-approve list holds: https://github.com/o/r/pull/11",
+		expect(forAlex()).toContain(
+			"add `alex-approved`, then merge: https://github.com/o/r/pull/11",
 		);
 	});
 
@@ -247,10 +260,13 @@ describe("write-shift-record", () => {
 		});
 
 		expect(read().record.mergeOrder).toEqual([]);
-		expect(read().body).toContain(
-			"Merge nothing yet: the plans PR is not ready (no review)",
+		expect(forAlex()).not.toContain("https://");
+		expect(section("Unfinished and next command")).toContain(
+			"pull/9 (no review)",
 		);
-		expect(read().body).not.toContain("Merge in this order");
+		expect(section("Unfinished and next command")).toContain(
+			"- Waiting on the plans: https://github.com/o/r/pull/11",
+		);
 	});
 
 	it.each([
@@ -334,13 +350,14 @@ describe("write-shift-record", () => {
 		const path = join(root, WORKTREE, RECORD);
 		writeFileSync(
 			path,
-			readFileSync(path, "utf-8").replace("## Needs Alex", "## Mine"),
+			readFileSync(path, "utf-8").replace("## Notes", "## Mine"),
 		);
-		const once = read().body;
+		const prose = () => read().body.replace(forAlex(), "");
+		const once = prose();
 
 		run(["--security-finding", "--stop", "out of time"]);
 
-		expect(read().body).toBe(once);
+		expect(prose()).toBe(once);
 		expect(read().record).toMatchObject({
 			securityFinding: true,
 			stopReason: "out of time",
@@ -362,4 +379,299 @@ describe("write-shift-record", () => {
 			expect(lines.join("\n")).toContain("RECORD_FAILED");
 		},
 	);
+});
+
+const noted = (sha: string, open: number, extra = "") => [
+	{
+		author: "alex",
+		body: `Notes.\n\n${extra}Open findings: ${open}\n\nReviewed commit: ${sha}\nPASS-WITH-NOTES`,
+	},
+];
+const ticket = (id: string, dir = "backlog") =>
+	put(join(root, `${WORKTREE}/Docs/tickets/${dir}/${id}-x.md`), `# ${id}\n`);
+const onePr = [pull({ number: 11, head: "feat/m/t-001-a" })];
+const twoOpen = { pulls: onePr, comments: () => noted("sha11", 2) };
+
+describe("write-shift-record, review findings", () => {
+	beforeEach(() => shiftFile(["T-001"]));
+
+	it("refuses while a PR has more open findings than tickets", () => {
+		ticket("T-238");
+
+		expect(run(["--filed", "11=T-238"], twoOpen)).toBe(1);
+
+		expect(lines.join("\n")).toContain(
+			"RECORD_FAILED: PR #11 has 2 open findings and 1 ticket or reason",
+		);
+		expect(existsSync(join(root, WORKTREE, RECORD))).toBe(false);
+	});
+
+	it.each([
+		[["--filed", "11=T-238,T-243"]],
+		[["--filed", "11=T-238", "--filed", "11=none:comment wording"]],
+	])("writes once each finding has a ticket or a reason: %j", (argv) => {
+		ticket("T-238");
+		ticket("T-243", "queue");
+
+		expect(run(argv, twoOpen)).toBe(0);
+		expect(section("Problems")).not.toContain("findings");
+	});
+
+	it("remembers what was filed when run again", () => {
+		ticket("T-238");
+		ticket("T-243");
+		run(["--filed", "11=T-238,T-243"], twoOpen);
+
+		expect(run([], twoOpen)).toBe(0);
+	});
+
+	it("doesn't count a ticket with no file on the shift's branch", () => {
+		ticket("T-238");
+
+		expect(run(["--filed", "11=T-238,T-999"], twoOpen)).toBe(1);
+		expect(lines.join("\n")).toContain("T-999, which has no ticket file");
+	});
+
+	it.each(["11=none:", "11=banana", "T-238", "11="])(
+		"refuses the argument %j",
+		(filed) => {
+			expect(run(["--filed", filed], twoOpen)).toBe(1);
+			expect(lines.join("\n")).toContain("--filed");
+		},
+	);
+
+	it("counts a merged PR and the plans PR too", () => {
+		const code = run([], {
+			pulls: [
+				pull({
+					number: 9,
+					head: "chore/shift-1",
+					state: "closed",
+					mergedAt: "2026-12-24T10:00:00Z",
+				}),
+				pull({
+					number: 11,
+					head: "feat/m/t-001-a",
+					state: "closed",
+					mergedAt: "2026-12-24T10:00:00Z",
+				}),
+			],
+			comments: (n) => noted(`sha${n}`, 1),
+		});
+
+		expect(code).toBe(1);
+		expect(lines.join("\n")).toContain("PR #9 has 1 open finding");
+		expect(lines.join("\n")).toContain("PR #11 has 1 open finding");
+	});
+
+	it("refuses a review with notes that doesn't count them", () => {
+		expect(
+			run([], {
+				pulls: onePr,
+				comments: () => [verdict("sha11", "PASS-WITH-NOTES")],
+			}),
+		).toBe(1);
+		expect(lines.join("\n")).toContain('no "Open findings:" line');
+	});
+
+	it("writes after the deadline anyway, and lists the gap under Problems", () => {
+		const late = { ...twoOpen, now: "2026-12-24T11:00:01.000Z" };
+
+		expect(run([], late)).toBe(0);
+		expect(run([], late)).toBe(0);
+
+		expect(section("Problems").match(/PR #11 has 2 open findings/g)).toHaveLength(
+			1,
+		);
+	});
+
+	it("says so under Problems when the reviews can't be read", () => {
+		expect(
+			run([], {
+				pulls: onePr,
+				comments: () => {
+					throw new Error("rate limited");
+				},
+			}),
+		).toBe(0);
+		expect(section("Problems")).toContain("PR #11");
+	});
+});
+
+describe("write-shift-record, For Alex", () => {
+	beforeEach(() => {
+		put(
+			join(root, "Docs/tickets/budget.json"),
+			JSON.stringify({
+				trialsPassed: true,
+				holidayUntil: "2027-01-04T00:00:00Z",
+				modes: { trial: limits, holiday: limits, normal: limits },
+			}),
+		);
+		shiftFile(["T-001", "T-002"]);
+		const path = join(root, "tmp/shift.json");
+		writeFileSync(
+			path,
+			readFileSync(path, "utf-8").replace('"trial"', '"holiday"'),
+		);
+	});
+
+	const pulls = [
+		pull({ number: 11, head: "feat/m/t-001-a", title: "T-001: faster search" }),
+		pull({ number: 12, head: "feat/m/t-002-b", title: "T-002: new hooks" }),
+	];
+
+	it("says plainly when nothing needs him", () => {
+		run([], { pulls: [] });
+
+		expect(forAlex()).toBe("## For Alex\n\nNothing needs you.\n");
+		expect(lines).toContain("TELL_ALEX: Nothing needs you.");
+	});
+
+	it("asks only for what the must-approve list holds, and what was asked", () => {
+		run(["--ask", "Decide whether trials have passed"], {
+			pulls,
+			checks: (sha) =>
+				checkRuns(sha === "sha12" ? { "Human-list guard": "failure" } : {}),
+		});
+
+		expect(forAlex()).toBe(
+			`## For Alex
+
+2 things need you.
+
+1. new hooks (T-002): add \`alex-approved\`, then merge: https://github.com/o/r/pull/12
+2. Decide whether trials have passed
+`,
+		);
+		expect(section("Unfinished and next command")).toContain(
+			"- Not merged yet: https://github.com/o/r/pull/11",
+		);
+		expect(read().record.mergeOrder).toEqual([]);
+	});
+
+	it("asks about a security finding", () => {
+		run(["--security-finding"], { pulls: [] });
+
+		expect(forAlex()).toContain("1 thing needs you.");
+		expect(forAlex()).toContain("security finding");
+	});
+});
+
+describe("write-shift-record, the scope line", () => {
+	const plans = pull({ number: 9, head: "chore/shift-1", sha: "abc1234ffff" });
+	const pulls = [plans, ...onePr];
+	const reviewed = (scope: string) => (n: number) =>
+		noted(n === 9 ? plans.sha : `sha${n}`, 0, scope);
+
+	beforeEach(() => shiftFile(["T-001"]));
+
+	it("asks for no re-run when the reviewer checked the plan", () => {
+		run([], {
+			pulls,
+			comments: reviewed("Scope: matches the plan at abc1234\n"),
+		});
+
+		expect(forAlex()).not.toContain("re-run");
+	});
+
+	it("asks for one when the plans moved since", () => {
+		run([], {
+			pulls,
+			comments: reviewed("Scope: matches the plan at 0000000\n"),
+			checks: () =>
+				checkRuns().map((check, i) => ({ ...check, id: 700 + i })),
+		});
+
+		expect(forAlex()).toContain("`gh run rerun --job 702`");
+	});
+});
+
+describe("write-shift-record, titles", () => {
+	const title = () => readFileSync(join(root, "tmp/shift-title"), "utf-8");
+	const planned = (id: string) =>
+		put(
+			join(root, `${WORKTREE}/Docs/tickets/queue/${id}-x.md`),
+			`# ${id}\n\n## Plan\n`,
+		);
+
+	beforeEach(() => shiftFile([]));
+
+	it("names the plans by their tickets, on the shift's local date", () => {
+		// 09:00Z is 02:00 in America/Denver.
+		for (const id of ["T-175", "T-182", "T-180"]) planned(id);
+		ticket("T-099", "queue");
+
+		expect(run(["--title", "plans"])).toBe(0);
+
+		expect(title()).toBe("Night shift Dec 24: plans for T-175, T-180 and T-182");
+		expect(lines).toContain(`SHIFT_TITLE: ${title()}`);
+		expect(existsSync(join(root, WORKTREE, RECORD))).toBe(false);
+	});
+
+	it("uses the Denver date, not the UTC one", () => {
+		const path = join(root, "tmp/shift.json");
+		writeFileSync(
+			path,
+			readFileSync(path, "utf-8").replace(START, "2026-12-25T00:00:49.310Z"),
+		);
+
+		run(["--title", "report"]);
+
+		expect(title()).toBe("Night shift Dec 24: report");
+	});
+
+	it("names the report's new tickets, not the ones it moved", () => {
+		for (let n = 238; n <= 245; n++) ticket(`T-${n}`);
+		ticket("T-001", "done");
+		put(
+			join(root, `${WORKTREE}/Docs/tickets/reports/T-300-x.md`),
+			"# report\n",
+		);
+
+		run([], { develop: new Map([["Docs/tickets/queue/T-001-x.md", ""]]) });
+
+		expect(title()).toBe(
+			"Night shift Dec 24: report and new tickets (T-238 to T-245)",
+		);
+		expect(lines).toContain(`SHIFT_TITLE: ${title()}`);
+	});
+
+	it.each([
+		[["T-238"], "(T-238)"],
+		[["T-238", "T-239"], "(T-238 and T-239)"],
+		[["T-238", "T-240", "T-245"], "(T-238, T-240 and T-245)"],
+	])("lists %j as %s", (ids, listed) => {
+		for (const id of ids) ticket(id);
+
+		run(["--title", "report"]);
+
+		expect(title()).toContain(`new tickets ${listed}`);
+	});
+
+	it("never puts the raw shift id in a title", () => {
+		run(["--title", "plans"]);
+
+		expect(title()).not.toContain("shift-1");
+	});
+});
+
+describe("the routine", () => {
+	const routine = readFileSync(
+		resolve(__dirname, "../../../Docs/tickets/EXECUTOR_ROUTINE.md"),
+		"utf-8",
+	);
+
+	it("takes every title and commit message from the script", () => {
+		expect(routine).not.toMatch(/(-m|title=)\s*'?"?chore: [^'"]*<shiftId>/);
+		expect(routine.match(/-F title=@tmp\/shift-title/g)).toHaveLength(2);
+		expect(routine.match(/commit [^\n]*-F "\$PWD\/tmp\/shift-title"/g)).toHaveLength(
+			2,
+		);
+	});
+
+	it("is no longer than it was", () => {
+		expect(routine.split("\n").length - 1).toBeLessThanOrEqual(112);
+		expect(Buffer.byteLength(routine)).toBeLessThanOrEqual(9486);
+	});
 });

@@ -1,8 +1,11 @@
 // Writes the machine part of a shift record, from tmp/shift.json, the budget
 // guard's figures and GitHub. Run by `scripts/shift-record.sh`. A source that
-// can't be read is recorded as unknown: the record still gets written.
-//   [--stop <why>] [--security-finding]
+// can't be read is recorded as unknown: the record still gets written. It also
+// writes the PR's title to tmp/shift-title.
+//   [--stop <why>] [--security-finding] [--filed <pr>=...]... [--ask <line>]...
 //   --not-started <the SHIFT_NOT_STARTED line> [--id <shiftId>]
+//   --title plans|report   only the title
+// It refuses, until the deadline, while a review finding has no ticket.
 
 import { randomBytes } from "node:crypto";
 import {
@@ -30,24 +33,38 @@ import {
 	type RecordedTicket,
 	type ShiftRecord,
 	formatRecord,
+	needsSentence,
 	parseRecord,
 	plansBranch,
 	recordPath,
 } from "../../core/src/usage-capture/shift-record.js";
-import { isEntryPoint, resolveRepoRoot } from "./guard-utils.js";
 import {
-	type Readiness,
+	isEntryPoint,
+	readFilesAtRef,
+	resolveRepoRoot,
+} from "./guard-utils.js";
+import {
 	type ReviewSources,
 	readiness,
+	reviewNotes,
 	reviewSources,
 } from "./pr-readiness.js";
-import { type PullDetails, ghList, listPulls, ticketOf } from "./pulls.js";
+import { type PullDetails, listPulls, ticketOf } from "./pulls.js";
+import { type TitleKind, shiftTitle, ticketFiles } from "./shift-title.js";
+import {
+	type Judged,
+	type ShiftPulls,
+	findingGaps,
+	forAlexBlock,
+	mergeable,
+	needsOfAlex,
+	parseFiled,
+	unfinishedLines,
+} from "./shift-wrapup.js";
 
 const PROSE = `## Unfinished and next command
 
 ## Problems
-
-## Needs Alex
 
 ## Notes
 `;
@@ -59,92 +76,78 @@ export interface WriteDeps extends ReviewSources {
 	now: Date;
 	sessionId: string | undefined;
 	pulls: () => PullDetails[];
-	/** The workflow runs on a commit, the latest of each workflow. */
-	runIds: (sha: string) => number[];
+	/** Every file under Docs/tickets/ on develop, path to content. */
+	developTickets: () => Map<string, string>;
 }
 
-type Judged = PullDetails & { state_: Readiness };
-
-/** The open PRs a trial leaves to Alex, the plans first, each judged. */
+/** The shift's open PRs, the plans first, each judged. */
 function judged(
 	shiftId: string,
 	tickets: string[],
 	pulls: PullDetails[],
 	deps: WriteDeps,
 	print: (line: string) => void,
-): { plans: Judged | undefined; tickets: Judged[] } {
-	const open = pulls.filter((pr) => pr.state === "open" && !pr.draft);
-	const judge = (pr: PullDetails): Judged => ({
-		...pr,
-		state_: attempt(print, `review of PR #${pr.number}`, () =>
-			readiness(pr, deps.me(), deps),
-		) ?? { ready: false, reason: "review or checks unknown" },
-	});
-	const plans = pulls.find(
-		(pr) => pr.state === "open" && pr.head === plansBranch(shiftId),
-	);
-	return {
+): ShiftPulls {
+	const open = pulls.filter((pr) => pr.state === "open");
+	const judge = (pr: PullDetails): Judged => {
+		const unjudged = { ...pr, scopeSha: null, scopeJob: undefined };
 		// A draft plans PR still comes before every ticket PR.
-		plans:
-			plans &&
-			(plans.draft
-				? { ...plans, state_: { ready: false, reason: "still a draft" } }
-				: judge(plans)),
+		if (pr.draft) {
+			return { ...unjudged, state_: { ready: false, reason: "still a draft" } };
+		}
+		return (
+			attempt(print, `review of PR #${pr.number}`, () => {
+				const me = deps.me();
+				const comments = deps.comments(pr.number);
+				const checks = deps.checks(pr.sha);
+				return {
+					...pr,
+					state_: readiness(pr, me, {
+						...deps,
+						comments: () => comments,
+						checks: () => checks,
+					}),
+					scopeSha: reviewNotes(me, pr.sha, comments).scopeSha,
+					scopeJob: checks.find((c) => c.name.startsWith("Ticket Guards"))?.id,
+				};
+			}) ?? {
+				...unjudged,
+				state_: { ready: false, reason: "review or checks unknown" },
+			}
+		);
+	};
+	const plans = open.find((pr) => pr.head === plansBranch(shiftId));
+	return {
+		plans: plans && judge(plans),
 		tickets: tickets
 			.flatMap((id) => open.filter((pr) => ticketOf(pr) === id))
 			.map(judge),
 	};
 }
 
-/** What may be merged, in order: nothing while the plans wait. */
-function mergeable({ plans, tickets }: ReturnType<typeof judged>): Judged[] {
-	if (plans && !plans.state_.ready) return [];
-	return [...(plans ? [plans] : []), ...tickets].filter(
-		(pr) => pr.state_.ready,
-	);
-}
-
-/** What Alex does after a trial shift. The script owns this block, so the morning report can repeat it. */
-function forAlex(
-	found: ReturnType<typeof judged>,
-	deps: WriteDeps,
-	print: (line: string) => void,
-): string {
-	const offered = mergeable(found);
-	const { plans } = found;
-	const tickets = offered.filter((pr) => pr.number !== plans?.number);
-	const reruns = tickets.flatMap((pr) => {
-		const ids = attempt(print, "check runs", () => deps.runIds(pr.sha));
-		return ids?.length
-			? ids.map((id) => `\`gh run rerun ${id}\``)
-			: [`\`gh run rerun <run-id>\` for ${pr.url}`];
-	});
-	const held = offered.filter((pr) => pr.state_.ready && pr.state_.held);
-	const urls = (list: Judged[]) => list.map((pr) => pr.url).join(", ");
-	const left = found.tickets.flatMap(({ url, state_ }) =>
-		state_.ready ? [] : [`${url} (${state_.reason})`],
-	);
-	const steps = [
-		plans &&
-			(plans.state_.ready
-				? `Merge the plans PR first: ${plans.url}`
-				: `Merge nothing yet: the plans PR is not ready (${plans.state_.reason}): ${plans.url}`),
-		plans?.state_.ready &&
-			reruns.length > 0 &&
-			`Then re-run ALL checks on each ticket PR, not only the failed ones (the scope check passed without a plan): ${reruns.join(", ")}`,
-		held.length > 0 &&
-			`Add \`alex-approved\` to what only the must-approve list holds: ${urls(held)}`,
-		tickets.length > 0 && `Merge in this order: ${urls(tickets)}`,
-		left.length > 0 && `Not ready, so leave: ${left.join(", ")}`,
-		"Merge this record PR last.",
-	].filter((step): step is string => Boolean(step));
-	return `## For Alex\n\n${steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}\n`;
-}
-
 /** The body with the script's block at the top, in place of an earlier one. */
 function withForAlex(body: string, block: string): string {
 	const rest = body.replace(/^## For Alex\n[\s\S]*?(?=^## |(?![\s\S]))/m, "");
 	return `${block}\n${rest.replace(/^\n+/, "")}`;
+}
+
+/** The script's own lines under a heading, in place of its earlier ones. */
+function withLines(
+	body: string,
+	heading: string,
+	prefixes: string[],
+	lines: string[],
+): string {
+	const kept = body
+		.split("\n")
+		.filter((line) => !prefixes.some((prefix) => line.startsWith(prefix)))
+		.join("\n");
+	if (lines.length === 0) return kept;
+	const title = `## ${heading}\n`;
+	const block = `${title}\n${lines.join("\n")}\n`;
+	return kept.includes(title)
+		? kept.replace(new RegExp(`^${title}\n?`, "m"), () => `${block}\n`)
+		: `${kept.trimEnd()}\n\n${block}`;
 }
 
 /** Null, with a warning, for a source that can't be read. */
@@ -233,7 +236,7 @@ function ran(
 	{ stop, securityFinding }: { stop?: string; securityFinding: boolean },
 	deps: WriteDeps,
 	print: (line: string) => void,
-): Omit<ShiftRecord, "mergeOrder"> {
+): Omit<ShiftRecord, "mergeOrder" | "needs"> {
 	const { now } = deps;
 	const deadline = Date.parse(shift.deadline);
 	const spend = attempt(print, "spend", () =>
@@ -290,6 +293,40 @@ function ran(
 const cents = (usd: number | undefined) =>
 	usd === undefined ? null : Math.round(usd * 100) / 100;
 
+/** The PRs a shift answers for: its tickets' and its plans', unless dropped. */
+function reviewedPulls(
+	record: Omit<ShiftRecord, "mergeOrder">,
+	pulls: PullDetails[],
+): PullDetails[] {
+	const numbers = new Set(record.tickets.flatMap((t) => t.prs));
+	return pulls.filter(
+		(pr) =>
+			(numbers.has(pr.number) || pr.head === plansBranch(record.shiftId)) &&
+			(pr.state === "open" || pr.mergedAt),
+	);
+}
+
+/** Writes the title where `git commit -F` and `gh api -F title=@` can read it. */
+function writeTitle(
+	kind: TitleKind,
+	startedAt: string,
+	dir: string | null,
+	deps: WriteDeps,
+	print: (line: string) => void,
+): void {
+	const develop = attempt(print, "develop's tickets", deps.developTickets);
+	// With no list, every ticket would look new.
+	const title = shiftTitle(
+		kind,
+		startedAt,
+		develop === null ? null : dir,
+		develop ?? new Map(),
+	);
+	mkdirSync(join(deps.root, "tmp"), { recursive: true });
+	writeFileSync(join(deps.root, "tmp/shift-title"), title);
+	print(`SHIFT_TITLE: ${title}`);
+}
+
 /** Returns the exit code. */
 export function runWriteShiftRecord(
 	argv: string[],
@@ -304,6 +341,9 @@ export function runWriteShiftRecord(
 				"not-started": { type: "string" },
 				id: { type: "string" },
 				"security-finding": { type: "boolean", default: false },
+				filed: { type: "string", multiple: true },
+				ask: { type: "string", multiple: true },
+				title: { type: "string" },
 			},
 		});
 		const notStarted = values["not-started"];
@@ -316,16 +356,36 @@ export function runWriteShiftRecord(
 			const worktree = join(deps.root, "tmp/worktrees", id);
 			return existsSync(worktree) ? worktree : deps.root;
 		};
+		const kind = values.title;
+		if (kind !== undefined) {
+			if (shift === null || (kind !== "plans" && kind !== "report")) {
+				throw new Error("--title takes plans or report, during a shift");
+			}
+			writeTitle(
+				kind,
+				shift.startedAt,
+				inWorktree(shift.shiftId),
+				deps,
+				print,
+			);
+			return 0;
+		}
+
 		let pulls: PullDetails[] | null = null;
-		let record: ShiftRecord;
-		let found: ReturnType<typeof judged> = { plans: undefined, tickets: [] };
+		let machine: Omit<ShiftRecord, "mergeOrder" | "needs">;
 		if (shift === null) {
-			record = neverStarted(notStarted ?? "", values.id, deps, print);
+			const { mergeOrder: _, ...never } = neverStarted(
+				notStarted ?? "",
+				values.id,
+				deps,
+				print,
+			);
+			machine = never;
 		} else {
 			pulls = attempt(print, "pull requests", () =>
 				deps.pulls().filter((pr) => pr.sameRepo && pr.base === "develop"),
 			);
-			const machine = ran(
+			machine = ran(
 				shift,
 				inWorktree(shift.shiftId),
 				pulls,
@@ -336,36 +396,99 @@ export function runWriteShiftRecord(
 				deps,
 				print,
 			);
-			if (machine.mode === "trial") {
-				found = judged(
-					machine.shiftId,
-					machine.tickets.map((t) => t.id),
-					pulls ?? [],
-					deps,
-					print,
-				);
-			}
-			record = {
-				...machine,
-				mergeOrder: mergeable(found).map((pr) => pr.number),
-			};
 		}
-		const dir = inWorktree(record.shiftId);
+		const dir = inWorktree(machine.shiftId);
+		const path = join(dir, recordPath(machine));
+		const earlier = existsSync(path)
+			? parseRecord(readFileSync(path, "utf-8"), path)
+			: null;
+		const filed = {
+			...earlier?.record.filed,
+			...parseFiled(values.filed ?? []),
+		};
+		const asks = values.ask ?? earlier?.record.asks ?? [];
 
-		const path = join(dir, recordPath(record));
-		const body = existsSync(path)
-			? parseRecord(readFileSync(path, "utf-8"), path).body
-			: PROSE;
+		const problems: string[] = [];
+		if (machine.started) {
+			if (pulls === null) {
+				problems.push("the PRs couldn't be listed, so no review was checked");
+			} else {
+				const reviewed = reviewedPulls(machine, pulls).map((pr) => ({
+					number: pr.number,
+					sha: pr.sha,
+					comments: attempt(print, `review of PR #${pr.number}`, () =>
+						deps.comments(pr.number),
+					),
+				}));
+				const me = reviewed.length ? (attempt(print, "account", deps.me) ?? "") : "";
+				const { gaps, unread } = findingGaps(
+					reviewed.map((pr) => (me ? pr : { ...pr, comments: null })),
+					me,
+					filed,
+					new Set(ticketFiles(dir).map((t) => t.id)),
+				);
+				const inTime = shift && deps.now.getTime() < Date.parse(shift.deadline);
+				if (gaps.length > 0 && inTime) {
+					throw new Error(
+						`${gaps.join("; ")}. File the tickets, then pass --filed <pr>=T-###[,T-###] or <pr>=none:"<reason>".`,
+					);
+				}
+				problems.push(...gaps, ...unread);
+			}
+		}
+
+		// An unknown mode asks for the most.
+		const trial = machine.mode === "trial" || machine.mode === null;
+		const found: ShiftPulls =
+			pulls === null
+				? { plans: undefined, tickets: [] }
+				: judged(
+						machine.shiftId,
+						machine.tickets.map((t) => t.id),
+						pulls,
+						deps,
+						print,
+					);
+		const needs = needsOfAlex(found, {
+			trial,
+			asks,
+			securityFinding: machine.securityFinding,
+		});
+		const record: ShiftRecord = {
+			...machine,
+			mergeOrder: trial ? mergeable(found).map((pr) => pr.number) : [],
+			needs,
+			asks,
+			filed,
+		};
+
+		let body = earlier?.body ?? PROSE;
+		body = withLines(
+			body,
+			"Unfinished and next command",
+			["- Not ready: ", "- Waiting on the plans: ", "- Not merged yet: "],
+			unfinishedLines(found, trial),
+		);
+		body = withLines(
+			body,
+			"Problems",
+			["- Review findings: "],
+			problems.map((problem) => `- Review findings: ${problem}`),
+		);
 		mkdirSync(dirname(path), { recursive: true });
-		const trial = record.started && record.mode === "trial";
 		writeFileSync(
 			path,
-			formatRecord(
-				record,
-				trial ? withForAlex(body, forAlex(found, deps, print)) : body,
-			),
+			formatRecord(record, withForAlex(body, forAlexBlock(needs, trial))),
 		);
 		print(`RECORD_WRITTEN ${path}`);
+		writeTitle(
+			"report",
+			record.startedAt,
+			dir === deps.root ? null : dir,
+			deps,
+			print,
+		);
+		print(`TELL_ALEX: ${needsSentence(needs.length)}.`);
 		return 0;
 	} catch (error) {
 		print(`RECORD_FAILED: ${(error as Error).message}`);
@@ -382,11 +505,9 @@ if (isEntryPoint(import.meta.url)) {
 		sessionId: process.env.CLAUDE_CODE_SESSION_ID,
 		pulls: () => listPulls(root),
 		...reviewSources(root),
-		runIds: (sha) =>
-			ghList<number>(
-				root,
-				`repos/{owner}/{repo}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`,
-				".workflow_runs | group_by(.name)[] | max_by(.id).id",
+		developTickets: () =>
+			readFilesAtRef(root, "origin/develop", (p) =>
+				p.startsWith("Docs/tickets/"),
 			),
 	});
 }

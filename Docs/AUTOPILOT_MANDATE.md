@@ -43,8 +43,8 @@ One routine, one session, 120 minutes maximum. Times are minutes from start.
 | 30-85 | Implement and review in parallel lanes. Merge as PRs pass. |
 | 85 | **No new tickets start.** |
 | 105 | Implementers stop, push what they have, and leave a handoff note. |
-| 105-115 | Reviewers finish PRs that are already green. Nothing else merges. |
-| 115-120 | Write the shift record. Exit. |
+| 105-115 | Reviewers finish PRs that are already green. No other ticket PR merges. |
+| 115-120 | Write the shift record; in normal mode a reviewer merges its PR. Exit. |
 
 **Enforcement.** A hook reads `tmp/shift.json` and denies new agent launches after minute 85, and code edits after minute 105. The orchestrator's own sense of time is not the control.
 
@@ -169,7 +169,7 @@ Fix this before the first shift. Each item is a known blocker.
 
 ## 9. Tickets and strategy docs
 
-**The orchestrator may file and run its own tickets** for bugs, pattern cleanup and missing tests, at P1 or P2. Only Alex sets P0. At most one in four tickets per shift may be self-filed cleanup or pipeline work, unless Alex says otherwise. Bug fixes don't count toward that limit.
+**The orchestrator may file and run its own tickets** for bugs, pattern cleanup and missing tests, at P1 or P2. Only Alex sets P0. At most one in four tickets per shift may be self-filed cleanup or pipeline work, unless Alex says otherwise. Bug fixes don't count toward that limit. The limit is on what runs, not on what is filed: every review finding that isn't fixed gets a ticket.
 
 **Design questions become strategy docs.** Use the existing gate system (`Docs/tickets/gated/G-###`); do not create a second one. Extend `GATE_SPEC.md` so each doc fits on about one page:
 
