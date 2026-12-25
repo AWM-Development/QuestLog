@@ -221,7 +221,7 @@ function trigramSimilarity(a: string, b: string): number {
 }
 
 // Confirmation threshold for pure-JS trigram similarity, shared by detectSpans'
-// fuzzy span matching and getByName's fuzzy name lookup.
+// fuzzy span matching and getByNameWithMatch's fuzzy name lookup.
 const FUZZY_THRESHOLD = 0.4;
 
 function findFuzzyPositions(
@@ -347,7 +347,7 @@ export function appendWithSeparator(
 
 /**
  * Every row tied at the top score, among rows scoring at or above
- * `FUZZY_THRESHOLD` — the scoring loop `getByName` and `findByNameAndType`
+ * `FUZZY_THRESHOLD` — the scoring loop `getByNameWithMatch` and `findByNameAndType`
  * share (each with its own scoring). Empty when nothing clears the threshold.
  */
 function topScoringRows<T>(rows: T[], score: (row: T) => number): T[] {
@@ -869,6 +869,26 @@ export const entityService = {
 		includeArchived = false,
 		parentEntityId?: string,
 	) {
+		return (
+			await entityService.getByNameWithMatch(
+				db,
+				campaignId,
+				name,
+				includeArchived,
+				parentEntityId,
+			)
+		).entity;
+	},
+
+	/** `getByName` plus how the row was matched. An exact name (see `normalizeName`) outranks every fuzzy one; `exactOnly` throws `NotFoundError` instead of falling back to fuzzy. */
+	async getByNameWithMatch(
+		db: Database,
+		campaignId: string,
+		name: string,
+		includeArchived = false,
+		parentEntityId?: string,
+		exactOnly = false,
+	) {
 		const candidateRows = await db
 			.select()
 			.from(entities)
@@ -881,12 +901,24 @@ export const entityService = {
 				),
 			);
 
-		// Every top-score tie, because a cross-parent tie must surface (G-053).
-		const tied = topScoringRows(candidateRows, (row) =>
-			trigramSimilarity(name, row.name),
+		// By name, not by score: different names can share a trigram set.
+		const exactRows = candidateRows.filter(
+			(row) => normalizeName(row.name) === normalizeName(name),
 		);
-		const [match] = tied;
-		if (!match) throw new NotFoundError("Entity", name);
+		const match = exactRows.length > 0 ? "exact" : "fuzzy";
+		if (match === "fuzzy" && exactOnly) {
+			throw new NotFoundError("Entity", name);
+		}
+		const scoreOf = (row: { name: string }) =>
+			match === "exact" ? 1 : trigramSimilarity(name, row.name);
+
+		// Every top-score tie, because a cross-parent tie must surface (G-053).
+		const tied = topScoringRows(
+			match === "exact" ? exactRows : candidateRows,
+			scoreOf,
+		);
+		const [entity] = tied;
+		if (!entity) throw new NotFoundError("Entity", name);
 
 		// Scoped lookups already target one parent; ties there stay first-wins.
 		if (
@@ -903,7 +935,7 @@ export const entityService = {
 			);
 		}
 
-		return match;
+		return { entity, match, score: scoreOf(entity) } as const;
 	},
 
 	/** Active entity of one type whose name is `name` up to case, whitespace or a simple plural (see `isSameCreatureName`), or null — "no match" is an expected outcome for a caller deciding whether to create. Never throws on ties. */
