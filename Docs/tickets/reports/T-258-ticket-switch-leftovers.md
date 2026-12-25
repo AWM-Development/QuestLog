@@ -22,6 +22,17 @@ Red, before the code (gate guard, shift record and morning facts tests):
 Green, `packages/ci`:
 
 ```
+ ✓ src/write-shift-record.test.ts > write-shift-record, with ticketSource issues > reads the issues again, and says nothing when that works 4ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, with ticketSource issues > records why after a second failure: the HTTP status 3ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, with ticketSource issues > records why after a second failure: a timeout, without the query 3ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, with ticketSource issues > records why after a second failure: no token 3ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, with ticketSource issues > records why after a second failure: the code, with nothing on stderr 3ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, with ticketSource issues > records why after a second failure: neither 4ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, the real dependencies > takes what gh said, twice over, to the morning facts' errors 3033ms
+ ✓ src/morning-facts.test.ts > gatherFacts, with ticketSource issues > says why the record couldn't list them 0ms
+ ✓ src/gate-guard.test.ts > gate-guard CLI against a real git repo > reads this PR's issue from GitHub when the base branch says so 3401ms
+ ✓ src/import-tickets.test.ts > the command line > ends with the counts on a lost connection 665ms
+ ✓ src/import-tickets.test.ts > the command line > ends with the counts on an error page 955ms
  Test Files  30 passed (30)
       Tests  1240 passed (1240)
 ```
