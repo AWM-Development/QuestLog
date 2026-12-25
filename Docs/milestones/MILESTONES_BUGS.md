@@ -72,5 +72,13 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
 
 - [ ] **M-BUG.13 — A confirm token only works for the tool that issued it** (T-231)
 
+- [ ] **M-BUG.14 — Five MCP tools publish an empty input schema** (T-237)
+  Found while reviewing #376 (2026-12-25): `update_entity`, `get_entity`, `ingest_text`, `correct_lore` and `encounter` tell the calling model nothing about their arguments except in prose.
+  Exit: see `Docs/tickets/queue/T-237-tools-publish-empty-input-schema.md`.
+
+- [ ] **M-BUG.15 — `borrow_entity` drops a monster's stat block** (T-238)
+  Found while reviewing #376 (2026-12-25).
+  Exit: see `Docs/tickets/backlog/T-238-borrow-entity-stat-block.md`.
+
 **Noted but deferred — not a ticket yet:**
 - **`create_entity` lore seeding reportedly cites superseded chunks** (Ash Keep field report, 2026-10-01, § item 6: "cited chunks from three sources already superseded with correct_lore"). Didn't reproduce from code reading: both search paths `createSeeded` uses filter `status = "superseded"` (`search.service.ts` vector search; `context.service.ts` keyword search). Most likely explanation: the citations were *non-superseded* chunks from the same three sources (`correct_lore` supersedes chunks, not whole sources, and citations name the source). Next step: reproduce against prod campaign `ef055f1b-c27f-4888-927d-e45eb4633241` by checking the cited `chunkId`s' `status` (a direct read-only DB query, or `get_chunk_history` once prod is on a build that ships it). If any is actually `superseded`, file it as M-BUG.N with that chunk id as the repro.
