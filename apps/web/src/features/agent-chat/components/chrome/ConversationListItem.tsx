@@ -48,7 +48,7 @@ const titleStyle: CSSProperties = {
 
 const timestampStyle: CSSProperties = {
 	fontSize: "10px",
-	color: "var(--text-dim)",
+	color: "var(--text-secondary)",
 	marginTop: "var(--space-1)",
 };
 
@@ -163,7 +163,7 @@ export function ConversationListItem({
 							<span
 								style={{
 									fontStyle: "italic",
-									color: "var(--text-muted)",
+									color: "var(--text-secondary)",
 								}}
 							>
 								Untitled conversation

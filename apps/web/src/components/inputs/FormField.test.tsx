@@ -81,13 +81,27 @@ describe("FormField", () => {
 		expect(screen.queryByText("Keep it short")).not.toBeInTheDocument();
 	});
 
-	it("compact label uses muted style", () => {
+	it("compact label is small and uses the readable colour", () => {
 		render(
 			<FormField label="X" compact>
 				<Input />
 			</FormField>,
 		);
 		const label = screen.getByText("X") as HTMLLabelElement;
-		expect(label).toHaveStyle({ fontSize: "0.6875rem" });
+		expect(label).toHaveStyle({
+			fontSize: "0.6875rem",
+			color: "var(--text-secondary)",
+		});
+	});
+
+	it("hint uses the readable colour", () => {
+		render(
+			<FormField label="X" hint="Keep it short">
+				<Input />
+			</FormField>,
+		);
+		expect(screen.getByText("Keep it short")).toHaveStyle({
+			color: "var(--text-secondary)",
+		});
 	});
 });

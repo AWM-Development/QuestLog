@@ -48,7 +48,7 @@ const headerStyle: CSSProperties = {
 const emptyStateStyle: CSSProperties = {
 	padding: "var(--space-4) var(--space-3)",
 	fontSize: "0.6875rem",
-	color: "var(--text-dim)",
+	color: "var(--text-secondary)",
 	lineHeight: 1.7,
 };
 
@@ -60,7 +60,7 @@ const countBadgeStyle: CSSProperties = {
 	border: "0.5px solid var(--border)",
 	backgroundColor: "var(--bg-elevated)",
 	fontSize: "0.5625rem",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	marginLeft: "var(--space-1-5)",
 	fontFamily: "var(--font-mono)",
 };
@@ -70,7 +70,7 @@ const entityCountFooterStyle: CSSProperties = {
 	borderTop: "1px solid var(--border-subtle)",
 	fontFamily: "var(--font-mono)",
 	fontSize: "0.5625rem",
-	color: "var(--text-dim)",
+	color: "var(--text-secondary)",
 	letterSpacing: "0.04em",
 };
 
@@ -135,7 +135,7 @@ export function DetectedEntitiesPanel({
 						</span>
 					)}
 				</span>
-				<span style={{ fontSize: "0.625rem", color: "var(--text-muted)" }}>
+				<span style={{ fontSize: "0.625rem", color: "var(--text-secondary)" }}>
 					{isHoveringMode ? (
 						<span
 							style={{ color: "var(--status-warning)", fontSize: "0.5rem" }}
@@ -250,7 +250,7 @@ function TypeGroup({
 				<span
 					style={{
 						fontSize: "0.625rem",
-						color: "var(--text-muted)",
+						color: "var(--text-secondary)",
 						marginLeft: "auto",
 					}}
 				>
@@ -347,7 +347,7 @@ function EntityRow({
 				</span>
 			)}
 			{span.matchType === "unlinked" && (
-				<span style={{ fontSize: "0.5625rem", color: "var(--text-muted)" }}>
+				<span style={{ fontSize: "0.5625rem", color: "var(--text-secondary)" }}>
 					new?
 				</span>
 			)}

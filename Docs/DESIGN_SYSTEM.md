@@ -101,9 +101,9 @@ All colors are defined as CSS custom properties on `:root`. Components reference
 ```css
 :root {
   --text-primary:     #d0e4f0;   /* High-contrast body text */
-  --text-secondary:   #8aa4b4;   /* Agent responses, descriptions */
-  --text-muted:       #4a6a7a;   /* Labels, timestamps, metadata */
-  --text-dim:         #2e4856;   /* Disabled, placeholder */
+  --text-secondary:   #8aa4b4;   /* Agent responses, descriptions, labels, timestamps, metadata, placeholders */
+  --text-muted:       #4a6a7a;   /* Decorative marks only */
+  --text-dim:         #2e4856;   /* Disabled states, decorative marks */
 }
 ```
 
@@ -111,7 +111,7 @@ All colors are defined as CSS custom properties on `:root`. Components reference
 - `--text-primary`: 11.2:1 — WCAG AAA
 - `--text-secondary`: 5.4:1 — WCAG AA
 - `--text-muted`: 2.9:1 — decorative/non-essential only
-- `--text-dim`: 1.7:1 — disabled states only
+- `--text-dim`: 1.7:1 — disabled states and decorative marks only
 
 ### Borders
 
@@ -316,7 +316,7 @@ The session editor has two surfaces that share state via save-and-remount (conte
 
 **Metadata block pattern (shared between both surfaces):**
 ```
-SESSION 9 · MAR 15, 2026 · DRAFT        ← overline, font-mono 10px, uppercase, text-muted
+SESSION 9 · MAR 15, 2026 · DRAFT        ← overline, font-mono 10px, uppercase, text-secondary
 The Feast of St. Andral                 ← borderless input, font-display 17px weight 600
 ─────────────────────────────────────   ← 1px border-subtle
 ```
@@ -440,8 +440,8 @@ The rail replaces the full sidebar from the original PRD. It's a 56px-wide verti
 - Bottom section — Settings icon + mascot
 
 **States:**
-- Default: `color: var(--text-muted)`
-- Hover: `background: rgba(208,228,240,0.04); color: var(--text-secondary)`
+- Default: `color: var(--text-secondary)`
+- Hover: `background: rgba(208,228,240,0.04); color: var(--text-primary)`
 - Active: `background: var(--accent-muted); color: var(--accent)`
 
 **Tooltips:** Each icon has a tooltip that appears 52px to the right on hover. Uses `--bg-focal` background with `--border-hover` border. 11px text, 150ms fade transition.
@@ -460,8 +460,8 @@ Horizontally spans the main content area above the message stream.
 5. Action buttons — "📝 Notes", "◧ Context", "⊕ New"
 
 **Button states:**
-- Default: `color: var(--text-muted); border: 0.5px solid var(--border)`
-- Hover: `color: var(--text-secondary); border-color: var(--border-hover)`
+- Default: `color: var(--text-secondary); border: 0.5px solid var(--border)`
+- Hover: `color: var(--text-primary); border-color: var(--border-hover)`
 - Active (toggled): `color: var(--accent); border-color: var(--ent-npc-border); background: var(--accent-muted)`
 
 ### 7.3 Chat Messages
@@ -478,7 +478,7 @@ Horizontally spans the main content area above the message stream.
 - Aligned left
 - Max width: 88% of message area
 - No background (transparent)
-- Header: green dot (6px, `--status-success`) + "QuestLog" label (`--text-muted`, 11px, weight 500)
+- Header: green dot (6px, `--status-success`) + "QuestLog" label (`--text-secondary`, 11px, weight 500)
 - Text: `var(--text-secondary)`, 14px, line-height 1.75
 - Strong text within agent responses: `var(--text-primary)`, weight 500
 - Entity links: colored per entity type (see §6)
@@ -500,7 +500,7 @@ Horizontally spans the main content area above the message stream.
 
 **Send button:** 36×36px, `border-radius: var(--r-md)`, `background: var(--accent)`, `color: var(--bg-void)`. Hover: `var(--accent-hover)`, `scale(1.04)`. Active: `scale(0.96)`.
 
-**Tool chips below input:** "/ commands", "@ entity", "# tag", "📎 attach", "quick ref ⌘J". Styled as `--text-muted` text, 11px, with hover state to `--text-secondary`.
+**Tool chips below input:** "/ commands", "@ entity", "# tag", "📎 attach", "quick ref ⌘J". Styled as `--text-secondary` text, 11px.
 
 ### 7.5 Right Panel
 
@@ -551,21 +551,21 @@ font-weight: 500
 **Secondary (outline):**
 ```
 background: transparent
-color: var(--text-muted)
+color: var(--text-secondary)
 border: 0.5px solid var(--border)
 border-radius: var(--r-sm)
 padding: 6px 12px
 ```
-Hover: `color: var(--text-secondary); border-color: var(--border-hover); background: rgba(208,228,240,0.02)`
+Hover: `color: var(--text-primary); border-color: var(--border-hover); background: rgba(208,228,240,0.02)`
 
 **Ghost (text only):**
 ```
 background: transparent
-color: var(--text-muted)
+color: var(--text-secondary)
 border: none
 padding: 3px 10px
 ```
-Hover: `color: var(--text-secondary); background: rgba(208,228,240,0.03)`
+Hover: `color: var(--text-primary); background: rgba(208,228,240,0.03)`
 
 ### 7.8 Tags & Pills
 

@@ -284,7 +284,7 @@ dialog[open] {
 }
 .session-editor-root p.is-editor-empty:first-child::before {
 	content: attr(data-placeholder);
-	color: var(--text-dim);
+	color: var(--text-secondary);
 	font-style: italic;
 	pointer-events: none;
 	float: left;

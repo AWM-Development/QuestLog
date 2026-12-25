@@ -141,7 +141,7 @@ export function DockedSessionPanel({ campaignId }: DockedSessionPanelProps) {
 		return (
 			<aside style={dockShell} aria-label="Docked session">
 				<div style={dockHeader}>
-					<span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+					<span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
 						No session selected
 					</span>
 					<Button
@@ -161,7 +161,7 @@ export function DockedSessionPanel({ campaignId }: DockedSessionPanelProps) {
 		return (
 			<aside style={dockShell} aria-label="Docked session">
 				<div style={dockHeader}>
-					<span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+					<span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
 						Loading session…
 					</span>
 					<Button

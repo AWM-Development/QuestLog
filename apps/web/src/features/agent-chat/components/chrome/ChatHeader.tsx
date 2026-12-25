@@ -37,7 +37,7 @@ const headerBtnStyle: CSSProperties = {
 	borderRadius: "var(--r-sm)",
 	border: "0.5px solid var(--border)",
 	background: "transparent",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	fontSize: "12px",
 	cursor: "pointer",
 	fontFamily: "var(--font-body)",
@@ -47,7 +47,7 @@ const headerBtnStyle: CSSProperties = {
 };
 
 const headerBtnHoverStyle: CSSProperties = {
-	color: "var(--text-secondary)",
+	color: "var(--text-primary)",
 	borderColor: "var(--border-hover)",
 };
 
@@ -62,7 +62,7 @@ const searchStyle: CSSProperties = {
 	borderRadius: "var(--r-sm)",
 	border: "0.5px solid var(--border)",
 	background: "var(--bg-elevated)",
-	color: "var(--text-dim)",
+	color: "var(--text-secondary)",
 	fontSize: "11px",
 	cursor: "pointer",
 	fontFamily: "var(--font-body)",
@@ -198,7 +198,7 @@ export function ChatHeader({
 							? {}
 							: {
 									fontStyle: "italic",
-									color: "var(--text-muted)",
+									color: "var(--text-secondary)",
 								}),
 					}}
 					onClick={() => {

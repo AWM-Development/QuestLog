@@ -32,7 +32,7 @@ const headingStyle: CSSProperties = {
 
 const subtextStyle: CSSProperties = {
 	fontSize: "13px",
-	color: "var(--text-dim)",
+	color: "var(--text-secondary)",
 	maxWidth: "380px",
 	lineHeight: 1.6,
 	margin: 0,
@@ -52,7 +52,7 @@ const starterStyle: CSSProperties = {
 	border: "0.5px solid var(--border)",
 	background: "var(--state-hover-soft)",
 	fontSize: "12px",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	cursor: "pointer",
 	transition: "all 150ms ease",
 	fontFamily: "var(--font-body)",
@@ -60,7 +60,7 @@ const starterStyle: CSSProperties = {
 
 const starterHoverStyle: CSSProperties = {
 	borderColor: "var(--border-hover)",
-	color: "var(--text-secondary)",
+	color: "var(--text-primary)",
 };
 
 const STARTER_PROMPTS = [

@@ -28,7 +28,7 @@ export const buttonSecondary: CSSProperties = {
 	borderRadius: "var(--r-sm)",
 	border: "0.5px solid var(--border)",
 	backgroundColor: "transparent",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	fontFamily: "var(--font-body)",
 	fontSize: "0.875rem",
 	cursor: "pointer",
@@ -40,7 +40,7 @@ export const buttonGhost: CSSProperties = {
 	borderRadius: "var(--r-sm)",
 	border: "none",
 	backgroundColor: "transparent",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	fontFamily: "var(--font-body)",
 	fontSize: "0.875rem",
 	cursor: "pointer",
@@ -65,7 +65,7 @@ export const iconButtonBase: CSSProperties = {
 	borderRadius: "var(--r-sm)",
 	border: "none",
 	background: "transparent",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	cursor: "pointer",
 	display: "inline-flex",
 	alignItems: "center",
@@ -190,7 +190,7 @@ export const panelSectionTitle: CSSProperties = {
 	fontSize: "0.625rem",
 	letterSpacing: "0.06em",
 	textTransform: "uppercase" as const,
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	marginBottom: "var(--space-2-5)",
 	fontWeight: 500,
 };
@@ -207,7 +207,7 @@ export const overlineLabel: CSSProperties = {
 	fontSize: "0.625rem",
 	letterSpacing: "0.06em",
 	textTransform: "uppercase" as const,
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	fontWeight: 500,
 };
 
@@ -223,7 +223,7 @@ export const chatMessageHeader: CSSProperties = {
 export const chatMessageLabel: CSSProperties = {
 	fontSize: "11px",
 	fontWeight: 500,
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 };
 
 export const chatStatusDot: CSSProperties = {
@@ -373,7 +373,7 @@ export const floatingMenuOption: CSSProperties = {
 export const saveStatusText: CSSProperties = {
 	fontFamily: "var(--font-mono)",
 	fontSize: "0.6875rem",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 };
 
 /** Notion-style overline above the session title — `SESSION N · MAR 15, 2026 · DRAFT`. */
@@ -382,7 +382,7 @@ export const sessionOverline: CSSProperties = {
 	fontSize: "0.625rem",
 	letterSpacing: "0.06em",
 	textTransform: "uppercase",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	display: "inline-flex",
 	alignItems: "center",
 	gap: "0.5em",

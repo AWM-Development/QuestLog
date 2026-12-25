@@ -125,7 +125,9 @@ export function SessionNotesPanel({
 
 	if (listQuery.isLoading) {
 		return (
-			<div style={{ padding: "var(--space-4)", color: "var(--text-muted)" }}>
+			<div
+				style={{ padding: "var(--space-4)", color: "var(--text-secondary)" }}
+			>
 				Loading sessions…
 			</div>
 		);
@@ -165,7 +167,9 @@ export function SessionNotesPanel({
 
 	if (!activeSessionId || sessionQuery.isLoading || !session) {
 		return (
-			<div style={{ padding: "var(--space-4)", color: "var(--text-muted)" }}>
+			<div
+				style={{ padding: "var(--space-4)", color: "var(--text-secondary)" }}
+			>
 				Loading session…
 			</div>
 		);

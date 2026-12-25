@@ -80,7 +80,7 @@ const actionLabelStyle: CSSProperties = {
 
 const actionHintStyle: CSSProperties = {
 	fontSize: "0.625rem",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 };
 
 export function SessionEmptyState({

@@ -52,6 +52,13 @@ describe("Alert", () => {
 		expect(onRetry).toHaveBeenCalledTimes(1);
 	});
 
+	it("centered layout shows the message in the readable colour", () => {
+		render(<Alert>Server unreachable</Alert>);
+		expect(screen.getByText("Server unreachable")).toHaveStyle({
+			color: "var(--text-secondary)",
+		});
+	});
+
 	it("error variant applies status-error color to container", () => {
 		render(<Alert>Error</Alert>);
 		expect(screen.getByRole("alert")).toHaveStyle({

@@ -132,7 +132,7 @@ export function Rail({ campaignId }: RailProps) {
 									title={item.label}
 									style={({ isActive }) => ({
 										...iconBaseStyle,
-										color: isActive ? "var(--accent)" : "var(--text-muted)",
+										color: isActive ? "var(--accent)" : "var(--text-secondary)",
 										backgroundColor: isActive
 											? "var(--accent-muted)"
 											: "transparent",
@@ -161,7 +161,7 @@ export function Rail({ campaignId }: RailProps) {
 					title="Combat tracker"
 					style={({ isActive }) => ({
 						...iconBaseStyle,
-						color: isActive ? "var(--accent)" : "var(--text-muted)",
+						color: isActive ? "var(--accent)" : "var(--text-secondary)",
 						backgroundColor: isActive ? "var(--accent-muted)" : "transparent",
 					})}
 				>
@@ -187,7 +187,7 @@ export function Rail({ campaignId }: RailProps) {
 								title={item.label}
 								style={({ isActive }) => ({
 									...iconBaseStyle,
-									color: isActive ? "var(--accent)" : "var(--text-muted)",
+									color: isActive ? "var(--accent)" : "var(--text-secondary)",
 									backgroundColor: isActive
 										? "var(--accent-muted)"
 										: "transparent",

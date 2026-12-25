@@ -12,7 +12,7 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const defaultHoverBySize: CSSProperties = {
-	color: "var(--text-secondary)",
+	color: "var(--text-primary)",
 };
 
 export function IconButton({

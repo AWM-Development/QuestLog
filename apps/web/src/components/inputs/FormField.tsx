@@ -15,7 +15,7 @@ interface FormFieldProps {
 	hint?: string;
 	error?: string;
 	required?: boolean;
-	/** Reduces label to 0.6875rem / muted color for dense forms (e.g. FinalizeForm) */
+	/** Reduces label to 0.6875rem at normal weight for dense forms (e.g. FinalizeForm) */
 	compact?: boolean;
 	children: ReactNode;
 }
@@ -31,7 +31,7 @@ const labelStyle: CSSProperties = {
 const labelCompactStyle: CSSProperties = {
 	display: "block",
 	fontSize: "0.6875rem",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	marginBottom: 0,
 };
 
@@ -43,7 +43,7 @@ const errorStyle: CSSProperties = {
 
 const hintStyle: CSSProperties = {
 	fontSize: "0.75rem",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	marginTop: "var(--space-1)",
 };
 

@@ -65,6 +65,14 @@ describe("IconButton", () => {
 		expect(onClick).toHaveBeenCalledTimes(1);
 	});
 
+	it("brightens its icon on hover", () => {
+		render(<IconButton label="Hover">○</IconButton>);
+		const button = screen.getByRole("button");
+		expect(button).toHaveStyle({ color: "var(--text-secondary)" });
+		fireEvent.mouseEnter(button);
+		expect(button).toHaveStyle({ color: "var(--text-primary)" });
+	});
+
 	it("active prop applies accent color", () => {
 		render(
 			<IconButton label="Active" active>

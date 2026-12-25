@@ -27,4 +27,11 @@ describe("ChatEmptyState", () => {
 		fireEvent.click(screen.getByText("Prep next session"));
 		expect(onStarterClick).toHaveBeenCalledWith("Prep next session");
 	});
+
+	it("brightens a starter prompt's text on hover", () => {
+		render(<ChatEmptyState onStarterClick={vi.fn()} />);
+		const prompt = screen.getByRole("button", { name: "Prep next session" });
+		fireEvent.mouseEnter(prompt);
+		expect(prompt).toHaveStyle({ color: "var(--text-primary)" });
+	});
 });

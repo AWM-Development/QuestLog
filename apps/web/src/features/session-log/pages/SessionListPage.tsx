@@ -43,7 +43,7 @@ export function SessionListPage() {
 			/>
 
 			{listQuery.isLoading && (
-				<p style={{ color: "var(--text-muted)" }}>Loading…</p>
+				<p style={{ color: "var(--text-secondary)" }}>Loading…</p>
 			)}
 
 			{listQuery.isSuccess && listQuery.data.length === 0 && (
@@ -98,7 +98,7 @@ export function SessionListPage() {
 								style={{
 									fontFamily: "var(--font-mono)",
 									fontSize: "0.75rem",
-									color: "var(--text-muted)",
+									color: "var(--text-secondary)",
 								}}
 							>
 								Session {s.sessionNumber}
@@ -113,7 +113,10 @@ export function SessionListPage() {
 								{s.title?.trim() ? s.title : "Untitled session"}
 							</span>
 							<span
-								style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}
+								style={{
+									fontSize: "0.8125rem",
+									color: "var(--text-secondary)",
+								}}
 							>
 								{s.date.toLocaleDateString()} · {s.status}
 							</span>

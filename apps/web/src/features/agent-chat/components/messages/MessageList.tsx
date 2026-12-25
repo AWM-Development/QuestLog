@@ -63,7 +63,7 @@ function LoadingSkeleton() {
 					<span
 						style={{
 							fontSize: "11px",
-							color: "var(--text-dim)",
+							color: "var(--text-secondary)",
 						}}
 					>
 						Loading messages...

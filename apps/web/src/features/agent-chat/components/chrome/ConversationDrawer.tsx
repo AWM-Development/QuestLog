@@ -54,7 +54,7 @@ const labelStyle: CSSProperties = {
 	fontSize: "11px",
 	textTransform: "uppercase",
 	letterSpacing: "0.06em",
-	color: "var(--text-dim)",
+	color: "var(--text-secondary)",
 	fontWeight: 500,
 };
 
@@ -137,7 +137,7 @@ export function ConversationDrawer({
 					<div
 						style={{
 							fontSize: "11px",
-							color: "var(--text-dim)",
+							color: "var(--text-secondary)",
 							fontStyle: "italic",
 							padding: "var(--space-3) var(--space-1)",
 							textAlign: "center",
