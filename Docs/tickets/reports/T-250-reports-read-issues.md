@@ -63,6 +63,13 @@ Then green, `packages/ci`:
       Tests  1140 passed (1140)
 ```
 
+The fixes go in a follow-up PR (`feat/m-autopilot/t-250-unread-issues`), since #409 merged first. On develop with #404, #405 and #406:
+
+```
+ Test Files  30 passed (30)
+      Tests  1230 passed (1230)
+```
+
 `pnpm lint` (9 of 9 tasks), `pnpm typecheck` (9 of 9) and `pnpm build` (4 of 4) pass.
 
 ## Exit condition check
