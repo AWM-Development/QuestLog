@@ -28,13 +28,15 @@ Runner: claude-code
 Model: sonnet
 
 Scope: The review of T-242 (#394) ran the accessibility checker on the chat, session list, session editor and docked panel. It reported `label-content-name-mismatch` (a control's spoken name leaves out its visible text) and `aria-prohibited-attr` (a label on an element that can't carry one). Find each one, fix it, and extend the UI tests' accessibility check to those screens. The context files are likely places, not a confirmed list.
+  Also give the rail's icons the `--text-primary` hover colour that `Docs/DESIGN_SYSTEM.md` § 7 now describes and `Rail.tsx` lacks.
 
-Out of scope: Layout, copy or feature changes on these screens.
+Out of scope: Layout, copy or feature changes on these screens, beyond the rail's hover colour.
 
 Exit condition (machine-checkable):
   - all tests green, typecheck clean, lint clean
   - `pnpm --filter @questlog/web test:ui` covers the chat, session list and session editor with an empty baseline
   - neither rule is reported on those screens
+  - a component test covers the rail icons' hover colour
 
 Iteration cap: 3 distinct approaches on any single failure, then Blocked Protocol
 
