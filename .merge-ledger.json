@@ -628,5 +628,11 @@
     "prNumber": 392,
     "branch": "feat/m-autopilot/t-246-issue-reads",
     "mergedAt": "2026-12-25T14:26:15Z"
+  },
+  {
+    "ticketId": "T-248",
+    "prNumber": 402,
+    "branch": "feat/m-autopilot/t-248-picker-reads-issues",
+    "mergedAt": "2026-12-25T15:25:25Z"
   }
 ]
