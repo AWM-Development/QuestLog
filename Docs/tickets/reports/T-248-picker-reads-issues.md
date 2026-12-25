@@ -27,6 +27,17 @@ ci                       1112 passed
 core                      804 passed
 ```
 
+From the new block of `pick-tickets.test.ts`:
+
+```
+   ✓ the CLI > with ticketSource issues > takes its tickets and their titles from issues, not the files  1309ms
+   ✓ the CLI > with ticketSource issues > skips another login's issue, one not ready and a gate, each with why  1515ms
+   ✓ the CLI > with ticketSource issues > takes nothing from the text of another login's issue  1303ms
+   ✓ the CLI > with ticketSource issues > is P0 on the label alone  1678ms
+   ✓ the CLI > with ticketSource issues > is P0 on the plan file alone  1682ms
+   ✓ the CLI > with ticketSource issues > takes the label over the plan file  1304ms
+```
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above.
