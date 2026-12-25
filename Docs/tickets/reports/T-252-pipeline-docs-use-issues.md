@@ -17,6 +17,9 @@ The executor routine has a size cap in `write-shift-record.test.ts`, so its issu
 `pnpm lint`, `pnpm typecheck` and `pnpm build` succeeded. `pnpm test` on the final text, exit code 0:
 
 ```
+@questlog/ci:test:  ✓ src/write-shift-record.test.ts (47 tests) 314ms
+@questlog/ci:test:  ✓ src/human-list-guard.test.ts (148 tests) 23039ms
+@questlog/ci:test:  ✓ src/scope-guard.test.ts (70 tests) 5561ms
 @questlog/mcp-stdio:test:  Test Files  2 passed (2)
 @questlog/mcp-stdio:test:       Tests  5 passed (5)
 @questlog/mcp:test:  Test Files  34 passed (34)
