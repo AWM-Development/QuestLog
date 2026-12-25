@@ -1,4 +1,10 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { testDbUrl } from "@questlog/core/db/test-db-url.js";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -88,5 +94,64 @@ describe("runIngestCli — graceful degradation (T-095)", () => {
 		// different message proves the fixture path was actually reached.
 		expect(warnSpy).toHaveBeenCalledTimes(1);
 		expect(warnSpy.mock.calls[0]?.[0]).not.toContain("'--'");
+	});
+});
+
+// A child process, because the .env load is a side effect of running cli.ts.
+describe("ingest script — repo-root .env (T-182)", () => {
+	const tsx = fileURLToPath(
+		new URL("../node_modules/.bin/tsx", import.meta.url),
+	);
+	const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
+	const databaseUrl = testDbUrl("questlog_test_observability");
+	let root: string;
+	let cwd: string;
+
+	beforeEach(() => {
+		root = mkdtempSync(join(tmpdir(), "questlog-cli-dotenv-"));
+		cwd = join(root, "packages", "observability");
+		mkdirSync(cwd, { recursive: true });
+	});
+
+	afterEach(() => {
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	function runScript() {
+		const { OBSERVABILITY_DATABASE_URL: _, ...env } = process.env;
+		return spawnSync(tsx, [cli, `${fixturesDir}/T-999.usage.json`], {
+			cwd,
+			env,
+			encoding: "utf-8",
+		});
+	}
+
+	it("ingests when OBSERVABILITY_DATABASE_URL is set only in .env", async () => {
+		writeFileSync(
+			join(root, ".env"),
+			`OBSERVABILITY_DATABASE_URL=${databaseUrl}\n`,
+		);
+
+		const result = runScript();
+
+		const client = postgres(databaseUrl, { max: 1 });
+		const deleted = await drizzle(client, { schema })
+			.delete(schema.ticketRuns)
+			.where(eq(schema.ticketRuns.ticketId, "T-999"))
+			.returning();
+		await client.end();
+
+		expect(result.stderr).not.toContain("ingestion skipped");
+		expect(result.stdout).toContain("Ingested");
+		expect(deleted).toHaveLength(1);
+	});
+
+	it("still warns and exits 0 when neither the shell nor .env sets it", () => {
+		const result = runScript();
+
+		expect(result.stderr).toContain(
+			"Observability ingestion skipped — OBSERVABILITY_DATABASE_URL environment variable is required",
+		);
+		expect(result.status).toBe(0);
 	});
 });

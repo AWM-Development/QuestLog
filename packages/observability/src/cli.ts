@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { UsageArtifact } from "@questlog/core/usage-capture/artifact.js";
+import dotenv from "dotenv";
 import type { Database } from "./db/index.js";
 import {
 	type ReportType,
@@ -8,6 +9,9 @@ import {
 	upsertTicketReport,
 	upsertTicketRun,
 } from "./ingest.js";
+
+/** Loads repo-root `.env` for local dev; no-op if absent (e.g. CI, which sets DATABASE_URL directly). */
+dotenv.config({ path: "../../.env" });
 
 function inferReportType(content: string): ReportType {
 	if (/^\*\*Outcome:\*\*\s*blocked/m.test(content)) return "blocked";
