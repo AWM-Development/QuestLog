@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import {
 	type BudgetConfig,
 	parseBudgetConfig,
-} from "../usage-capture/budget-guard.js";
+} from "../usage-capture/budget-config.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -331,7 +331,7 @@ async function issueToCard(
 	};
 }
 
-/** Where tickets live is a setting on `develop` (G-059); a checkout without one still uses files. */
+/** Where tickets live is a setting on `develop` (G-059). Empty content means `files`; a missing file makes the `gh` call fail. */
 async function fetchBudgetConfig(gh: GhRunner): Promise<BudgetConfig | null> {
 	const content = await fetchFile(gh, "Docs/tickets/budget.json");
 	return content ? parseBudgetConfig(content) : null;

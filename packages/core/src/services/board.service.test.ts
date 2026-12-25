@@ -585,6 +585,28 @@ describe("listBoard with ticketSource issues", () => {
 		await expect(list(gh)).rejects.toThrow("#7 has more than one status:");
 	});
 
+	it("reads ticket files when budget.json says files", async () => {
+		const gh = vi.fn(async (args: string[]) => {
+			const url = args.at(-1) ?? "";
+			if (url.includes("/git/trees/")) {
+				return {
+					tree: [{ path: "Docs/tickets/queue/T-100-x.md", type: "blob" }],
+				};
+			}
+			const content = url.includes("budget.json")
+				? budget("files")
+				: TICKET_WITH_NEITHER;
+			if (url.includes("/contents/")) {
+				return { content: Buffer.from(content).toString("base64") };
+			}
+			throw new Error(`unexpected gh invocation: ${args.join(" ")}`);
+		});
+
+		const cards = await list(gh);
+
+		expect(cards.map((c) => c.path)).toEqual(["Docs/tickets/queue/T-100-x.md"]);
+	});
+
 	it("throws on an invalid budget.json", async () => {
 		await expect(list(makeGh([], {}, budget("both")))).rejects.toThrow(
 			"bad budget.json",

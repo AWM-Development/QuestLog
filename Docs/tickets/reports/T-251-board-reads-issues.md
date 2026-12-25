@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-autopilot/t-251-board-reads-issues
-**Diff:** 4 source files, plus the changelog fragment, note and this report
+**Diff:** 6 source files and `knip-baseline.json`, plus the changelog fragment, note and this report
 **Complexity tier:** M
 **Strategy-gate flag:** yes (resolved: G-059)
 
@@ -45,6 +45,38 @@ The new cases:
 ```
 
 After review was requested, the listing was narrowed to ask GitHub only for the ticket author's issues, and `develop` was merged in. On that tree: `board.service.test.ts` `Tests 35 passed (35)`; the new case failed before the change.
+
+### After the first review
+
+The built server exited at startup: the board imported the config parser from `budget-guard.ts`, whose entry-point check, like `capture-usage.ts`'s, is true inside the bundle. The parser moved to `usage-capture/budget-config.ts`.
+
+`node dist/main.js` against the lane database, before the fix:
+
+```
+exited with code 0
+--- server output
+capture-usage: no stdin payload and no session found via CLAUDE_CODE_SESSION_ID — skipping usage capture
+```
+
+After it:
+
+```
+still up after 6s
+GET /health -> {"status":"ok","commit":"unknown"} HTTP 200
+--- server output
+Server listening on http://localhost:3917
+```
+
+The `ticketSource: "files"` case passes, and fails when the condition is changed to `config === null`:
+
+```
+× listBoard with ticketSource issues > reads ticket files when budget.json says files
+Tests  1 failed | 35 passed (36)
+```
+
+`pnpm dead-code:check --update` removed one baseline entry (`runGh`) and added none.
+
+On the tree with `develop` merged in, `pnpm lint`, `typecheck`, `build` and `test` passed: core 830, server 319, ci 1118, mcp 213, mcp-stdio 5, observability 57, observability-dashboard 77, web 293.
 
 ## Exit condition check
 
