@@ -30,7 +30,7 @@ export interface ModeLimits {
 export interface BudgetConfig {
 	trialsPassed: boolean;
 	holidayUntil: string;
-	/** Where the picker will read tickets from (G-059); nothing switches on it yet. */
+	/** Where the picker reads tickets from (G-059). */
 	ticketSource: "files" | "issues";
 	/** Only this login's issues are to count as tickets. */
 	ticketAuthor: string;

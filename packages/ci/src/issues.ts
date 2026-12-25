@@ -1,6 +1,36 @@
 // Tickets and gates read from GitHub issues (G-059).
 
-import { ghList, ticketInTitle } from "./pulls.js";
+import {
+	type BudgetConfig,
+	parseBudgetConfig,
+} from "../../core/src/usage-capture/budget-guard.js";
+import { readFileAtRef } from "./guard-utils.js";
+import { commandLines, ghList, ticketInTitle } from "./pulls.js";
+
+const BUDGET_PATH = "Docs/tickets/budget.json";
+
+/** The plan the orchestrator commits for a ticket. */
+export const planPath = (id: string) => `Docs/tickets/plans/${id}.md`;
+
+/** Where tickets are read from, and whose issues count, as committed at `ref`. */
+export function ticketConfigAt(
+	repoRoot: string,
+	ref: string,
+): Pick<BudgetConfig, "ticketSource" | "ticketAuthor"> {
+	// ls-tree fails on a bad ref, which `git show` can't tell from a missing file.
+	const found = commandLines(repoRoot)("git", [
+		"ls-tree",
+		"--name-only",
+		ref,
+		"--",
+		BUDGET_PATH,
+	]);
+	if (found.length === 0) return { ticketSource: "files", ticketAuthor: "" };
+	const { ticketSource, ticketAuthor } = parseBudgetConfig(
+		readFileAtRef(repoRoot, ref, BUDGET_PATH) ?? "",
+	);
+	return { ticketSource, ticketAuthor };
+}
 
 /** A ticket field held in a label named `<kind>:<value>`. */
 export const LABEL_KINDS = [
