@@ -37,6 +37,19 @@ The first two lines are a run filtered to the new cases. The whole package:
 
 `pnpm lint`, `pnpm typecheck` and `pnpm build`: 9, 9 and 4 tasks successful. The gate, scope, report, duplicate, boundary and dead-code guards pass on this branch.
 
+After the review fixes, the new cases against the unchanged guards:
+
+```
+      Tests  5 failed | 174 passed (179)
+```
+
+Then:
+
+```
+ Test Files  29 passed (29)
+      Tests  1159 passed (1159)
+```
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above (`packages/ci`, the only package changed).
@@ -51,7 +64,7 @@ Pending: reviewed on the PR
 
 ## Efficiency notes
 
-Retry log: 0 retries. One formatter fix.
+Retry log: 0 retries. One formatter fix. One timing test (`answers quickly`) failed once in a full run and passed on the rerun, alone and in the full package.
 
 ## Anything Alex must decide
 

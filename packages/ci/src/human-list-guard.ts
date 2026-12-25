@@ -152,6 +152,8 @@ const FACTORY_PATHS: RegExp[] = [
 	/^\.github\//,
 	/^\.claude\/(?!rules\/)/,
 	/^packages\/ci\//,
+	// The shift budget code.
+	/^packages\/core\/src\/usage-capture\//,
 	// The MCP contract tests. The snapshot is left out: the contract check
 	// itself judges what changes in it.
 	/^packages\/mcp\/src\/contract\/(?!tools\.snapshot\.json$)/,
@@ -362,7 +364,9 @@ function planMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 		file,
 		detail,
 	});
-	const number = deps.headBranch?.match(BRANCH_TICKET_RE)?.[1];
+	// Thrown, so no label clears it: without the branch the ticket is unknown.
+	if (!deps.headBranch) throw new Error("HEAD_REF is not set");
+	const number = deps.headBranch.match(BRANCH_TICKET_RE)?.[1];
 	const id = number ? `T-${number}` : undefined;
 	const unplanned =
 		id && !deps.hasBasePlan?.(id)

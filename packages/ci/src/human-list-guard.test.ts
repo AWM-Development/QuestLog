@@ -1,15 +1,19 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { importsOf } from "./boundary-guard.js";
 import type { ChangedFile } from "./guard-utils.js";
 import {
 	APPROVAL_LABEL,
@@ -795,6 +799,20 @@ describe("tickets on GitHub", () => {
 		expect(result).toEqual({ ok: true, approved: false, matches: [] });
 	});
 
+	it.each(["", undefined])("fails when the head branch is %j", (headBranch) => {
+		expect(() =>
+			issues([modified("apps/web/src/a.ts")], { headBranch }),
+		).toThrow(/HEAD_REF/);
+	});
+
+	it("needs no head branch while tickets are files", () => {
+		const result = issues([modified("apps/web/src/a.ts")], {
+			ticketSource: () => "files",
+			headBranch: "",
+		});
+		expect(result.ok).toBe(true);
+	});
+
 	it("adds neither rule while tickets are files", () => {
 		const result = issues([added(PLAN), modified("apps/web/src/a.ts")], {
 			ticketSource: () => "files",
@@ -842,4 +860,81 @@ describe("human-list CLI with tickets on GitHub", () => {
 		expect(result.stderr).toContain("no plan on the base branch");
 		expect(result.stderr).toContain("plan changed alongside code");
 	}, 30_000);
+});
+
+describe("the code the guards load", () => {
+	const root = resolve(__dirname, "../../..");
+	const read = (path: string) => readFileSync(join(root, path), "utf-8");
+	const workspaces = new Map(
+		["apps", "packages"].flatMap((group) =>
+			readdirSync(join(root, group))
+				.map((name) => `${group}/${name}`)
+				.filter((dir) => existsSync(join(root, dir, "package.json")))
+				.map((dir) => {
+					const manifest = JSON.parse(read(`${dir}/package.json`));
+					return [manifest.name as string, { dir, manifest }] as const;
+				}),
+		),
+	);
+
+	/** The source file a relative or workspace import names, or null for any other. */
+	function resolveImport(from: string, specifier: string): string | null {
+		let path: string;
+		if (specifier.startsWith(".")) {
+			path = posix.join(posix.dirname(from), specifier);
+		} else {
+			const [name, sub] =
+				specifier.match(/^((?:@[^/]+\/)?[^/]+)(?:\/(.*))?$/)?.slice(1) ?? [];
+			const found = workspaces.get(name ?? "");
+			if (!found) return null;
+			const { exports, main } = found.manifest;
+			const entry = sub
+				? (exports?.[`./${sub}`] ?? exports?.["./*"]?.replace("*", sub))
+				: (exports?.["."] ?? main);
+			path = posix.join(found.dir, String(entry));
+		}
+		const file = [
+			path,
+			path.replace(/\.js$/, ".ts"),
+			`${path}.ts`,
+			`${path}/index.ts`,
+		].find(
+			(p) => existsSync(join(root, p)) && statSync(join(root, p)).isFile(),
+		);
+		if (!file) throw new Error(`${from}: can't resolve "${specifier}"`);
+		return file;
+	}
+
+	it("is all on the must-approve list", () => {
+		const reached = new Set(
+			readdirSync(__dirname)
+				.filter((name) => /(-guard|^merge-pr)\.ts$/.test(name))
+				.map((name) => `packages/ci/src/${name}`),
+		);
+		// A Set visits what is added while it is walked.
+		for (const path of reached) {
+			for (const { specifier } of importsOf(path, read(path))) {
+				const file = resolveImport(path, specifier);
+				if (file) reached.add(file);
+			}
+		}
+
+		expect(reached).toContain("packages/ci/src/merge-pr.ts");
+		expect(reached).toContain("packages/core/src/usage-capture/pricing.ts");
+		expect(
+			[...reached].filter(
+				(path) => !rules(deps([modified(path)])).includes("factory-controls"),
+			),
+		).toEqual([]);
+	});
+
+	it.each([
+		["packages/core/src/usage-capture/budget-guard.ts", true],
+		["packages/core/src/usage-capture/budget-guard.test.ts", true],
+		["packages/core/src/services/board.service.ts", false],
+	])("holds a change to %s: %s", (path, held) => {
+		expect(rules(deps([modified(path)])).includes("factory-controls")).toBe(
+			held,
+		);
+	});
 });

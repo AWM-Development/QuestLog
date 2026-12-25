@@ -378,6 +378,12 @@ describe("gate-guard CLI against a real git repo", () => {
 		git("add", "-A");
 		git("commit", "-qm", "base");
 		git("branch", "base");
+		// HEAD says otherwise, so only the base's setting can reach GitHub.
+		writeFileSync(
+			join(repo, "Docs/tickets/budget.json"),
+			JSON.stringify({ ...budget, ticketSource: "files" }),
+		);
+		git("commit", "-qam", "head");
 		// A stand-in `gh` that records its arguments and returns one gated issue.
 		const bin = join(repo, ".git/stub-bin");
 		mkdirSync(bin);
