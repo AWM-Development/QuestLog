@@ -22,6 +22,15 @@ Before the implementation, the new tests against the old guards:
 After:
 
 ```
+ ✓ src/gate-guard.test.ts (31 tests | 17 skipped) 3ms
+ ✓ src/scope-guard.test.ts (70 tests | 60 skipped) 1520ms
+   ✓ scope-guard CLI with tickets on GitHub > takes the setting and the plan from the base branch  1516ms
+      Tests  24 passed | 77 skipped (101)
+```
+
+The first two lines are a run filtered to the new cases. The whole package:
+
+```
  Test Files  29 passed (29)
       Tests  1152 passed (1152)
 ```
