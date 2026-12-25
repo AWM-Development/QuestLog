@@ -420,6 +420,12 @@
     "mergedAt": "2026-08-23T14:41:08Z"
   },
   {
+    "ticketId": "T-180",
+    "prNumber": 377,
+    "branch": "chore/m-pipeline/t-180-implementation-notes-topic-split",
+    "mergedAt": "2026-12-25T01:13:06Z"
+  },
+  {
     "ticketId": "T-182",
     "prNumber": 378,
     "branch": "fix/m-bug/t-182-observability-cli-missing-dotenv-config",
