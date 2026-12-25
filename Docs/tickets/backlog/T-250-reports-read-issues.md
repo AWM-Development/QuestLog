@@ -49,7 +49,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6
 
 **Steps:**
   1. Failing tests first, new cases only, in `morning-facts.test.ts` and `write-shift-record.test.ts`.
-  2. `packages/ci/src/issues.ts`: add `createdAt` and `url` to `IssueTicket` and to the `gh` projection.
+  2. `packages/ci/src/issues.ts`: add `createdAt` and `url` to `IssueTicket` and to the `gh` projection. Give `listBlockers` an optional author argument like the one `listIssueTickets` has: a blocker opened by anyone else is named by its issue number, not its title. The picker passes it.
   3. `packages/ci/src/morning-facts.ts`, `issues` mode (setting from `ticketConfigAt`), reading the list once:
      - `developFiles("Docs/tickets/gated")` becomes open issues with a `gate:` label opened by `ticketAuthor`. The id is the `G-###` in the title, else `#<number>`: `IssueTicket.id` is no use here, since it gives a gate a `T-` id. `Rank:` and `Open question:` are parsed from the body exactly as from a file; the link is the issue.
      - `addedTickets` becomes the bodies of that author's non-gate issues created since then.
@@ -69,6 +69,8 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6
 **Files in scope:**
   - packages/ci/src/issues.ts
   - packages/ci/src/issues.test.ts
+  - packages/ci/src/pick-tickets.ts
+  - packages/ci/src/pick-tickets.test.ts
   - packages/ci/src/morning-facts.ts
   - packages/ci/src/morning-facts.test.ts
   - packages/ci/src/write-shift-record.ts

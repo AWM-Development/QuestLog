@@ -49,8 +49,9 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6
 
 **Steps:**
   1. Failing tests first — `packages/core/src/services/board.service.test.ts`, new cases only, with a `GhRunner` fake like `makeGh`.
-  2. `packages/core/src/services/board.service.ts`: on a cache miss, fetch `Docs/tickets/budget.json` from `develop` through the same contents call the ticket files use, and read it with `parseBudgetConfig`. Empty content means `files` (what the existing fake returns for a path it doesn't know); invalid content throws. Cache the resulting cards for 60s as now, so the setting is re-read with them.
-  3. In `issues` mode, call `gh api --paginate --slurp repos/${REPO}/issues?state=all&per_page=100` (`--slurp` gives one array of pages, which `runGh` can parse). Raise `runGh`'s `maxBuffer` to 64 MB, as `commandLines` in `packages/ci/src/pulls.ts` does: the default 1 MiB is smaller than this listing. Drop pull requests, gates (`gate:` label or `G-###` title) and issues not opened by `ticketAuthor`: the repo is public.
+  2. Move `parseBudgetConfig`, `BudgetConfig`, `ModeLimits` and what only they use out of `packages/core/src/usage-capture/budget-guard.ts` into a new `packages/core/src/usage-capture/budget-config.ts`; `budget-guard.ts` re-exports them, so its other importers don't change. The board imports the new file. `budget-guard.ts` and `capture-usage.ts` run a command when they are the program's entry point, and in the server's single-file bundle that check is true for them, so importing either makes the built server exit at startup. Nothing the new file imports may have such a block.
+     Then, on a cache miss in `packages/core/src/services/board.service.ts`, fetch `Docs/tickets/budget.json` from `develop` through the same contents call the ticket files use, and read it with `parseBudgetConfig`. Empty content means `files` (what the existing fake returns for a path it doesn't know); invalid content throws. Cache the resulting cards for 60s as now, so the setting is re-read with them.
+  3. In `issues` mode, call `gh api --paginate --slurp repos/${REPO}/issues?state=all&per_page=100` (add `&creator=<ticketAuthor>`; `--slurp` gives one array of pages, which `runGh` can parse). Raise `runGh`'s `maxBuffer` to 64 MB, as `commandLines` in `packages/ci/src/pulls.ts` does: the default 1 MiB is smaller than this listing. Drop pull requests, gates (`gate:` label or `G-###` title) and issues not opened by `ticketAuthor`: the repo is public.
   4. Map each issue to a `TicketCard`:
      - `id`: `T-###` from the title, else `T-<issue number>`. `title`: without that prefix.
      - `status`: closed → `done`; else by label `status:ready` → `queue`, or `backlog` while an issue it is blocked by is open (`repos/${REPO}/issues/<n>/dependencies/blocked_by`, called for `status:ready` issues only); `status:in-progress`, `status:blocked`, `status:gated`; anything else open → `backlog`.
@@ -61,18 +62,21 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6
 
 **Reuse map:**
   - field parsing → `parseAllFields`, `singleLineValue`, `scopeExcerptValue` in `board.service.ts`
-  - config → `parseBudgetConfig` in `packages/core/src/usage-capture/budget-guard.ts`
+  - config → `parseBudgetConfig` in the new `packages/core/src/usage-capture/budget-config.ts`
   - label and id rules → the same as `packages/ci/src/issues.ts`. Product code can't import `packages/ci` (boundary guard), so the few lines are repeated; say so in one comment
 
-**New abstractions allowed:** one function that maps an issue to a card, one that fetches issue pages (both in `board.service.ts`)
+**New abstractions allowed:** `packages/core/src/usage-capture/budget-config.ts` (moved code only); one function that maps an issue to a card, one that fetches issue pages (both in `board.service.ts`)
 
 **Files in scope:**
   - packages/core/src/services/board.service.ts
   - packages/core/src/services/board.service.test.ts
   - packages/shared/src/validators/board.ts
   - apps/server/src/routers/board.ts
+  - packages/core/src/usage-capture/budget-config.ts
+  - packages/core/src/usage-capture/budget-guard.ts
+  - knip-baseline.json
 
-**Tests:** one issue per status lands in its column; two pages return every card; a pull request, a gate and another login's issue are left out; an invalid `budget.json` throws; the real `runGh`, with a `gh` script on `PATH` that prints more than 1 MiB of JSON, returns it all. All fail before and pass after. Existing board tests pass unedited.
+**Tests:** one issue per status lands in its column; two pages return every card; a pull request, a gate and another login's issue are left out; an invalid `budget.json` throws; the real `runGh`, with a `gh` script on `PATH` that prints more than 1 MiB of JSON, returns it all. All fail before and pass after. A `budget.json` with `ticketSource: "files"` reads ticket files. Existing board and budget tests pass unedited. By hand, with the output in the report: build the server, start `dist/main.js` against the lane database, and see it stay up and answer `/health`.
 
 **Risk:** routine — nothing changes until the cutover (T-253).
 
