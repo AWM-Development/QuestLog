@@ -798,7 +798,7 @@ exec jq -c "$5" "$file"`);
 			expect(out).toContain("skip  T-14  not labelled status:ready");
 		});
 
-		it("never clears a blocker by another login's title", () => {
+		it("names another login's blocker by its number", () => {
 			const { out } = pickIssues([issue(10), issue(13, { state: "closed" })], {
 				blockers: {
 					10: [

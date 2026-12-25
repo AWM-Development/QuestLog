@@ -39,7 +39,7 @@ The new cases, and the totals of the four files they are in:
  ✓ src/morning-facts.test.ts > the real dependencies, with ticketSource issues > passes on nothing from another login's issues 1632ms
  ✓ src/issues.test.ts > ownIssuesAt > is null where tickets are files 613ms
  ✓ src/issues.test.ts > ownIssuesAt > returns the ticket author's issues only, each title on one line 743ms
- ✓ src/pick-tickets.test.ts > the CLI > with ticketSource issues > never clears a blocker by another login's title 1309ms
+ ✓ src/pick-tickets.test.ts > the CLI > with ticketSource issues > names another login's blocker by its number 1309ms
  Test Files  4 passed (4)
       Tests  176 passed (176)
 ```
