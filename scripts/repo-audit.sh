@@ -17,6 +17,8 @@ fi
 # Any of these would point git somewhere else, and an empty index would make
 # tracked files look safe to delete.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+# An unreachable remote is reported, not waited on at a password prompt.
+export GIT_TERMINAL_PROMPT=0
 root="$(git rev-parse --show-toplevel)" || exit 1
 cd "$root" || exit 1
 
@@ -152,7 +154,8 @@ audit_worktrees() {
         name="${path#"$primary/tmp/worktrees/"}"
         if [ "$name" != "$path" ]; then
           found=true
-          report_worktree "$name" "$path" "$branch"
+          # ssh, under ls-remote, would otherwise eat the rest of the listing.
+          report_worktree "$name" "$path" "$branch" < /dev/null
         fi
         path=""
         branch=""
