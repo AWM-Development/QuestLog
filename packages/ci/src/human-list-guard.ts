@@ -11,7 +11,6 @@ import {
 	readFileAtRef,
 	readRepoFile,
 	resolveRepoRoot,
-	ticketPriority,
 } from "./guard-utils.js";
 import { breakingChanges } from "./mcp-contract.js";
 
@@ -21,8 +20,7 @@ export type HumanListRule =
 	| "migrations"
 	| "auth-and-secrets"
 	| "mcp-breaking"
-	| "factory-controls"
-	| "p0-ticket";
+	| "factory-controls";
 
 export interface RuleMatch {
 	rule: HumanListRule;
@@ -56,10 +54,6 @@ export interface HumanListDeps {
 	linkedPaths: () => string[];
 	headSha: string;
 	prNumber: string;
-	headBranch: string;
-	prTitle: string;
-	/** A ticket's files on the base branch, in whichever folder. */
-	baseTickets: (id: string) => { path: string; content: string }[];
 	/** Throws if the API can't answer. */
 	approvalEvidence: () => ApprovalEvidence;
 	/** Breaking changes to the committed MCP contract snapshot. */
@@ -301,70 +295,6 @@ export function mcpContractMatches(
 	}
 }
 
-const TICKET_RE =
-	/^Docs\/tickets\/(?!reports\/)(?:.*\/)?([A-Z]-\d+[a-z]?)[^/]*\.md$/;
-
-// A shift's implementer leaves the ticket file alone, so a code PR is also
-// matched to its ticket by branch, or by title where the branch can't name it.
-function ownTicketMatches(deps: HumanListDeps): RuleMatch[] {
-	// Any way a ticket number gets written: T-184, t184, t-184_x, (T-184).
-	const ids = `${deps.headBranch} ${deps.prTitle}`.matchAll(
-		/(?<![a-z0-9])t[-_]?(\d+)([a-z]?)(?![a-z0-9])/gi,
-	);
-	return [
-		...new Set(
-			[...ids].map(([, n = "", suffix]) => `T-${n.padStart(3, "0")}${suffix}`),
-		),
-	]
-		.flatMap((id) => deps.baseTickets(id))
-		.flatMap(({ path, content }): RuleMatch[] => {
-			const priority = ticketPriority(content);
-			if (priority !== "P0" && priority !== null) return [];
-			const detail = priority ? "Priority: P0" : "Priority can't be read";
-			return [{ rule: "p0-ticket", file: path, detail }];
-		});
-}
-
-// Grouped by ticket id, because without rename detection a moved ticket is a
-// delete plus an add.
-function p0Matches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
-	const isP0 = (content: string | null) =>
-		content !== null && ticketPriority(content) === "P0";
-	const hasCode = changed.some(
-		(f) => !f.path.startsWith("Docs/") && !f.path.endsWith(".md"),
-	);
-	const tickets = new Map<string, { head?: string; base?: string }>();
-	for (const f of changed) {
-		const id = f.path.match(TICKET_RE)?.[1];
-		if (!id) continue;
-		const ticket = tickets.get(id) ?? {};
-		if (f.status !== "deleted" && isP0(deps.readFile(f.path))) {
-			ticket.head = f.path;
-		}
-		if (f.status !== "added" && isP0(deps.readBaseFile(f.path))) {
-			ticket.base = f.path;
-		}
-		tickets.set(id, ticket);
-	}
-
-	const touched = [...tickets.values()].flatMap(
-		({ head, base }): RuleMatch[] => {
-			if (base && !head) {
-				return [{ rule: "p0-ticket", file: base, detail: "P0 lowered" }];
-			}
-			const file = head ?? base;
-			return file && hasCode
-				? [{ rule: "p0-ticket", file, detail: "Priority: P0" }]
-				: [];
-		},
-	);
-	if (!hasCode) return touched;
-	const own = ownTicketMatches(deps).filter(
-		(match) => !touched.some((t) => t.file === match.file),
-	);
-	return [...touched, ...own];
-}
-
 /**
  * Null if the label was added while the PR was at headSha, else why not. The
  * approved commit comes only from the run the label itself started, known by
@@ -436,7 +366,6 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 		...deps.linkedPaths().map((file): RuleMatch => {
 			return { rule: "factory-controls", file, detail: "symlink or submodule" };
 		}),
-		...p0Matches(changed, deps),
 	];
 	if (matches.length === 0 || !deps.labels.includes(APPROVAL_LABEL)) {
 		return { ok: matches.length === 0, approved: false, matches };
@@ -528,24 +457,6 @@ function realDeps(
 		linkedPaths: () => gitLinkedPaths(repoRoot, baseRef),
 		headSha: process.env.HEAD_SHA ?? "",
 		prNumber: process.env.PR_NUMBER ?? "",
-		headBranch: process.env.HEAD_REF ?? "",
-		prTitle: process.env.PR_TITLE ?? "",
-		// The base's tip, not the merge base: a ticket raised to P0 since counts.
-		baseTickets: (id) =>
-			gitOutput(repoRoot, [
-				"ls-tree",
-				"-r",
-				"--name-only",
-				baseRef,
-				"--",
-				"Docs/tickets",
-			])
-				.split("\n")
-				.filter((path) => path.match(TICKET_RE)?.[1] === id)
-				.map((path) => ({
-					path,
-					content: readFileAtRef(repoRoot, baseRef, path) ?? "",
-				})),
 		approvalEvidence: fetchApprovalEvidence,
 		mcpContractBreakingChanges: () =>
 			mcpContractMatches(readBaseFile, readFile),

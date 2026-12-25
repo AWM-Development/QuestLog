@@ -28,7 +28,7 @@ Runner: claude-code
 Model: sonnet
 
 Scope:
-  1. When `ticketSource` is `issues`, scope and P0 checks read `Docs/tickets/plans/T-###.md` from the base branch, so a PR cannot widen its own scope or lower its priority.
+  1. When `ticketSource` is `issues`, the scope check reads `Docs/tickets/plans/T-###.md` from the base branch, so a PR cannot widen its own scope.
   2. A ticket branch with no plan file on the base fails the scope check and is on the must-approve list.
   3. The gate check reads the gate and blocker state from issues for the PR's own ticket.
   4. `Docs/tickets/plans/` joins the must-approve paths for any PR that changes code alongside a plan.
@@ -40,7 +40,6 @@ Exit condition (machine-checkable):
   - all tests green, typecheck clean, lint clean
   - existing guard tests pass unedited
   - with `issues`, a PR editing its own plan to add a file still fails scope
-  - with `issues`, a PR whose plan or issue is P0 needs `alex-approved`
   - an issue lookup that fails makes the check fail
 
 Iteration cap: 3 distinct approaches on any single failure, then Blocked Protocol

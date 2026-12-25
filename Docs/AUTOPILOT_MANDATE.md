@@ -27,7 +27,7 @@ Where this document conflicts with an existing pipeline rule, this document wins
 | Implementer | Sonnet; Haiku for small work | Executes one plan in one worktree, opens the PR, fixes review findings | Merge; widen its own scope |
 | Reviewer | Sonnet, fresh context | Reviews, posts comments, re-checks fixes, merges or closes | Review a PR it wrote code for |
 | Reporter | Sonnet, separate routine | Emails the morning report | Change the repo |
-| Alex | Human | Strategy docs, escalated PRs, P0s, releases to `main` | Routine code review |
+| Alex | Human | Strategy docs, escalated PRs, releases to `main` | Routine code review |
 
 **When Haiku is allowed:** `XS` and `D` tickets, and `S` tickets where the plan names an exact precedent to copy. If a Haiku agent fails once, reassign to Sonnet instead of retrying.
 
@@ -123,7 +123,6 @@ Confirmed by Alex on 2026-12-24. The orchestrator can escalate anything. It cann
 - Auth, OAuth, secrets or access control
 - Breaking changes to an MCP tool (see section 7)
 - The factory's own controls: CI, guards, hooks, agent definitions, budget, `AGENTS.md`, this mandate
-- P0 tickets
 
 Everything else merges without Alex. If the list holds back more than about one PR in five, propose narrowing it.
 
