@@ -672,6 +672,12 @@
     "mergedAt": "2026-12-25T17:10:01Z"
   },
   {
+    "ticketId": "T-253",
+    "prNumber": 670,
+    "branch": "feat/m-autopilot/t-253-ticket-source-cutover",
+    "mergedAt": "2026-12-25T18:31:13Z"
+  },
+  {
     "ticketId": "T-258",
     "prNumber": 414,
     "branch": "feat/m-autopilot/t-258-ticket-switch-leftovers",
