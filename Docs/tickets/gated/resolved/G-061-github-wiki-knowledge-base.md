@@ -13,11 +13,11 @@ Context files (load ONLY these):
   - Docs/tickets/backlog/T-181-implementation-notes-citation-repoint.md
   - Docs/AUTOPILOT_MANDATE.md §§ 5 and 6
 
-Open question: Now that the wiki is decided (option B, see "Decided so far"), where do strategy gates live: in milestones, in the wiki, or open in one and recorded in the other?
+Open question: When a maintained GitHub wiki replaces the implementation notes as what agents trust, is it edited directly on GitHub, or written in the repo and published to the wiki? Added the same day: do strategy gates live in milestones, in the wiki, or both?
 
 Blocks: none yet
 
-Notes: Alex wants the wiki maintained, and to replace the notes as the source of truth. This would supersede `G-040`'s five topic files and `T-212`'s "fragments are never folded" rule. T-181 (backlog, P2) repoints citations to files this would move, so running it first is likely wasted work. The repo's wiki is switched on but has no pages. Follow-on tickets wait for this answer and for the switch to GitHub issues (T-253), whose import was running when this was written.
+Notes: Alex wants the wiki maintained, and to replace the notes as the source of truth. This would supersede `G-040`'s five topic files and `T-212`'s "fragments are never folded" rule. T-181 (backlog, P2) repoints citations to files this would move, so running it first is likely wasted work. The repo's wiki is switched on but has no pages. Follow-on tickets wait for the switch to GitHub issues (T-253), whose import was running when this was resolved.
 
 ## Why now
 
@@ -57,10 +57,6 @@ Under B, little: the pages are ordinary files and the wiki is a copy. The rewrit
 
 Untested: whether a workflow's built-in token can push to the wiki, or a separate credential is needed; and, for A only, whether a cloud shift can reach the wiki repository.
 
-## Decided so far (2026-12-25)
-
-Alex chose **B**: pages live in `Docs/wiki/` and CI publishes them to the GitHub wiki on merge to `develop`. The sections above are the record of that choice.
-
 ## Discussion: where strategy gates live
 
 A gate has two lives. While open it is work: ranked, waiting on Alex, holding up tickets. Once resolved it is knowledge: why things are the way they are.
@@ -80,3 +76,21 @@ After T-253, open gates are GitHub issues, in a GitHub milestone where they name
 - Against: a decision is told twice, briefly on the page and in full in the issue, so the page must summarise and link, not copy. `/ungate` needs a small change.
 
 **Recommendation: 3.** The issue holds the argument, the wiki holds the outcome. Already resolved gates stay where they are; their outcomes reach the wiki as each area is migrated. No separate decisions section: a list of past decisions is what the implementation notes became.
+
+## Resolution (2026-12-25)
+
+Decided by Alex.
+
+- **Wiki:** option B. Pages live in `Docs/wiki/`, change in the same PR as the code they describe, and are published one way to the GitHub wiki on merge to `develop`. They replace the implementation notes as what agents trust.
+- **Gates:** split. An open gate stays an issue, in a milestone when it has one. Its outcome goes on the wiki page it affects.
+
+Why: agents act on this text unattended, so it needs the same review as code, which a wiki edited on GitHub can't give. An open gate needs a status and blocking links, which a page can't give; a settled one needs to be where agents already read.
+
+This supersedes `G-040`'s five topic files and the "never folded" rule in `Docs/implementation-notes.d/README.md`. Both stand until ticket 2 below merges.
+
+Tickets, to be opened as issues once T-253 is done:
+
+1. **Wiki folder and publishing.** `Docs/wiki/` with a home page, sidebar and page format; a one-way publish workflow. First prove which credential can push to the wiki. Alex creates the first page by hand. Must-approve.
+2. **Agents read and write the wiki.** `AGENTS.md`, the implementer, `REVIEW.md`, `ticket-writer` and the CI notes check use the pages. Until an area is migrated, its old notes still count. `/ungate` and `GATE_SPEC.md` put a gate's outcome on its page in place of the notes fragment. Must-approve. Waits on 1.
+3. **Migrate the notes, one ticket per area:** pipeline, backend, database, and tooling with frontend. Each checks its topic file and fragments against the code, writes current-state pages, and archives the originals. Outcomes of resolved gates come in here. Pipeline is about 15,000 words and may need splitting. Each waits on 2.
+4. **T-181, rescoped.** Point live citations at the wiki pages, and retire `/archive-implementation-notes` and the old folders. Waits on 3. It should not run with its original scope.
