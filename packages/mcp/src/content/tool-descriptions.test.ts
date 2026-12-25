@@ -170,3 +170,11 @@ describe("tool-descriptions sub-entity language (T-184)", () => {
 		expect(description).toMatch(/parentEntityId/);
 	});
 });
+
+describe("tool-descriptions match-quality language (T-188)", () => {
+	it("get_entity tells the model a fuzzy match is only a suggestion", () => {
+		expect(GET_ENTITY_DESCRIPTION).toMatch(/fuzzy.*suggestion/s);
+		expect(GET_ENTITY_DESCRIPTION).toMatch(/confirm with the user/i);
+		expect(GET_ENTITY_DESCRIPTION).toMatch(/exact: true/);
+	});
+});
