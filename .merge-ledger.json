@@ -618,6 +618,12 @@
     "mergedAt": "2026-12-25T01:10:17Z"
   },
   {
+    "ticketId": "T-237",
+    "prNumber": 408,
+    "branch": "feat/m-remote/t-237-help-reports-version",
+    "mergedAt": "2026-12-25T16:28:37Z"
+  },
+  {
     "ticketId": "T-242",
     "prNumber": 394,
     "branch": "feat/m-web/t-242-readable-text-everywhere",
