@@ -46,6 +46,8 @@ Also fix what T-180 (#377) left behind, which a search for `§` won't find:
     implementation note, its `README.md` should not.
   - `.claude/commands/archive-implementation-notes.md`: skip the folder's
     `README.md`, and drop the 300-line CI warning, which doesn't exist.
+  - `Docs/implementation-notes/README.md`: name the entry for T-002, T-007,
+    T-008, T-009 and T-093, which have their own `###` headings.
 
 Out of scope:
   - Re-deciding which topic file any entry belongs in — that placement was
