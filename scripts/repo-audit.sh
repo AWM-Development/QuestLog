@@ -45,17 +45,34 @@ through_symlink() {
   return 1
 }
 
+# Whether a folder between this one and the repo root is its own checkout.
+in_nested_checkout() {
+  local path
+  path="$(dirname "$1")"
+  while [ "$path" != "." ]; do
+    [ -e "$path/.git" ] && return 0
+    path="$(dirname "$path")"
+  done
+  return 1
+}
+
 # Why --clean must leave the folder alone; prints nothing when it may delete it.
 reason_to_keep() {
-  local tracked nested
+  local tracked untracked nested
   if through_symlink "$1"; then
     echo "it is reached through a symlink"
+  elif in_nested_checkout "$1"; then
+    echo "it is inside another git checkout"
   elif ! tracked="$(git --literal-pathspecs ls-files -- "$1")"; then
     echo "git could not list its tracked files"
   elif [ -n "$tracked" ]; then
     echo "it holds tracked files"
   elif ! git check-ignore -q -- "$1/"; then
     echo "git does not ignore it"
+  elif ! untracked="$(git --literal-pathspecs ls-files --others --exclude-standard -- "$1")"; then
+    echo "git could not list its untracked files"
+  elif [ -n "$untracked" ]; then
+    echo "it holds files git does not ignore"
   elif ! nested="$(find "$1" -name .git -print)" || [ -n "$nested" ]; then
     echo "it may hold another git checkout"
   fi
@@ -98,7 +115,7 @@ judge_branch() {
     why="it could not be compared with origin/develop"
     return
   fi
-  # A lane that has just started looks like this, so it is never stale.
+  # See Docs/implementation-notes.d/T-126.md.
   if [ "$own" -eq 0 ]; then
     state="in use"
     why="no commits of its own yet"
@@ -166,7 +183,7 @@ audit_worktrees() {
 }
 
 report_worktree() {
-  local name="$1" path="$2" branch="$3" state why changes note=""
+  local name="$1" path="$2" branch="$3" state why changes size note=""
   if [ -z "$branch" ]; then
     state=unknown
     why="no branch is checked out"
@@ -176,8 +193,10 @@ report_worktree() {
   else
     judge_branch "$branch"
   fi
+  size="$(du -sk "$path" 2>/dev/null | cut -f1)"
+  size="${size:-?} KB on disk."
   if [ "$state" != stale ]; then
-    finding "tmp/worktrees/$name" keep "Branch ${branch:-none}: $state, $why."
+    finding "tmp/worktrees/$name" keep "$size" "Branch ${branch:-none}: $state, $why."
     return
   fi
   # --no-optional-locks: leave the index of a lane's worktree untouched.
@@ -185,10 +204,10 @@ report_worktree() {
     note="It has uncommitted changes, so reaping will refuse."
   fi
   if [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]]; then
-    finding "tmp/worktrees/$name" remove "Branch $branch: stale, $why." \
+    finding "tmp/worktrees/$name" remove "$size" "Branch $branch: stale, $why." \
       "Run: bash scripts/reap-worktree.sh $name" ${note:+"$note"}
   else
-    finding "tmp/worktrees/$name" remove "Branch $branch: stale, $why." \
+    finding "tmp/worktrees/$name" remove "$size" "Branch $branch: stale, $why." \
       "reap-worktree.sh does not take this name; remove it by hand."
   fi
 }

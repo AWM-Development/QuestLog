@@ -129,6 +129,36 @@ describe("build folders", () => {
 		expect(has("apps/web/.turbo")).toBe(false);
 	});
 
+	it("keeps a folder holding a file git does not ignore", () => {
+		repo.commit({ ".gitignore": "dist/*\n!dist/keep.txt\n.turbo/\ntmp/\n" });
+		write("dist/keep.txt");
+
+		const { out } = audit(["--clean"]);
+
+		expect(has("dist/keep.txt")).toBe(true);
+		expect(finding(out, "`dist/`")).toContain("not ignore");
+	});
+
+	it("leaves the folders of a nested checkout alone", () => {
+		write("apps/x/dist/committed.js");
+		git("init", "-q", "apps/x");
+		git("-C", "apps/x", "add", "-f", "dist/committed.js");
+		git("-C", "apps/x", "commit", "-qm", "c");
+
+		const { out } = audit(["--clean"]);
+
+		expect(has("apps/x/dist/committed.js")).toBe(true);
+		expect(finding(out, "`apps/x/dist/`")).toContain("another git checkout");
+	});
+
+	it("keeps a folder with a checkout inside it", () => {
+		git("init", "-q", "dist/vendored");
+
+		audit(["--clean"]);
+
+		expect(has("dist/vendored/.git")).toBe(true);
+	});
+
 	it("never follows a symlink out of the repo", () => {
 		const outside = join(side, "outside");
 		for (const path of ["dist/a.js", "pkg/dist/b.js"]) {
@@ -191,6 +221,43 @@ describe("worktrees", () => {
 		expect(finding(out, "tmp/worktrees/T-1")).toContain("stale");
 		expect(finding(out, "tmp/worktrees/T-1")).toContain(reap("T-1"));
 		expect(has("tmp/worktrees/T-1/.gitignore")).toBe(true);
+	});
+
+	it("reports the disk usage of each worktree", () => {
+		const sha = lane("T-1");
+		lane("T-2");
+		for (const name of ["T-1", "T-2"]) {
+			write(`tmp/worktrees/${name}/big.bin`, "x".repeat(512 * 1024));
+		}
+
+		const { out } = audit([], { pulls: { "T-1": merged(sha) } });
+
+		for (const name of ["T-1", "T-2"]) {
+			const size = finding(out, `tmp/worktrees/${name}`).match(/(\d+) KB/);
+			expect(Number(size?.[1])).toBeGreaterThanOrEqual(512);
+		}
+	});
+
+	it("leaves a branch in use while it has an open PR", () => {
+		const sha = lane("T-7");
+
+		const { out } = audit([], {
+			pulls: { "T-7": `${merged(sha)}\nopen false ${sha} develop` },
+		});
+
+		expect(finding(out, "tmp/worktrees/T-7")).toContain("open PR");
+		expect(out).not.toContain(reap("T-7"));
+	});
+
+	it("does not count a PR merged into another branch", () => {
+		const sha = lane("T-8");
+
+		const { out } = audit([], {
+			pulls: { "T-8": `closed true ${sha} main` },
+		});
+
+		expect(finding(out, "tmp/worktrees/T-8")).toContain("in use");
+		expect(out).not.toContain(reap("T-8"));
 	});
 
 	it("calls a branch deleted from the remote stale", () => {
