@@ -106,6 +106,6 @@ Follow the build order in `Docs/AUTOPILOT_MANDATE.md` section 12. Each ticket's 
 
 - [ ] **M-WEB.1 — Website sessions: sign in, sign out, stay signed in for 30 days** (T-223)
 - [ ] **M-WEB.2 — Sign-in page, and the website served from the API's address** (T-224)
-- [ ] **M-WEB.3 — Sources page: readable text and accessible status** (T-230)
-- [ ] **M-WEB.4 — Readable text on every web screen** (T-242)
+- [x] **M-WEB.3 — Sources page: readable text and accessible status** (T-230)
+- [x] **M-WEB.4 — Readable text on every web screen** (T-242)
 - [ ] **M-WEB.5 — CI runs the UI tests and keeps the screenshots** (T-245)

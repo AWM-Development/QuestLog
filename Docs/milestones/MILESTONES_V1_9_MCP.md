@@ -42,7 +42,7 @@ decision.
 
 ### Tasks
 
-- [ ] **M-DETECT.1 — Pluggable detector registry + retrofit `log_session`** (T-200)
+- [x] **M-DETECT.1 — Pluggable detector registry + retrofit `log_session`** (T-200)
   A small `register(type, detector)` / `detect(db, type, args)` registry
   in `packages/core`, the existing entity-mention detection registered
   under `"entity"`, and `log_session`'s tool handler retrofitted to call

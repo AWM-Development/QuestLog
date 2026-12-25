@@ -17,13 +17,13 @@ Notes: T-051 says these numbers are Alex's own assumptions, but gives no hourly 
 
 ## Why now
 
-The dashboard has an empty "cost against a human" column waiting for this. Nothing else depends on it.
+The observability database has an empty `cost_vs_human_equivalent` column waiting for this; the dashboard shows nothing for it yet. Nothing else depends on it.
 
 ## Options
 
 - **A. Alex supplies the numbers.** The dashboard can then say how much cheaper a ticket was than hand-writing it. The rate is visible in a public repo.
 - **B. Hours only, no rate.** Compare agent cost per ticket with hours of human work saved. Nothing personal is published, but there is no single ratio.
-- **C. Drop it.** Agent cost per ticket is already recorded. Archive T-051 and remove the empty column later.
+- **C. Drop it.** Agent cost per ticket is already recorded. Archive T-051 and remove the empty database column later.
 
 ## Recommendation
 
