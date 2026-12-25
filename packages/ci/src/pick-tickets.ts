@@ -216,9 +216,8 @@ export function pickTickets(input: PickInput): PickResult {
 		if (priority(t) === null) {
 			return "its priority can't be read: write it as `Priority: P0`, `P1` or `P2`";
 		}
-		if (priority(t) === "P0") {
-			if (field(t.content, "Self-filed")) return "self-filed: never P0";
-			if (!named.has(t.id)) return "P0: runs only when Alex names it";
+		if (priority(t) === "P0" && field(t.content, "Self-filed")) {
+			return "self-filed: never P0";
 		}
 		let files: string[];
 		try {

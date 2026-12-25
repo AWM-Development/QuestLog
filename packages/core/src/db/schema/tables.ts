@@ -6,6 +6,7 @@ import {
 	index,
 	integer,
 	jsonb,
+	numeric,
 	pgTable,
 	text,
 	timestamp,
@@ -18,6 +19,12 @@ export interface MessageSource {
 	chunkId: string;
 	sourceName: string;
 	sourceId: string;
+}
+
+/** Shape of one entry in the JSONB `traits` and `actions` columns on `entities`. */
+export interface StatBlockEntry {
+	name: string;
+	description: string;
 }
 
 /**
@@ -124,6 +131,26 @@ export const entities = pgTable(
 		parentEntityId: uuid("parent_entity_id").references(
 			(): AnyPgColumn => entities.id,
 		),
+		// Stat block (T-175) — meaningful only for type "monster", null otherwise.
+		armorClass: integer("armor_class"),
+		hitPoints: integer("hit_points"),
+		speed: jsonb("speed").$type<Record<string, number>>(),
+		strength: integer("strength"),
+		dexterity: integer("dexterity"),
+		constitution: integer("constitution"),
+		intelligence: integer("intelligence"),
+		wisdom: integer("wisdom"),
+		charisma: integer("charisma"),
+		challengeRating: numeric("challenge_rating", { mode: "number" }),
+		xp: integer("xp"),
+		traits: jsonb("traits").$type<StatBlockEntry[]>(),
+		actions: jsonb("actions").$type<StatBlockEntry[]>(),
+		saves: jsonb("saves").$type<Record<string, number>>(),
+		skills: jsonb("skills").$type<Record<string, number>>(),
+		resistances: jsonb("resistances").$type<string[]>(),
+		immunities: jsonb("immunities").$type<string[]>(),
+		senses: jsonb("senses").$type<string[]>(),
+		languages: jsonb("languages").$type<string[]>(),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),

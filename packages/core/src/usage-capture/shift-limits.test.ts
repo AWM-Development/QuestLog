@@ -13,6 +13,7 @@ import { dirname, join, resolve } from "node:path";
 // Spawns the real hook on every test.
 import "../../../ci/src/test-setup.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { writeTrialBudget } from "./test-helpers.js";
 
 const repo = resolve(__dirname, "../../../..");
 const hook = join(repo, ".claude/hooks/shift-limits.sh");
@@ -26,10 +27,7 @@ beforeEach(() => {
 	home = mkdtempSync(join(tmpdir(), "shift-home-"));
 	mkdirSync(join(root, "tmp"));
 	mkdirSync(join(root, "Docs/tickets"), { recursive: true });
-	writeFileSync(
-		join(root, "Docs/tickets/budget.json"),
-		readFileSync(join(repo, "Docs/tickets/budget.json")),
-	);
+	writeTrialBudget(root);
 	developCheckout();
 });
 

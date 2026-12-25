@@ -45,7 +45,7 @@ CI for a head commit: `gh api 'repos/{owner}/{repo}/commits/<sha>/check-runs' --
 ```bash
 bash scripts/start-shift.sh --pick
 ```
-Take its picks in order; its skips are final. In normal mode prefer `XS`, `S` and `D`, and split an `M` before planning it. Add `--named T-###` only for a ticket Alex named (needed for a P0), `--only T-###` to run just that one. On `PICK_FAILED` start nothing new: finish step 2, then 6.
+Take its picks in order; its skips are final. In normal mode prefer `XS`, `S` and `D`, and split an `M` before planning it. Add `--named T-###` only for a ticket Alex named (needed to rerun one whose PR was closed without merge), `--only T-###` to run just that one. On `PICK_FAILED` start nothing new: finish step 2, then 6.
 ## 4. Plan
 In `tmp/worktrees/<shiftId>`, add a `## Plan` to each picked ticket (format and field notes: `TICKET_SPEC.md`; reuse map: `Docs/PATTERNS.md`). List every file that may change, new ones too, one path or glob a line. Commit, then check the plans against each other:
 ```bash

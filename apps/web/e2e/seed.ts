@@ -91,7 +91,9 @@ function provision() {
 	// The URL's name, which in a cloud worktree carries the lane's suffix.
 	const dbName = new URL(databaseUrl).pathname.slice(1);
 	for (const statement of [
-		`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`,
+		// No WITH (FORCE): a run already under way holds connections, so a second
+		// one stops here instead of dropping the first one's database.
+		`DROP DATABASE IF EXISTS ${dbName}`,
 		`CREATE DATABASE ${dbName}`,
 	]) {
 		const args = ["-U", "questlog", "-d", "questlog", "-c", statement];

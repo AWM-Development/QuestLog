@@ -35,3 +35,29 @@ Iteration cap: 2 distinct approaches on any single failure, then Blocked Protoco
 Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_BUGS.md,
   IMPLEMENTATION_NOTES.md updated if any non-obvious decision was made,
   a CHANGELOG.md entry under [Unreleased], morning report written.
+
+## Plan
+
+**Goal:** `pnpm --filter @questlog/observability ingest` stores a cost report when the database URL is only in `.env`.
+
+**Steps:**
+  1. Failing test: run the real script as a child process. Make a temp directory holding `.env` and a nested `packages/observability/`; use the nested one as `cwd`, so `../../.env` resolves to the temp file. Point the variable at `testDbUrl("questlog_test_observability")`, remove `OBSERVABILITY_DATABASE_URL` from the child's environment, pass the fixture's absolute path, and expect "Ingested" in its output. Run `tsx` by its absolute path, since `cwd` is outside the repo. Remove the row and the temp directory afterwards. — `packages/observability/src/cli.test.ts`
+  2. Add the `dotenv.config({ path: "../../.env" })` call at module level, as the precedent has it. `loadDb` imports the database module lazily, so this runs first; `db/index.ts` needs no change. — `packages/observability/src/cli.ts`
+  3. Confirm that with neither the shell nor `.env` setting the variable, the script still prints the "skipped" warning and exits 0.
+
+**Reuse map:**
+  - the `.env` call and its comment → `packages/observability/src/db/migrate.ts`
+  - fixtures and test layout → `packages/observability/src/cli.test.ts`
+  - test database and row cleanup → `packages/observability/src/ingest-degraded-runner.test.ts`
+
+**New abstractions allowed:** none
+
+**Files in scope:**
+  - packages/observability/src/cli.ts
+  - packages/observability/src/cli.test.ts
+
+**Tests:** The new child-process test fails before with the "skipped" warning and passes after. The existing graceful-degradation tests pass unchanged.
+
+**Risk:** routine
+
+**Agent:** Sonnet

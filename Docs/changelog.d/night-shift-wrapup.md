@@ -8,5 +8,4 @@
 
 ### Fixed — night-shift-wrapup
 
-- A review verdict above a cloud session's comment footer now counts. Closes T-241.
 - A "Ready to merge:" line quoted inside a comment no longer passes a PR, and a FAIL written out of format now blocks.

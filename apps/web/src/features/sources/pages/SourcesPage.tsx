@@ -114,7 +114,9 @@ export function SourcesPage() {
 						Campaign sources
 					</h2>
 					{completedSources.length > 0 && (
-						<span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+						<span
+							style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}
+						>
 							{completedSources.length}{" "}
 							{completedSources.length === 1 ? "document" : "documents"}
 						</span>
@@ -125,7 +127,7 @@ export function SourcesPage() {
 					<p
 						style={{
 							fontSize: "0.875rem",
-							color: "var(--text-muted)",
+							color: "var(--text-secondary)",
 							fontStyle: "italic",
 						}}
 					>

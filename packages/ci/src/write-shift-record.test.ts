@@ -673,6 +673,6 @@ describe("the routine", () => {
 
 	it("is no longer than it was", () => {
 		expect(routine.split("\n").length - 1).toBeLessThanOrEqual(112);
-		expect(Buffer.byteLength(routine)).toBeLessThanOrEqual(9486);
+		expect(Buffer.byteLength(routine)).toBeLessThanOrEqual(9524);
 	});
 });

@@ -83,6 +83,14 @@ No task here depends on another — each is gated independently and can resolve 
 - [x] **M-AUTOPILOT.27 — The health check says which commit is running** (T-228)
 - [x] **M-AUTOPILOT.28 — Agents merge only through the merge script** (T-229)
 - [ ] **M-AUTOPILOT.29 — Clean up the known drift in PATTERNS.md** (T-232)
+- [ ] **M-AUTOPILOT.30 — Read tickets and gates from GitHub issues over REST** (T-246)
+- [ ] **M-AUTOPILOT.31 — Import tickets, gates and history into GitHub issues** (T-247)
+- [ ] **M-AUTOPILOT.32 — The shift picker reads issues and committed plans** (T-248)
+- [ ] **M-AUTOPILOT.33 — CI guards judge PRs by committed plan files** (T-249)
+- [ ] **M-AUTOPILOT.34 — Morning report and shift record read issues** (T-250)
+- [ ] **M-AUTOPILOT.35 — Dashboard board reads issues** (T-251)
+- [ ] **M-AUTOPILOT.36 — Specs, commands and agent instructions use issues** (T-252)
+- [ ] **M-AUTOPILOT.37 — Switch the ticket source to GitHub** (T-253)
 
 ### Ordering constraint
 
@@ -99,3 +107,5 @@ Follow the build order in `Docs/AUTOPILOT_MANDATE.md` section 12. Each ticket's 
 - [ ] **M-WEB.1 — Website sessions: sign in, sign out, stay signed in for 30 days** (T-223)
 - [ ] **M-WEB.2 — Sign-in page, and the website served from the API's address** (T-224)
 - [ ] **M-WEB.3 — Sources page: readable text and accessible status** (T-230)
+- [ ] **M-WEB.4 — Readable text on every web screen** (T-242)
+- [ ] **M-WEB.5 — CI runs the UI tests and keeps the screenshots** (T-245)

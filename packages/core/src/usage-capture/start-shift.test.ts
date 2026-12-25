@@ -9,13 +9,13 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readShiftFile } from "./shift-file.js";
 import { formatRecord } from "./shift-record.js";
 import { runShiftCli } from "./start-shift.js";
+import { writeTrialBudget } from "./test-helpers.js";
 
-const repo = resolve(__dirname, "../../../..");
 const NOW = new Date("2026-12-24T22:00:00Z");
 
 let root: string;
@@ -27,10 +27,7 @@ beforeEach(() => {
 	home = mkdtempSync(join(tmpdir(), "start-shift-home-"));
 	lines = [];
 	mkdirSync(join(root, "Docs/tickets"), { recursive: true });
-	cpSync(
-		join(repo, "Docs/tickets/budget.json"),
-		join(root, "Docs/tickets/budget.json"),
-	);
+	writeTrialBudget(root);
 	transcript(home, "sess");
 });
 

@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isEntryPoint } from "./guard-utils.js";
 import { ghList } from "./human-list-guard.js";
+import { reviewGap, reviewSources } from "./pr-readiness.js";
 
 export const REPO = "AWM-Development/QuestLog";
 
@@ -48,6 +49,8 @@ export interface MergeDeps {
 	/** `trialsPassed` in develop's Docs/tickets/budget.json. */
 	trialsPassed: () => unknown;
 	humanListGuard: (pr: PullRequest) => { ok: boolean; output: string };
+	/** Why the reviewer hasn't passed this commit, or null. */
+	reviewGap: () => string | null;
 	merge: (sha: string) => { merged: boolean; sha: string };
 	sleep: (ms: number) => Promise<unknown>;
 }
@@ -157,7 +160,12 @@ export async function mergePr(
 			? []
 			: ["Merging is off: trialsPassed is not true in develop's budget.json."];
 
-	const before = prRefusals(deps.pullRequest(), sha);
+	const reviewRefusals = () => {
+		const gap = deps.reviewGap();
+		return gap ? [`The reviewer hasn't passed ${sha}: ${gap}.`] : [];
+	};
+
+	const before = [...prRefusals(deps.pullRequest(), sha), ...reviewRefusals()];
 	// Checks on a commit that can't merge aren't worth waiting for.
 	if (before.length > 0) return refused([...before, ...switchedOff]);
 
@@ -187,7 +195,7 @@ export async function mergePr(
 		);
 	}
 
-	const changed = prRefusals(deps.pullRequest(), sha);
+	const changed = [...prRefusals(deps.pullRequest(), sha), ...reviewRefusals()];
 	if (changed.length > 0) return refused(changed);
 
 	// GitHub refuses this call if the head is no longer `sha`.
@@ -220,6 +228,10 @@ function realDeps(number: string, sha: string, workDir: string): MergeDeps {
 			JSON.parse(
 				readFileSync(join(develop, "Docs/tickets/budget.json"), "utf-8"),
 			).trialsPassed,
+		reviewGap: () => {
+			const { me, comments } = reviewSources(develop);
+			return reviewGap({ sha }, me(), comments(Number(number)));
+		},
 		humanListGuard: (pr) => {
 			const target = join(workDir, "target");
 			git(develop, ["fetch", "-q", "origin", `refs/pull/${number}/head`]);

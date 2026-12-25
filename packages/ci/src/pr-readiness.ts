@@ -45,8 +45,8 @@ function reviewOf(comment: string): { sha: string | null; passed: boolean }[] {
 }
 
 /** Why the review of the head commit doesn't count as passed, or null. */
-function reviewGap(
-	pr: PullDetails,
+export function reviewGap(
+	pr: Pick<PullDetails, "sha">,
 	me: string,
 	comments: { author: string; body: string }[],
 ): string | null {
@@ -56,8 +56,10 @@ function reviewGap(
 		.reverse();
 	for (const { sha, passed } of reviews) {
 		if (sha === pr.sha) return passed ? null : "review failed";
-		// Which commit it failed is unknown, so it may be this one.
-		if (sha === null && !passed) return "review failed";
+		// A FAIL that names no commit, or shortens this one, may be about it.
+		if (!passed && (sha === null || pr.sha.startsWith(sha))) {
+			return "review failed";
+		}
 	}
 	return reviews.some((r) => r.sha !== null)
 		? "review of an older commit"

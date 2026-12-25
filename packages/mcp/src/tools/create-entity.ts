@@ -23,9 +23,11 @@ export function registerCreateEntity(
 				description,
 				dmNotes,
 				linkedEntityId,
+				...statBlock
 			}) => {
 				const { entity, citations, confidence, seeded } =
 					await entityService.createSeeded(db, {
+						...statBlock,
 						campaignId,
 						name,
 						type,

@@ -36,6 +36,7 @@ export function SourceListItem({ source }: SourceListItemProps) {
 		>
 			{/* Success dot */}
 			<div
+				role="img"
 				aria-label="Imported"
 				style={{
 					width: 8,
@@ -60,7 +61,7 @@ export function SourceListItem({ source }: SourceListItemProps) {
 				>
 					{source.name}
 				</p>
-				<p style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+				<p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
 					{pageCount != null ? `${pageCount} pages · ` : ""}
 					imported {importedDate}
 				</p>
