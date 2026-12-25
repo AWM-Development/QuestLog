@@ -24,6 +24,25 @@ describe("get_entity tool", () => {
 		await db.execute(sql`ROLLBACK`);
 	});
 
+	async function location(name: string, parentEntityId?: string) {
+		return entityService.create(db, {
+			campaignId,
+			name,
+			type: "location",
+			parentEntityId,
+		});
+	}
+
+	async function getEntity(args: Record<string, unknown>) {
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+		const result = await client.callTool({
+			name: "get_entity",
+			arguments: { campaignId, ...args },
+		});
+		const content = result.content as Array<{ type: string; text: string }>;
+		return { isError: result.isError, text: content[0]?.text ?? "{}" };
+	}
+
 	it("returns the seeded entity by entityId", async () => {
 		const entity = await entityService.create(db, {
 			campaignId,
@@ -273,25 +292,6 @@ describe("get_entity tool", () => {
 	});
 
 	describe("sub-entities (T-184)", () => {
-		async function location(name: string, parentEntityId?: string) {
-			return entityService.create(db, {
-				campaignId,
-				name,
-				type: "location",
-				parentEntityId,
-			});
-		}
-
-		async function getEntity(args: Record<string, unknown>) {
-			const client = await connectedClient(createMockFetch(basisVector(0)));
-			const result = await client.callTool({
-				name: "get_entity",
-				arguments: { campaignId, ...args },
-			});
-			const content = result.content as Array<{ type: string; text: string }>;
-			return { isError: result.isError, text: content[0]?.text ?? "{}" };
-		}
-
 		async function twoVaults() {
 			const crypt = await location("Sunken Crypt");
 			const keep = await location("Ashen Keep");
@@ -377,6 +377,68 @@ describe("get_entity tool", () => {
 			expect(JSON.parse(shown.text).children).toEqual([
 				{ id: vault.id, name: "Vault", type: "location" },
 			]);
+		});
+	});
+
+	describe("match quality (T-188)", () => {
+		const missing = "Ash Keep — Caldera Heat";
+
+		it("flags a fuzzy match with its score and the query", async () => {
+			const keep = await location("Ash Keep");
+
+			const result = await getEntity({ name: missing });
+
+			const payload = JSON.parse(result.text);
+			expect(payload.id).toBe(keep.id);
+			expect(payload.match).toMatchObject({ type: "fuzzy", query: missing });
+			expect(payload.match.score).toBeLessThan(1);
+		});
+
+		it("returns NOT_FOUND for a fuzzy-only match with exact: true", async () => {
+			await location("Ash Keep");
+
+			const result = await getEntity({ name: missing, exact: true });
+
+			expect(result.isError).toBe(true);
+			expect(JSON.parse(result.text).error.code).toBe("NOT_FOUND");
+		});
+
+		it("reports exact with score 1 despite case and outer spaces", async () => {
+			await location("Ash Keep");
+
+			const result = await getEntity({ name: "  ash keep " });
+
+			expect(JSON.parse(result.text).match).toEqual({
+				type: "exact",
+				score: 1,
+				query: "  ash keep ",
+			});
+		});
+
+		it("returns the exact name over a longer one", async () => {
+			const keep = await location("Ash Keep");
+			await location("Ash Keep Gate");
+
+			const result = await getEntity({ name: "Ash Keep" });
+
+			expect(JSON.parse(result.text).id).toBe(keep.id);
+		});
+
+		it("omits match on an entityId lookup", async () => {
+			const keep = await location("Ash Keep");
+
+			const result = await getEntity({ entityId: keep.id });
+
+			expect(JSON.parse(result.text)).not.toHaveProperty("match");
+		});
+
+		it("rejects exact together with entityId", async () => {
+			const keep = await location("Ash Keep");
+
+			const result = await getEntity({ entityId: keep.id, exact: true });
+
+			expect(result.isError).toBe(true);
+			expect(result.text).toMatch(/exact is only valid with name/);
 		});
 	});
 });

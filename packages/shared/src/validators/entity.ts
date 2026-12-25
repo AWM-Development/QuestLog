@@ -152,11 +152,15 @@ export const GetEntityInput = z
 		name: z.string().min(1).optional(),
 		includeArchived: z.boolean().optional(),
 		parentEntityId: z.string().uuid().optional(),
+		exact: z.boolean().optional(),
 	})
 	.refine((input) => Boolean(input.entityId) !== Boolean(input.name), {
 		message: "Exactly one of entityId or name must be provided",
 	})
 	.refine((input) => !(input.entityId && input.parentEntityId), {
 		message: "parentEntityId is only valid with name",
+	})
+	.refine((input) => !(input.entityId && input.exact !== undefined), {
+		message: "exact is only valid with name",
 	});
 export type GetEntityInput = z.infer<typeof GetEntityInput>;
