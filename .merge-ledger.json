@@ -658,5 +658,11 @@
     "prNumber": 409,
     "branch": "feat/m-autopilot/t-250-reports-read-issues",
     "mergedAt": "2026-12-25T16:35:43Z"
+  },
+  {
+    "ticketId": "T-251",
+    "prNumber": 405,
+    "branch": "feat/m-autopilot/t-251-board-reads-issues",
+    "mergedAt": "2026-12-25T16:35:54Z"
   }
 ]
