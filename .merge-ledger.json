@@ -616,5 +616,11 @@
     "prNumber": 394,
     "branch": "feat/m-web/t-242-readable-text-everywhere",
     "mergedAt": "2026-12-25T06:49:19Z"
+  },
+  {
+    "ticketId": "T-246",
+    "prNumber": 392,
+    "branch": "feat/m-autopilot/t-246-issue-reads",
+    "mergedAt": "2026-12-25T14:26:15Z"
   }
 ]
