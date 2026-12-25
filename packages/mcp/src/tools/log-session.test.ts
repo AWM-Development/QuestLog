@@ -9,6 +9,7 @@ import {
 	deleteCampaignTree,
 } from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
+import { detectorRegistry } from "@questlog/core/services/detector-registry.service.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -353,6 +354,42 @@ describe("log_session + confirm_log_session tools", () => {
 			.where(eq(entities.id, entity.id));
 		expect(unchangedEntity?.description).toBe(
 			"A ranger who knows the Old Road.",
+		);
+	});
+
+	it("finds entity mentions through the detector registry with unchanged spans", async () => {
+		await entityService.create(db, {
+			campaignId,
+			name: "Mira Duskwood",
+			type: "npc",
+		});
+		for (const type of ["npc", "location"] as const) {
+			await entityService.create(db, { campaignId, name: "Aldric", type });
+		}
+		const text = "Mira Duskwood met Aldric at the gates.";
+		const expected = await entityService.detectSpans(db, { campaignId, text });
+		const detect = vi.spyOn(detectorRegistry, "detect");
+
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+		const result = await client.callTool({
+			name: "log_session",
+			arguments: { campaignId, content: text },
+		});
+
+		expect(detect).toHaveBeenCalledWith(expect.anything(), "entity", {
+			campaignId,
+			text,
+		});
+		detect.mockRestore();
+
+		const content = result.content as Array<{ type: string; text: string }>;
+		const { preview } = JSON.parse(content[0]?.text ?? "{}");
+		const confirmed = expected.filter((s) => s.matchType === "confirmed");
+		const ambiguous = expected.filter((s) => s.matchType === "ambiguous");
+		expect(confirmed).not.toHaveLength(0);
+		expect(ambiguous).not.toHaveLength(0);
+		expect(JSON.stringify(preview.entityLinks)).toBe(
+			JSON.stringify({ confirmed, ambiguous }),
 		);
 	});
 });

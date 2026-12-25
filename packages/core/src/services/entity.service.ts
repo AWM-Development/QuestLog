@@ -47,7 +47,7 @@ export interface EntityCandidateProposal {
 	endIndex: number;
 }
 
-interface DetectSpansInput {
+export interface DetectSpansInput {
 	campaignId: string;
 	text: string;
 	dismissedEntityTexts?: string[];

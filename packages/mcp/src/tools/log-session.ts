@@ -1,9 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { chunkText } from "@questlog/core/services/chunking.service.js";
-import {
-	entityService,
-	extractExcerpt,
-} from "@questlog/core/services/entity.service.js";
+import { detectorRegistry } from "@questlog/core/services/detector-registry.service.js";
+import { extractExcerpt } from "@questlog/core/services/entity.service.js";
 import { writeRequestService } from "@questlog/core/services/write-request.service.js";
 import { LogSessionInput } from "@questlog/shared";
 import { LOG_SESSION_DESCRIPTION } from "../content/tool-descriptions.js";
@@ -27,7 +25,7 @@ export function registerLogSession(server: McpServer, { db }: ToolDeps) {
 				sessionNumber,
 				date,
 			}) => {
-				const spans = await entityService.detectSpans(db, {
+				const spans = await detectorRegistry.detect(db, "entity", {
 					campaignId,
 					text: content,
 				});
