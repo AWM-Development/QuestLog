@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
 import { basisVector } from "@questlog/core/db/test-helpers.js";
 import { describe, expect, it } from "vitest";
 import { connectedClient, createMockFetch } from "../test-helpers.js";
+
+const { version } = JSON.parse(
+	readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"),
+) as { version: string };
 
 describe("server instructions + help tool (T-033)", () => {
 	it("initialize response includes onboarding instructions mentioning list_campaigns, ingest_text, and session tracking", async () => {
@@ -14,7 +19,7 @@ describe("server instructions + help tool (T-033)", () => {
 		expect(instructions).toMatch(/session/i);
 	});
 
-	it("help tool returns the same onboarding text as the server instructions", async () => {
+	it("help tool returns the server instructions followed by the release version", async () => {
 		const client = await connectedClient(createMockFetch(basisVector(0)));
 		const instructions = client.getInstructions();
 
@@ -22,7 +27,15 @@ describe("server instructions + help tool (T-033)", () => {
 
 		expect(result.isError).toBeFalsy();
 		const content = result.content as Array<{ type: string; text: string }>;
-		expect(content[0]?.text).toBe(instructions);
+		expect(content[0]?.text).toBe(
+			`${instructions}\n\nQuestLog version ${version}`,
+		);
+	});
+
+	it("initialize response reports the release version (T-237)", async () => {
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+
+		expect(client.getServerVersion()?.version).toBe(version);
 	});
 
 	it("onboarding instructions and ingest_text's description both cover attachment extraction and status-polling guidance (T-065)", async () => {
