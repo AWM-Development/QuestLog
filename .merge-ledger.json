@@ -48,6 +48,12 @@
     "mergedAt": "2026-08-05T15:49:17Z"
   },
   {
+    "ticketId": "T-097",
+    "prNumber": 395,
+    "branch": "feat/m-mcp/t-097-enable-hnsw-iterative-scan",
+    "mergedAt": "2026-12-25T07:06:20Z"
+  },
+  {
     "ticketId": "T-100",
     "prNumber": 201,
     "branch": "feat/m-interact/t-100-agent-interaction-philosophy-rule",
