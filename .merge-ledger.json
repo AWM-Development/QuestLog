@@ -450,6 +450,12 @@
     "mergedAt": "2026-12-24T16:41:47Z"
   },
   {
+    "ticketId": "T-200",
+    "prNumber": 391,
+    "branch": "feat/m-detect/t-200-detector-registry",
+    "mergedAt": "2026-12-25T06:26:31Z"
+  },
+  {
     "ticketId": "T-204",
     "prNumber": 361,
     "branch": "feat/m-autopilot/t-204-replace-gh-pr-with-rest",
