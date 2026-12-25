@@ -20,6 +20,14 @@ pnpm typecheck  Tasks: 9 successful, 9 total
 pnpm build      Tasks: 4 successful, 4 total
 packages/ci     Test Files 30 passed (30), Tests 1132 passed (1132)
 dead-code guard passed, no new findings
+
+packages/ci, src/import-tickets.test.ts alone:
+ ✓ src/import-tickets.test.ts (42 tests)
+   ✓ the command line > reads and writes only the --repo repository 
+   ✓ the command line > runs as a dry run from scripts/import-tickets.sh 
+   ✓ the command line > takes a ship date from when the file arrived in done/ 
+ Test Files  1 passed (1)
+      Tests  42 passed (42)
 ```
 
 Dry run against this repository (no write):
