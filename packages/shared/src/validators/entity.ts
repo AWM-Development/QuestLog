@@ -28,7 +28,7 @@ const statBlockEntry = z.object({
 });
 
 /** Monster stat-block inputs (T-175), accepted on any entity type. */
-export const statBlockFields = {
+const statBlockFields = {
 	armorClass: statNumber.optional(),
 	hitPoints: statNumber.optional(),
 	speed: statMap(statNumber).optional(),

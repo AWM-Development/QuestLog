@@ -29,6 +29,21 @@ core                     Tests   763 passed (763)
 
 `pnpm --filter @questlog/mcp contract:update`: 2 passed.
 
+The new cases, from a verbose run:
+
+```
+ RUN  v3.2.4 /home/user/QuestLog/tmp/worktrees/T-175/packages/mcp
+ ✓ src/tools/create-entity.test.ts > create_entity tool > persists a monster's full stat block (T-175) 19ms
+ ✓ src/tools/create-entity.test.ts > create_entity tool > persists the stat block when created with linkedEntityId (T-175) 34ms
+ ✓ src/tools/create-entity.test.ts > create_entity tool > leaves every stat-block column null when none are given (T-175) 16ms
+ ✓ src/tools/create-entity.test.ts > create_entity tool > rejects a trait without a description (T-175) 12ms
+ ✓ src/tools/update-entity.test.ts > update_entity + confirm_update_entity tools > previews and confirms a change to two stat-block fields only (T-175) 20ms
+ RUN  v3.2.4 /home/user/QuestLog/tmp/worktrees/T-175/packages/core
+ ✓ |core| src/services/entity.service.test.ts > entityService.update > sets and overwrites stat-block fields, leaving the others (T-175) 3ms
+ ✓ |core| src/services/entity.service.test.ts > entityService.update > accepts an update holding only a stat-block field (T-175) 3ms
+ ✓ |core| src/services/entity.service.test.ts > entityService.update > bounds stat-block values (T-175) 5ms
+```
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above.
