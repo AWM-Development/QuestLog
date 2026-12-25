@@ -450,6 +450,12 @@
     "mergedAt": "2026-12-24T16:13:16Z"
   },
   {
+    "ticketId": "T-184",
+    "prNumber": 390,
+    "branch": "feat/m-bug/t-184-entity-parent-hierarchy-mcp-tools",
+    "mergedAt": "2026-12-25T14:18:18Z"
+  },
+  {
     "ticketId": "T-192",
     "prNumber": 335,
     "branch": "feat/m-autopilot/t-192-cloud-executor-env-preflight",
