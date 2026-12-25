@@ -636,6 +636,12 @@
     "mergedAt": "2026-12-25T14:26:15Z"
   },
   {
+    "ticketId": "T-247",
+    "prNumber": 404,
+    "branch": "feat/m-autopilot/t-247-ticket-import-script",
+    "mergedAt": "2026-12-25T16:34:53Z"
+  },
+  {
     "ticketId": "T-248",
     "prNumber": 402,
     "branch": "feat/m-autopilot/t-248-picker-reads-issues",
