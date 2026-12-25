@@ -101,7 +101,12 @@ function needsYouItems({
 	pulls: PullDetails[] | null;
 	ready: Set<number>;
 	blockedByPlans: (shiftId: string) => boolean;
-	waiting: { number: number; url: string; title: string | null; waiting: Waiting }[];
+	waiting: {
+		number: number;
+		url: string;
+		title: string | null;
+		waiting: Waiting;
+	}[];
 	decision: { id: string; title: string; url: string } | undefined;
 	waitingDocs: number;
 }): { text: string; url: string | null }[] {
@@ -117,8 +122,7 @@ function needsYouItems({
 		for (const { pr, text, own } of needs) {
 			if (own) {
 				const mine = pulls?.find(
-					(p) =>
-						p.state === "open" && p.head === recordBranch(record.shiftId),
+					(p) => p.state === "open" && p.head === recordBranch(record.shiftId),
 				);
 				if (mine) {
 					listed.add(mine.number);

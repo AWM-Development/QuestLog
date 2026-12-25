@@ -870,13 +870,18 @@ describe("a shift's record PR", () => {
 
 	it("is not held by the must-approve list", () => {
 		const result = runHumanListGuard(
-			deps(record, {}, {
-				headBranch: "chore/shift-20261225T000049Z-7e18-record",
-				prTitle: "Night shift Dec 24: report and new tickets (T-238 to T-241)",
-				readFile: () => ticket,
-				readBaseFile: () => ticket,
-				baseTickets: () => [{ path: "x", content: "Priority: P0\n" }],
-			}),
+			deps(
+				record,
+				{},
+				{
+					headBranch: "chore/shift-20261225T000049Z-7e18-record",
+					prTitle:
+						"Night shift Dec 24: report and new tickets (T-238 to T-241)",
+					readFile: () => ticket,
+					readBaseFile: () => ticket,
+					baseTickets: () => [{ path: "x", content: "Priority: P0\n" }],
+				},
+			),
 		);
 		expect(result).toMatchObject({ ok: true, matches: [] });
 	});

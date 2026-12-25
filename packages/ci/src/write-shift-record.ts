@@ -295,7 +295,7 @@ const cents = (usd: number | undefined) =>
 
 /** The PRs a shift answers for: its tickets' and its plans', unless dropped. */
 function reviewedPulls(
-	record: Omit<ShiftRecord, "mergeOrder">,
+	record: Pick<ShiftRecord, "shiftId" | "tickets">,
 	pulls: PullDetails[],
 ): PullDetails[] {
 	const numbers = new Set(record.tickets.flatMap((t) => t.prs));
@@ -361,13 +361,7 @@ export function runWriteShiftRecord(
 			if (shift === null || (kind !== "plans" && kind !== "report")) {
 				throw new Error("--title takes plans or report, during a shift");
 			}
-			writeTitle(
-				kind,
-				shift.startedAt,
-				inWorktree(shift.shiftId),
-				deps,
-				print,
-			);
+			writeTitle(kind, shift.startedAt, inWorktree(shift.shiftId), deps, print);
 			return 0;
 		}
 
@@ -420,7 +414,9 @@ export function runWriteShiftRecord(
 						deps.comments(pr.number),
 					),
 				}));
-				const me = reviewed.length ? (attempt(print, "account", deps.me) ?? "") : "";
+				const me = reviewed.length
+					? (attempt(print, "account", deps.me) ?? "")
+					: "";
 				const { gaps, unread } = findingGaps(
 					reviewed.map((pr) => (me ? pr : { ...pr, comments: null })),
 					me,

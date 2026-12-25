@@ -72,8 +72,7 @@ const RECORD_SOURCES = [
 /** A shift's paperwork is merged by a reviewer, up to the end of the save window. */
 const MERGE_RE =
 	/^\s*(git fetch (-q )?origin develop\s*&&\s*)?git show origin\/develop:scripts\/merge-pr\.sh\s*\|\s*bash -s -- \d+ [0-9a-f]{40}(\s+2>&1)?\s*$/;
-const NEW_TICKET_RE =
-	/^Docs\/tickets\/(queue|backlog)\/T-\d+[\w-]*\.md$/;
+const NEW_TICKET_RE = /^Docs\/tickets\/(queue|backlog)\/T-\d+[\w-]*\.md$/;
 
 /** All that may be written from minute 105. Paths are relative to a checkout; a trailing slash means the whole folder. */
 const WRITABLE_AFTER_WRAP_UP = [
@@ -414,7 +413,8 @@ function agentDenial(
 	// The record PR's reviewer, which can only start once there is a record.
 	const paperwork =
 		input.tool_input?.subagent_type === REVIEWER &&
-		input.tool_input.prompt?.includes(`chore/${shift.shiftId}-record`) === true &&
+		input.tool_input.prompt?.includes(`chore/${shift.shiftId}-record`) ===
+			true &&
 		recordWritten(shift, context);
 	if (minute >= WRAP_UP_MINUTE && !paperwork) {
 		return "minute 105 passed: no agent may be started or continued. Push what exists, leave a handoff note, then write the shift record.";
@@ -437,8 +437,7 @@ function agentDenial(
 							Math.min(context.now.getTime(), Date.parse(shift.deadline)),
 						)
 					: context.now,
-			}) ??
-			reserveLane(input, shift, context, target)
+			}) ?? reserveLane(input, shift, context, target)
 		);
 	} catch (error) {
 		return `the budget can't be read (${(error as Error).message}): start no more work until that is fixed.`;

@@ -82,7 +82,10 @@ export interface StoredRecord {
 	body: string;
 }
 
-export function recordPath({ shiftId, startedAt }: ShiftRecord): string {
+export function recordPath({
+	shiftId,
+	startedAt,
+}: Pick<ShiftRecord, "shiftId" | "startedAt">): string {
 	return `${RECORDS_DIR}/${startedAt.slice(0, 10)}-${shiftId}.md`;
 }
 

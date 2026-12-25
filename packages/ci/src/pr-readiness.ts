@@ -83,15 +83,15 @@ export function reviewNotes(
 ): ReviewNotes {
 	const verdicts = comments.filter(
 		(c) =>
-			c.author === me &&
-			VERDICT_RE.test(c.body) &&
-			reviewOf(c.body).length > 0,
+			c.author === me && VERDICT_RE.test(c.body) && reviewOf(c.body).length > 0,
 	);
 	const latest = verdicts.at(-1);
 	const counted = latest?.body.match(OPEN_FINDINGS_RE)?.[1];
 	const clean =
 		latest === undefined || /^PASS\r?$/m.test(latest.body) ? 0 : null;
-	const ofHead = verdicts.filter((c) => reviewOf(c.body)[0]?.sha === sha).at(-1);
+	const ofHead = verdicts
+		.filter((c) => reviewOf(c.body)[0]?.sha === sha)
+		.at(-1);
 	return {
 		openFindings: counted === undefined ? clean : Number(counted),
 		scopeSha: ofHead?.body.match(SCOPE_RE)?.[1] ?? null,

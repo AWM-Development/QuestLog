@@ -480,9 +480,9 @@ describe("write-shift-record, review findings", () => {
 		expect(run([], late)).toBe(0);
 		expect(run([], late)).toBe(0);
 
-		expect(section("Problems").match(/PR #11 has 2 open findings/g)).toHaveLength(
-			1,
-		);
+		expect(
+			section("Problems").match(/PR #11 has 2 open findings/g),
+		).toHaveLength(1);
 	});
 
 	it("says so under Problems when the reviews can't be read", () => {
@@ -579,8 +579,7 @@ describe("write-shift-record, the scope line", () => {
 		run([], {
 			pulls,
 			comments: reviewed("Scope: matches the plan at 0000000\n"),
-			checks: () =>
-				checkRuns().map((check, i) => ({ ...check, id: 700 + i })),
+			checks: () => checkRuns().map((check, i) => ({ ...check, id: 700 + i })),
 		});
 
 		expect(forAlex()).toContain("`gh run rerun --job 702`");
@@ -604,7 +603,9 @@ describe("write-shift-record, titles", () => {
 
 		expect(run(["--title", "plans"])).toBe(0);
 
-		expect(title()).toBe("Night shift Dec 24: plans for T-175, T-180 and T-182");
+		expect(title()).toBe(
+			"Night shift Dec 24: plans for T-175, T-180 and T-182",
+		);
 		expect(lines).toContain(`SHIFT_TITLE: ${title()}`);
 		expect(existsSync(join(root, WORKTREE, RECORD))).toBe(false);
 	});
@@ -665,9 +666,9 @@ describe("the routine", () => {
 	it("takes every title and commit message from the script", () => {
 		expect(routine).not.toMatch(/(-m|title=)\s*'?"?chore: [^'"]*<shiftId>/);
 		expect(routine.match(/-F title=@tmp\/shift-title/g)).toHaveLength(2);
-		expect(routine.match(/commit [^\n]*-F "\$PWD\/tmp\/shift-title"/g)).toHaveLength(
-			2,
-		);
+		expect(
+			routine.match(/commit [^\n]*-F "\$PWD\/tmp\/shift-title"/g),
+		).toHaveLength(2);
 	});
 
 	it("is no longer than it was", () => {
