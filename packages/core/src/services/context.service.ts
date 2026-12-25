@@ -27,7 +27,7 @@
  *     embedding drifts from the query.
  */
 
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import {
 	campaigns,
@@ -39,7 +39,11 @@ import {
 import { NotFoundError } from "../lib/errors.js";
 import { DM_TAG, PARTY_TAG, estimateTokens } from "../lib/utils.js";
 import type { SearchResult } from "./search.service.js";
-import { searchService } from "./search.service.js";
+import {
+	liveCampaignChunks,
+	searchResultColumns,
+	searchService,
+} from "./search.service.js";
 import type { FetchFn } from "./voyage.client.js";
 
 // ---------------------------------------------------------------------------
@@ -194,22 +198,16 @@ async function keywordSearch(
 		// evaluated separately in SELECT and ORDER BY.
 		const sq = tx
 			.select({
-				chunkId: chunks.id,
-				content: chunks.content,
+				...searchResultColumns,
 				trgmScore: sql<number>`similarity(${chunks.content}, ${query})`.as(
 					"trgm_score",
 				),
-				sourceName: sources.name,
-				sourceId: chunks.sourceId,
-				metadata: chunks.metadata,
-				createdAt: chunks.createdAt,
 			})
 			.from(chunks)
 			.leftJoin(sources, eq(chunks.sourceId, sources.id))
 			.where(
 				and(
-					eq(chunks.campaignId, campaignId),
-					ne(chunks.status, "superseded"),
+					liveCampaignChunks(campaignId),
 					sql`${chunks.content} % ${query}`,
 					sql`similarity(${chunks.content}, ${query}) > ${CONTEXT_CONFIG.keywordSearchThreshold}`,
 				),

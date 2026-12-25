@@ -1,14 +1,14 @@
 # T-097 — Enable `hnsw.iterative_scan` for campaign-filtered chunk search
 
-**Outcome:** blocked
+**Outcome:** shipped
 **Branch:** feat/m-mcp/t-097-enable-hnsw-iterative-scan
-**Diff:** 3 code and test files, plus changelog, note and this report
+**Diff:** 4 code and test files, plus changelog, note and this report
 **Complexity tier:** S
 **Strategy-gate flag:** no
 
 ## What shipped
 
-`searchService.search` runs its query in a transaction with `hnsw.iterative_scan = 'relaxed_order'` and returns results sorted by score.
+`searchService.search` runs its query in a transaction with `hnsw.iterative_scan = 'relaxed_order'` and returns results sorted by score. It and `keywordSearch` share one chunk column set and one campaign filter.
 
 ## Test evidence
 
@@ -78,6 +78,8 @@ LIMIT 5: got 5, 5, 5, 5, 5 rows; score-ordered: true
 LIMIT 40: got 40, 40, 40, 40, 40 rows; score-ordered: true
 ```
 
+- The reproduction was re-run after step 8 with the same after-change row counts.
+- Unforced, the planner used the exact `chunks_campaign_id_idx` plan at this seeding.
 - Search and context suites pass. `search.e2e.test.ts` changed only its cleanup and was **not run** (no Voyage key; reported as skipped).
 
 ## Reviewer verdict
@@ -90,6 +92,6 @@ Each reproduction run takes about 3.5 minutes, mostly HNSW inserts. One retry, `
 
 ## Anything Alex must decide
 
-The duplicate guard fails: `search.service.ts:77-87` repeats `context.service.ts:202-212`. The two selects already shared these lines; wrapping one in a transaction re-indents it, so they count as added. Sharing them needs `context.service.ts`, which is outside `Files in scope`, and a shared helper, which the plan does not allow. The PR stays a draft until the plan is widened or the guard finding is otherwise settled.
+Nothing required. The plan was widened (step 8) after the duplicate guard flagged the two chunk selects; the duplicate and dead-code guards now pass.
 
-Also, `hnsw.max_scan_tuples` stays at its default of 20,000, which bounds how far the scan goes on a much larger table.
+`hnsw.max_scan_tuples` stays at its default of 20,000, which bounds how far the scan goes on a much larger table.

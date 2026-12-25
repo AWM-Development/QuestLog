@@ -28,6 +28,24 @@ export interface SearchResult {
 	createdAt: Date;
 }
 
+/** The chunk fields of a {@link SearchResult}; queries add their own ranking value. */
+export const searchResultColumns = {
+	chunkId: chunks.id,
+	content: chunks.content,
+	sourceName: sources.name,
+	sourceId: chunks.sourceId,
+	metadata: chunks.metadata,
+	createdAt: chunks.createdAt,
+};
+
+/** A campaign's chunks that haven't been superseded. */
+export function liveCampaignChunks(campaignId: string) {
+	return and(
+		eq(chunks.campaignId, campaignId),
+		ne(chunks.status, "superseded"),
+	);
+}
+
 /** Embed a single query string via Voyage AI. */
 async function embedQuery(query: string, fetchFn?: FetchFn): Promise<number[]> {
 	const result = await callVoyageEmbeddings({
@@ -71,22 +89,12 @@ export const searchService = {
 
 			return tx
 				.select({
-					chunkId: chunks.id,
-					content: chunks.content,
+					...searchResultColumns,
 					distance: sql<number>`${chunks.embedding} <=> ${vectorLiteral}::vector`,
-					sourceName: sources.name,
-					sourceId: chunks.sourceId,
-					metadata: chunks.metadata,
-					createdAt: chunks.createdAt,
 				})
 				.from(chunks)
 				.leftJoin(sources, eq(chunks.sourceId, sources.id))
-				.where(
-					and(
-						eq(chunks.campaignId, campaignId),
-						ne(chunks.status, "superseded"),
-					),
-				)
+				.where(liveCampaignChunks(campaignId))
 				.orderBy(sql`${chunks.embedding} <=> ${vectorLiteral}::vector`)
 				.limit(limit);
 		});
