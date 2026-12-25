@@ -55,8 +55,9 @@ Run by the orchestrator with Alex present and no shift running or due. Steps mar
   2. Rehearse: in the private scratch repository Alex named in chat, run the import with `--write`, twice. It holds none of this repository's PRs, so tagging merged PRs can't be rehearsed there; read those writes in the dry run instead. The second run must plan no write. Look at one issue of each kind by eye.
   3. Run the dry run against this repository and read its totals and its no-milestone list with Alex. **Alex** says go: issues can't practically be removed.
   4. Run the import with `--write`. If it stops on a rate limit, run it again later; don't go on until a dry run plans no write.
-  5. Check counts against the folders: open issues equal open tickets plus open gates; closed issues cover every file in `done/`. Spot-check five, including a won't-fix and a blocked one.
-  6. In one PR: write `Docs/tickets/plans/T-###.md` for each open ticket with a `## Plan`; set `ticketSource` to `issues`; delete `queue/`, `backlog/`, `in-progress/`, `blocked/` and open `gated/` files; replace open milestone checklists with a link to the GitHub milestone. Before deleting, confirm every deleted file has an issue holding its text.
+  5. Never run the import again after step 6 merges: it makes GitHub match the files, so it would undo later edits and reopen closed issues.
+     Check counts against the folders: open issues equal open tickets plus open gates; closed issues cover every file in `done/`. Spot-check five, including a won't-fix and a blocked one.
+  6. In one PR: write `Docs/tickets/plans/T-###.md` for each open ticket with a `## Plan`; set `ticketSource` to `issues`; delete `queue/`, `backlog/`, `in-progress/`, `blocked/` and open `gated/` files; replace open milestone checklists with a link to the GitHub milestone. Before deleting, confirm every deleted file has an issue holding its text, and close the issue of any gate resolved since the import.
   7. **Alex** merges. Run `scripts/start-shift.sh --dry-run` and compare with step 1, `scripts/morning-facts.sh`, and the dashboard board.
   8. If the picks differ and the cause isn't plain, revert the PR: that restores the files and the setting, and the issues do no harm.
 
