@@ -650,6 +650,31 @@ describe("a dry run", () => {
 	});
 });
 
+describe("a Milestone ref that names a task id and no doc", () => {
+	it("takes the doc that lists the task, and only one it lists", () => {
+		const { repo } = fakeCheckout();
+		writeFileSync(
+			join(repo, "Docs/milestones/MILESTONES_V1_6_MCP.md"),
+			"- [X] **M-X.1 — One** (T-002)\n- [ ] **M-X.3b — Three** mentions M-X.4\n",
+		);
+		const loaded = loadSources(repo);
+		const { noMilestone } = planImport(
+			{
+				...loaded,
+				files: [
+					file("queue", "T-020", ["Milestone ref: M-X.1"]),
+					file("queue", "T-021", ["Milestone ref: M-X.3b"]),
+					file("queue", "T-022", ["Milestone ref: M-X.3"]),
+					file("queue", "T-023", ["Milestone ref: M-X.4"]),
+				],
+			},
+			new FakeGitHub().readState([]),
+		);
+
+		expect(noMilestone).toEqual(["T-022", "T-023"]);
+	});
+});
+
 describe("files it cannot read cleanly", () => {
 	it("lists them", () => {
 		const { problems, writes } = planImport(
@@ -727,7 +752,7 @@ function fakeCheckout() {
 	writeFileSync(
 		join(bin, "gh"),
 		`#!/bin/bash
-echo "\${GH_REPO-unset} $*" >> "$GH_LOG"
+echo "\${GH_REPO:-unset} $*" >> "$GH_LOG"
 case "$*" in
   "api user"*) echo ${ME} ;;
   *" -i "*) cat >/dev/null; printf 'HTTP/2.0 201 Created\\r\\nX-A: b\\r\\n\\r\\n{"number":1,"id":1}' ;;
@@ -737,7 +762,7 @@ esac
 	chmodSync(join(bin, "gh"), 0o755);
 	process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 	process.env.GH_LOG = log;
-	delete process.env.GH_REPO;
+	process.env.GH_REPO = "";
 	const calls = () => readFileSync(log, "utf-8").split("\n").filter(Boolean);
 	return { repo, calls };
 }

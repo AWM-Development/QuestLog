@@ -57,6 +57,8 @@ const MAX_RETRIES = 3;
 const REPO = "repos/{owner}/{repo}";
 const ISSUE_ID_RE = /^([TG])-(\d+)\b/;
 const MILESTONE_DOC_RE = /MILESTONES_(?:BUGS|V\d+(?:_\d+)?(?:_MCP)?)\.md/g;
+/** A task's own line in a milestone doc: `- [x] **M-OBS.1 — ...`. */
+const MILESTONE_TASK_RE = /^- \[[ xX]\] \*\*(M-[A-Z]+\.\d+[a-z]?)\b/gm;
 const FENCE_RE = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/;
 
 export interface SourceFile {
@@ -71,6 +73,8 @@ export interface Sources {
 	files: SourceFile[];
 	/** Basenames under `Docs/milestones/`. */
 	milestoneDocs: string[];
+	/** The doc that lists each `M-X.1` task. */
+	milestoneTasks?: Record<string, string>;
 }
 
 interface Ref {
@@ -209,14 +213,22 @@ function field(prose: string, name: string): string | undefined {
 		?.trim();
 }
 
-/** The doc a `Milestone ref:` names, unless the ref says there is none. */
-function milestoneOf(prose: string, docs: string[]): string | undefined {
+/**
+ * The doc a `Milestone ref:` names, by file or by task id, unless the ref says
+ * there is none.
+ */
+function milestoneOf(
+	prose: string,
+	{ milestoneDocs, milestoneTasks = {} }: Sources,
+): string | undefined {
 	const paragraph = prose.match(
 		/^Milestone ref:([\s\S]*?)(?:\n\s*\n|$(?![\s\S]))/m,
 	);
 	const text = paragraph?.[1]?.replace(/^[\s*`]+/, "") ?? "";
 	if (/^(none|n\/a|ad hoc|cross-cutting)\b/i.test(text)) return undefined;
-	const doc = text.match(MILESTONE_DOC_RE)?.find((name) => docs.includes(name));
+	const doc =
+		text.match(MILESTONE_DOC_RE)?.find((n) => milestoneDocs.includes(n)) ??
+		milestoneTasks[text.match(/^M-[A-Z]+\.\d+[a-z]?/)?.[0] ?? ""];
 	return doc === undefined ? undefined : milestoneTitle(doc);
 }
 
@@ -233,7 +245,7 @@ function mergedPulls(pulls: PullDetails[], id: string): PullDetails[] {
 function wanted(
 	file: SourceFile,
 	id: string,
-	docs: string[],
+	sources: Sources,
 	pulls: PullDetails[],
 	problems: string[],
 ): Wanted {
@@ -290,7 +302,7 @@ function wanted(
 		title: `${id} — ${name}`,
 		body: backtickMentions(text),
 		fields,
-		milestone: milestoneOf(prose, docs),
+		milestone: milestoneOf(prose, sources),
 		blockedOn: parseBlockedOn(prose).filter((blocker) => blocker !== id),
 		pulls: [],
 	};
@@ -426,10 +438,7 @@ export function planImport(sources: Sources, state: ImportState): Plan {
 			problems.push(`${id}: two files have it; ${file.name} is skipped`);
 			continue;
 		}
-		byId.set(
-			id,
-			wanted(file, id, sources.milestoneDocs, state.pulls, problems),
-		);
+		byId.set(id, wanted(file, id, sources, state.pulls, problems));
 	}
 	const wants = [...byId.values()].sort((a, b) => byNumber(a.id, b.id));
 	const own = ownIssues(state, problems);
@@ -883,7 +892,14 @@ export function loadSources(repoRoot: string): Sources {
 	const milestoneDocs = list("Docs/milestones").filter(
 		(name) => name.match(MILESTONE_DOC_RE)?.[0] === name,
 	);
-	return { files, milestoneDocs };
+	const milestoneTasks: Record<string, string> = {};
+	for (const doc of milestoneDocs) {
+		const text = readFileSync(join(repoRoot, "Docs/milestones", doc), "utf-8");
+		for (const [, task = ""] of text.matchAll(MILESTONE_TASK_RE)) {
+			milestoneTasks[task] = doc;
+		}
+	}
+	return { files, milestoneDocs, milestoneTasks };
 }
 
 export interface MainOptions extends Pick<ImportOptions, "log" | "sleep"> {
