@@ -17,13 +17,36 @@ Before the fix, with an empty baseline, `test:ui` failed at all three widths wit
 After:
 
 ```
-pnpm lint       Tasks: 9 successful, 9 total
-pnpm typecheck  Tasks: 9 successful, 9 total
-pnpm build      Tasks: 4 successful, 4 total
-pnpm test       Tasks: 8 successful, 8 total
-  mcp-stdio 5, mcp 187, observability-dashboard 77, observability 55,
-  server 228, core 760, ci 1001, web 262 passed
-test:ui         4 passed
+$ pnpm lint
+ Tasks:    9 successful, 9 total
+$ pnpm typecheck
+ Tasks:    9 successful, 9 total
+$ pnpm build
+ Tasks:    4 successful, 4 total
+$ pnpm test
+@questlog/mcp-stdio:test:  Test Files  2 passed (2)
+@questlog/mcp-stdio:test:       Tests  5 passed (5)
+@questlog/mcp:test:  Test Files  34 passed (34)
+@questlog/mcp:test:       Tests  187 passed (187)
+@questlog/observability-dashboard:test:  Test Files  15 passed (15)
+@questlog/observability-dashboard:test:       Tests  77 passed (77)
+@questlog/observability:test:  Test Files  11 passed (11)
+@questlog/observability:test:       Tests  55 passed (55)
+@questlog/server:test:  Test Files  20 passed (20)
+@questlog/server:test:       Tests  228 passed (228)
+@questlog/core:test:  Test Files  41 passed (41)
+@questlog/core:test:       Tests  760 passed (760)
+@questlog/ci:test:  Test Files  27 passed (27)
+@questlog/ci:test:       Tests  1001 passed (1001)
+@questlog/web:test:  Test Files  46 passed (46)
+@questlog/web:test:       Tests  262 passed (262)
+ Tasks:    8 successful, 8 total
+$ pnpm --filter @questlog/web test:ui
+  ✓  1 e2e/sources.e2e.ts:62:2 › sources page at 375px (1.0s)
+  ✓  2 e2e/sources.e2e.ts:62:2 › sources page at 768px (979ms)
+  ✓  3 e2e/sources.e2e.ts:62:2 › sources page at 1280px (879ms)
+  ✓  4 e2e/sources.e2e.ts:111:1 › production bundle holds no access token (4.0s)
+  4 passed (10.9s)
 ```
 
 ## Exit condition check
