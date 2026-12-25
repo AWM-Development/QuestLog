@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Mirrors `packages/core/src/services/board.service.ts`'s `TicketStatus` — one status per `Docs/tickets/` pipeline folder the board tracks. */
+/** Mirrors `packages/core/src/services/board.service.ts`'s `TicketStatus` — one status per board column. */
 export const TicketStatusSchema = z.enum([
 	"gated",
 	"backlog",
@@ -11,7 +11,7 @@ export const TicketStatusSchema = z.enum([
 ]);
 export type TicketStatus = z.infer<typeof TicketStatusSchema>;
 
-/** One `board.list` card — a parsed ticket file. `priority`/`complexityTier`/`blockedOn`/`gatedOn` are `null` when that field wasn't present on the ticket. */
+/** One `board.list` card — a ticket file or a ticket issue, per `ticketSource`. `priority`/`complexityTier`/`blockedOn`/`gatedOn` are `null` when the ticket doesn't say. `path` is the file's path or the issue's URL. */
 export const TicketCardSchema = z.object({
 	id: z.string().min(1),
 	title: z.string().min(1),

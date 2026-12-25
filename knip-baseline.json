@@ -25,7 +25,6 @@
 	{"type":"exports","file":"packages/ci/src/scope-guard.ts","name":"findTicketFile"},
 	{"type":"exports","file":"packages/ci/src/watch-dev.ts","name":"EXIT"},
 	{"type":"exports","file":"packages/core/src/db/test-db-url.ts","name":"FAKE_HOSTED_DB_URL"},
-	{"type":"exports","file":"packages/core/src/services/board.service.ts","name":"runGh"},
 	{"type":"exports","file":"packages/core/src/services/entity-candidate-detection.service.ts","name":"findProperNounSpans"},
 	{"type":"exports","file":"packages/core/src/services/entity-candidate-detection.service.ts","name":"guessEntityType"},
 	{"type":"exports","file":"packages/core/src/services/entity.service.ts","name":"ENCOUNTER_EXTRACTION_TEXT_MARKER"},
