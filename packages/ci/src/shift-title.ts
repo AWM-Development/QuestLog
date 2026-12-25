@@ -37,7 +37,7 @@ function newIds(
 		const id = ticketIdOf(path);
 		if (id && (kind === "report" || PLAN_RE.test(content))) known.add(id);
 	}
-	const ids = ticketFiles(dir)
+	return ticketFiles(dir)
 		.filter(
 			({ path }) =>
 				kind === "report" ||
@@ -45,6 +45,9 @@ function newIds(
 		)
 		.map(({ id }) => id)
 		.filter((id) => !known.has(id));
+}
+
+function inOrder(ids: string[]): string[] {
 	const number = (id: string) => Number(id.slice(2));
 	return [...new Set(ids)].sort((a, b) => number(a) - number(b));
 }
@@ -68,13 +71,21 @@ export function shiftTitle(
 	/** The shift's checkout, or null when there is none. */
 	dir: string | null,
 	develop: Map<string, string>,
+	/** The report's new tickets, where they are issues and not files. */
+	filedIssues?: string[],
 ): string {
 	const day = new Intl.DateTimeFormat("en-US", {
 		timeZone: ZONE,
 		month: "short",
 		day: "numeric",
 	}).format(new Date(startedAt));
-	const ids = dir === null ? [] : newIds(kind, dir, develop);
+	const found =
+		kind === "report" && filedIssues
+			? filedIssues
+			: dir === null
+				? []
+				: newIds(kind, dir, develop);
+	const ids = inOrder(found);
 	const rest =
 		kind === "plans"
 			? `plans${ids.length ? ` for ${listed(ids)}` : ""}`

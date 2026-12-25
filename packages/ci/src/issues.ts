@@ -53,7 +53,12 @@ export interface IssueTicket extends Record<LabelKind, string | undefined> {
 	state: string;
 	/** GitHub's `not_planned` is a won't-fix. */
 	stateReason: string | null;
+	createdAt?: string;
+	url?: string;
 }
+
+/** As read from GitHub, which always says when and where. */
+export type ListedIssue = IssueTicket & { createdAt: string; url: string };
 
 interface Issue {
 	number: number;
@@ -64,6 +69,8 @@ interface Issue {
 	state: string;
 	stateReason: string | null;
 	body: string | null;
+	createdAt: string;
+	url: string;
 	pullRequest: boolean;
 }
 
@@ -86,11 +93,20 @@ function labelFields(issue: Issue) {
 	return fields;
 }
 
+const sameLogin = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** Issue text on one line: the `m` regexes also break at U+2028 and U+2029. */
+export const oneLine = (text: string) =>
+	text.replace(/[\r\n\u2028\u2029]+/g, " ");
+
+export const isGate = ({ gate, title }: IssueTicket) =>
+	gate !== undefined || /^G-\d+\b/.test(title);
+
 /** With `bodiesBy`, only that login's issues come with their body. */
 export function listIssueTickets(
 	repoRoot: string,
 	bodiesBy?: string,
-): IssueTicket[] {
+): ListedIssue[] {
 	const body =
 		bodiesBy === undefined
 			? "body"
@@ -98,7 +114,7 @@ export function listIssueTickets(
 	return ghList<Issue>(
 		repoRoot,
 		"repos/{owner}/{repo}/issues?state=all&per_page=100",
-		`.[] | {number,title,author:.user.login,labels:[.labels[].name],milestone:.milestone.title,state,stateReason:.state_reason,${body},pullRequest:has("pull_request")}`,
+		`.[] | {number,title,author:.user.login,labels:[.labels[].name],milestone:.milestone.title,state,stateReason:.state_reason,${body},createdAt:.created_at,url:.html_url,pullRequest:has("pull_request")}`,
 	)
 		.filter((issue) => !issue.pullRequest)
 		.map((issue) => ({
@@ -111,14 +127,42 @@ export function listIssueTickets(
 			body: issue.body ?? "",
 			state: issue.state,
 			stateReason: issue.stateReason,
+			createdAt: issue.createdAt,
+			url: issue.url,
 		}));
 }
 
-/** The ids of the issues this one is `blocked by`. */
-export function listBlockers(repoRoot: string, issueNumber: number): string[] {
-	return ghList<{ number: number; title: string }>(
+/**
+ * The ticket author's issues, the only ones whose text may be passed on, or null
+ * where tickets are files at `ref`.
+ */
+export function ownIssuesAt(
+	repoRoot: string,
+	ref: string,
+): ListedIssue[] | null {
+	const { ticketSource, ticketAuthor } = ticketConfigAt(repoRoot, ref);
+	if (ticketSource !== "issues") return null;
+	return listIssueTickets(repoRoot, ticketAuthor)
+		.filter((issue) => sameLogin(issue.author, ticketAuthor))
+		.map((issue) => ({ ...issue, title: oneLine(issue.title) }));
+}
+
+/**
+ * The ids of the issues this one is `blocked by`. With `titlesBy`, another
+ * login's is named by its number, whatever its title says.
+ */
+export function listBlockers(
+	repoRoot: string,
+	issueNumber: number,
+	titlesBy?: string,
+): string[] {
+	return ghList<{ number: number; title: string; author: string }>(
 		repoRoot,
 		`repos/{owner}/{repo}/issues/${issueNumber}/dependencies/blocked_by`,
-		".[] | {number,title}",
-	).map(idOf);
+		'.[] | {number,title,author:(.user.login // "")}',
+	).map((blocker) =>
+		titlesBy === undefined || sameLogin(blocker.author, titlesBy)
+			? idOf(blocker)
+			: `T-${blocker.number}`,
+	);
 }

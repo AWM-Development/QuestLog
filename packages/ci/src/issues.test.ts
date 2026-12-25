@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	listBlockers,
 	listIssueTickets,
+	ownIssuesAt,
 	planPath,
 	ticketConfigAt,
 } from "./issues.js";
@@ -83,6 +84,8 @@ describe("listIssueTickets", () => {
 				),
 				milestone: { title: "v1.6" },
 				body: "line one\nline two",
+				created_at: "2026-12-24T08:00:00Z",
+				html_url: "https://github.com/o/r/issues/400",
 			}),
 		]);
 		respond(blockedBy(400), [{ number: 12, title: "T-003: first" }]);
@@ -103,6 +106,8 @@ describe("listIssueTickets", () => {
 			body: "line one\nline two",
 			state: "open",
 			stateReason: null,
+			createdAt: "2026-12-24T08:00:00Z",
+			url: "https://github.com/o/r/issues/400",
 		});
 		expect(listBlockers(dir, 400)).toEqual(["T-003"]);
 	});
@@ -140,6 +145,15 @@ describe("listIssueTickets", () => {
 			"mine",
 			"theirs",
 		]);
+	});
+
+	it("names another login's blocker by its number, when given an author", () => {
+		respond(blockedBy(408), [
+			{ number: 12, title: "T-003: mine", user: { login: "Alex" } },
+			{ number: 13, title: "T-004: theirs", user: { login: "someone" } },
+		]);
+		expect(listBlockers(dir, 408, "alex")).toEqual(["T-003", "T-13"]);
+		expect(listBlockers(dir, 408)).toEqual(["T-003", "T-004"]);
 	});
 
 	it("does not return a pull request as a ticket", () => {
@@ -229,6 +243,42 @@ describe("ticketConfigAt", () => {
 		writeBudget("{");
 		commit();
 		expect(() => ticketConfigAt(dir, "HEAD")).toThrow(/budget\.json/);
+	});
+});
+
+describe("ownIssuesAt", () => {
+	const commit = (ticketSource: "files" | "issues") => {
+		writeBudget(budgetJson().replace('"files"', `"${ticketSource}"`));
+		for (const args of [
+			["init", "-q"],
+			["add", "Docs"],
+			["commit", "-qm", "c"],
+		]) {
+			execFileSync(
+				"git",
+				["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+				{ cwd: dir, stdio: "pipe" },
+			);
+		}
+	};
+
+	it("is null where tickets are files", () => {
+		commit("files");
+		expect(ownIssuesAt(dir, "HEAD")).toBeNull();
+	});
+
+	it("returns the ticket author's issues only, each title on one line", () => {
+		commit("issues");
+		respond(LIST, [
+			issue(1, {
+				user: { login: "AlexMeyer27" },
+				title: "one\u2028two\u2029three\r\nfour",
+			}),
+			issue(2, { title: "T-9: theirs" }),
+		]);
+		expect(ownIssuesAt(dir, "HEAD")?.map((t) => t.title)).toEqual([
+			"one two three four",
+		]);
 	});
 });
 

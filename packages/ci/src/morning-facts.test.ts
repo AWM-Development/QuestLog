@@ -1,8 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShiftRecord } from "../../core/src/usage-capture/shift-record.js";
+import type { ListedIssue } from "./issues.js";
 import {
 	type FactsDeps,
 	gatherFacts,
+	realDeps,
 	runMorningFacts,
 } from "./morning-facts.js";
 import { checkRuns, pull, verdict } from "./test-helpers.js";
@@ -451,5 +463,200 @@ describe("gatherFacts, the opening sentence", () => {
 			24,
 		);
 		expect(needsYou.opening).toBe("Could not check what needs you");
+	});
+});
+
+const issue = (
+	issueNumber: number,
+	fields: Partial<ListedIssue> = {},
+): ListedIssue => ({
+	id: `T-${issueNumber}`,
+	issueNumber,
+	title: `Issue ${issueNumber}`,
+	author: "alex",
+	priority: undefined,
+	tier: undefined,
+	model: undefined,
+	status: undefined,
+	gate: undefined,
+	milestone: undefined,
+	body: "",
+	state: "open",
+	stateReason: null,
+	createdAt: "2026-12-24T08:00:00Z",
+	url: `https://github.com/o/r/issues/${issueNumber}`,
+	...fields,
+});
+
+const gateIssue = (
+	number: number,
+	title: string,
+	rank: string,
+	fields: Partial<ListedIssue> = {},
+) =>
+	issue(number, {
+		title,
+		gate: "strategy",
+		body: `Gate type: strategy\r\n${rank}\r\nOpen question: Should we do ${number}?\r\nMore of it.\r\n\r\nBlocks: none\r\n`,
+		...fields,
+	});
+
+describe("gatherFacts, with ticketSource issues", () => {
+	const issues = () => [
+		gateIssue(400, "G-060 — second", "Rank: 2"),
+		gateIssue(401, "no number", "Rank: 1"),
+		gateIssue(402, "G-061: unranked", ""),
+		gateIssue(403, "G-062 — closed", "Rank: 0", { state: "closed" }),
+		issue(404, { title: "G-063 — unlabelled" }),
+	];
+
+	it("takes the strategy docs from open gate issues, in rank order", () => {
+		const { needsYou } = gatherFacts(deps({ ownIssues: issues }), 24);
+
+		expect(needsYou.strategyDocs).toEqual({
+			top: [
+				{
+					id: "#401",
+					rank: 1,
+					title: "no number",
+					question: "Should we do 401? More of it.",
+					url: "https://github.com/o/r/issues/401",
+				},
+				expect.objectContaining({ id: "G-060", title: "second" }),
+				expect.objectContaining({ id: "G-061", rank: null }),
+			],
+			more: 0,
+		});
+	});
+
+	it("counts the self-filed bugs among the tickets opened since then", () => {
+		const bug = { body: "Self-filed: bug\n" };
+		const facts = gatherFacts(
+			deps({
+				ownIssues: () => [
+					issue(1, bug),
+					issue(2, { ...bug, state: "closed" }),
+					issue(3, { ...bug, createdAt: "2026-12-01T00:00:00Z" }),
+					issue(4, { ...bug, gate: "strategy" }),
+					issue(5, { ...bug, title: "G-064 — a question" }),
+					issue(6),
+				],
+			}),
+			24,
+		);
+
+		expect(facts.numbers.bugsFiled).toBe(2);
+	});
+
+	it("reads the issues once", () => {
+		const ownIssues = vi.fn(issues);
+		gatherFacts(deps({ ownIssues }), 24);
+		expect(ownIssues).toHaveBeenCalledTimes(1);
+	});
+
+	it("says it couldn't read them, rather than report none", () => {
+		const facts = gatherFacts(
+			deps({
+				ownIssues: () => {
+					throw new Error("gh is down");
+				},
+			}),
+			24,
+		);
+
+		expect(facts.needsYou.unknown).toEqual(["strategy docs"]);
+		expect(facts.errors).toEqual([
+			"strategy docs: gh is down",
+			"bug tickets: gh is down",
+		]);
+		expect(facts.needsYou.opening).toMatch(/^At least /);
+		expect(facts.numbers.bugsFiled).toBeUndefined();
+	});
+
+	it("reads the files where tickets are files", () => {
+		const facts = gatherFacts(deps({ ownIssues: () => null }), 24);
+		expect(facts.needsYou.strategyDocs.top[0]?.id).toBe("G-003");
+		expect(facts.numbers.bugsFiled).toBe(1);
+	});
+});
+
+describe("the real dependencies, with ticketSource issues", () => {
+	let dir: string;
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("passes on nothing from another login's issues", () => {
+		dir = mkdtempSync(join(tmpdir(), "facts-"));
+		const git = (...args: string[]) =>
+			execFileSync(
+				"git",
+				["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+				{ cwd: dir, stdio: "pipe" },
+			);
+		const budget = {
+			lanes: 1,
+			usdCap: 15,
+			ticketCap: 4,
+			shiftsPerDay: 2,
+			minHoursBetweenShifts: 5,
+		};
+		mkdirSync(join(dir, "Docs/tickets"), { recursive: true });
+		writeFileSync(
+			join(dir, "Docs/tickets/budget.json"),
+			JSON.stringify({
+				trialsPassed: false,
+				holidayUntil: "2027-01-04T00:00:00Z",
+				ticketSource: "issues",
+				ticketAuthor: "Alex",
+				modes: { trial: budget, holiday: budget, normal: budget },
+			}),
+		);
+		git("init", "-q");
+		git("add", "Docs");
+		git("commit", "-qm", "c");
+		git("update-ref", "refs/remotes/origin/develop", "HEAD");
+		const raw = (number: number, login: string) => ({
+			number,
+			title: `G-${number} — from ${login}`,
+			user: { login },
+			labels: [{ name: "gate:strategy" }],
+			milestone: null,
+			state: "open",
+			state_reason: null,
+			body: "Self-filed: bug\n",
+			created_at: "2026-12-24T08:00:00Z",
+			html_url: `https://github.com/o/r/issues/${number}`,
+		});
+		const responses = join(dir, "issues.json");
+		writeFileSync(
+			responses,
+			JSON.stringify([
+				raw(1, "alex"),
+				raw(2, "stranger"),
+				{ ...raw(3, "stranger"), title: "a bug", labels: [] },
+			]),
+		);
+		mkdirSync(join(dir, "bin"));
+		writeFileSync(
+			join(dir, "bin/gh"),
+			`#!/bin/sh
+case "$3" in *"/issues?"*) exec jq -c "$5" "${responses}";; esac
+exit 1
+`,
+		);
+		chmodSync(join(dir, "bin/gh"), 0o755);
+		vi.stubEnv("PATH", `${join(dir, "bin")}:${process.env.PATH}`);
+
+		const facts = gatherFacts(
+			{ ...realDeps(dir), now: new Date("2026-12-24T14:00:00Z") },
+			24,
+		);
+
+		expect(facts.needsYou.strategyDocs.top.map((d) => d.id)).toEqual(["G-1"]);
+		expect(facts.needsYou.strategyDocs.more).toBe(0);
+		expect(facts.numbers.bugsFiled).toBe(0);
+		expect(JSON.stringify(facts)).not.toContain("stranger");
 	});
 });
