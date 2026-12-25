@@ -65,7 +65,7 @@ Alex chose **B**: pages live in `Docs/wiki/` and CI publishes them to the GitHub
 
 A gate has two lives. While open it is work: ranked, waiting on Alex, holding up tickets. Once resolved it is knowledge: why things are the way they are.
 
-After T-253, open gates are GitHub issues, in a GitHub milestone where they name one, and a gate resolved from then on stays as a closed issue. The 52 already resolved stay as files, cited from 158 files. At least 11 of those 52 belong to no milestone, being about the pipeline or tooling, as this one is.
+After T-253, open gates are GitHub issues, in a GitHub milestone where they name one, and a gate resolved from then on stays as a closed issue. The 52 already resolved stay as files, cited from more than 150 files. At least 11 of those 52 belong to no milestone, being about the pipeline or tooling, as this one is.
 
 **1. Milestones only.** Keep what T-253 sets up: the issue is the gate, and closing it is the record.
 - For: nothing to build. Open decisions sit beside the work they block, and the picker and CI already read the labels.
