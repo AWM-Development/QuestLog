@@ -637,7 +637,7 @@ The methodology recognizes that AI assistants are powerful executors but weak na
 ### The Five Pillars
 
 **1. Docs before code.**
-Every feature implementation begins with a specification read. Before writing a single line of code, the AI reads the relevant PRD section, implementation notes (`IMPLEMENTATION_NOTES.md` and `implementation-notes.d/`), and DEVELOPMENT_GUIDE. The spec is the source of truth; the code is the expression of the spec. When they diverge, the spec is updated to match reality — not silently abandoned.
+Every feature implementation begins with a specification read. Before writing a single line of code, the AI reads the relevant PRD section, implementation notes (`implementation-notes/` and `implementation-notes.d/`), and DEVELOPMENT_GUIDE. The spec is the source of truth; the code is the expression of the spec. When they diverge, the spec is updated to match reality — not silently abandoned.
 
 **2. AI as guided executor, not autonomous architect.**
 The AI writes code, writes tests, and runs the review protocol. The human makes product decisions: which feature to build next, how to resolve ambiguity, what the UI should look like, which trade-off to accept. Under the ticket pipeline this boundary is enforced mechanically by `Docs/tickets/TICKET_SPEC.md`'s `Mockup:` field (visual direction supplied once, during planning — see below) and by the 🧠 gate in `CLAUDE.md`'s hard rules.
