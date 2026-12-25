@@ -878,7 +878,11 @@ describe("the command line", () => {
 	});
 
 	it.each([
-		["a lost connection", "cat >/dev/null; echo 'error connecting' >&2; exit 1", "connecting"],
+		[
+			"a lost connection",
+			"cat >/dev/null; echo 'error connecting' >&2; exit 1",
+			"connecting",
+		],
 		[
 			"an error page",
 			"cat >/dev/null; printf 'HTTP/2.0 502 Bad Gateway\\r\\n\\r\\n<html>'; exit 1",
