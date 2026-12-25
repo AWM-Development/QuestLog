@@ -1,6 +1,8 @@
 // Which tickets a night shift may start, and why it leaves out the rest
 // (Docs/AUTOPILOT_MANDATE.md §§ 4 and 9). Run by `scripts/start-shift.sh`.
-// It reads tickets from a git ref and state from GitHub; it writes nothing.
+// Tickets come from the files at a git ref, or from issues with their plans at
+// that ref (`ticketSource` in budget.json); state comes from GitHub. It writes
+// nothing.
 
 import { parseBlockedOn, parseGatedOn } from "./gate-guard.js";
 import {
@@ -9,6 +11,13 @@ import {
 	resolveRepoRoot,
 	ticketPriority,
 } from "./guard-utils.js";
+import {
+	type IssueTicket,
+	listBlockers,
+	listIssueTickets,
+	planPath,
+	ticketConfigAt,
+} from "./issues.js";
 import { inScope, parseFilesInScope } from "./plan-scope.js";
 import {
 	type PullRequest,
@@ -29,10 +38,18 @@ export interface TicketDoc {
 	id: string;
 	dir: (typeof TICKET_DIRS)[number];
 	content: string;
+	// Set for a ticket from an issue; otherwise read out of `content`.
+	/** Null when it can't be read. */
+	priority?: string | null;
+	blockedOn?: string[];
+	/** Why this may not run at all. */
+	skip?: string;
 }
 
 export interface PickInput {
 	tickets: TicketDoc[];
+	/** Listed as skipped, and nothing else: these are not tickets. */
+	skipped?: PickResult["skips"];
 	doneIds: Set<string>;
 	blockedIds: Set<string>;
 	prs: PullRequest[];
@@ -68,7 +85,8 @@ export interface PickResult {
 
 const field = (content: string, name: string) =>
 	content.match(new RegExp(`^${name}:\\s*([\\w-]+)`, "m"))?.[1];
-const priority = ({ content }: TicketDoc) => ticketPriority(content);
+const priority = (t: TicketDoc) =>
+	t.priority !== undefined ? t.priority : ticketPriority(t.content);
 const isCleanup = (ticket: TicketDoc) =>
 	field(ticket.content, "Self-filed") === "cleanup";
 const number = (id: string) => Number(id.slice(2));
@@ -182,9 +200,16 @@ export function pickTickets(input: PickInput): PickResult {
 		return t && isCleanup(t);
 	}).length;
 
-	const result: PickResult = { picks: [], skips: [], toClose: [] };
+	const result: PickResult = {
+		picks: [],
+		skips: (input.skipped ?? []).filter(
+			(s) => only.size === 0 || only.has(s.id),
+		),
+		toClose: [],
+	};
 
 	const whyNot = (t: TicketDoc): string | null => {
+		if (t.skip) return t.skip;
 		if (doneIds.has(t.id)) return "already in done/";
 		const done = merged.find((pr) => isPrFor(pr, t));
 		if (done) {
@@ -209,7 +234,7 @@ export function pickTickets(input: PickInput): PickResult {
 		if (field(t.content, "Runner") === "devin") return "its runner is devin";
 		const gate = parseGatedOn(t.content);
 		if (gate) return `gated on ${gate}`;
-		const unmet = [...new Set(parseBlockedOn(t.content))].filter(
+		const unmet = [...new Set(t.blockedOn ?? parseBlockedOn(t.content))].filter(
 			(id) => !cleared.has(id),
 		);
 		if (unmet.length > 0) return `blocked on ${unmet.join(", ")}`;
@@ -291,10 +316,90 @@ function format({ picks, skips, toClose }: PickResult): string[] {
 
 type Repo = Omit<PickInput, "room" | "cap" | "started" | "named" | "only">;
 
+/** Why an open issue may not run, whatever else is true of it. */
+function issueSkip(issue: IssueTicket): string | undefined {
+	if (issue.gate || /^G-\d+\b/.test(issue.title)) return "is a gate";
+	// A blocked one gets its reason from `blockedIds`.
+	if (issue.status !== "ready" && issue.status !== "blocked") {
+		return "not labelled status:ready";
+	}
+	return undefined;
+}
+
+/** P0 if either says so; else the label, the plan file, then P1. */
+function issuePriority(
+	label: string | undefined,
+	planFile: string | null,
+): string | null {
+	const planned = planFile === null ? "P1" : ticketPriority(planFile);
+	const labelled = label?.toUpperCase();
+	if (planned === null || (labelled && !/^P[0-2]$/.test(labelled))) return null;
+	return planned === "P0" ? planned : (labelled ?? planned);
+}
+
+/** The ticket fields of `Repo`, from issues and their committed plans. */
+function issueTickets(
+	repoRoot: string,
+	ref: string,
+	ticketAuthor: string,
+): Omit<Repo, "prs" | "branches" | "prFiles" | "branchFiles"> {
+	const issues = listIssueTickets(repoRoot, ticketAuthor);
+	const byAuthor = (issue: IssueTicket) =>
+		issue.author.toLowerCase() === ticketAuthor.toLowerCase();
+	// Anyone can open an issue: only the ticket author's become tickets.
+	const own = issues.filter(byAuthor);
+	const open = own.filter((issue) => issue.state === "open");
+	const ids = (list: IssueTicket[]) => new Set(list.map((issue) => issue.id));
+
+	const toTicket = (issue: IssueTicket): TicketDoc => {
+		const { id } = issue;
+		const skip = issueSkip(issue);
+		// The `m` regexes that read the fields also break lines at U+2028 and U+2029.
+		const title = issue.title
+			.replace(/^T-\d+\b[\s:—-]*/, "")
+			.replace(/[\r\n\u2028\u2029]+/g, " ");
+		const header = [
+			`# ${id} — ${title}`,
+			...(issue.model ? [`Model: ${issue.model}`] : []),
+		];
+		const body = issue.body.replace(/\r\n/g, "\n");
+		const head = body.split(/^## Plan\b/m)[0] as string;
+		// An open fence would hide the plan file's section that follows.
+		const openFence = (head.match(/^\s*```/gm)?.length ?? 0) % 2 === 1;
+		const planFile = readFileAtRef(repoRoot, ref, planPath(id));
+		const candidate = !skip && issue.status === "ready";
+		return {
+			id,
+			dir: "queue",
+			content: [
+				...header,
+				head,
+				...(openFence ? ["```"] : []),
+				(planFile && plan(planFile)) ?? "",
+			].join("\n"),
+			priority: issuePriority(issue.priority, planFile),
+			blockedOn: candidate ? listBlockers(repoRoot, issue.issueNumber) : [],
+			skip,
+		};
+	};
+
+	return {
+		tickets: open.map(toTicket),
+		skipped: issues
+			.filter((issue) => issue.state === "open" && !byAuthor(issue))
+			.map((issue) => ({
+				id: issue.id,
+				reason: `opened by ${issue.author}, not the ticket author`,
+			})),
+		doneIds: ids(own.filter((issue) => issue.state === "closed")),
+		blockedIds: ids(open.filter((issue) => issue.status === "blocked")),
+	};
+}
+
 export function realDeps(repoRoot: string): (ref: string) => Repo {
 	const run = commandLines(repoRoot);
 
-	return (ref) => {
+	const fileTickets = (ref: string) => {
 		// ls-tree prints nothing, successfully, for a directory a bad ref lacks.
 		run("git", ["rev-parse", "--verify", `${ref}^{commit}`]);
 		const names = (dir: string) =>
@@ -311,6 +416,15 @@ export function realDeps(repoRoot: string): (ref: string) => Repo {
 			),
 			doneIds: new Set(names("done").map((f) => f.id)),
 			blockedIds: new Set(names("blocked").map((f) => f.id)),
+		};
+	};
+
+	return (ref) => {
+		const { ticketSource, ticketAuthor } = ticketConfigAt(repoRoot, ref);
+		return {
+			...(ticketSource === "issues"
+				? issueTickets(repoRoot, ref, ticketAuthor)
+				: fileTickets(ref)),
 			prs: listPulls(repoRoot),
 			branches: run("git", ["ls-remote", "--heads", "origin"]).map((line) =>
 				line.replace(/^.*refs\/heads\//, ""),

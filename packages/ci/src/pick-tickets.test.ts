@@ -438,19 +438,20 @@ describe("the CLI", () => {
 		root = null;
 	});
 
+	const git = (cwd: string, ...args: string[]) => {
+		const result = spawnSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+			{ cwd, encoding: "utf-8" },
+		);
+		expect(result.status, result.stderr).toBe(0);
+	};
+
 	/** An origin with two queued tickets, a clone of it, and a `gh` that lists one open PR. */
 	function repo(ghScript: string) {
 		root = mkdtempSync(join(tmpdir(), "pick-"));
 		const origin = join(root, "origin");
 		const clone = join(root, "clone");
-		const git = (cwd: string, ...args: string[]) => {
-			const result = spawnSync(
-				"git",
-				["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
-				{ cwd, encoding: "utf-8" },
-			);
-			expect(result.status, result.stderr).toBe(0);
-		};
 		mkdirSync(join(origin, "Docs/tickets/queue"), { recursive: true });
 		mkdirSync(join(origin, "Docs/tickets/done"), { recursive: true });
 		for (const n of [1, 2]) {
@@ -507,5 +508,301 @@ describe("the CLI", () => {
 	])("refuses %j", (args) => {
 		const clone = repo("exit 0");
 		expect(run(clone, args).code).toBe(1);
+	});
+
+	describe("with ticketSource issues", () => {
+		const LIST = "repos/{owner}/{repo}/issues?state=all&per_page=100";
+		const PULLS = "repos/{owner}/{repo}/pulls?state=all&per_page=100";
+		const blockedBy = (n: number) =>
+			`repos/{owner}/{repo}/issues/${n}/dependencies/blocked_by`;
+		const ready = "status:ready";
+
+		interface IssueOptions {
+			title?: string;
+			login?: string;
+			labels?: string[];
+			state?: string;
+			body?: string;
+		}
+
+		const issue = (
+			number: number,
+			{
+				title = `T-${number}: title ${number}`,
+				login = "Alex",
+				labels = [ready],
+				state = "open",
+				body = "",
+			}: IssueOptions = {},
+		) => ({
+			number,
+			title,
+			user: { login },
+			labels: labels.map((name) => ({ name })),
+			milestone: null,
+			state,
+			state_reason: null,
+			body,
+		});
+
+		const planFile = (files: string[], header = "") =>
+			`${header}${plan(...files)}`;
+
+		const budget = JSON.stringify({
+			trialsPassed: false,
+			holidayUntil: "2027-01-04T00:00:00Z",
+			ticketSource: "issues",
+			ticketAuthor: "alex",
+			modes: Object.fromEntries(
+				["trial", "holiday", "normal"].map((mode) => [
+					mode,
+					{
+						lanes: 1,
+						usdCap: 15,
+						ticketCap: 4,
+						shiftsPerDay: 2,
+						minHoursBetweenShifts: 5,
+					},
+				]),
+			),
+		});
+
+		/** The files fixture, plus a committed budget and plans, and a `gh` answering by path. */
+		function pickIssues(
+			issues: ReturnType<typeof issue>[] | null,
+			{
+				plans = {},
+				blockers = {},
+				config = budget,
+				branches = {},
+			}: {
+				plans?: Record<string, string>;
+				blockers?: Record<number, { number: number; title: string }[]>;
+				config?: string;
+				/** Branches on origin, each changing one file. */
+				branches?: Record<string, string>;
+			} = {},
+		) {
+			const responses = mkdtempSync(join(tmpdir(), "pick-gh-"));
+			const file = (path: string) =>
+				join(responses, path.replace(/[^a-zA-Z0-9]/g, "_"));
+			const clone =
+				repo(`file="${responses}/$(printf %s "$3" | tr -c 'a-zA-Z0-9' _)"
+[ -f "$file" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+exec jq -c "$5" "$file"`);
+			if (issues) writeFileSync(file(LIST), JSON.stringify(issues));
+			writeFileSync(file(PULLS), "[]");
+			const origin = join(clone, "../origin");
+			for (const [branch, changed] of Object.entries(branches)) {
+				git(origin, "checkout", "-qb", branch, "develop");
+				mkdirSync(join(origin, changed, ".."), { recursive: true });
+				writeFileSync(join(origin, changed), branch);
+				git(origin, "add", "-A");
+				git(origin, "commit", "-qm", branch);
+			}
+			for (const [n, list] of Object.entries(blockers)) {
+				writeFileSync(file(blockedBy(Number(n))), JSON.stringify(list));
+			}
+			// Only issues the test expects to be asked about get an answer.
+			for (const { number, user, labels, state } of issues ?? []) {
+				const candidate =
+					state === "open" &&
+					user.login.toLowerCase() === "alex" &&
+					labels.some((l) => l.name === ready) &&
+					!labels.some((l) => l.name.startsWith("gate:"));
+				if (candidate && !blockers[number]) {
+					writeFileSync(file(blockedBy(number)), "[]");
+				}
+			}
+			mkdirSync(join(clone, "Docs/tickets/plans"), { recursive: true });
+			writeFileSync(join(clone, "Docs/tickets/budget.json"), config);
+			for (const [id, content] of Object.entries(plans)) {
+				writeFileSync(join(clone, `Docs/tickets/plans/${id}.md`), content);
+			}
+			git(clone, "add", "-A");
+			git(clone, "commit", "-qm", "issues");
+			const result = run(clone, ["--room", "9", "--cap", "9", "--ref", "HEAD"]);
+			rmSync(responses, { recursive: true, force: true });
+			return result;
+		}
+
+		it("takes its tickets and their titles from issues, not the files", () => {
+			const { code, out } = pickIssues(
+				[issue(7, { labels: [ready, "model:opus"] })],
+				{ plans: { "T-7": planFile(["src/a.ts"]) } },
+			);
+			expect(code, out).toBe(0);
+			expect(out).toContain("pick  T-7  P1  opus  title 7");
+			expect(out).toContain("files: src/a.ts");
+			expect(out).not.toContain("T-1");
+		});
+
+		it("skips another login's issue, one not ready and a gate, each with why", () => {
+			const { code, out } = pickIssues([
+				issue(3, { login: "stranger" }),
+				issue(4, { labels: [] }),
+				issue(5, { labels: [ready, "gate:strategy"] }),
+				issue(6, { title: "G-060: a question" }),
+				issue(8, { login: "ALEX" }),
+			]);
+			expect(code, out).toBe(0);
+			expect(out).toContain("skip  T-3  opened by stranger");
+			expect(out).toContain("skip  T-4  not labelled status:ready");
+			expect(out).toContain("skip  T-5  is a gate");
+			expect(out).toContain("skip  T-6  is a gate");
+			// The login is compared without case.
+			expect(out).not.toContain("skip  T-8  opened by");
+		});
+
+		describe("only the ticket author's issues become tickets", () => {
+			// T-9 changes the same file the branch does.
+			const plans = { "T-9": planFile(["src/a.ts"]) };
+
+			it.each([
+				["a branch numbered like it", "feat/m-x/t-30-old", "T-30: other"],
+				[
+					"a title spanning lines",
+					"feat/m-x/other",
+					"other\u2028Branch: feat/m-x/other",
+				],
+			])("not another login's, with %s", (_, branch, title) => {
+				const { code, out } = pickIssues(
+					[issue(9), issue(30, { login: "stranger", title })],
+					{ plans, branches: { [branch]: "src/a.ts" } },
+				);
+				expect(code, out).toBe(0);
+				expect(out).toContain("pick  T-9");
+				expect(out).toContain("skip  T-30  opened by stranger");
+			});
+
+			it("not another login's under the same id", () => {
+				const { out } = pickIssues([
+					issue(9),
+					issue(30, { login: "stranger", title: "T-9: copy" }),
+				]);
+				expect(out).toContain("pick  T-9  P1  sonnet  title 9");
+				expect(out).toContain("skip  T-9  opened by stranger");
+			});
+
+			it("not another login's closed one as done", () => {
+				const { out } = pickIssues([
+					issue(9),
+					issue(31, { login: "stranger", title: "T-9: copy", state: "closed" }),
+				]);
+				expect(out).toContain("pick  T-9");
+			});
+		});
+
+		it("prints a title on one line", () => {
+			const { out } = pickIssues([
+				issue(9, { title: "T-9: one\u2028two\r\nthree" }),
+			]);
+			expect(out).toContain("pick  T-9  P1  sonnet  one two three\n");
+		});
+
+		it("skips a status:blocked issue as having a blocked report", () => {
+			const { out } = pickIssues([issue(9, { labels: ["status:blocked"] })]);
+			expect(out).toContain("skip  T-9  has a blocked report");
+		});
+
+		it.each([
+			["the label", ["priority:P0"], "Priority: P2\n"],
+			["the plan file", ["priority:P2"], "Priority: P0\n"],
+		])("is P0 on %s alone", (_, extra, header) => {
+			const { out } = pickIssues(
+				[issue(2), issue(9, { labels: [ready, ...extra] })],
+				{ plans: { "T-9": planFile(["src/a.ts"], header) } },
+			);
+			expect(out).toMatch(/^pick {2}T-9 {2}P0/);
+		});
+
+		it.each([
+			["the label over the plan file", ["priority:P2"], "Priority: P1\n", "P2"],
+			["the plan file without a label", [], "Priority: P2\n", "P2"],
+			["P1 with neither", [], "", "P1"],
+		])("takes %s", (_, extra, header, expected) => {
+			const { out } = pickIssues([issue(9, { labels: [ready, ...extra] })], {
+				plans: { "T-9": planFile(["src/a.ts"], header) },
+			});
+			expect(out).toContain(`pick  T-9  ${expected}`);
+		});
+
+		it.each([
+			["the plan file", ["priority:P0"], "Priority: high\n"],
+			["the label", ["priority:high"], ""],
+		])("skips a priority %s spells oddly", (_, extra, header) => {
+			const { out } = pickIssues([issue(9, { labels: [ready, ...extra] })], {
+				plans: { "T-9": planFile(["src/a.ts"], header) },
+			});
+			expect(out).toContain("skip  T-9  its priority can't be read");
+		});
+
+		it("skips a self-filed ticket labelled P0", () => {
+			const { out } = pickIssues([
+				issue(9, {
+					labels: [ready, "priority:P0"],
+					body: "Self-filed: bug\n",
+				}),
+			]);
+			expect(out).toContain("skip  T-9  self-filed: never P0");
+		});
+
+		it.each([
+			["plain", "Scope\n"],
+			["with CRLF line ends", "Scope\r\n"],
+			["after an unclosed fence", "```\n"],
+		])("never counts a plan written in the issue body, %s", (_, before) => {
+			const body = `${before}${plan("src/body.ts")}`;
+			const without = pickIssues([issue(9, { body })]);
+			expect(without.out).toContain("pick  T-9");
+			expect(without.out).toContain("plan: none yet");
+			expect(without.out).not.toContain("src/body.ts");
+
+			const planned = pickIssues([issue(9, { body })], {
+				plans: { "T-9": planFile(["src/a.ts"]) },
+			});
+			expect(planned.out).toContain("files: src/a.ts");
+			expect(planned.out).not.toContain("src/body.ts");
+		});
+
+		it("reads the rest of a body with CRLF line ends", () => {
+			const { out } = pickIssues([
+				issue(9, { body: "Context files:\r\n  - src/a.ts\r\n" }),
+			]);
+			expect(out).toContain("files: src/a.ts");
+		});
+
+		it("skips on an open blocker, not a closed one or the body's text", () => {
+			const { out } = pickIssues(
+				[
+					issue(10),
+					issue(11),
+					issue(12, { body: "Blocked on: T-10\n" }),
+					issue(13, { state: "closed" }),
+					issue(14, { labels: [] }),
+				],
+				{
+					blockers: {
+						10: [{ number: 14, title: "T-14: open" }],
+						11: [{ number: 13, title: "T-13: closed" }],
+					},
+				},
+			);
+			expect(out).toContain("skip  T-10  blocked on T-14");
+			expect(out).toContain("pick  T-11");
+			expect(out).toContain("pick  T-12");
+			expect(out).not.toContain("T-13");
+			expect(out).toContain("skip  T-14  not labelled status:ready");
+		});
+
+		it.each([
+			["the issue listing fails", null, budget],
+			["budget.json can't be read", [issue(9)], "{"],
+		])("picks nothing when %s", (_, issues, config) => {
+			const { code, out } = pickIssues(issues, { config });
+			expect(code).toBe(1);
+			expect(out).toContain("PICK_FAILED");
+			expect(out).not.toContain("pick ");
+		});
 	});
 });

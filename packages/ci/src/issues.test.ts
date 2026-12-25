@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	mkdirSync,
@@ -8,7 +9,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listBlockers, listIssueTickets } from "./issues.js";
+import {
+	listBlockers,
+	listIssueTickets,
+	planPath,
+	ticketConfigAt,
+} from "./issues.js";
 import { probeIssues } from "./probe-issues.js";
 
 const LIST = "repos/{owner}/{repo}/issues?state=all&per_page=100";
@@ -121,6 +127,21 @@ describe("listIssueTickets", () => {
 		expect(listBlockers(dir, 402)).toEqual(["T-390"]);
 	});
 
+	it("returns bodies for the author's issues only, when given one", () => {
+		respond(LIST, [
+			issue(406, { user: { login: "Alex" }, body: "mine" }),
+			issue(407, { body: "theirs" }),
+		]);
+		expect(listIssueTickets(dir, "alex").map((t) => t.body)).toEqual([
+			"mine",
+			"",
+		]);
+		expect(listIssueTickets(dir).map((t) => t.body)).toEqual([
+			"mine",
+			"theirs",
+		]);
+	});
+
 	it("does not return a pull request as a ticket", () => {
 		respond(LIST, [
 			issue(403, { pull_request: { url: "u" } }),
@@ -139,30 +160,81 @@ describe("listIssueTickets", () => {
 	});
 });
 
+const budgetJson = () =>
+	JSON.stringify({
+		trialsPassed: false,
+		holidayUntil: "2027-01-04T00:00:00Z",
+		ticketSource: "files",
+		ticketAuthor: "alexmeyer27",
+		modes: Object.fromEntries(
+			["trial", "holiday", "normal"].map((mode) => [
+				mode,
+				{
+					lanes: 1,
+					usdCap: 15,
+					ticketCap: 4,
+					shiftsPerDay: 2,
+					minHoursBetweenShifts: 5,
+				},
+			]),
+		),
+	});
+
+const writeBudget = (content: string) => {
+	mkdirSync(join(dir, "Docs/tickets"), { recursive: true });
+	writeFileSync(join(dir, "Docs/tickets/budget.json"), content);
+};
+
+describe("planPath", () => {
+	it("names the committed plan of a ticket", () => {
+		expect(planPath("T-248")).toBe("Docs/tickets/plans/T-248.md");
+	});
+});
+
+describe("ticketConfigAt", () => {
+	const git = (...args: string[]) =>
+		execFileSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+			{ cwd: dir, stdio: "pipe" },
+		);
+	const commit = () => {
+		git("add", "-A");
+		git("commit", "-qm", "c", "--allow-empty");
+	};
+	beforeEach(() => {
+		git("init", "-q");
+		commit();
+	});
+
+	it("reads the source and author committed at the ref, not the checkout's", () => {
+		writeBudget(budgetJson());
+		commit();
+		writeBudget("{");
+		expect(ticketConfigAt(dir, "HEAD")).toEqual({
+			ticketSource: "files",
+			ticketAuthor: "alexmeyer27",
+		});
+		writeBudget(budgetJson().replace('"files"', '"issues"'));
+		commit();
+		expect(ticketConfigAt(dir, "HEAD").ticketSource).toBe("issues");
+	});
+
+	it("means files where there is no budget.json", () => {
+		expect(ticketConfigAt(dir, "HEAD").ticketSource).toBe("files");
+	});
+
+	it("throws on a budget.json or a ref it can't read", () => {
+		expect(() => ticketConfigAt(dir, "nope")).toThrow();
+		writeBudget("{");
+		commit();
+		expect(() => ticketConfigAt(dir, "HEAD")).toThrow(/budget\.json/);
+	});
+});
+
 describe("probeIssues", () => {
 	const probe = () => {
-		mkdirSync(join(dir, "Docs/tickets"), { recursive: true });
-		writeFileSync(
-			join(dir, "Docs/tickets/budget.json"),
-			JSON.stringify({
-				trialsPassed: false,
-				holidayUntil: "2027-01-04T00:00:00Z",
-				ticketSource: "files",
-				ticketAuthor: "alexmeyer27",
-				modes: Object.fromEntries(
-					["trial", "holiday", "normal"].map((mode) => [
-						mode,
-						{
-							lanes: 1,
-							usdCap: 15,
-							ticketCap: 4,
-							shiftsPerDay: 2,
-							minHoursBetweenShifts: 5,
-						},
-					]),
-				),
-			}),
-		);
+		writeBudget(budgetJson());
 		const lines: string[] = [];
 		const exitCode = probeIssues(dir, (line) => lines.push(line));
 		return { exitCode, lines };
