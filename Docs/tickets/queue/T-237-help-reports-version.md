@@ -63,3 +63,32 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_1
   (M-REMOTE.6 is already ticked; leave it),
   Docs/implementation-notes.d/T-237.md written if any non-obvious decision was made,
   Docs/changelog.d/T-237.md written, morning report written.
+
+## Plan
+
+**Goal:** `help` tells Alex which QuestLog release a connector is running.
+
+**Steps:**
+  1. Failing tests first — `packages/mcp/src/tools/help.test.ts`. Change the T-033 test "help tool returns the same onboarding text": the text starts with `client.getInstructions()` and ends with `\n\nQuestLog version <version>`. Add one asserting `client.getServerVersion()?.version` is the same value. Read the expected version from the root `package.json` with `readFileSync`, not through the new module.
+  2. Add `packages/mcp/src/version.ts`: `import { version } from "../../../package.json"`, re-exported as `QUESTLOG_VERSION`. Use the named import, so esbuild inlines only the version and not the whole file.
+  3. `packages/mcp/src/tools/help.ts` returns the onboarding text, a blank line, then `QuestLog version ${QUESTLOG_VERSION}`.
+  4. `packages/mcp/src/server.ts`: `version: QUESTLOG_VERSION` in place of `"0.0.0"`.
+  5. Run both builds in the exit condition, then grep each `dist/main.js` for the version and confirm that `"scripts"` from the root file was not inlined. Paste both results in the report.
+
+**Reuse map:**
+  - version source → root `package.json` (`resolveJsonModule` is already on; checked under `tsx` on 2026-12-25)
+  - test client → `connectedClient` in `packages/mcp/src/test-helpers.ts`, as the file already uses it
+
+**New abstractions allowed:** `packages/mcp/src/version.ts` (`QUESTLOG_VERSION`)
+
+**Files in scope:**
+  - packages/mcp/src/version.ts
+  - packages/mcp/src/server.ts
+  - packages/mcp/src/tools/help.ts
+  - packages/mcp/src/tools/help.test.ts
+
+**Tests:** the two in step 1 fail before (no version line; `0.0.0`) and pass after. The contract test passes with no snapshot change.
+
+**Risk:** routine
+
+**Agent:** Sonnet
