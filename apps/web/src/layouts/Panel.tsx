@@ -36,7 +36,7 @@ const activeTabStyle: CSSProperties = {
 
 const inactiveTabStyle: CSSProperties = {
 	...activeTabStyle,
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	borderBottom: "2px solid transparent",
 };
 

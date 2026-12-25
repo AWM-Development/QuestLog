@@ -21,7 +21,7 @@ const mainStyle: CSSProperties = {
 
 const placeholderContext: CSSProperties = {
 	padding: "var(--space-4)",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	fontSize: "0.875rem",
 	lineHeight: 1.5,
 };

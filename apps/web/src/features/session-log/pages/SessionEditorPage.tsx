@@ -49,7 +49,7 @@ const backLinkStyle: CSSProperties = {
 	borderRadius: "var(--r-sm)",
 	border: "none",
 	backgroundColor: "transparent",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	fontFamily: "var(--font-body)",
 	cursor: "pointer",
 	transition: "all 0.15s",
@@ -72,7 +72,7 @@ const sessionContextStyle: CSSProperties = {
 	fontSize: "0.625rem",
 	letterSpacing: "0.08em",
 	textTransform: "uppercase",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 };
 
 const bodyRow: CSSProperties = {
@@ -193,7 +193,9 @@ export function SessionEditorPage() {
 
 	if (sessionQuery.isLoading || !sessionQuery.data) {
 		return (
-			<div style={{ padding: "var(--space-6)", color: "var(--text-muted)" }}>
+			<div
+				style={{ padding: "var(--space-6)", color: "var(--text-secondary)" }}
+			>
 				Loading session…
 			</div>
 		);

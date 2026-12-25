@@ -110,7 +110,7 @@ export function EntityQuickCreatePopover({
 		borderRadius: "var(--r-sm)",
 		padding: "var(--space-1-5) var(--space-2-5)",
 		fontSize: "0.75rem",
-		color: "var(--text-muted)",
+		color: "var(--text-secondary)",
 		width: "100%",
 		marginBottom: "var(--space-2-5)",
 		boxSizing: "border-box",
@@ -140,7 +140,7 @@ export function EntityQuickCreatePopover({
 		borderRadius: "var(--r-sm)",
 		padding: "var(--space-1-5) var(--space-2)",
 		fontSize: "0.6875rem",
-		color: "var(--text-muted)",
+		color: "var(--text-secondary)",
 		cursor: "pointer",
 	};
 

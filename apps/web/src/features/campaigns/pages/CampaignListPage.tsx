@@ -57,7 +57,7 @@ export function CampaignListPage() {
 					</p>
 					<p
 						style={{
-							color: "var(--text-muted)",
+							color: "var(--text-secondary)",
 							marginBottom: "var(--space-6)",
 							fontSize: "0.875rem",
 						}}
@@ -168,7 +168,7 @@ function CampaignCard({ campaign }: CampaignCardProps) {
 					display: "flex",
 					gap: "var(--space-4)",
 					fontSize: "0.75rem",
-					color: "var(--text-muted)",
+					color: "var(--text-secondary)",
 				}}
 			>
 				<Chip variant="badge">{campaign.theme}</Chip>

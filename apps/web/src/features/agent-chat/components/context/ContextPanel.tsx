@@ -103,7 +103,7 @@ export function ContextPanel({
 					<div
 						style={{
 							fontSize: "11px",
-							color: "var(--text-dim)",
+							color: "var(--text-secondary)",
 							fontStyle: "italic",
 						}}
 					>
@@ -139,7 +139,7 @@ export function ContextPanel({
 				<div
 					style={{
 						fontSize: "11px",
-						color: "var(--text-dim)",
+						color: "var(--text-secondary)",
 						fontStyle: "italic",
 					}}
 				>

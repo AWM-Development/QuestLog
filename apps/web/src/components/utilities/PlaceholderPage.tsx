@@ -8,7 +8,7 @@ export function PlaceholderPage({ title }: PlaceholderPageProps) {
 	return (
 		<PageContainer style={{ padding: "var(--space-8)" }}>
 			<PageHeader title={title} />
-			<p style={{ color: "var(--text-muted)" }}>Coming soon</p>
+			<p style={{ color: "var(--text-secondary)" }}>Coming soon</p>
 		</PageContainer>
 	);
 }

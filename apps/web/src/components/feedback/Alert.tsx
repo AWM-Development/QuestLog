@@ -62,7 +62,7 @@ export function Alert({
 			<div
 				style={{
 					fontSize: "0.875rem",
-					color: layout === "centered" ? "var(--text-muted)" : undefined,
+					color: layout === "centered" ? "var(--text-secondary)" : undefined,
 					marginBottom: onRetry ? "var(--space-6)" : undefined,
 				}}
 			>

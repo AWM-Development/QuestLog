@@ -26,7 +26,7 @@ const dateButtonStyle: CSSProperties = {
 	border: "none",
 	padding: 0,
 	margin: 0,
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 	font: "inherit",
 	cursor: "pointer",
 	textTransform: "inherit",

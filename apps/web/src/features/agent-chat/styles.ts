@@ -59,7 +59,7 @@ export const chatPillButton: CSSProperties = {
 	padding: "2px 7px",
 	border: "1px dashed var(--border)",
 	background: "transparent",
-	color: "var(--text-dim)",
+	color: "var(--text-secondary)",
 	cursor: "pointer",
 	fontFamily: "var(--font-body)",
 	transition: "all 150ms ease",

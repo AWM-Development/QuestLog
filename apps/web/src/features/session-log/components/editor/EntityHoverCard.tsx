@@ -35,7 +35,7 @@ const kickerTextStyle: CSSProperties = {
 	fontSize: "0.625rem",
 	letterSpacing: "0.08em",
 	textTransform: "uppercase",
-	color: "var(--text-muted)",
+	color: "var(--text-secondary)",
 };
 
 const ambiguousBadgeStyle: CSSProperties = {

@@ -87,7 +87,7 @@ const toolChipsStyle: CSSProperties = {
 	gap: "var(--space-3)",
 	padding: "var(--space-1) var(--space-1) 0",
 	fontSize: "11px",
-	color: "var(--text-dim)",
+	color: "var(--text-secondary)",
 };
 
 export function ChatInput({
