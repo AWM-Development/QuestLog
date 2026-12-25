@@ -1,0 +1,59 @@
+# T-242 — Readable text on every web screen
+
+**Outcome:** shipped
+**Branch:** feat/m-web/t-242-readable-text-everywhere
+**Diff:** 34 files changed (see the PR for line counts)
+**Complexity tier:** M
+**Strategy-gate flag:** no
+
+## What shipped
+
+Text and controls in `apps/web` that used `--text-muted` or `--text-dim` now use `--text-secondary`. A test checks that colour's contrast for every theme, and the UI tests check the campaign list and the Sources load-failure state.
+
+## Test evidence
+
+Red, `test:ui` before the colour changes (campaign list and error state, 3 widths each):
+
+```
+  6 failed
+  4 passed (44.8s)
+```
+
+Contrast test, with the modern theme's `--text-secondary` broken on purpose:
+
+```
+      Tests  4 failed | 17 passed (21)
+```
+
+Green:
+
+```
+pnpm lint       Tasks: 9 successful, 9 total
+pnpm typecheck  Tasks: 9 successful, 9 total
+pnpm build      Tasks: 4 successful, 4 total
+pnpm --filter @questlog/web test      Test Files 47 passed (47) / Tests 283 passed (283)
+pnpm --filter @questlog/web test:ui   10 passed (35.1s)
+```
+
+Suites of the other packages were not run locally: nothing under them changed.
+
+## Exit condition check
+
+- Tests, typecheck, lint: above.
+- `test:ui` with empty baselines: the three `KNOWN_*` lists are empty.
+- Contrast per theme and background: `apps/web/src/contrast.test.ts`, 5 themes by 4 backgrounds, all pass.
+
+## Reviewer verdict
+
+Pending: reviewed on the PR
+
+## Efficiency notes
+
+0 retries. The plan's file list and reuse map were enough.
+
+## Anything Alex must decide
+
+- Ghost buttons and icon buttons now show no colour change on hover: their resting colour is the old hover colour. Secondary, chat header and starter-prompt buttons still change their border. Whether to give the first two a new hover style is a design choice.
+- `--text-secondary` on `--bg-focal-hover` is about 4.0:1 in the horror and modern themes (`Docs/implementation-notes.d/T-242.md`).
+- Not covered, since they use no faint token: placeholders of ordinary inputs (browser/Tailwind default) and text dimmed with `opacity`.
+- Screens other than the campaign list and Sources have no automated accessibility check.
