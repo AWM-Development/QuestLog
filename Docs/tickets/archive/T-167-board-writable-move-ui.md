@@ -8,8 +8,6 @@ Strategy-gate flag: yes
 
 Priority: P2
 
-Blocked on: T-158, T-166 — must both be merged into develop first (T-158 stands up the `/board` route this ticket wires actions into; T-166 provides the `board.move` mutation this ticket calls)
-
 Branch: feat/m-obs/t-167-board-writable-move-ui
 
 Context files (load ONLY these):
