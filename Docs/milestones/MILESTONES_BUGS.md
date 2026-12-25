@@ -72,5 +72,29 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
 
 - [ ] **M-BUG.13 — A confirm token only works for the tool that issued it** (T-231)
 
+- [ ] **M-BUG.14 — Five MCP tools publish an empty input schema** (T-240)
+  Found while reviewing #376 (2026-12-25): `update_entity`, `get_entity`, `ingest_text`, `correct_lore` and `encounter` tell the calling model nothing about their arguments except in prose.
+  Exit: see `Docs/tickets/queue/T-240-tools-publish-empty-input-schema.md`.
+
+- [ ] **M-BUG.15 — `borrow_entity` drops a monster's stat block** (T-238)
+  Found while reviewing #376 (2026-12-25).
+  Exit: see `Docs/tickets/backlog/T-238-borrow-entity-stat-block.md`.
+
+- [ ] **M-BUG.16 — `sync-diff-stats` never loads `.env`** (T-239)
+  Found while reviewing #378 (2026-12-25): the gap M-BUG.7 describes, in the package's other script.
+  Exit: see `Docs/tickets/backlog/T-239-diff-stat-sync-dotenv.md`.
+
+- [ ] **M-BUG.17 — A review comment with a footer counts as no review** (T-241)
+  Found closing the 2026-12-25 shift: the record called #377 unreviewed after it had passed.
+  Exit: see `Docs/tickets/queue/T-241-review-verdict-with-footer.md`.
+
+- [ ] **M-BUG.18 — Stat-block numbers too large for the database give a raw error** (T-243)
+  Found while reviewing #376 (2026-12-25).
+  Exit: see `Docs/tickets/backlog/T-243-stat-block-number-limits.md`.
+
+- [ ] **M-BUG.19 — A second UI test run can still replace the first one's database** (T-244)
+  Found while reviewing #380 (2026-12-25).
+  Exit: see `Docs/tickets/backlog/T-244-ui-test-run-lock.md`.
+
 **Noted but deferred — not a ticket yet:**
 - **`create_entity` lore seeding reportedly cites superseded chunks** (Ash Keep field report, 2026-10-01, § item 6: "cited chunks from three sources already superseded with correct_lore"). Didn't reproduce from code reading: both search paths `createSeeded` uses filter `status = "superseded"` (`search.service.ts` vector search; `context.service.ts` keyword search). Most likely explanation: the citations were *non-superseded* chunks from the same three sources (`correct_lore` supersedes chunks, not whole sources, and citations name the source). Next step: reproduce against prod campaign `ef055f1b-c27f-4888-927d-e45eb4633241` by checking the cited `chunkId`s' `status` (a direct read-only DB query, or `get_chunk_history` once prod is on a build that ships it). If any is actually `superseded`, file it as M-BUG.N with that chunk id as the repro.

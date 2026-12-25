@@ -36,6 +36,19 @@ Scope: Every live citation of the form `IMPLEMENTATION_NOTES.md § T-###`
   re-derive placement by re-reading the topic files' content.
   Do not touch citations already inside `Docs/tickets/{done,archive,reports}/`.
 
+Also fix what T-180 (#377) left behind, which a search for `§` won't find:
+  - Prose naming the old file: `.claude/skills/ticket-writer/SKILL.md`,
+    `.claude/skills/tdd-loop/SKILL.md`, `Docs/tickets/TICKET_SPEC.md`,
+    `.claude/rules/backend.md` and its `.cursor` mirror, root `README.md`.
+  - The line-number citation in `packages/ci/src/guard-utils.ts`.
+  - The old path in `packages/ci/src/scope-guard.ts` and
+    `.github/workflows/ci.yml`: an edit to a topic file should count as an
+    implementation note, its `README.md` should not.
+  - `.claude/commands/archive-implementation-notes.md`: skip the folder's
+    `README.md`, and drop the 300-line CI warning, which doesn't exist.
+  - `Docs/implementation-notes/README.md`: name the entry for T-002, T-007,
+    T-008, T-009 and T-093, which have their own `###` headings.
+
 Out of scope:
   - Re-deciding which topic file any entry belongs in — that placement was
     already made by T-180; this ticket only updates the pointer syntax.
