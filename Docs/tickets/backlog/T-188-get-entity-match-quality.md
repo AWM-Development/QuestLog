@@ -54,3 +54,41 @@ Iteration cap: 3 distinct approaches on any single failure, then Blocked Protoco
 Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_BUGS.md,
   IMPLEMENTATION_NOTES.md updated if any non-obvious decision was made,
   a CHANGELOG.md entry under [Unreleased], morning report written.
+
+## Plan
+
+**Goal:** Looking up a name that doesn't exist no longer passes off a similar entity as the one asked for.
+
+**Steps:**
+  1. Failing service tests first — `packages/core/src/services/entity.service.test.ts`, beside "entityService.getByName ties". Cover: exact, fuzzy with `score < 1`, case and outer spaces giving exact with score 1, exact beating a fuzzy row, `exactOnly` with only a fuzzy row → `NotFoundError`, `exactOnly` with fuzzy rows tied across two parents → `NotFoundError` (not `AmbiguousEntityError`), and two exact rows under different parents → `AmbiguousEntityError`.
+  2. `packages/core/src/services/entity.service.ts`: move `getByName`'s body into `getByNameWithMatch`, same parameters plus a last optional `exactOnly = false`. After the candidate query, split off the rows whose `normalizeName` equals the query's. If there are any, only they compete, each scoring 1. If there are none and `exactOnly` is set, throw `NotFoundError`. Otherwise score by `trigramSimilarity` as now. The tie check then runs unchanged on whichever set competed. Return `{ entity, match, score }`.
+     Decide exact by name and never by `score === 1`: two different names can share a trigram set.
+  3. `getByName` keeps its signature and becomes `(await entityService.getByNameWithMatch(...)).entity`. Its existing tests pass unedited.
+  4. `packages/shared/src/validators/entity.ts`: add `exact` to `GetEntityInput`, with a refine like the `parentEntityId` one: "exact is only valid with name".
+  5. Failing tool tests, then `packages/mcp/src/tools/get-entity.ts`: name lookups call `getByNameWithMatch`, passing `exact`, and add `match: { type, score, query }`. Id lookups have no `match` key.
+  6. `GET_ENTITY_DESCRIPTION` in `packages/mcp/src/content/tool-descriptions.ts` as Scope item 4 says, then `pnpm --filter @questlog/mcp contract:update`.
+
+**Reuse map:**
+  - name comparison → `normalizeName` in `entity.service.ts` (it also collapses inner spaces, which is wanted)
+  - top score and ties → `topScoringRows` and the existing `AmbiguousEntityError` block; move them, don't copy them
+  - input rule → the `parentEntityId is only valid with name` refine in `GetEntityInput`
+  - omitted key → `linkedEntity` in `get-entity.ts`
+  - tool tests → the "sub-entities (T-184)" block in `get-entity.test.ts`, with its `getEntity` helper
+
+**New abstractions allowed:** `entityService.getByNameWithMatch`
+
+**Files in scope:**
+  - packages/core/src/services/entity.service.ts
+  - packages/core/src/services/entity.service.test.ts
+  - packages/shared/src/validators/entity.ts
+  - packages/mcp/src/tools/get-entity.ts
+  - packages/mcp/src/tools/get-entity.test.ts
+  - packages/mcp/src/content/tool-descriptions.ts
+  - packages/mcp/src/content/tool-descriptions.test.ts
+  - packages/mcp/src/contract/tools.snapshot.json
+
+**Tests:** steps 1 and 5 fail before and pass after, covering every exit condition. All existing `getByName` tests pass unedited.
+
+**Risk:** routine — one new optional input and one new output key.
+
+**Agent:** Sonnet
