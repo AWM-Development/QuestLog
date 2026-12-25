@@ -247,7 +247,7 @@ describe("write-shift-record", () => {
 
 		expect(read().record.mergeOrder).toEqual([9, 11]);
 		expect(forAlex()).toContain(
-			"add `alex-approved`, then merge: https://github.com/o/r/pull/11",
+			"merge (its red Human-list guard is expected): https://github.com/o/r/pull/11",
 		);
 	});
 
@@ -540,7 +540,7 @@ describe("write-shift-record, For Alex", () => {
 
 2 things need you.
 
-1. new hooks (T-002): add \`alex-approved\`, then merge: https://github.com/o/r/pull/12
+1. new hooks (T-002): merge (its red Human-list guard is expected): https://github.com/o/r/pull/12
 2. Decide whether trials have passed
 `,
 		);

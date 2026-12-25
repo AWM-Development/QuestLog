@@ -35,6 +35,9 @@ export function mergeable(found: ShiftPulls): Judged[] {
 	);
 }
 
+/** On a must-approve PR, his merge is the approval. */
+const EXPECTED_RED = "its red Human-list guard is expected";
+
 const held = (pr: Judged) => pr.state_.ready && pr.state_.held;
 
 /** "T-180: split the notes" as "split the notes (T-180)". */
@@ -52,7 +55,7 @@ function rerun(pr: Judged, plans: Judged | undefined): string {
 }
 
 function merge(pr: Judged, lead: string): Need {
-	const how = held(pr) ? "add `alex-approved`, then merge" : "merge";
+	const how = held(pr) ? `merge (${EXPECTED_RED})` : "merge";
 	return { pr: pr.number, text: `${lead}: ${how}: ${pr.url}` };
 }
 
@@ -69,7 +72,7 @@ export function needsOfAlex(
 	const merges = offered.flatMap((pr): Need[] => {
 		if (!trial) return held(pr) ? [merge(pr, what(pr))] : [];
 		if (pr.number === plans?.number) {
-			const label = held(pr) ? " (add `alex-approved`)" : "";
+			const label = held(pr) ? ` (${EXPECTED_RED})` : "";
 			return [
 				{
 					pr: pr.number,
