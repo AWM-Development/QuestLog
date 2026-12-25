@@ -646,5 +646,11 @@
     "prNumber": 402,
     "branch": "feat/m-autopilot/t-248-picker-reads-issues",
     "mergedAt": "2026-12-25T15:25:25Z"
+  },
+  {
+    "ticketId": "T-249",
+    "prNumber": 406,
+    "branch": "feat/m-autopilot/t-249-guards-read-plan-files",
+    "mergedAt": "2026-12-25T16:35:25Z"
   }
 ]
