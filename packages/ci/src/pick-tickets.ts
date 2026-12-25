@@ -377,7 +377,9 @@ function issueTickets(
 				(planFile && plan(planFile)) ?? "",
 			].join("\n"),
 			priority: issuePriority(issue.priority, planFile),
-			blockedOn: candidate ? listBlockers(repoRoot, issue.issueNumber, ticketAuthor) : [],
+			blockedOn: candidate
+				? listBlockers(repoRoot, issue.issueNumber, ticketAuthor)
+				: [],
 			skip,
 		};
 	};

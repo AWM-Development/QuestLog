@@ -461,10 +461,9 @@ export function runWriteShiftRecord(
 				const ids =
 					issues === null
 						? Object.values(filed).flat()
-						: (issues.list
-								? ticketIssues(issues.list)
-								: ticketFiles(dir)
-							).map((t) => t.id);
+						: (issues.list ? ticketIssues(issues.list) : ticketFiles(dir)).map(
+								(t) => t.id,
+							);
 				if (issues === null && ids.some((id) => id.startsWith("T-"))) {
 					problems.push(
 						"the issues couldn't be listed, so filed tickets weren't checked",

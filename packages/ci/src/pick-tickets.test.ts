@@ -799,16 +799,13 @@ exec jq -c "$5" "$file"`);
 		});
 
 		it("never clears a blocker by another login's title", () => {
-			const { out } = pickIssues(
-				[issue(10), issue(13, { state: "closed" })],
-				{
-					blockers: {
-						10: [
-							{ number: 99, title: "T-13: copy", user: { login: "stranger" } },
-						],
-					},
+			const { out } = pickIssues([issue(10), issue(13, { state: "closed" })], {
+				blockers: {
+					10: [
+						{ number: 99, title: "T-13: copy", user: { login: "stranger" } },
+					],
 				},
-			);
+			});
 			expect(out).toContain("skip  T-10  blocked on T-99");
 		});
 

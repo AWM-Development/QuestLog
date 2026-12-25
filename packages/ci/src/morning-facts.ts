@@ -69,12 +69,10 @@ interface Doc {
 }
 
 const gateFiles = (deps: FactsDeps): Doc[] =>
-	deps
-		.developFiles("Docs/tickets/gated")
-		.flatMap(({ path, content }) => {
-			const [, id, title = ""] = content.match(/^# (G-\d+) — (.*)$/m) ?? [];
-			return id ? [{ id, title, content, url: `${BLOB_URL}/${path}` }] : [];
-		});
+	deps.developFiles("Docs/tickets/gated").flatMap(({ path, content }) => {
+		const [, id, title = ""] = content.match(/^# (G-\d+) — (.*)$/m) ?? [];
+		return id ? [{ id, title, content, url: `${BLOB_URL}/${path}` }] : [];
+	});
 
 const gateIssues = (issues: ListedIssue[]): Doc[] =>
 	issues

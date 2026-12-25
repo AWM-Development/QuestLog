@@ -10,13 +10,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShiftRecord } from "../../core/src/usage-capture/shift-record.js";
+import type { ListedIssue } from "./issues.js";
 import {
 	type FactsDeps,
 	gatherFacts,
 	realDeps,
 	runMorningFacts,
 } from "./morning-facts.js";
-import type { ListedIssue } from "./issues.js";
 import { checkRuns, pull, verdict } from "./test-helpers.js";
 
 const record: ShiftRecord = {

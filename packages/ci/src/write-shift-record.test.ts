@@ -744,7 +744,12 @@ describe("write-shift-record, with ticketSource issues", () => {
 		expect(lines.join("\n")).toContain("T-500, which has no ticket");
 		expect(lines.join("\n")).not.toContain("T-412, which");
 
-		expect(run(["--filed", "11=T-412,T-414"], { ...twoOpen, ownIssues: () => [issue(412), issue(414)] })).toBe(0);
+		expect(
+			run(["--filed", "11=T-412,T-414"], {
+				...twoOpen,
+				ownIssues: () => [issue(412), issue(414)],
+			}),
+		).toBe(0);
 	});
 
 	it("names the report's new tickets from the issues opened in the shift", () => {
