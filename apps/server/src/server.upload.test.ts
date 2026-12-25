@@ -4,6 +4,7 @@ import {
 } from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
 import { createMemoryStorage } from "@questlog/core/services/storage.service.js";
+import { webSessionService } from "@questlog/core/services/web-session.service.js";
 /**
  * Integration tests for POST /api/campaigns/:campaignId/sources/upload
  *
@@ -84,6 +85,25 @@ describe("POST /api/campaigns/:campaignId/sources/upload", () => {
 		expect(body.source.status).toBe("pending");
 		expect(body.source.campaignId).toBe(campaignId);
 		expect(body.source.sizeBytes).toBe(11); // "hello world" = 11 bytes
+	});
+
+	it("accepts a session cookie in place of a token", async () => {
+		const form = makeTextPayload("hello world");
+		const { secret } = await webSessionService.create(db);
+
+		const response = await app.inject({
+			method: "POST",
+			url: `/api/campaigns/${campaignId}/sources/upload`,
+			payload: form.getBuffer(),
+			headers: {
+				...form.getHeaders(),
+				cookie: `questlog_session=${secret}`,
+				host: "questlog.test",
+				origin: "http://questlog.test",
+			},
+		});
+
+		expect(response.statusCode).toBe(200);
 	});
 
 	it("computes and stores SHA-256 hash of file content", async () => {

@@ -533,3 +533,13 @@ export const mcpOauthTokens = pgTable(
 		index("mcp_oauth_tokens_client_id_idx").using("btree", table.clientId),
 	],
 );
+
+// The website's sign-in sessions. `sessions` is game sessions. The secret is
+// stored hashed, as the mcp_oauth_* secrets are.
+export const webSessions = pgTable("web_sessions", {
+	secretHash: text("secret_hash").primaryKey(),
+	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.defaultNow()
+		.notNull(),
+});

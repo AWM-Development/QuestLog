@@ -2,8 +2,10 @@ import {
 	createAccessToken,
 	createTestDb,
 } from "@questlog/core/db/test-helpers.js";
+import { boardService } from "@questlog/core/services/board.service.js";
 import { conversationService } from "@questlog/core/services/conversation.service.js";
 import { createMemoryStorage } from "@questlog/core/services/storage.service.js";
+import { webSessionService } from "@questlog/core/services/web-session.service.js";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appRouter } from "./routers/_app.js";
@@ -26,29 +28,48 @@ const procedures = Object.entries(appRouter._def.procedures).map(
 
 function call(
 	{ path, method }: { path: string; method: "GET" | "POST" },
-	{ token, input = {} }: { token?: string; input?: unknown } = {},
+	{
+		token,
+		headers = {},
+		input = {},
+	}: {
+		token?: string;
+		headers?: Record<string, string>;
+		input?: unknown;
+	} = {},
 ) {
-	const authorization = token ? { authorization: `Bearer ${token}` } : {};
+	const sent = token
+		? { ...headers, authorization: `Bearer ${token}` }
+		: headers;
 	return method === "GET"
-		? app.inject({ method, url: `/trpc/${path}`, headers: authorization })
+		? app.inject({ method, url: `/trpc/${path}`, headers: sent })
 		: app.inject({
 				method,
 				url: `/trpc/${path}`,
-				headers: { "content-type": "application/json", ...authorization },
+				headers: { "content-type": "application/json", ...sent },
 				payload: { json: input },
 			});
 }
 
+let sessionSecret: string;
+let sessionCookie: string;
+
 beforeAll(async () => {
 	await app.ready();
+	// The one procedure that would reach GitHub once let through.
+	vi.spyOn(boardService, "list").mockResolvedValue([] as never);
+	({ secret: sessionSecret } = await webSessionService.create(db));
+	sessionCookie = `questlog_session=${sessionSecret}`;
 });
 
 afterAll(async () => {
+	await webSessionService.delete(db, sessionSecret);
 	await app.close();
 	await close();
+	vi.restoreAllMocks();
 });
 
-describe("/trpc bearer token", () => {
+describe("/trpc credentials", () => {
 	it("covers every mounted router", () => {
 		const covered = new Set(procedures.map(({ path }) => path.split(".")[0]));
 		expect([...covered].sort()).toEqual(
@@ -65,6 +86,27 @@ describe("/trpc bearer token", () => {
 	it.each(procedures)("$path rejects an unknown token", async (procedure) => {
 		const response = await call(procedure, { token: "not-a-real-token" });
 		expect(response.statusCode).toBe(401);
+	});
+
+	it.each(procedures)("$path rejects an unknown session", async (procedure) => {
+		const response = await call(procedure, {
+			headers: { cookie: "questlog_session=not-a-real-session" },
+		});
+		expect(response.statusCode).toBe(401);
+	});
+
+	// An empty input, so most procedures answer 400: anything but a refusal
+	// shows the session got through.
+	it.each(procedures)("$path accepts a session", async (procedure) => {
+		const response = await call(procedure, {
+			headers: {
+				cookie: sessionCookie,
+				host: "questlog.test",
+				origin: "http://questlog.test",
+			},
+			input: null,
+		});
+		expect([401, 403]).not.toContain(response.statusCode);
 	});
 
 	it("rejects a batched call", async () => {

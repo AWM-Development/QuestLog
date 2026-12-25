@@ -1,0 +1,362 @@
+import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
+import {
+	createAccessToken,
+	createTestDb,
+} from "@questlog/core/db/test-helpers.js";
+import { createMemoryStorage } from "@questlog/core/services/storage.service.js";
+import { sql } from "drizzle-orm";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { buildApp } from "../server.js";
+
+const { db, close } = createTestDb();
+
+const PASSPHRASE = "test-passphrase-123";
+const HOST = "questlog.test";
+const ORIGIN = `http://${HOST}`;
+const COOKIE = "questlog_session";
+const DAY = 24 * 60 * 60 * 1000;
+const START = new Date("2030-01-01T00:00:00Z").getTime();
+
+let app: ReturnType<typeof buildApp>;
+
+function setup(
+	options: Partial<Parameters<typeof buildApp>[0]> = {
+		accessPassphrase: PASSPHRASE,
+	},
+) {
+	return buildApp({ db, storage: createMemoryStorage(), ...options });
+}
+
+beforeEach(async () => {
+	// Only the date: the database driver needs real timers.
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(START);
+	await db.execute(sql`BEGIN`);
+	app = setup();
+});
+
+afterEach(async () => {
+	await app.close();
+	await db.execute(sql`ROLLBACK`);
+	vi.useRealTimers();
+});
+
+afterAll(async () => {
+	await close();
+});
+
+function signIn(
+	passphrase: string = PASSPHRASE,
+	headers: Record<string, string> = {},
+) {
+	return app.inject({
+		method: "POST",
+		url: "/api/auth/sign-in",
+		headers: { host: HOST, ...headers },
+		payload: { passphrase },
+	});
+}
+
+async function sessionCookie() {
+	const response = await signIn();
+	const cookie = response.cookies.find(({ name }) => name === COOKIE);
+	if (!cookie) throw new Error("sign-in set no cookie");
+	return `${COOKIE}=${cookie.value}`;
+}
+
+function status(cookie?: string) {
+	return app.inject({
+		method: "GET",
+		url: "/api/auth/session",
+		headers: { host: HOST, ...(cookie ? { cookie } : {}) },
+	});
+}
+
+function signOut(cookie: string, origin: string | null = ORIGIN) {
+	return app.inject({
+		method: "POST",
+		url: "/api/auth/sign-out",
+		headers: { host: HOST, cookie, ...(origin ? { origin } : {}) },
+	});
+}
+
+function createCampaign(headers: Record<string, string>) {
+	return app.inject({
+		method: "POST",
+		url: "/trpc/campaign.create",
+		headers: { host: HOST, ...headers },
+		payload: { json: { name: "Web Auth", theme: "fantasy" } },
+	});
+}
+
+function listCampaigns(headers: Record<string, string>) {
+	return app.inject({
+		method: "GET",
+		url: "/trpc/campaign.list",
+		headers: { host: HOST, ...headers },
+	});
+}
+
+describe("POST /api/auth/sign-in", () => {
+	it("sets an HttpOnly, SameSite=Strict cookie that lasts 30 days", async () => {
+		const response = await signIn();
+
+		expect(response.statusCode).toBe(200);
+		expect(response.json()).toEqual({ signedIn: true });
+		expect(response.cookies).toEqual([
+			expect.objectContaining({
+				name: COOKIE,
+				httpOnly: true,
+				sameSite: "Strict",
+				path: "/",
+				maxAge: 30 * 24 * 60 * 60,
+			}),
+		]);
+		expect(response.cookies[0]).not.toHaveProperty("secure");
+	});
+
+	it("marks the cookie Secure behind HTTPS", async () => {
+		const response = await signIn(PASSPHRASE, {
+			"x-forwarded-proto": "https",
+		});
+		expect(response.cookies[0]).toHaveProperty("secure", true);
+	});
+
+	it("refuses a wrong passphrase without a cookie", async () => {
+		const response = await signIn("not-the-passphrase");
+
+		expect(response.statusCode).toBe(401);
+		expect(response.json()).toEqual({ error: "incorrect_passphrase" });
+		expect(response.cookies).toEqual([]);
+	});
+
+	it("refuses a body without a passphrase", async () => {
+		const response = await app.inject({
+			method: "POST",
+			url: "/api/auth/sign-in",
+			payload: {},
+		});
+		expect(response.statusCode).toBe(400);
+	});
+
+	it("answers 500 when no passphrase is configured", async () => {
+		const original = process.env.MCP_ACCESS_PASSPHRASE;
+		// biome-ignore lint/performance/noDelete: assigning undefined stores the string "undefined".
+		delete process.env.MCP_ACCESS_PASSPHRASE;
+		const unconfigured = setup({});
+		try {
+			const response = await unconfigured.inject({
+				method: "POST",
+				url: "/api/auth/sign-in",
+				payload: { passphrase: "anything" },
+			});
+			expect(response.statusCode).toBe(500);
+		} finally {
+			if (original !== undefined) {
+				process.env.MCP_ACCESS_PASSPHRASE = original;
+			}
+			await unconfigured.close();
+		}
+	});
+
+	it("answers the 11th wrong passphrase with 429, and then the right one too", async () => {
+		for (let i = 0; i < 10; i++) {
+			expect((await signIn("wrong")).statusCode).toBe(401);
+		}
+
+		for (const passphrase of ["wrong", PASSPHRASE]) {
+			const response = await signIn(passphrase);
+			expect(response.statusCode).toBe(429);
+			expect(response.headers["retry-after"]).toBe("900");
+			expect(response.cookies).toEqual([]);
+		}
+	});
+
+	it("clears the count after a correct passphrase", async () => {
+		for (let i = 0; i < 9; i++) await signIn("wrong");
+		await signIn();
+		for (let i = 0; i < 10; i++) {
+			expect((await signIn("wrong")).statusCode).toBe(401);
+		}
+	});
+
+	it("shares its count with POST /authorize", async () => {
+		for (let i = 0; i < 10; i++) await signIn("wrong");
+
+		const response = await app.inject({
+			method: "POST",
+			url: "/authorize",
+			headers: { "content-type": "application/x-www-form-urlencoded" },
+			payload: new URLSearchParams({
+				response_type: "code",
+				client_id: "unknown",
+				redirect_uri: "https://claude.ai/api/mcp/callback",
+				code_challenge: "challenge",
+				code_challenge_method: "S256",
+				resource: `${ORIGIN}/mcp`,
+				passphrase: PASSPHRASE,
+			}).toString(),
+		});
+		expect(response.statusCode).toBe(429);
+	});
+});
+
+describe("GET /api/auth/session", () => {
+	it("says whether the caller is signed in", async () => {
+		expect((await status()).json()).toEqual({ signedIn: false });
+		expect((await status(`${COOKIE}=unknown`)).json()).toEqual({
+			signedIn: false,
+		});
+
+		const response = await status(await sessionCookie());
+		expect(response.statusCode).toBe(200);
+		expect(response.json()).toEqual({ signedIn: true });
+	});
+
+	it("says signed out once 30 days have passed", async () => {
+		const cookie = await sessionCookie();
+		vi.setSystemTime(START + 30 * DAY);
+
+		expect((await status(cookie)).json()).toEqual({ signedIn: false });
+		expect((await listCampaigns({ cookie })).statusCode).toBe(401);
+	});
+
+	it("renews the cookie at most once a day", async () => {
+		const cookie = await sessionCookie();
+
+		vi.setSystemTime(START + DAY);
+		expect((await status(cookie)).cookies).toEqual([]);
+
+		vi.setSystemTime(START + DAY + 1);
+		expect((await status(cookie)).cookies).toEqual([
+			expect.objectContaining({ name: COOKIE, maxAge: 30 * 24 * 60 * 60 }),
+		]);
+		expect((await status(cookie)).cookies).toEqual([]);
+
+		// Past the first expiry, so only the renewal keeps it alive.
+		vi.setSystemTime(START + 30 * DAY);
+		expect((await status(cookie)).json()).toEqual({ signedIn: true });
+	});
+});
+
+describe("POST /api/auth/sign-out", () => {
+	it("ends the session at once and clears the cookie", async () => {
+		const cookie = await sessionCookie();
+
+		const response = await signOut(cookie);
+
+		expect(response.statusCode).toBe(200);
+		expect(response.cookies).toEqual([
+			expect.objectContaining({ name: COOKIE, value: "" }),
+		]);
+		expect((await status(cookie)).json()).toEqual({ signedIn: false });
+		expect((await listCampaigns({ cookie })).statusCode).toBe(401);
+	});
+
+	it.each([
+		["a foreign", "https://evil.example"],
+		["a missing", null],
+	])("refuses %s Origin and keeps the session", async (_, origin) => {
+		const cookie = await sessionCookie();
+
+		const response = await signOut(cookie, origin);
+
+		expect(response.statusCode).toBe(403);
+		expect(response.cookies).toEqual([]);
+		expect((await status(cookie)).json()).toEqual({ signedIn: true });
+	});
+});
+
+describe("a session cookie on protected routes", () => {
+	it("reads without an Origin and writes with the site's own", async () => {
+		const cookie = await sessionCookie();
+
+		expect((await listCampaigns({ cookie })).statusCode).toBe(200);
+		expect((await createCampaign({ cookie, origin: ORIGIN })).statusCode).toBe(
+			200,
+		);
+	});
+
+	it.each([
+		["a foreign", { origin: "https://evil.example" }],
+		["another scheme's", { origin: `https://${HOST}` }],
+		["a missing", {}],
+	])("refuses a change with %s Origin", async (_, headers) => {
+		const cookie = await sessionCookie();
+
+		const response = await createCampaign({ cookie, ...headers });
+
+		expect(response.statusCode).toBe(403);
+		expect(response.json()).toEqual({ error: "foreign_origin" });
+		const rows = await db.execute(
+			sql`SELECT id FROM campaigns WHERE name = 'Web Auth'`,
+		);
+		expect(rows).toHaveLength(0);
+	});
+
+	it.each([
+		`/api/campaigns/${crypto.randomUUID()}/sources/upload`,
+		`/api/conversation/${crypto.randomUUID()}/stream`,
+	])("refuses a foreign Origin on %s", async (url) => {
+		const cookie = await sessionCookie();
+
+		const response = await app.inject({
+			method: "POST",
+			url,
+			headers: { host: HOST, cookie, origin: "https://evil.example" },
+			payload: {},
+		});
+
+		expect(response.statusCode).toBe(403);
+	});
+
+	it("is ignored when the request has an Authorization header", async () => {
+		const cookie = await sessionCookie();
+
+		const bad = await listCampaigns({
+			cookie,
+			authorization: "Bearer not-a-real-token",
+		});
+		expect(bad.statusCode).toBe(401);
+
+		const token = await createAccessToken(db);
+		const good = await createCampaign({
+			cookie,
+			authorization: `Bearer ${token}`,
+		});
+		expect(good.statusCode).toBe(200);
+	});
+
+	it("is refused by /mcp", async () => {
+		const cookie = await sessionCookie();
+
+		const response = await app.inject({
+			method: "POST",
+			url: "/mcp",
+			headers: { host: HOST, cookie, origin: ORIGIN },
+			payload: {
+				jsonrpc: "2.0",
+				id: 1,
+				method: "initialize",
+				params: {
+					protocolVersion: LATEST_PROTOCOL_VERSION,
+					capabilities: {},
+					clientInfo: { name: "web-auth-test", version: "0.0.0" },
+				},
+			},
+		});
+
+		expect(response.statusCode).toBe(401);
+		expect(response.headers["www-authenticate"]).toContain(
+			"resource_metadata=",
+		);
+	});
+});

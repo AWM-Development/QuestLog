@@ -16,6 +16,7 @@ export {
 	sessionEntities,
 	sessions,
 	sources,
+	webSessions,
 	writeRequests,
 } from "./tables.js";
 export type { MessageSource } from "./tables.js";
