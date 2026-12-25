@@ -1,4 +1,4 @@
-# T-237 — Five MCP tools publish an empty input schema
+# T-240 — Five MCP tools publish an empty input schema
 
 Milestone ref: M-BUG.14 (`Docs/milestones/MILESTONES_BUGS.md`)
 
@@ -10,7 +10,7 @@ Priority: P1
 
 Self-filed: bug
 
-Branch: fix/m-bug/t-237-tools-publish-empty-input-schema
+Branch: fix/m-bug/t-240-tools-publish-empty-input-schema
 
 Context files (load ONLY these):
   - packages/shared/src/validators/mcp.ts (`IngestTextInput`, `CorrectLoreInput`, `EncounterUtilityInput`)

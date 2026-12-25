@@ -72,9 +72,9 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
 
 - [ ] **M-BUG.13 — A confirm token only works for the tool that issued it** (T-231)
 
-- [ ] **M-BUG.14 — Five MCP tools publish an empty input schema** (T-237)
+- [ ] **M-BUG.14 — Five MCP tools publish an empty input schema** (T-240)
   Found while reviewing #376 (2026-12-25): `update_entity`, `get_entity`, `ingest_text`, `correct_lore` and `encounter` tell the calling model nothing about their arguments except in prose.
-  Exit: see `Docs/tickets/queue/T-237-tools-publish-empty-input-schema.md`.
+  Exit: see `Docs/tickets/queue/T-240-tools-publish-empty-input-schema.md`.
 
 - [ ] **M-BUG.15 — `borrow_entity` drops a monster's stat block** (T-238)
   Found while reviewing #376 (2026-12-25).
