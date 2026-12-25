@@ -71,13 +71,14 @@ gh api 'repos/{owner}/{repo}/issues' -f title='<title>' -F body=@<file> -f 'labe
 gh api -X PATCH 'repos/{owner}/{repo}/issues/<N>' -f title='T-<N> — <title>' -F body=@<file>
 
 # add a label; remove one (404 if the issue doesn't have it, which is harmless)
+# run it on its own: the approval-label hook refuses it beside `body=@` or `--input`
 gh api 'repos/{owner}/{repo}/issues/<N>/labels' -f 'labels[]=status:blocked'
 gh api -X DELETE 'repos/{owner}/{repo}/issues/<N>/labels/status:ready'
 
 # close: completed or not_planned
 gh api -X PATCH 'repos/{owner}/{repo}/issues/<N>' -f state=closed -f state_reason=completed
 
-# block <N> by <B>: the call takes B's database id, not its number
+# block <N> by <B>: the call takes B's database id, not its number (422 if already blocked by it, which is harmless)
 gh api 'repos/{owner}/{repo}/issues/<B>' --jq .id
 gh api 'repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by' -F issue_id=<id>
 
