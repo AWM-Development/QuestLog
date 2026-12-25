@@ -41,7 +41,7 @@ Output format was initially decided as "markdown first, image later" but Alex ov
 - [x] **M-STATBLOCK.0 — `monster` entity type + npc↔monster `linkedEntityId` link** (T-171)
   Schema/plumbing groundwork only, no stat-block data yet: adds `monster` to `ENTITY_TYPES` and a symmetric, same-campaign-validated `entities.linkedEntityId` FK so a lore-focused `npc` and its combat-focused `monster` counterpart can be paired. See `T-171` for full scope.
 
-- [ ] **M-STATBLOCK.1 — monster stat-block columns on entities** (T-175)
+- [x] **M-STATBLOCK.1 — monster stat-block columns on entities** (T-175)
   The actual stat-block data: discrete typed columns for fixed fields, JSONB for irregular list data, wired into `create_entity`/`update_entity`. See `T-175` for full scope.
 
 - [ ] **M-STATBLOCK.2 — `stat_block_templates` table + template CRUD + campaign selection** (T-176)
