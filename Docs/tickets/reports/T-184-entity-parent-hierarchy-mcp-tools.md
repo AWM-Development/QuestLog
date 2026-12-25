@@ -34,6 +34,11 @@ test       Tasks: 8 successful, 8 total
   ci                       Tests  1078 passed (1078)
   mcp                      Tests  205 passed (205)
   core                     Tests  786 passed (786)
+
+ ✓ src/tools/create-entity.test.ts > create_entity tool > persists parentEntityId and returns it (T-184)
+ ✓ src/tools/get-entity.test.ts > get_entity tool > sub-entities (T-184) > returns the child under parentEntityId when names collide
+ ✓ src/tools/get-entity.test.ts > get_entity tool > sub-entities (T-184) > includes a children summary on a parent
+ ✓ src/tools/list-entities.test.ts > list_entities tool > returns only the children of parentEntityId when passed (T-184)
 ```
 
 ## Exit condition check
@@ -41,7 +46,7 @@ test       Tasks: 8 successful, 8 total
 - Tests, typecheck, lint: above.
 - `create_entity` with `parentEntityId`: `create-entity.test.ts`, "persists parentEntityId and returns it".
 - `get_entity` by name and parent: `get-entity.test.ts`, "returns the child under parentEntityId when names collide".
-- Name alone across two parents: "returns AMBIGUOUS_ENTITY listing both". This passed before the change, since T-183 already maps the error.
+- Name alone across two parents: "returns AMBIGUOUS_ENTITY listing both". This passed before the change, since T-183 already maps the error (so did the no-children case).
 - `children` present and absent: "includes a children summary on a parent", "omits children when there are none".
 
 ## Reviewer verdict
