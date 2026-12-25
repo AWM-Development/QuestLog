@@ -132,6 +132,8 @@ export interface Plan {
 	writes: Write[];
 	noMilestone: string[];
 	problems: string[];
+	/** Numbers of other accounts' issues that carry one of these ids. */
+	skipped: number[];
 }
 
 export interface ApiResponse {
@@ -303,7 +305,10 @@ function wanted(
 		body: backtickMentions(text),
 		fields,
 		milestone: milestoneOf(prose, sources),
-		blockedOn: parseBlockedOn(prose).filter((blocker) => blocker !== id),
+		// A line may name a blocker again while saying why.
+		blockedOn: [...new Set(parseBlockedOn(prose))].filter(
+			(blocker) => blocker !== id,
+		),
 		pulls: [],
 	};
 	if (file.folder === "done") {
@@ -341,12 +346,15 @@ function byNumber(a: string, b: string): number {
 	return right.localeCompare(left) || Number(m) - Number(n);
 }
 
+/** Whether the account running the import opened it. */
+const isOwn = (state: ImportState, issue: IssueTicket) =>
+	issue.author.toLowerCase() === state.viewer.toLowerCase();
+
 /** This account's issues by the id their title starts with. */
 function ownIssues(state: ImportState, problems: string[]) {
 	const own = new Map<string, IssueTicket>();
-	const viewer = state.viewer.toLowerCase();
 	const mine = state.issues
-		.filter((issue) => issue.author.toLowerCase() === viewer)
+		.filter((issue) => isOwn(state, issue))
 		.sort((a, b) => a.issueNumber - b.issueNumber);
 	for (const issue of mine) {
 		const id = issue.title.match(ISSUE_ID_RE)?.[0];
@@ -443,6 +451,14 @@ export function planImport(sources: Sources, state: ImportState): Plan {
 	const wants = [...byId.values()].sort((a, b) => byNumber(a.id, b.id));
 	const own = ownIssues(state, problems);
 
+	const skipped = state.issues
+		.filter(
+			(issue) =>
+				!isOwn(state, issue) &&
+				byId.has(issue.title.match(ISSUE_ID_RE)?.[0] ?? ""),
+		)
+		.map((issue) => issue.issueNumber);
+
 	const writes: Write[] = [];
 	const labels = new Set(state.labels.map((label) => label.toLowerCase()));
 	for (const name of ALLOWED_LABELS) {
@@ -514,6 +530,7 @@ export function planImport(sources: Sources, state: ImportState): Plan {
 			.filter((w) => w.milestone === undefined)
 			.map((w) => w.id),
 		problems,
+		skipped,
 	};
 }
 
@@ -686,6 +703,9 @@ function rateLimitSeconds({ status, headers, body }: ApiResponse) {
 	return spent && reset ? Math.ceil(reset - Date.now() / 1000) : 60;
 }
 
+const reason = (error: unknown) =>
+	error instanceof Error ? error.message.trim() : String(error);
+
 export interface ImportOptions {
 	sources: Sources;
 	api: ImportApi;
@@ -712,8 +732,14 @@ export async function runImport({
 			? (file.name.match(/^[TG]-\d+/) ?? [])
 			: [],
 	);
-	const state = api.readState(blockedIds);
-	const { writes, noMilestone, problems } = planImport(sources, state);
+	let state: ImportState;
+	try {
+		state = api.readState(blockedIds);
+	} catch (error) {
+		log(`${reason(error)}\nStopped: 0 written. GitHub couldn't be read.`);
+		return { ok: false, done: 0, left: 0 };
+	}
+	const { writes, noMilestone, problems, skipped } = planImport(sources, state);
 
 	for (const planned of writes) log(describe(planned));
 	const totals = new Map<string, number>();
@@ -723,6 +749,11 @@ export async function runImport({
 	log(`No milestone (${noMilestone.length}): ${noMilestone.join(", ")}`);
 	log(`Not read cleanly (${problems.length}):`);
 	for (const problem of problems) log(`  ${problem}`);
+	for (const number of skipped) {
+		log(
+			`Skipped issue #${number}: another account opened it under a ticket's title.`,
+		);
+	}
 	log(
 		"GitHub limits how much content can be created per minute and per hour, so writing may take more than one run.",
 	);
@@ -738,25 +769,30 @@ export async function runImport({
 		log(`\n${why}\nStopped: ${done} written, ${left} left. Run it again.`);
 		return { ok: false, done, left };
 	};
-	for (const planned of writes) {
-		if (done > 0) await sleep(WRITE_GAP_MS);
-		let response = perform(planned);
-		let wait = rateLimitSeconds(response);
-		for (let tries = 0; wait !== null; tries++) {
-			if (tries === MAX_RETRIES || wait > MAX_WAIT_SECONDS) {
-				return stop(`Rate limit: GitHub asks for ${wait} seconds.`);
+	try {
+		for (const planned of writes) {
+			if (done > 0) await sleep(WRITE_GAP_MS);
+			let response = perform(planned);
+			let wait = rateLimitSeconds(response);
+			for (let tries = 0; wait !== null; tries++) {
+				if (tries === MAX_RETRIES || wait > MAX_WAIT_SECONDS) {
+					return stop(`Rate limit: GitHub asks for ${wait} seconds.`);
+				}
+				log(`Rate limit: waiting ${wait} seconds.`);
+				await sleep(Math.max(wait * 1000, WRITE_GAP_MS));
+				response = perform(planned);
+				wait = rateLimitSeconds(response);
 			}
-			log(`Rate limit: waiting ${wait} seconds.`);
-			await sleep(Math.max(wait * 1000, WRITE_GAP_MS));
-			response = perform(planned);
-			wait = rateLimitSeconds(response);
+			if (response.status >= 300) {
+				return stop(
+					`"${describe(planned)}" got ${response.status}: ${JSON.stringify(response.body)}`,
+				);
+			}
+			done++;
 		}
-		if (response.status >= 300) {
-			return stop(
-				`"${describe(planned)}" got ${response.status}: ${JSON.stringify(response.body)}`,
-			);
-		}
-		done++;
+	} catch (error) {
+		// A lost connection, say. The next run plans from what did land.
+		return stop(reason(error));
 	}
 	log(`\nWrote ${done}.`);
 	return { ok: true, done, left: 0 };
@@ -784,8 +820,18 @@ function parseResponse(output: string): ApiResponse | null {
 	return {
 		status: Number(status),
 		headers,
-		body: text === "" ? null : JSON.parse(text),
+		body: jsonOrText(text),
 	};
+}
+
+/** An error page isn't JSON; its status still says what happened. */
+function jsonOrText(text: string): unknown {
+	if (text === "") return null;
+	try {
+		return JSON.parse(text);
+	} catch {
+		return text;
+	}
 }
 
 /** GitHub through `gh`, which fills {owner} and {repo} from GH_REPO. */

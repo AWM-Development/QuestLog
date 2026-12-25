@@ -74,7 +74,7 @@ const wontFix = file(
 );
 const blocked = file("backlog", "T-004", [
 	ref("MILESTONES_BUGS.md"),
-	"Blocked on: T-002 — must be merged into develop first",
+	"Blocked on: T-002 — must be merged into develop first (T-002 rewrites it)",
 ]);
 const gated = file("backlog", "T-005", [
 	ref("MILESTONES_V1_6_MCP.md"),
@@ -132,6 +132,10 @@ class FakeGitHub implements ImportApi {
 	calls: { method: string; path: string; body: Record<string, unknown> }[] = [];
 	/** Answers these instead of writing, once each, before the next write. */
 	refusals: ApiResponse[] = [];
+	/** The write with this index lands, then its response is lost. */
+	loseResponseOf?: number;
+	/** The write with this index never lands and the call throws. */
+	dropWrite?: number;
 	/** Writes accepted before every later one is refused. */
 	quota = Number.POSITIVE_INFINITY;
 
@@ -226,7 +230,22 @@ class FakeGitHub implements ImportApi {
 		if (this.calls.length >= this.quota) {
 			return { status: 429, headers: {}, body: {} };
 		}
+		const index = this.calls.length;
+		if (index === this.dropWrite) {
+			this.dropWrite = undefined;
+			throw new Error("connection reset");
+		}
 		this.calls.push({ method, path, body });
+		const response = this.apply(method, path, body);
+		if (index === this.loseResponseOf) throw new Error("connection reset");
+		return response;
+	}
+
+	private apply(
+		method: string,
+		path: string,
+		body: Record<string, unknown>,
+	): ApiResponse {
 		const [, , , kind, id, sub, name] = path.split("/");
 		const ok = (value: unknown = {}) => ({
 			status: method === "POST" ? 201 : 200,
@@ -265,6 +284,9 @@ class FakeGitHub implements ImportApi {
 		} else if (sub === "dependencies") {
 			const blocker = this.issues.find((i) => i.id === body.issue_id);
 			if (!blocker) throw new Error(`no blocker ${body.issue_id}`);
+			if (issue.blockedBy.includes(blocker.number)) {
+				return { status: 422, headers: {}, body: { message: "exists" } };
+			}
 			issue.blockedBy.push(blocker.number);
 		} else {
 			const { state_reason, ...rest } = body;
@@ -426,6 +448,14 @@ describe("an import into an empty repository", () => {
 		).toBeGreaterThan(paths.lastIndexOf("POST repos/{owner}/{repo}/issues"));
 	});
 
+	it("plans one dependency for a blocker a line names twice", () => {
+		const { writes } = planImport(sources, new FakeGitHub().readState([]));
+
+		expect(
+			writes.filter((write) => write.kind === "add-dependency"),
+		).toHaveLength(1);
+	});
+
 	it("labels a gated ticket and a gate", async () => {
 		const api = new FakeGitHub();
 		await run(api);
@@ -556,6 +586,36 @@ describe("running again", () => {
 	});
 });
 
+describe("a gh failure that isn't a refusal", () => {
+	it("stops with the counts", async () => {
+		const api = new FakeGitHub();
+		api.dropWrite = 3;
+		const { ok, done: written, left, output } = await run(api);
+
+		expect(ok).toBe(false);
+		expect(written).toBe(3);
+		expect(output).toContain("connection reset");
+		expect(output).toContain(`3 written, ${left} left`);
+	});
+
+	it("makes no duplicate after a create whose response was lost", async () => {
+		const whole = new FakeGitHub();
+		await run(whole);
+		const api = new FakeGitHub();
+		api.loseResponseOf = whole.calls.findIndex(
+			(call) => call === whole.created()[1],
+		);
+		expect((await run(api)).ok).toBe(false);
+		expect(api.byTitle("T-002")).toHaveLength(1);
+
+		expect((await run(api)).ok).toBe(true);
+		expect(api.created()).toHaveLength(6);
+		for (const id of ["T-001", "T-002", "G-001"]) {
+			expect(api.byTitle(id)).toHaveLength(1);
+		}
+	});
+});
+
 describe("someone else's issue with a ticket's title", () => {
 	it("is never updated, closed, labelled or used as a blocker", async () => {
 		const api = new FakeGitHub();
@@ -576,6 +636,21 @@ describe("someone else's issue with a ticket's title", () => {
 		api.calls = [];
 		await run(api);
 		expect(api.calls).toEqual([]);
+	});
+
+	it("is named by number only in the output", async () => {
+		const api = new FakeGitHub();
+		const theirs = api.addIssue({
+			title: "T-002 — their words",
+			author: "stranger",
+		});
+		api.addIssue({ title: "T-999 — no such ticket", author: "stranger" });
+		const { output } = await run(api, sources, false);
+
+		expect(output.match(/^Skipped .*$/gm)).toEqual([
+			`Skipped issue #${theirs.number}: another account opened it under a ticket's title.`,
+		]);
+		expect(output).not.toContain("their words");
 	});
 
 	it("matches the running account whatever the login's case", async () => {
@@ -736,8 +811,10 @@ function temp(): string {
 	return dir;
 }
 
+const created = `cat >/dev/null; printf 'HTTP/2.0 201 Created\\r\\nX-A: b\\r\\n\\r\\n{"number":1,"id":1}'`;
+
 /** A checkout holding one open ticket, and a `gh` that only records itself. */
-function fakeCheckout() {
+function fakeCheckout(onWrite = created) {
 	const repo = temp();
 	execFileSync("git", ["init", "-q"], { cwd: repo });
 	for (const dir of ["Docs/tickets/queue", "Docs/milestones"]) {
@@ -755,7 +832,7 @@ function fakeCheckout() {
 echo "\${GH_REPO:-unset} $*" >> "$GH_LOG"
 case "$*" in
   "api user"*) echo ${ME} ;;
-  *" -i "*) cat >/dev/null; printf 'HTTP/2.0 201 Created\\r\\nX-A: b\\r\\n\\r\\n{"number":1,"id":1}' ;;
+  *" -i "*) ${onWrite} ;;
 esac
 `,
 	);
@@ -798,6 +875,34 @@ describe("the command line", () => {
 		expect(calls().some((line) => line.includes("-X POST"))).toBe(true);
 		expect(calls().some((line) => line.includes("--paginate"))).toBe(true);
 		for (const line of calls()) expect(line).toMatch(/^me\/scratch /);
+	});
+
+	it.each([
+		["a lost connection", "echo 'error connecting' >&2; exit 1", "connecting"],
+		[
+			"an error page",
+			"printf 'HTTP/2.0 502 Bad Gateway\\r\\n\\r\\n<html>'; exit 1",
+			"502",
+		],
+	])("ends with the counts on %s", async (_, onWrite, says) => {
+		const { repo } = fakeCheckout(onWrite);
+		const { code, output } = await cli(repo, ["--write", "--repo", "me/x"]);
+
+		expect(code).toBe(1);
+		expect(output).toContain(says);
+		expect(output).toMatch(/0 written, \d+ left/);
+	});
+
+	it("exits non-zero when GitHub can't be read", async () => {
+		const { repo } = fakeCheckout();
+		writeFileSync(
+			join(process.env.PATH?.split(delimiter)[0] ?? "", "gh"),
+			"#!/bin/bash\necho 'error connecting' >&2; exit 1\n",
+		);
+		const { code, output } = await cli(repo, ["--repo", "me/x"]);
+
+		expect(code).toBe(1);
+		expect(output).toContain("0 written");
 	});
 
 	it("is a dry run with --repo alone", async () => {
