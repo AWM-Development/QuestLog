@@ -6,6 +6,8 @@ Complexity tier: S
 
 Priority: P2
 
+Gated on: G-060 — must be resolved via /ungate first
+
 Branch: feat/m-obs/t-051-cost-model-config
 
 Context files (load ONLY these):

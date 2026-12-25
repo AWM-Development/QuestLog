@@ -62,7 +62,7 @@ This milestone builds the actual instrumentation instead of continuing to guess:
   Adds `Complexity tier: S|M|L` and `Strategy-gate flag: yes|no` to `TICKET_SPEC.md`'s fixed ticket format, assigned by `ticket-writer` (and `/ungate`) on every future ticket, echoed into the final report — this is what makes every other tracked number interpretable per-tier instead of a flat average across wildly different ticket sizes. **Open question, not yet decided:** whether to retroactively tier the ~45 already-shipped tickets, or start tiering from here forward only — flagged in T-050 as out of scope for now, pending a decision.
   Exit: `TICKET_SPEC.md` documents both fields with a concrete S/M/L rubric; `ticket-writer` and the report templates reference assigning/echoing them.
 
-- [ ] **M-OBS.7 — Cost model config: fully-loaded rate, review-time estimate, human-hour-equivalent by tier** (T-051)
+- [ ] **M-OBS.7 — Cost model config: fully-loaded rate, review-time estimate, human-hour-equivalent by tier** (T-051, Gated on: G-060)
   A small, clearly-labeled-as-assumptions config (`packages/core/src/usage-capture/cost-model.ts`) holding what no transcript can supply: Alex's fully-loaded hourly rate, a default review-time-per-ticket estimate, and human-engineer-hour-equivalents per complexity tier (from M-OBS.6) — plus pure functions computing "total system cost" (agent + reviewer-subagent + review-time cost) and the cost-vs-human-equivalent ratio per tier.
   Exit: both functions unit-tested against fixture inputs; the assumption-vs-measurement distinction is explicit in code comments.
 

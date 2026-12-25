@@ -17,7 +17,9 @@ Context files (load ONLY these):
   - packages/mcp/src/tools/add-item.ts (closest quick-action-tool precedent — see the classification note in Scope)
   - .claude/rules/mcp.md § "Quick-action tools" (the carve-out this ticket's three new tools are classified under — membership is a deliberate per-tool call, cite this section per its own instruction)
   - packages/shared/src/validators/inventory.ts and packages/shared/src/validators/index.ts (new-validator-file + barrel-export convention, same as `T-173`'s `encounter.ts`)
-  - packages/mcp/src/server.ts, packages/mcp/src/content/tool-descriptions.ts, packages/mcp/src/content/onboarding-instructions.ts, packages/mcp/src/content/onboarding-instructions.test.ts
+  - packages/mcp/src/server.ts
+  - packages/mcp/src/content/tool-descriptions.ts
+  - packages/mcp/src/content/onboarding-instructions.ts, packages/mcp/src/content/onboarding-instructions.test.ts
 
 ## Relevant background
 

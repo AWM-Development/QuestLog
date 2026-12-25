@@ -21,8 +21,9 @@ Context files (load ONLY these):
   - packages/shared/src/validators/inventory.ts and
     packages/shared/src/validators/index.ts (new-validator-file +
     barrel-export convention)
-  - packages/mcp/src/server.ts, packages/mcp/src/content/tool-descriptions.ts,
-    packages/mcp/src/content/onboarding-instructions.ts,
+  - packages/mcp/src/server.ts
+  - packages/mcp/src/content/tool-descriptions.ts
+  - packages/mcp/src/content/onboarding-instructions.ts,
     packages/mcp/src/content/onboarding-instructions.test.ts
 
 ## Relevant background

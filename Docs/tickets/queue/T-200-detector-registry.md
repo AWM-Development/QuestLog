@@ -95,3 +95,36 @@ Iteration cap: 3 distinct approaches on any single failure, then Blocked Protoco
 Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_9_MCP.md,
   IMPLEMENTATION_NOTES.md updated if any non-obvious decision was made,
   a CHANGELOG.md entry under [Unreleased], morning report written.
+
+## Plan
+
+**Goal:** Nothing changes for the DM; session logging finds entity mentions through a registry that later detectors can join.
+
+**Steps:**
+  1. Failing test first — new `packages/core/src/services/detector-registry.service.test.ts`: `register` then `detect` calls the function with `db` and the args and returns its result; an unregistered type rejects with `NotFoundError`; `"entity"` is registered on import and returns the same spans as `entityService.detectSpans` for a seeded entity.
+  2. Add `packages/core/src/services/detector-registry.service.ts`: a module-level `Map`, and `detectorRegistry = { register(type, detector), detect(db, type, input) }`. `DetectorFn` is `(db: Database, input: DetectSpansInput) => Promise<EntitySpan[]>`: one return type is enough while there is one detector. Throw `new NotFoundError("Detector", type)` for an unknown type; add no new error class.
+  3. At the bottom of the same file, register `"entity"` as `(db, input) => entityService.detectSpans(db, input)`. Importing the registry is then enough to have it filled, so `server.ts` needs no side-effect import. Use the arrow, not a bare method reference, so spies on `entityService` still work.
+  4. Export `DetectSpansInput` (and `EntitySpan` if it isn't already) from `entity.service.ts`. Change nothing else there.
+  5. In `log-session.ts` call `detectorRegistry.detect(db, "entity", { campaignId, text: content })`. Keep `extractExcerpt`'s import.
+  6. In `log-session.test.ts` add a test that spies on `detectorRegistry.detect`, asserts the `"entity"` call with the content, and asserts the preview's `confirmed` and `ambiguous` equal what `entityService.detectSpans` returns for the same text.
+
+**Reuse map:**
+  - service object shape → `packages/core/src/services/inventory.service.ts`
+  - typed error → `NotFoundError` in `packages/core/src/lib/errors.ts`
+  - detection → `entityService.detectSpans`
+  - seeded-entity test → the `detectSpans` suite in `packages/core/src/services/entity.service.test.ts`
+
+**New abstractions allowed:** `detectorRegistry`, `DetectorFn`
+
+**Files in scope:**
+  - packages/core/src/services/detector-registry.service.ts
+  - packages/core/src/services/detector-registry.service.test.ts
+  - packages/core/src/services/entity.service.ts
+  - packages/mcp/src/tools/log-session.ts
+  - packages/mcp/src/tools/log-session.test.ts
+
+**Tests:** the registry tests and the spy test fail first and pass after; every existing `log_session` test passes unchanged.
+
+**Risk:** routine
+
+**Agent:** Sonnet

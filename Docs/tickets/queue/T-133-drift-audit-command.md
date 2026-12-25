@@ -35,6 +35,7 @@ Context files (load ONLY these):
     should stay legible against — e.g. how findings reference files)
   - .claude/rules/*.md (what the audit checks code against)
   - Docs/IMPLEMENTATION_NOTES.md
+  - Docs/tickets/COMMANDS.md (every command has a row in its table)
 
 ## Relevant background
 excerpted from `.claude/commands/lineup.md`, as of 2026-08-06
