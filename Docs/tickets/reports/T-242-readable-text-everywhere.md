@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-web/t-242-readable-text-everywhere
-**Diff:** 39 files changed (see the PR for line counts)
+**Diff:** 41 files changed (see the PR for line counts)
 **Complexity tier:** M
 **Strategy-gate flag:** no
 
