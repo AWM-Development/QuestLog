@@ -92,8 +92,9 @@ No task here depends on another — each is gated independently and can resolve 
 - [x] **M-AUTOPILOT.36 — Specs, commands and agent instructions use issues** (T-252)
 - [ ] **M-AUTOPILOT.37 — Switch the ticket source to GitHub** (T-253)
 - [ ] **M-AUTOPILOT.38 — CI starts the built server** (T-257)
-- [ ] **M-AUTOPILOT.39 — Leftovers before the ticket switch** (T-258)
+- [x] **M-AUTOPILOT.39 — Leftovers before the ticket switch** (T-258)
 - [ ] **M-AUTOPILOT.40 — CI warns when a feature branch names no ticket** (T-260)
+- [ ] **M-AUTOPILOT.41 — Every failed read in a shift says what went wrong** (T-261)
 
 ### Ordering constraint
 
