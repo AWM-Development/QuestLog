@@ -27,6 +27,26 @@ ci                     1090 passed
 core                    811 passed
 ```
 
+The new tests alone:
+
+```
+ ✓ |core| src/services/entity.service.test.ts > entityService.getByName ties (T-183 follow-up) > getByNameWithMatch (T-188) > reports an exact match with score 1 33ms
+ ✓ |core| src/services/entity.service.test.ts > entityService.getByName ties (T-183 follow-up) > getByNameWithMatch (T-188) > reports a fuzzy match with a score below 1 7ms
+ ✓ |core| src/services/entity.service.test.ts > entityService.getByName ties (T-183 follow-up) > getByNameWithMatch (T-188) > ignores case and outer spaces, still scoring 1 7ms
+ ✓ |core| src/services/entity.service.test.ts > entityService.getByName ties (T-183 follow-up) > getByNameWithMatch (T-188) > picks the exact name over a fuzzy row that scores as high 10ms
+ ✓ |core| src/services/entity.service.test.ts > entityService.getByName ties (T-183 follow-up) > getByNameWithMatch (T-188) > throws NotFoundError for a fuzzy-only match when exactOnly 7ms
+ ✓ |core| src/services/entity.service.test.ts > entityService.getByName ties (T-183 follow-up) > getByNameWithMatch (T-188) > throws NotFoundError, not AmbiguousEntityError, for tied fuzzy rows when exactOnly 10ms
+ ✓ |core| src/services/entity.service.test.ts > entityService.getByName ties (T-183 follow-up) > getByNameWithMatch (T-188) > throws AmbiguousEntityError for two exact rows under different parents 9ms
+      Tests  7 passed | 95 skipped (102)
+ ✓ src/tools/get-entity.test.ts > get_entity tool > match quality (T-188) > flags a fuzzy match with its score and the query 48ms
+ ✓ src/tools/get-entity.test.ts > get_entity tool > match quality (T-188) > returns NOT_FOUND for a fuzzy-only match with exact: true 8ms
+ ✓ src/tools/get-entity.test.ts > get_entity tool > match quality (T-188) > reports exact with score 1 despite case and outer spaces 10ms
+ ✓ src/tools/get-entity.test.ts > get_entity tool > match quality (T-188) > returns the exact name over a longer one 11ms
+ ✓ src/tools/get-entity.test.ts > get_entity tool > match quality (T-188) > omits match on an entityId lookup 9ms
+ ✓ src/tools/get-entity.test.ts > get_entity tool > match quality (T-188) > rejects exact together with entityId 5ms
+      Tests  6 passed | 18 skipped (24)
+```
+
 ## Exit condition check
 
 - Fuzzy match on "Ash Keep — Caldera Heat", score below 1: `get-entity.test.ts`, "flags a fuzzy match with its score and the query".
