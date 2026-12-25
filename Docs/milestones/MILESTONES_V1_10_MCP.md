@@ -29,13 +29,13 @@ The concrete trigger Alex has in mind for this milestone: **QuestLog going from 
 - [ ] **M-RELEASE.3 — Repo-public checklist** (no ticket yet)
   A short, concrete pre-flip checklist: no secrets/`.env` values ever committed, no leaked API keys anywhere in history, a `LICENSE` file present, a `CONTRIBUTING.md` if outside contributions are wanted. Could land as its own ticket or as a manual runbook Alex works through by hand — Alex's call when this is scoped for real.
 
-- **M-RELEASE.4 — Re-skim [T-038](https://github.com/AWM-Development/QuestLog/issues/450)'s security review for the public-repo threat model** (no ticket yet)
+- [ ] **M-RELEASE.4 — Re-skim [T-038](https://github.com/AWM-Development/QuestLog/issues/450)'s security review for the public-repo threat model** (no ticket yet)
   `T-038` (M-AUDIT.2, already done) reviewed the OAuth shim and remote-MCP surface as a black box. Going public changes the threat model slightly — anyone can now read the shim's source, not just probe the live endpoint — so a quick re-skim of that report's findings against "attacker has the source" is worth doing before the flip, not a full re-review from scratch.
 
 - [ ] **M-RELEASE.5 — CI/CD secrets audit for public Actions logs** (no ticket yet)
   A final pass confirming no `develop`/`main` GitHub Actions workflow logs or build artifacts leak Fly/Neon/Voyage tokens or other secrets, since public repos get public Actions logs by default (private repos don't).
 
-- **M-RELEASE.6 — Fold `Docs/DEPLOY_READINESS.md`'s caveats into [T-039](https://github.com/AWM-Development/QuestLog/issues/451)'s review** (no ticket yet)
+- [ ] **M-RELEASE.6 — Fold `Docs/DEPLOY_READINESS.md`'s caveats into [T-039](https://github.com/AWM-Development/QuestLog/issues/451)'s review** (no ticket yet)
   `DEPLOY_READINESS.md` already flags things like "upgrade Neon off Free tier before real campaign data goes in" — worth folding those caveats into M-RELEASE.1's (`T-039`) scalability review rather than leaving them as a separate, easy-to-forget doc once that review lands.
 
 ### Ordering constraint

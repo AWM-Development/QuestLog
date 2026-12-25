@@ -11,7 +11,7 @@
 Every other milestone doc in `Docs/milestones/` tracks planned feature work for one version and closes when that version ships. Bugs found through normal use (prod testing, dogfooding) don't fit that shape — they're not scoped to a version, and they need a P0/P1/P2 triage lane separate from feature prioritization. This doc is that lane: one ongoing milestone, `M-BUG`, whose task list is just "bugs found, in report order." `ticket-writer` files each new bug directly here as a new `M-BUG.N` task instead of shoehorning it into whichever version happens to be in progress.
 
 **Resolved gates going into this milestone:** G-045 (`Docs/tickets/gated/resolved/G-045-delete-source-tool-design.md`), resolved 2026-12-24 via `/ungate`, together with Alex: `delete_source` is a permanent delete with preview/confirm; entities stay, attached corrections go. Ticketed `T-203`. G-046 (`Docs/tickets/gated/resolved/G-046-ingest-text-idempotency-key-strategy.md`), resolved the same day: `ingest_text` recognizes repeated text server-side, with no client key. Ticketed `T-226`.
-**Open gates:** G-054 (per-entity text cap once entities have sub-entities; related to M-BUG.8, blocks no ticket).
+**Open gates:** [G-054](https://github.com/AWM-Development/QuestLog/issues/664) (per-entity text cap once entities have sub-entities; related to M-BUG.8, blocks no ticket).
 
 ---
 

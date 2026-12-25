@@ -24,9 +24,9 @@ These two are otherwise unconnected — bundled into one version number only bec
 **Anticipated but not yet gated:** Alex has also flagged **loot-table generation** (assembling a table of possible loot, weighted/random-drawing individual items, some of which may come from `G-042`'s templates) as a future capability that likely lands in this same milestone once `G-042` (and possibly `G-041`) resolve enough to make it concretely scopable. Not filed as its own gate yet — deliberately, per `GATE_SPEC.md`'s "don't invent a decision" discipline — because its shape depends on `G-042`'s resolution (a loot table drawing from item templates needs the templates to exist first) and no open question has been articulated yet beyond "we'll want this eventually." Revisit once `G-042` resolves.
 
 **Open gates:**
-- `G-055` (`Docs/tickets/gated/G-055-typed-entity-relationships-v1.md`) — blocks M-ENTITYGRAPH below.
-- `G-056` (`Docs/tickets/gated/G-056-entity-content-searchable.md`) — blocks M-ENTITYSEARCH below.
-- `G-057` (`Docs/tickets/gated/G-057-multi-entity-change-sets.md`) — blocks M-CHANGESET below.
+- [G-055](https://github.com/AWM-Development/QuestLog/issues/665) — blocks M-ENTITYGRAPH below.
+- [G-056](https://github.com/AWM-Development/QuestLog/issues/666) — blocks M-ENTITYSEARCH below.
+- [G-057](https://github.com/AWM-Development/QuestLog/issues/667) — blocks M-CHANGESET below.
 
 **Resolved gates going into this milestone:**
 - `G-041` (`Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md`) — resolved 2026-08-25 via `/ungate`, together with Alex. Pluggable detector registry built now, with only `log_session` moved onto it; ticketed `T-200`.
