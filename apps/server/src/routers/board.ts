@@ -2,13 +2,11 @@ import { boardService } from "@questlog/core/services/board.service.js";
 import { procedure, router, withErrorHandling } from "../trpc.js";
 
 /**
- * Read-only router over `Docs/tickets/`'s live pipeline state, backed by a
- * server-side GitHub API read against `develop` with a short in-memory
- * cache (`boardService`'s own ~60s TTL — see `board.service.ts`). Not
- * surfaced in any UI yet (T-158 is the consumer, still gated on G-043's
- * visual design).
+ * Read-only router over the live pipeline state — ticket files on `develop`
+ * or GitHub issues, per `budget.json`'s `ticketSource` — read server-side
+ * with a short in-memory cache (see `board.service.ts`).
  */
 export const boardRouter = router({
-	/** Every parseable ticket card across the six pipeline folders. */
+	/** Every ticket card, in all six columns. */
 	list: procedure.query(() => withErrorHandling(() => boardService.list())),
 });

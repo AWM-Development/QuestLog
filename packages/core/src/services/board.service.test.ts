@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type GhRunner,
 	createBoardService,
 	parseTicketFile,
+	runGh,
 } from "./board.service.js";
 
 const TICKET_WITH_NEITHER = `# T-100 — Neither field ticket
@@ -344,5 +348,259 @@ describe("listBoard", () => {
 		expect((gh as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(
 			callsAfterFirst,
 		);
+	});
+});
+
+describe("listBoard with ticketSource issues", () => {
+	const AUTHOR = "Ticket-Author";
+
+	const budget = (ticketSource: string) =>
+		JSON.stringify({
+			trialsPassed: true,
+			holidayUntil: "2027-01-04T00:00:00Z",
+			ticketSource,
+			ticketAuthor: AUTHOR,
+			modes: Object.fromEntries(
+				["trial", "holiday", "normal"].map((mode) => [
+					mode,
+					{
+						lanes: 1,
+						usdCap: 1,
+						ticketCap: 1,
+						shiftsPerDay: 1,
+						minHoursBetweenShifts: 1,
+					},
+				]),
+			),
+		});
+
+	interface FakeIssue {
+		number: number;
+		title: string;
+		login?: string;
+		labels?: string[];
+		state?: string;
+		body?: string | null;
+		pullRequest?: boolean;
+	}
+
+	const apiIssue = ({
+		number,
+		title,
+		login = "ticket-author",
+		labels = [],
+		state = "open",
+		body = null,
+		pullRequest,
+	}: FakeIssue) => ({
+		number,
+		title,
+		user: { login },
+		labels: labels.map((name) => ({ name })),
+		state,
+		body,
+		html_url: `https://github.com/o/r/issues/${number}`,
+		...(pullRequest ? { pull_request: {} } : {}),
+	});
+
+	function makeGh(
+		pages: FakeIssue[][],
+		blockers: Record<number, FakeIssue[]> = {},
+		config = budget("issues"),
+	) {
+		return vi.fn(async (args: string[]) => {
+			const url = args.at(-1) ?? "";
+			if (url.includes("/contents/Docs/tickets/budget.json?ref=develop")) {
+				return { content: Buffer.from(config).toString("base64") };
+			}
+			const paginated = args.includes("--paginate") && args.includes("--slurp");
+			const blockedBy = url.match(
+				/\/issues\/(\d+)\/dependencies\/blocked_by/,
+			)?.[1];
+			if (paginated && blockedBy) {
+				return [(blockers[Number(blockedBy)] ?? []).map(apiIssue)];
+			}
+			if (paginated && url.endsWith("/issues?state=all&per_page=100")) {
+				return pages.map((page) => page.map(apiIssue));
+			}
+			throw new Error(`unexpected gh invocation: ${args.join(" ")}`);
+		});
+	}
+
+	const list = (gh: GhRunner) => createBoardService(gh).list(() => 0);
+
+	const columns: [string, Partial<FakeIssue>, string][] = [
+		["ready", { labels: ["status:ready"] }, "queue"],
+		["unlabelled", {}, "backlog"],
+		["in progress", { labels: ["status:in-progress"] }, "in-progress"],
+		["blocked", { labels: ["status:blocked"] }, "blocked"],
+		["gated", { labels: ["status:gated"] }, "gated"],
+		["closed", { state: "closed", labels: ["status:ready"] }, "done"],
+	];
+
+	it.each(columns)(
+		"puts a %s issue in its column",
+		async (_, issue, status) => {
+			const cards = await list(
+				makeGh([[{ number: 7, title: "T-007 — A ticket", ...issue }]]),
+			);
+			expect(cards.map((c) => c.status)).toEqual([status]);
+		},
+	);
+
+	it("builds the whole card from the issue's title, labels and body", async () => {
+		const gh = makeGh([
+			[
+				{
+					number: 7,
+					title: "T-101 — Both fields ticket",
+					labels: ["priority:P0", "tier:M", "status:in-progress"],
+					body: TICKET_WITH_BOTH.replace(/\n/g, "\r\n"),
+				},
+			],
+		]);
+
+		expect(await list(gh)).toEqual([
+			{
+				id: "T-101",
+				title: "Both fields ticket",
+				priority: "P0",
+				complexityTier: "M",
+				blockedOn: null,
+				gatedOn: "G-050 — must be resolved via /ungate first",
+				branch: "feat/m-test/t-101-both-fields-ticket",
+				scopeExcerpt: "does another thing.",
+				status: "in-progress",
+				path: "https://github.com/o/r/issues/7",
+			},
+		]);
+	});
+
+	it("numbers a ticket after its issue when the title has no T-###", async () => {
+		const [card] = await list(
+			makeGh([[{ number: 412, title: "Fix the thing" }]]),
+		);
+		expect(card).toMatchObject({
+			id: "T-412",
+			title: "Fix the thing",
+			priority: null,
+			complexityTier: null,
+			branch: null,
+			scopeExcerpt: null,
+		});
+	});
+
+	it("collapses line separators in a title", async () => {
+		const [card] = await list(
+			makeGh([[{ number: 7, title: "T-007 — a\r\nb\nc\u2028d\u2029e\rf" }]]),
+		);
+		expect(card?.title).toBe("a b c d e f");
+	});
+
+	it("returns every card of a listing with more than one page", async () => {
+		const cards = await list(
+			makeGh([
+				[{ number: 1, title: "T-001 — one" }],
+				[{ number: 2, title: "T-002 — two" }],
+			]),
+		);
+		expect(cards.map((c) => c.id)).toEqual(["T-001", "T-002"]);
+	});
+
+	it("leaves out pull requests and gates", async () => {
+		const cards = await list(
+			makeGh([
+				[
+					{ number: 1, title: "T-001 — a PR", pullRequest: true },
+					{ number: 2, title: "G-050 — a gate" },
+					{ number: 3, title: "A gate", labels: ["gate:design"] },
+					{ number: 4, title: "T-004 — a ticket" },
+				],
+			]),
+		);
+		expect(cards.map((c) => c.id)).toEqual(["T-004"]);
+	});
+
+	it("gives another login's issue no effect on any card", async () => {
+		const own = [
+			{ number: 1, title: "T-001 — mine", labels: ["status:ready"] },
+		];
+		const outsiders = [
+			{
+				number: 2,
+				title: "T-001 — impostor",
+				login: "someone-else",
+				labels: ["status:blocked"],
+				body: TICKET_WITH_BOTH,
+			},
+			{ number: 3, title: "T-003 — spam", login: "ticket-author-2" },
+		];
+		const gh = makeGh([[...own, ...outsiders]]);
+
+		expect(await list(gh)).toEqual(await list(makeGh([own])));
+		expect(gh.mock.calls.flat(2).join()).not.toMatch(/issues\/[23]\//);
+	});
+
+	it("holds a ready issue in backlog while any blocker is open, whoever opened it", async () => {
+		const cards = await list(
+			makeGh([[{ number: 9, title: "T-009 — x", labels: ["status:ready"] }]], {
+				9: [
+					{ number: 5, title: "T-005 — open" },
+					{ number: 6, title: "T-999 — borrowed id", login: "someone-else" },
+					{ number: 8, title: "T-008 — finished", state: "closed" },
+				],
+			}),
+		);
+		expect(cards[0]).toMatchObject({
+			status: "backlog",
+			// An outsider's title doesn't get to name itself on a card.
+			blockedOn: "T-005,T-6",
+		});
+	});
+
+	it("queues a ready issue whose blockers are all closed", async () => {
+		const cards = await list(
+			makeGh([[{ number: 9, title: "T-009 — x", labels: ["status:ready"] }]], {
+				9: [{ number: 8, title: "T-008 — finished", state: "closed" }],
+			}),
+		);
+		expect(cards[0]).toMatchObject({ status: "queue", blockedOn: null });
+	});
+
+	it("refuses two status labels on one issue, as the pipeline does", async () => {
+		const gh = makeGh([
+			[{ number: 7, title: "x", labels: ["status:ready", "status:gated"] }],
+		]);
+		await expect(list(gh)).rejects.toThrow("#7 has more than one status:");
+	});
+
+	it("throws on an invalid budget.json", async () => {
+		await expect(list(makeGh([], {}, budget("both")))).rejects.toThrow(
+			"bad budget.json",
+		);
+	});
+});
+
+describe("runGh", () => {
+	let dir: string | undefined;
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		if (dir) rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("returns a listing larger than 1 MiB whole", async () => {
+		dir = mkdtempSync(join(tmpdir(), "fake-gh-"));
+		const gh = join(dir, "gh");
+		writeFileSync(
+			gh,
+			`#!${process.execPath}\nprocess.stdout.write(JSON.stringify(["x".repeat(2 ** 21)]));\n`,
+		);
+		chmodSync(gh, 0o755);
+		vi.stubEnv("PATH", `${dir}${delimiter}${process.env.PATH}`);
+
+		const [text] = (await runGh(["api", "anything"])) as string[];
+
+		expect(text).toHaveLength(2 ** 21);
 	});
 });

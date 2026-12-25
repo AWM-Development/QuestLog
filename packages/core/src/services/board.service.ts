@@ -1,5 +1,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import {
+	type BudgetConfig,
+	parseBudgetConfig,
+} from "../usage-capture/budget-guard.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -159,7 +163,10 @@ export function parseTicketFile(
 export type GhRunner = (args: string[]) => Promise<unknown>;
 
 export const runGh: GhRunner = async (args) => {
-	const { stdout } = await execFileAsync("gh", args);
+	// The full issue listing is far past the default 1 MiB.
+	const { stdout } = await execFileAsync("gh", args, {
+		maxBuffer: 64 * 1024 * 1024,
+	});
 	return JSON.parse(stdout);
 };
 
@@ -174,6 +181,14 @@ interface GitTreeResponse {
 
 interface GitContentResponse {
 	content: string; // base64
+}
+
+async function fetchFile(gh: GhRunner, path: string): Promise<string> {
+	const response = (await gh([
+		"api",
+		`repos/${REPO}/contents/${path}?ref=develop`,
+	])) as GitContentResponse;
+	return Buffer.from(response.content, "base64").toString("utf-8");
 }
 
 /**
@@ -197,18 +212,146 @@ async function fetchTicketFiles(
 		.filter((path) => path.startsWith("Docs/tickets/") && path.endsWith(".md"));
 
 	return Promise.all(
-		ticketPaths.map(async (path) => {
-			const contentResponse = (await gh([
-				"api",
-				`repos/${REPO}/contents/${path}?ref=develop`,
-			])) as GitContentResponse;
-			return {
-				path,
-				content: Buffer.from(contentResponse.content, "base64").toString(
-					"utf-8",
-				),
-			};
-		}),
+		ticketPaths.map(async (path) => ({
+			path,
+			content: await fetchFile(gh, path),
+		})),
+	);
+}
+
+interface Issue {
+	number: number;
+	title: string;
+	user: { login: string } | null;
+	labels: { name: string }[];
+	state: string;
+	body: string | null;
+	html_url: string;
+	pull_request?: unknown;
+}
+
+async function fetchIssuePages(gh: GhRunner, path: string): Promise<Issue[]> {
+	// `--slurp` wraps the pages in one array, so the output stays valid JSON.
+	const pages = (await gh([
+		"api",
+		"--paginate",
+		"--slurp",
+		`repos/${REPO}/${path}`,
+	])) as Issue[][];
+	return pages.flat();
+}
+
+// The label and id rules of `packages/ci/src/issues.ts`, repeated because product code can't import `packages/ci`.
+const TITLE_ID_PATTERN = /^T-(\d+)\b\s*(?:[—–:-]\s*)?/;
+
+function labelValue(issue: Issue, kind: string): string | null {
+	const values = issue.labels
+		.map((label) => label.name)
+		.filter((name) => name.startsWith(`${kind}:`))
+		.map((name) => name.slice(kind.length + 1));
+	if (values.length > 1) {
+		throw new Error(
+			`issue #${issue.number} has more than one ${kind}: label (${values.join(", ")})`,
+		);
+	}
+	return values[0] ?? null;
+}
+
+function issueId(issue: Issue): string {
+	const id = issue.title.match(TITLE_ID_PATTERN)?.[1];
+	return `T-${id ?? issue.number}`;
+}
+
+/** The repo is public: anyone can open an issue. */
+function isByAuthor(issue: Issue, ticketAuthor: string): boolean {
+	return issue.user?.login.toLowerCase() === ticketAuthor.toLowerCase();
+}
+
+function isTicket(issue: Issue, ticketAuthor: string): boolean {
+	return (
+		!issue.pull_request &&
+		isByAuthor(issue, ticketAuthor) &&
+		!/^G-\d+\b/.test(issue.title) &&
+		!issue.labels.some((label) => label.name.startsWith("gate:"))
+	);
+}
+
+const STATUS_BY_LABEL: Record<string, TicketStatus> = {
+	ready: "queue",
+	"in-progress": "in-progress",
+	blocked: "blocked",
+	gated: "gated",
+};
+
+async function issueToCard(
+	gh: GhRunner,
+	issue: Issue,
+	ticketAuthor: string,
+): Promise<TicketCard> {
+	const id = issueId(issue);
+	const title = issue.title.replace(/[\r\n\u2028\u2029]+/g, " ");
+	const fields = parseAllFields(issue.body ?? "");
+	const label = labelValue(issue, "status");
+	let status: TicketStatus =
+		issue.state === "closed"
+			? "done"
+			: (STATUS_BY_LABEL[label ?? ""] ?? "backlog");
+
+	let blockedOn: string | null = null;
+	if (status === "queue") {
+		const blockers = await fetchIssuePages(
+			gh,
+			`issues/${issue.number}/dependencies/blocked_by?per_page=100`,
+		);
+		// An open blocker counts whoever opened it, but only the ticket author's title is trusted to name it.
+		const open = blockers
+			.filter((blocker) => blocker.state === "open")
+			.map((blocker) =>
+				isByAuthor(blocker, ticketAuthor)
+					? issueId(blocker)
+					: `T-${blocker.number}`,
+			);
+		if (open.length > 0) {
+			status = "backlog";
+			blockedOn = open.join(",");
+		}
+	}
+
+	return {
+		id,
+		title: title.replace(TITLE_ID_PATTERN, "").trim() || id,
+		priority: labelValue(issue, "priority"),
+		complexityTier: labelValue(issue, "tier"),
+		blockedOn,
+		gatedOn: singleLineValue(fields.get("Gated on")),
+		branch: singleLineValue(fields.get("Branch")),
+		scopeExcerpt: scopeExcerptValue(fields.get("Scope")),
+		status,
+		path: issue.html_url,
+	};
+}
+
+/** Where tickets live is a setting on `develop` (G-059); a checkout without one still uses files. */
+async function fetchBudgetConfig(gh: GhRunner): Promise<BudgetConfig | null> {
+	const content = await fetchFile(gh, "Docs/tickets/budget.json");
+	return content ? parseBudgetConfig(content) : null;
+}
+
+async function fetchCards(gh: GhRunner): Promise<TicketCard[]> {
+	const config = await fetchBudgetConfig(gh);
+	if (config?.ticketSource !== "issues") {
+		const files = await fetchTicketFiles(gh);
+		return files
+			.map(({ path, content }) => parseTicketFile(content, path))
+			.filter((card): card is TicketCard => card !== null);
+	}
+
+	const { ticketAuthor } = config;
+	const issues = await fetchIssuePages(gh, "issues?state=all&per_page=100");
+	return Promise.all(
+		issues
+			.filter((issue) => isTicket(issue, ticketAuthor))
+			.map((issue) => issueToCard(gh, issue, ticketAuthor)),
 	);
 }
 
@@ -235,10 +378,7 @@ export function createBoardService(gh: GhRunner = runGh): BoardService {
 				return cache.cards;
 			}
 
-			const files = await fetchTicketFiles(gh);
-			const cards = files
-				.map(({ path, content }) => parseTicketFile(content, path))
-				.filter((card): card is TicketCard => card !== null);
+			const cards = await fetchCards(gh);
 
 			cache = { cards, fetchedAt: currentTime };
 			return cards;
