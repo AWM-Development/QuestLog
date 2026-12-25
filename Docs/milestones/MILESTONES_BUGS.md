@@ -54,7 +54,7 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
   Interim practice until this resolves: flag out-of-order content with a `[PLACEMENT NOTE]` block at the insertion point rather than attempting a live reorder; batch any actual reordering into a deliberate archive+recreate pass (not mid-session) once placement notes accumulate.
   Follow-up (2026-10-01), from the Ash Keep field report (`Docs/archive/FIELD_REPORT_ASH_KEEP_2026-10.md`): T-184 sets `parentEntityId` only at creation, so existing entities can't be moved under a parent. `T-189` adds it to `update_entity`/`confirm_update_entity`. Whether the 2,000-char cap should change once content is split into child entities is `G-054` (not a blocker for any ticket here). Typed connections between rooms, entity-content search and multi-entity change sets are v1.9 feature work (`G-055`–`G-057`, `Docs/milestones/MILESTONES_V1_9_MCP.md`), not part of this bug.
 
-- [ ] **M-BUG.9 — `get_entity` by name silently returns a different entity when the named one doesn't exist** (T-188)
+- [x] **M-BUG.9 — `get_entity` by name silently returns a different entity when the named one doesn't exist** (T-188)
   Found in the Ash Keep field report (2026-10-01, `Docs/archive/FIELD_REPORT_ASH_KEEP_2026-10.md` § item 6): `get_entity({ name: "Ash Keep — Caldera Heat" })`, before that entity existed, returned the existing "Ash Keep" location. `entityService.getByName` returns the highest trigram score ≥ `FUZZY_THRESHOLD` (0.4) with no exact/fuzzy signal, so a fetch-then-update agent loop writes to the wrong entity. T-183's `AmbiguousEntityError` covers only cross-parent ties, not this. Blocked on T-184 only to avoid conflicting edits to the same function.
   Exit: see `Docs/tickets/backlog/T-188-get-entity-match-quality.md`.
 
@@ -100,6 +100,7 @@ Every other milestone doc in `Docs/milestones/` tracks planned feature work for 
   Found while reviewing #394 (2026-12-25).
   Exit: see `Docs/tickets/backlog/T-254-chat-and-session-screen-labels.md`.
 - [ ] **M-BUG.21 — `get_entity` doesn't say that `exact` skips archived entities** (T-256)
+- [ ] **M-BUG.22 — The local MCP server may exit silently from a path with a space or symlink** (T-259)
 
 **Noted but deferred — not a ticket yet:**
 - **`create_entity` lore seeding reportedly cites superseded chunks** (Ash Keep field report, 2026-10-01, § item 6: "cited chunks from three sources already superseded with correct_lore"). Didn't reproduce from code reading: both search paths `createSeeded` uses filter `status = "superseded"` (`search.service.ts` vector search; `context.service.ts` keyword search). Most likely explanation: the citations were *non-superseded* chunks from the same three sources (`correct_lore` supersedes chunks, not whole sources, and citations name the source). Next step: reproduce against prod campaign `ef055f1b-c27f-4888-927d-e45eb4633241` by checking the cited `chunkId`s' `status` (a direct read-only DB query, or `get_chunk_history` once prod is on a build that ships it). If any is actually `superseded`, file it as M-BUG.N with that chunk id as the repro.
