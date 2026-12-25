@@ -23,5 +23,5 @@ This is an interactive-session command, run with Alex present — it does not ru
 ## What this command does not do
 
 - Does not touch any ticket's `Blocked on:`/`Gated on:` fields — those clear only via the executor's auto-promotion or `/ungate`, never this command.
-- Does not start execution — see `/promote-execute` for the variant that also kicks off a run (always forces `P0`, takes no tier argument).
+- Does not start execution — see `/promote-execute` for the variant that also kicks off a run (takes no tier argument).
 - Does not touch any ticket other than the one named.

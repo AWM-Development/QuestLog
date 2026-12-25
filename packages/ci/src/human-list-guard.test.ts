@@ -32,9 +32,6 @@ function deps(
 		readFile: (path) => head[path] ?? null,
 		readBaseFile: () => null,
 		changedLines: () => [],
-		headBranch: "",
-		prTitle: "",
-		baseTickets: () => [],
 		linkedPaths: () => [],
 		mcpContractBreakingChanges: () => [],
 		headSha: "head",
@@ -444,160 +441,13 @@ describe("dead-code settings", () => {
 	);
 });
 
-describe("P0 rule", () => {
-	const DONE = "Docs/tickets/done/T-999-x.md";
-	const QUEUE = "Docs/tickets/queue/T-999-x.md";
-	const deleted = (path: string): ChangedFile => ({ path, status: "deleted" });
-	const code = modified("apps/web/src/App.tsx");
-	const p0 = (
-		changed: ChangedFile[],
-		head: Record<string, string>,
-		base: Record<string, string> = {},
-	) => rules(deps(changed, head, { readBaseFile: (p) => base[p] ?? null }));
-
-	it("matches a PR shipping a P0 ticket", () => {
-		expect(p0([code, added(DONE)], { [DONE]: "Priority: P0\n" })).toEqual([
-			"p0-ticket",
-		]);
-	});
-
-	it("matches a second P0 alongside another ticket", () => {
-		const other = "Docs/tickets/done/T-001-y.md";
-		expect(
-			p0([code, added(other), added(DONE)], {
-				[other]: "Priority: P1\n",
-				[DONE]: "Priority: P0\n",
-			}),
-		).toEqual(["p0-ticket"]);
-	});
-
-	it("matches code with a P0 left in queue/", () => {
-		expect(
-			p0(
-				[code, modified(QUEUE)],
-				{ [QUEUE]: "Priority: P0\n" },
-				{ [QUEUE]: "Priority: P0\n" },
-			),
-		).toEqual(["p0-ticket"]);
-	});
-
-	it.each([
-		["lowered in place", [modified(QUEUE)], { [QUEUE]: "Priority: P1\n" }],
-		[
-			"lowered while moving",
-			[deleted(QUEUE), added(DONE), code],
-			{ [DONE]: "Priority: P1\n" },
-		],
-		["deleted", [deleted(QUEUE)], {}],
-	])("matches an existing P0 %s", (_, changed, head) => {
-		expect(
-			p0(changed, head as Record<string, string>, {
-				[QUEUE]: "Priority: P0\n",
-			}),
-		).toEqual(["p0-ticket"]);
-	});
-
-	it("does not match a PR that only files or edits P0 tickets", () => {
-		const milestone = modified("Docs/milestones/M.md");
-		expect(
-			p0([added(QUEUE), milestone], { [QUEUE]: "Priority: P0\n" }),
-		).toEqual([]);
-		expect(
-			p0(
-				[modified(QUEUE)],
-				{ [QUEUE]: "Priority: P0\nmore\n" },
-				{ [QUEUE]: "Priority: P0\n" },
-			),
-		).toEqual([]);
-	});
-
-	it("ignores reports", () => {
-		const report = "Docs/tickets/reports/T-999-x.md";
-		expect(p0([code, added(report)], { [report]: "Priority: P0\n" })).toEqual(
-			[],
-		);
-	});
-});
-
-describe("P0 rule, by the ticket on the base branch", () => {
-	const code = modified("apps/web/src/App.tsx");
-	const onBase = (content: string, path = "Docs/tickets/queue/T-999-x.md") => ({
-		baseTickets: (id: string) => (id === "T-999" ? [{ path, content }] : []),
-	});
-	const branch = { headBranch: "feat/m-x/t-999-slug" };
-
-	it.each([
-		"Docs/tickets/queue/T-999-x.md",
-		"Docs/tickets/backlog/T-999-x.md",
-		"Docs/tickets/done/T-999-x.md",
-	])("holds code on a P0 ticket's branch, filed at %s", (path) => {
-		const result = runHumanListGuard(
-			deps([code], {}, { ...branch, ...onBase("Priority: P0\n", path) }),
-		);
-		expect(result.matches).toEqual([
-			expect.objectContaining({ rule: "p0-ticket", file: path }),
-		]);
-	});
-
-	it.each(["**Priority:** P0\n", "Priority: p0\n", "Priority: urgent\n"])(
-		"holds it when the ticket says %j",
-		(content) => {
-			expect(
-				rules(deps([code], {}, { ...branch, ...onBase(content) })),
-			).toEqual(["p0-ticket"]);
-		},
-	);
-
-	it("finds the ticket by title when the branch doesn't name it", () => {
-		const overrides = {
-			headBranch: "claude/abc",
-			prTitle: "T-999: thing",
-			...onBase("Priority: P0\n"),
-		};
-		expect(rules(deps([code], {}, overrides))).toEqual(["p0-ticket"]);
-	});
-
-	it.each([
-		"T-184",
-		"t184",
-		"t-184_x",
-		"feat(T-184): x",
-		"T-184 — x",
-		"T-001 then T-184",
-	])("finds a P0 ticket written %j in the title or branch", (name) => {
-		const base = {
-			baseTickets: (id: string) =>
-				id === "T-184" ? [{ path: "t.md", content: "Priority: P0\n" }] : [],
-		};
-		for (const where of [{ prTitle: name }, { headBranch: `claude/${name}` }]) {
-			expect(rules(deps([code], {}, { ...base, ...where }))).toEqual([
-				"p0-ticket",
-			]);
-		}
-	});
-
-	it.each(["gpt-184 support", "T-1840: x", "part184"])(
-		"reads no ticket in %j",
-		(prTitle) => {
-			const baseTickets = (id: string) =>
-				id === "T-184" ? [{ path: "t.md", content: "Priority: P0\n" }] : [];
-			expect(rules(deps([code], {}, { prTitle, baseTickets }))).toEqual([]);
-		},
-	);
-
-	it("passes a P1 ticket, and a P0 branch that changes only docs", () => {
-		expect(
-			rules(deps([code], {}, { ...branch, ...onBase("Priority: P1\n") })),
-		).toEqual([]);
-		expect(
-			rules(
-				deps(
-					[modified("Docs/a.md")],
-					{},
-					{ ...branch, ...onBase("Priority: P0\n") },
-				),
-			),
-		).toEqual([]);
+describe("ticket priority", () => {
+	it("does not hold a PR with code that ships a P0 ticket", () => {
+		const done = "Docs/tickets/done/T-999-x.md";
+		const d = deps([modified("apps/web/src/App.tsx"), added(done)], {
+			[done]: "Priority: P0\n",
+		});
+		expect(runHumanListGuard(d).matches).toEqual([]);
 	});
 });
 
@@ -874,12 +724,8 @@ describe("a shift's record PR", () => {
 				record,
 				{},
 				{
-					headBranch: "chore/shift-20261225T000049Z-7e18-record",
-					prTitle:
-						"Night shift Dec 24: report and new tickets (T-238 to T-241)",
 					readFile: () => ticket,
 					readBaseFile: () => ticket,
-					baseTickets: () => [{ path: "x", content: "Priority: P0\n" }],
 				},
 			),
 		);

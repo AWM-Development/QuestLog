@@ -26,7 +26,6 @@ const SHA = "a".repeat(40);
 const OTHER = "b".repeat(40);
 
 const pull = (overrides: Partial<PullRequest> = {}): PullRequest => ({
-	title: "T-000: example",
 	state: "open",
 	draft: false,
 	base: { ref: "develop", repo: { full_name: REPO } },
@@ -312,7 +311,6 @@ describe("merge-pr entry points", { timeout: 30_000 }, () => {
 	const fakeTsx = (from: string) => `#!/bin/bash\necho "${from} $*"\nexit 3\n`;
 
 	function fixture({
-		title = "T-000: example",
 		guard = "✅ Human-list guard passed.",
 		guardExit = 0,
 	} = {}) {
@@ -350,7 +348,7 @@ describe("merge-pr entry points", { timeout: 30_000 }, () => {
 		const bin = join(dir, "bin");
 		const calls = join(dir, "calls");
 		const pr = JSON.stringify(
-			pull({ title, head: { sha, ref: "feat/x", repo: { full_name: REPO } } }),
+			pull({ head: { sha, ref: "feat/x", repo: { full_name: REPO } } }),
 		);
 		const runs = green()
 			.map((r) => JSON.stringify(r))
@@ -400,17 +398,6 @@ esac
 		expect(calls()).toContain("check-runs?per_page=100&filter=latest");
 		expect(calls()).toContain(
 			`api --method PUT repos/${REPO}/pulls/7/merge -f sha=${sha} -f merge_method=squash`,
-		);
-	});
-
-	it("tells the must-approve guard the PR's title", async () => {
-		const { work, sha } = fixture({
-			title: "T-184: on a cloud branch",
-			guard: "title=$PR_TITLE",
-		});
-		const result = await runCli(["7", sha, work]);
-		expect(result.messages.join("\n")).toContain(
-			"title=T-184: on a cloud branch",
 		);
 	});
 

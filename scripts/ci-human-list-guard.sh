@@ -6,7 +6,6 @@
 # With the label present it also asks the GitHub API (via gh) which commit was
 # approved, and needs GH_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA,
 # HEAD_REF and HEAD_REPO.
-# The P0 rule also reads HEAD_REF and PR_TITLE to find the PR's own ticket.
 # Usage: PR_LABELS='["a","b"]' scripts/ci-human-list-guard.sh <base-ref> <base-branch-name>
 set -uo pipefail
 
