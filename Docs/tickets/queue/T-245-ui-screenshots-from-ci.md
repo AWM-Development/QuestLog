@@ -25,7 +25,7 @@ Runner: claude-code
 Model: sonnet
 
 Scope: UI tickets must attach screenshots to their PR, but a cloud session can't upload images to GitHub, so #380 has none. CI doesn't run `test:ui` either.
-  - On a PR that changes `apps/web` or the shared styles, run `test:ui` in CI and upload `apps/web/screenshots/` as a workflow artifact, on failure too.
+  - On a PR that changes `apps/web`, the shared styles or the workflow file that defines this job, run `test:ui` in CI and upload `apps/web/screenshots/` as a workflow artifact, on failure too.
   - Keep it a separate job, so other PRs don't pay for a browser install.
   - Say in the ticket spec or `REVIEW.md` that this artifact meets the screenshot requirement.
 This changes CI, so Alex merges it.
