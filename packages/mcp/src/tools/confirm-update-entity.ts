@@ -1,7 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
 import { writeRequestService } from "@questlog/core/services/write-request.service.js";
-import { ConfirmUpdateEntityInput } from "@questlog/shared";
+import {
+	ConfirmUpdateEntityInput,
+	type StatBlockInput,
+} from "@questlog/shared";
 import { CONFIRM_UPDATE_ENTITY_DESCRIPTION } from "../content/tool-descriptions.js";
 import { withToolErrors } from "./errors.js";
 import type { ToolDeps } from "./types.js";
@@ -15,7 +18,7 @@ interface UpdateEntityPayload {
 		description?: string;
 		dmNotes?: string;
 		linkedEntityId?: string | null;
-	};
+	} & StatBlockInput;
 }
 
 export function registerConfirmUpdateEntity(

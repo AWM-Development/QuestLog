@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
 import { writeRequestService } from "@questlog/core/services/write-request.service.js";
-import { EntityUpdateInput } from "@questlog/shared";
+import { EntityUpdateInput, STAT_BLOCK_FIELD_NAMES } from "@questlog/shared";
 import { UPDATE_ENTITY_DESCRIPTION } from "../content/tool-descriptions.js";
 import { withToolErrors } from "./errors.js";
 import type { ToolDeps } from "./types.js";
@@ -22,6 +22,7 @@ export function registerUpdateEntity(server: McpServer, { db }: ToolDeps) {
 				description,
 				dmNotes,
 				linkedEntityId,
+				...statBlock
 			}) => {
 				const existing = await entityService.getById(db, campaignId, entityId);
 
@@ -39,6 +40,12 @@ export function registerUpdateEntity(server: McpServer, { db }: ToolDeps) {
 				if (dmNotes !== undefined) fields.dmNotes = dmNotes;
 				if (linkedEntityId !== undefined)
 					fields.linkedEntityId = linkedEntityId;
+				const statBefore: Record<string, unknown> = {};
+				for (const field of STAT_BLOCK_FIELD_NAMES) {
+					if (statBlock[field] === undefined) continue;
+					fields[field] = statBlock[field];
+					statBefore[field] = existing[field];
+				}
 
 				const payload = {
 					campaignId,
@@ -50,8 +57,10 @@ export function registerUpdateEntity(server: McpServer, { db }: ToolDeps) {
 						description: existing.description,
 						dmNotes: existing.dmNotes,
 						linkedEntityId: existing.linkedEntityId,
+						...statBefore,
 					},
 					after: {
+						...statBlock,
 						name: "name" in fields ? fields.name : existing.name,
 						type: "type" in fields ? fields.type : existing.type,
 						description:

@@ -31,6 +31,8 @@ export {
 	EntityUpdateInput,
 	GetEntityInput,
 	ListEntitiesInput,
+	STAT_BLOCK_FIELD_NAMES,
+	StatBlockInput,
 	UnarchiveEntityInput,
 } from "./entity.js";
 export {
