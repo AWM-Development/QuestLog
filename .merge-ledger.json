@@ -664,5 +664,11 @@
     "prNumber": 405,
     "branch": "feat/m-autopilot/t-251-board-reads-issues",
     "mergedAt": "2026-12-25T16:35:54Z"
+  },
+  {
+    "ticketId": "T-252",
+    "prNumber": 412,
+    "branch": "feat/m-autopilot/t-252-pipeline-docs-use-issues",
+    "mergedAt": "2026-12-25T17:10:01Z"
   }
 ]
