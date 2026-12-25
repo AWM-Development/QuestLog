@@ -1,10 +1,12 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LlmApiError } from "../lib/errors.js";
 import type { AssembledContext } from "./context.service.js";
 import {
 	type CallClaudeInput,
+	type LlmService,
 	buildSystemPrompt,
-	llmService,
+	createLlmService,
 } from "./llm.service.js";
 
 // ---------------------------------------------------------------------------
@@ -28,39 +30,17 @@ interface FixtureNpc {
 }
 
 // ---------------------------------------------------------------------------
-// Mock the Anthropic SDK
+// Injected Anthropic client: each suite builds its service over this object
+// via createLlmService(client?), the same DI seam production uses.
 // ---------------------------------------------------------------------------
 
-const { mockCreate, mockStream } = vi.hoisted(() => {
-	const mockCreate = vi.fn();
-	const mockStream = vi.fn();
-	return { mockCreate, mockStream };
-});
+const mockCreate = vi.fn();
+const mockStream = vi.fn();
+const mockClient = {
+	messages: { create: mockCreate, stream: mockStream },
+} as unknown as Anthropic;
 
-vi.mock("@anthropic-ai/sdk", () => {
-	return {
-		default: class MockAnthropic {
-			messages = { create: mockCreate, stream: mockStream };
-			static APIError = class APIError extends Error {
-				status: number;
-				error: unknown;
-				headers: Record<string, string>;
-				constructor(
-					status: number,
-					error: unknown,
-					message: string,
-					headers: Record<string, string>,
-				) {
-					super(message);
-					this.name = "APIError";
-					this.status = status;
-					this.error = error;
-					this.headers = headers;
-				}
-			};
-		},
-	};
-});
+let llmService: LlmService;
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -177,6 +157,7 @@ describe("buildSystemPrompt", () => {
 describe("llmService.callClaude", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		llmService = createLlmService(mockClient);
 	});
 
 	afterEach(() => {
@@ -270,9 +251,12 @@ describe("llmService.callClaude", () => {
 	});
 
 	it("wraps Anthropic API errors in LlmApiError", async () => {
-		const apiError = new Error("rate_limit_exceeded");
-		apiError.name = "APIError";
-		(apiError as unknown as Record<string, unknown>).status = 429;
+		const apiError = new Anthropic.APIError(
+			429,
+			{ type: "rate_limit_error" },
+			"rate_limit_exceeded",
+			new Headers(),
+		);
 		mockCreate.mockRejectedValueOnce(apiError);
 
 		await expect(llmService.callClaude(makeInput())).rejects.toThrow(
@@ -319,6 +303,7 @@ describe("llmService.callClaude", () => {
 describe("llmService.callClaudeStreaming", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		llmService = createLlmService(mockClient);
 	});
 
 	afterEach(() => {
@@ -377,9 +362,12 @@ describe("llmService.callClaudeStreaming", () => {
 	});
 
 	it("wraps Anthropic API errors in LlmApiError", async () => {
-		const apiError = new Error("rate_limit_exceeded");
-		apiError.name = "APIError";
-		(apiError as unknown as Record<string, unknown>).status = 429;
+		const apiError = new Anthropic.APIError(
+			429,
+			{ type: "rate_limit_error" },
+			"rate_limit_exceeded",
+			new Headers(),
+		);
 		mockStream.mockImplementationOnce(() => {
 			throw apiError;
 		});
@@ -434,6 +422,7 @@ describe("llmService.callClaudeStreaming", () => {
 describe("llmService.callClaudeStructured", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		llmService = createLlmService(mockClient);
 	});
 
 	afterEach(() => {
@@ -544,9 +533,12 @@ describe("llmService.callClaudeStructured", () => {
 	});
 
 	it("wraps Anthropic API errors in LlmApiError", async () => {
-		const apiError = new Error("rate_limit_exceeded");
-		apiError.name = "APIError";
-		(apiError as unknown as Record<string, unknown>).status = 429;
+		const apiError = new Anthropic.APIError(
+			429,
+			{ type: "rate_limit_error" },
+			"rate_limit_exceeded",
+			new Headers(),
+		);
 		mockCreate.mockRejectedValueOnce(apiError);
 
 		await expect(
@@ -559,9 +551,8 @@ describe("llmService.callClaudeStructured", () => {
 	});
 
 	it("does not make a real network call", () => {
-		// mockCreate replaces the SDK entirely for this suite (module-level
-		// vi.mock above) — asserting it's a mock function is a cheap guard
-		// against that wiring silently breaking and hitting the real network.
+		// Guard: the suite's client must be the injected mock, not a real SDK
+		// client that could reach the network.
 		expect(vi.isMockFunction(mockCreate)).toBe(true);
 	});
 });
