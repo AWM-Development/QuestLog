@@ -37,12 +37,13 @@ import { registerTransferItem } from "./tools/transfer-item.js";
 import type { ToolDeps } from "./tools/types.js";
 import { registerUnarchiveEntity } from "./tools/unarchive-entity.js";
 import { registerUpdateEntity } from "./tools/update-entity.js";
+import { QUESTLOG_VERSION } from "./version.js";
 
 export type CreateMcpServerOptions = ToolDeps;
 
 export function createMcpServer(deps: CreateMcpServerOptions): McpServer {
 	const server = new McpServer(
-		{ name: "questlog-mcp", version: "0.0.0" },
+		{ name: "questlog-mcp", version: QUESTLOG_VERSION },
 		{ instructions: ONBOARDING_INSTRUCTIONS },
 	);
 
