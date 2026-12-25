@@ -41,7 +41,7 @@ The executor routine has a size cap in `write-shift-record.test.ts`, so its issu
 ## Exit condition check
 
 - Tests, typecheck and lint: above.
-- No instruction to scan for the next number without `files`: `git grep -niE 'next unused'` over the files in scope hits `ticket-writer/SKILL.md` lines 36 and 54, and both start "with `files` only". The claim-by-push text in `GATE_SPEC.md`, `TICKET_SPEC.md` and `ungate/SKILL.md` says the same.
+- No instruction to scan for the next number without `files`: `git grep -niE 'next unused'` over the files in scope hits `ticket-writer/SKILL.md` lines 36 and 54, and both say they apply to `files` only. The claim-by-push text in `GATE_SPEC.md`, `TICKET_SPEC.md` and `ungate/SKILL.md` says the same.
 - Every changed file is `.md`: `git diff --name-only origin/develop...HEAD`.
 
 The plan's scan, hits per file:
@@ -52,7 +52,7 @@ The plan's scan, hits per file:
   19 .claude/commands/lineup.md
   14 .claude/commands/morning-review.md
    3 .claude/commands/promote-execute.md
-   5 .claude/commands/promote.md
+   4 .claude/commands/promote.md
    1 .claude/commands/ungate.md
    1 .claude/skills/orchestrate/SKILL.md
   10 .claude/skills/ticket-writer/SKILL.md

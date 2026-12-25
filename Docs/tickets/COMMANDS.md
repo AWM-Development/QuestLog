@@ -70,7 +70,7 @@ gh api 'repos/{owner}/{repo}/milestones?state=all&per_page=100' --jq '.[] | {num
 gh api 'repos/{owner}/{repo}/issues' -f title='<title>' -F body=@<file> -f 'labels[]=priority:P1' -f 'labels[]=status:ready' -F milestone=<number> --jq .number
 gh api -X PATCH 'repos/{owner}/{repo}/issues/<N>' -f title='T-<N> — <title>' -F body=@<file>
 
-# add a label; remove one
+# add a label; remove one (404 if the issue doesn't have it, which is harmless)
 gh api 'repos/{owner}/{repo}/issues/<N>/labels' -f 'labels[]=status:blocked'
 gh api -X DELETE 'repos/{owner}/{repo}/issues/<N>/labels/status:ready'
 
@@ -82,8 +82,8 @@ gh api 'repos/{owner}/{repo}/issues/<B>' --jq .id
 gh api 'repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by' -F issue_id=<id>
 
 # what blocks <N>; what <N> blocks; remove a blocker
-gh api 'repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by' --jq '.[] | {number,title,state}'
-gh api 'repos/{owner}/{repo}/issues/<N>/dependencies/blocking' --jq '.[] | {number,title,state}'
+gh api --paginate 'repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by' --jq '.[] | {number,title,state}'
+gh api --paginate 'repos/{owner}/{repo}/issues/<N>/dependencies/blocking' --jq '.[] | {number,title,state}'
 gh api -X DELETE 'repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by/<id>'
 ```
 

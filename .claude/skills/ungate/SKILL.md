@@ -7,7 +7,7 @@ description: Resolve one open gate-stub (the lowest Rank, or the one Alex names)
 
 Resolves exactly one gate-stub under `Docs/tickets/gated/`. This is an interactive-session skill, run with Alex present — never picked up by the automated nightly executor, since the whole point is that a 🎨/🧠 decision needs Alex, not an agent guessing. Sonnet is fine for this by default, same as everything else; switch to a heavier model yourself if a specific gate's decision warrants it. Where `ticket-writer` turns a resolved milestone task into tickets, `/ungate` turns an *unresolved* gate into a resolved one, then does the same ticket-drafting `ticket-writer` would have done at the time, now that the decision exists.
 
-With `ticketSource: issues` (`Docs/tickets/budget.json` on `origin/develop`), gates and tickets are GitHub issues: follow `GATE_SPEC.md` § "Gates as GitHub issues" and `TICKET_SPEC.md` § "Tickets as GitHub issues" wherever a step below names a file, folder, number or move. The open gates are the ticket author's open issues labelled `gate:`; the step 5 sweep reads their bodies and the open tickets'.
+With `ticketSource: issues` (`Docs/tickets/budget.json` on `origin/develop`), gates and tickets are GitHub issues: follow `GATE_SPEC.md` § "Gates as GitHub issues" and `TICKET_SPEC.md` § "Tickets as GitHub issues" wherever a step below names a file, folder, number or move. The open gates are the ticket author's open issues labelled `gate:`; the step 5 sweep reads their bodies and the open tickets'. No milestone line is tagged: the issue's GitHub milestone replaces the tag.
 
 ## Inputs you need before starting
 

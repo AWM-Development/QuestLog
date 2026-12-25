@@ -4,7 +4,7 @@ description: Morning report — next tickets up to run, milestone progress + dep
 
 Read-only report. This command never commits, pushes, promotes, or mutates any ticket file — it only reads `develop`'s current state and GitHub. Safe to run unattended (e.g. as a scheduled morning routine).
 
-With `ticketSource: issues` (`Docs/tickets/budget.json` on `origin/develop`), steps 4 and 6 read issues, not ticket folders (calls: `Docs/tickets/COMMANDS.md` § "GitHub calls"; labels: `TICKET_SPEC.md` § "Tickets as GitHub issues"). A task's ticket is its issue: closed is shipped, or parked if `not_planned`. In the snapshot, `queue/` is the open tickets labelled `status:ready` and `backlog/` the other open ones, with blockers from their dependencies and `Gated on:` lines.
+With `ticketSource: issues` (`Docs/tickets/budget.json` on `origin/develop`), steps 4 and 6 read issues, not ticket folders (calls: `Docs/tickets/COMMANDS.md` § "GitHub calls"; labels: `TICKET_SPEC.md` § "Tickets as GitHub issues"). A task's ticket is its issue: closed is shipped, or parked if `not_planned`. New tickets have no tag on the task line, so take what remains from the GitHub milestone's open issues. In the snapshot, `queue/` is the open tickets labelled `status:ready` and `backlog/` the other open ones, with blockers from their dependencies and `Gated on:` lines.
 
 ## Procedure
 

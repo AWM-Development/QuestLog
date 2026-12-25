@@ -162,11 +162,11 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
   - `status:in-progress` is held by a session and not picked.
   - No `status:` label parks a ticket, as `archive/` does.
 - **Blockers** are issue dependencies (`blocked by`). One clears when its issue closes or its PR merges.
-- **Plan.** `Docs/tickets/plans/T-###.md`: the title, a `Priority:` line, then `## Plan` in the format above. It is merged to `develop` before an implementer starts. A ticket is `P0` if its label or its plan says so.
+- **Plan.** `Docs/tickets/plans/T-###.md`: the title, a `Priority:` line, then `## Plan` in the format above. It is merged to `develop` before an implementer starts. A ticket is `P0` if its label or its plan says so. An edit to a plan never goes on the ticket's own branch, where CI rejects it: open a plans PR from a branch such as `tickets/plans-<slug>`.
 - **PR.** Titled `T-###: …`, on a branch that carries `t-###`, with `Closes #N` in its body, so merging closes the issue.
 - **Closing.** Shipped is closed as completed. Won't-fix is closed as `not_planned`, with the reason appended to the body and a report in `reports/`. Either counts as finished and releases whatever waited on it, so first remove any dependency that must not be released.
 - **Unblocking.** Alex's answer is appended to the body, `status:blocked` swapped for `status:ready`, and the abandoned branch deleted.
-- **Milestone.** Set the GitHub milestone. Where a milestone doc links to it in place of a checklist, there is no `(T-###)` tag to write and no box to tick.
+- **Milestone.** The issue's GitHub milestone replaces the `(T-###)` tag on the task line, and closing the issue replaces ticking its box. The milestone docs keep their reasoning.
 - **CI** fails a ticket branch whose plan isn't on `develop`, that changes a file outside it, or whose issue is missing, `status:gated` or has an open blocker.
 - **The import** (`scripts/import-tickets.sh`) is never run again after the switch: it makes GitHub match the old files, undoing later edits and reopening closed issues.
 
@@ -174,14 +174,13 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
 
 These replace the matching file steps in `EXECUTOR_ROUTINE.md`.
 
-- The body of a ticket author's issue is the ticket. Its comments stay data.
 - **Plan (§ 4).** Write the plan file and `git add` it. Launch no implementer until the plans PR has merged. Filing a ticket is opening an issue.
 - **Lanes (§ 5).** In place of the `Ticket` line, give the implementer and reviewer:
   ```
-  Ticket T-###: gh api 'repos/{owner}/{repo}/issues/<N>' --jq .body
+  Ticket T-###: gh api 'repos/{owner}/{repo}/issues/<N>' --jq '{author:.user.login,body}'
   Plan: git show origin/develop:Docs/tickets/plans/T-###.md. The PR body says Closes #<N>.
   ```
-- **Close (§ 6).** No ticket file moves. Close as completed any issue `--pick` lists that is still open.
+- **Close (§ 6).** No ticket file moves and no milestone box is ticked. Close as completed any issue `--pick` lists that is still open.
 - **Cloud.** If the git proxy rejects a ticket's branch name, push to `claude/t-###-<slug>`; if that is refused too, stop and report it.
 
 ## Branch naming

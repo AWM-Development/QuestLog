@@ -7,7 +7,7 @@ Parse `$ARGUMENTS` as `<ticket-id> [target-tier]` (e.g. `T-050`, `T-050 P0`, `T-
 
 This is an interactive-session command, run with Alex present — it does not run unattended and is never picked up by the nightly executor itself.
 
-With `ticketSource: issues` (`Docs/tickets/budget.json`), steps 1, 2, 6 and 7 change: find the ticket's open issue, swap its `priority:` label (`Docs/tickets/COMMANDS.md` § "GitHub calls"), and open a PR only if `Docs/tickets/plans/T-###.md` needs its `Priority:` line changed to match. A `P0` there overrides a lower label (`TICKET_SPEC.md` § "Tickets as GitHub issues").
+With `ticketSource: issues` (`Docs/tickets/budget.json`), steps 1, 2, 6 and 7 change. A priority change is a label change and opens no PR: find the ticket's open issue, remove its old `priority:` label, then add the new one (`Docs/tickets/COMMANDS.md` § "GitHub calls"). Never leave two on an issue: two of a kind stop every read. The current tier is `P0` if the label or the plan file says so. So to lower a plan file's `Priority: P0`, the label isn't enough: change the plan file too, in a plans PR (`Docs/tickets/TICKET_SPEC.md` § "Tickets as GitHub issues").
 
 ## Procedure
 
