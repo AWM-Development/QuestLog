@@ -271,4 +271,112 @@ describe("get_entity tool", () => {
 		const payload = JSON.parse(content[0]?.text ?? "{}");
 		expect(payload.items).toEqual([]);
 	});
+
+	describe("sub-entities (T-184)", () => {
+		async function location(name: string, parentEntityId?: string) {
+			return entityService.create(db, {
+				campaignId,
+				name,
+				type: "location",
+				parentEntityId,
+			});
+		}
+
+		async function getEntity(args: Record<string, unknown>) {
+			const client = await connectedClient(createMockFetch(basisVector(0)));
+			const result = await client.callTool({
+				name: "get_entity",
+				arguments: { campaignId, ...args },
+			});
+			const content = result.content as Array<{ type: string; text: string }>;
+			return { isError: result.isError, text: content[0]?.text ?? "{}" };
+		}
+
+		async function twoVaults() {
+			const crypt = await location("Sunken Crypt");
+			const keep = await location("Ashen Keep");
+			const cryptVault = await location("Vault", crypt.id);
+			const keepVault = await location("Vault", keep.id);
+			return { crypt, keep, cryptVault, keepVault };
+		}
+
+		it("returns the child under parentEntityId when names collide", async () => {
+			const { keep, keepVault } = await twoVaults();
+
+			const result = await getEntity({
+				name: "Vault",
+				parentEntityId: keep.id,
+			});
+
+			expect(result.isError).toBeFalsy();
+			expect(JSON.parse(result.text).id).toBe(keepVault.id);
+		});
+
+		it("returns AMBIGUOUS_ENTITY listing both for a cross-parent name tie", async () => {
+			const { cryptVault, keepVault } = await twoVaults();
+
+			const result = await getEntity({ name: "Vault" });
+
+			expect(result.isError).toBe(true);
+			const { error } = JSON.parse(result.text);
+			expect(error.code).toBe("AMBIGUOUS_ENTITY");
+			expect(error.candidates.map((c: { id: string }) => c.id).sort()).toEqual(
+				[cryptVault.id, keepVault.id].sort(),
+			);
+		});
+
+		it("rejects parentEntityId together with entityId", async () => {
+			const { crypt, cryptVault } = await twoVaults();
+
+			const result = await getEntity({
+				entityId: cryptVault.id,
+				parentEntityId: crypt.id,
+			});
+
+			expect(result.isError).toBe(true);
+			expect(result.text).toMatch(/parentEntityId is only valid with name/);
+		});
+
+		it("includes a children summary on a parent", async () => {
+			const crypt = await location("Sunken Crypt");
+			const vault = await location("Vault", crypt.id);
+			const ossuary = await location("Ossuary", crypt.id);
+
+			const result = await getEntity({ entityId: crypt.id });
+
+			const { children } = JSON.parse(result.text);
+			expect(children).toHaveLength(2);
+			expect(children).toEqual(
+				expect.arrayContaining([
+					{ id: vault.id, name: "Vault", type: "location" },
+					{ id: ossuary.id, name: "Ossuary", type: "location" },
+				]),
+			);
+		});
+
+		it("omits children when there are none", async () => {
+			const crypt = await location("Sunken Crypt");
+
+			const result = await getEntity({ entityId: crypt.id });
+
+			expect(JSON.parse(result.text)).not.toHaveProperty("children");
+		});
+
+		it("lists archived children only with includeArchived", async () => {
+			const crypt = await location("Sunken Crypt");
+			const vault = await location("Vault", crypt.id);
+			await entityService.archive(db, campaignId, vault.id);
+
+			const hidden = await getEntity({ entityId: crypt.id });
+			const shown = await getEntity({
+				entityId: crypt.id,
+				includeArchived: true,
+			});
+
+			expect(JSON.parse(hidden.text)).not.toHaveProperty("children");
+			expect(JSON.parse(shown.text).children).toEqual([
+				{ id: vault.id, name: "Vault", type: "location" },
+			]);
+		});
+	});
 });

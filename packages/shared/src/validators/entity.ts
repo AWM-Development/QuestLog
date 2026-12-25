@@ -63,6 +63,7 @@ export const EntityCreateInput = z.object({
 	// Links this entity to an existing one (in the same campaign) at creation
 	// time, symmetrically — see entity.service.ts (T-171, G-036).
 	linkedEntityId: z.string().uuid().optional(),
+	parentEntityId: z.string().uuid().optional(),
 	...statBlockFields,
 });
 export type EntityCreateInput = z.infer<typeof EntityCreateInput>;
@@ -71,6 +72,7 @@ export const ListEntitiesInput = z.object({
 	campaignId: z.string().uuid(),
 	type: z.enum(ENTITY_TYPES).optional(),
 	includeArchived: z.boolean().optional(),
+	parentEntityId: z.string().uuid().optional(),
 });
 export type ListEntitiesInput = z.infer<typeof ListEntitiesInput>;
 
@@ -149,8 +151,12 @@ export const GetEntityInput = z
 		entityId: z.string().uuid().optional(),
 		name: z.string().min(1).optional(),
 		includeArchived: z.boolean().optional(),
+		parentEntityId: z.string().uuid().optional(),
 	})
 	.refine((input) => Boolean(input.entityId) !== Boolean(input.name), {
 		message: "Exactly one of entityId or name must be provided",
+	})
+	.refine((input) => !(input.entityId && input.parentEntityId), {
+		message: "parentEntityId is only valid with name",
 	});
 export type GetEntityInput = z.infer<typeof GetEntityInput>;

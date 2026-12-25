@@ -155,3 +155,18 @@ describe("tool-descriptions Returns-clause presence (T-139)", () => {
 		},
 	);
 });
+
+describe("tool-descriptions sub-entity language (T-184)", () => {
+	it("get_entity tells the model to ask the user on AMBIGUOUS_ENTITY", () => {
+		expect(GET_ENTITY_DESCRIPTION).toMatch(/AMBIGUOUS_ENTITY.*ask the user/s);
+		expect(GET_ENTITY_DESCRIPTION).toMatch(/never pick/i);
+	});
+
+	it.each([
+		["create_entity", CREATE_ENTITY_DESCRIPTION],
+		["get_entity", GET_ENTITY_DESCRIPTION],
+		["list_entities", LIST_ENTITIES_DESCRIPTION],
+	])("%s documents parentEntityId", (_name, description) => {
+		expect(description).toMatch(/parentEntityId/);
+	});
+});

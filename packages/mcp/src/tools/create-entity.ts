@@ -23,6 +23,7 @@ export function registerCreateEntity(
 				description,
 				dmNotes,
 				linkedEntityId,
+				parentEntityId,
 				...statBlock
 			}) => {
 				const { entity, citations, confidence, seeded } =
@@ -34,6 +35,7 @@ export function registerCreateEntity(
 						description,
 						dmNotes,
 						linkedEntityId,
+						parentEntityId,
 						fetchFn,
 					});
 				return {
