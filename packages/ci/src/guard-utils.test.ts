@@ -135,7 +135,7 @@ describe("guard CLIs run through a symlinked path", { timeout: 30_000 }, () => {
 	afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 	it.each([
-		["gate-guard", ["HEAD"], "Gate guard passed"],
+		["gate-guard", ["HEAD", "chore/x"], "Gate guard passed"],
 		["scope-guard", ["HEAD", "chore/x", "develop"], "Scope guard passed"],
 		["report-guard", ["HEAD", "chore/x"], "Report guard passed"],
 		["red-check-guard", ["HEAD", "chore/x"], "Red-check passed"],

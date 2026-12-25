@@ -1,5 +1,7 @@
 # QuestLog — v1.6 Milestones (Pipeline Robustness)
 
+**Open work:** [the v1.6 milestone on GitHub](https://github.com/AWM-Development/QuestLog/milestone/8). The items below without a checkbox are open there; this file keeps the reasoning (G-059).
+
 **Location:** `Docs/milestones/MILESTONES_V1_6_MCP.md`
 **Status:** Placeholder, same convention as `v1.5` — three of the four milestones below are still fully gated; `M-ROBUST.1` has a real ticket (`T-153`) as of `G-026`'s resolution. Not yet a task source `CLAUDE.md` points to; gets added there once at least one milestone below has real tasks (mirrors `MILESTONES_V1_5_MCP.md`'s own Status line). Scoped entirely to the pipeline itself (how tickets get built), not to QuestLog the product. `v1.5` was already reserved for `G-022`/`G-023` (MCP app polish, inventory management) before this doc was opened, so this work takes the next free slot rather than colliding with it.
 **Created:** 2026-08-02, opened directly by `G-020`'s Q4 follow-through (`Docs/tickets/gated/resolved/G-020-pipeline-audit-and-improvement.md` § Resolution) rather than resolving a single gate the way v1.4 opened from `G-012` — `G-020` deliberately left Q4's five candidates un-ticketed and un-scoped, logging them as roadmap; this doc is the home for what happens once each is actually decided.
@@ -66,7 +68,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [x] **M-AUTOPILOT.10 — Replace `gh pr` with REST calls in the pipeline** (T-204)
 - [x] **M-AUTOPILOT.11 — Separate test databases for each lane and package** (T-205)
 - [x] **M-AUTOPILOT.12 — Playwright harness with screenshots and accessibility checks** (T-206)
-- [ ] **M-AUTOPILOT.13 — Prove merging, commenting, email and built-in commands work unattended** (T-207)
+- **M-AUTOPILOT.13 — Prove merging, commenting, email and built-in commands work unattended** ([T-207](https://github.com/AWM-Development/QuestLog/issues/606))
 - [x] **M-AUTOPILOT.14 — Hooks that enforce the shift's time limits** (T-208)
 - [x] **M-AUTOPILOT.15 — Enforce Alex's must-approve list in CI** (T-209)
 - [x] **M-AUTOPILOT.16 — Run CI guards from develop's copy** (T-210)
@@ -82,7 +84,7 @@ No task here depends on another — each is gated independently and can resolve 
 - [x] **M-AUTOPILOT.26 — Shift record and emailed morning report** (T-221)
 - [x] **M-AUTOPILOT.27 — The health check says which commit is running** (T-228)
 - [x] **M-AUTOPILOT.28 — Agents merge only through the merge script** (T-229)
-- [ ] **M-AUTOPILOT.29 — Clean up the known drift in PATTERNS.md** (T-232)
+- **M-AUTOPILOT.29 — Clean up the known drift in PATTERNS.md** ([T-232](https://github.com/AWM-Development/QuestLog/issues/630))
 - [x] **M-AUTOPILOT.30 — Read tickets and gates from GitHub issues over REST** (T-246)
 - [x] **M-AUTOPILOT.31 — Import tickets, gates and history into GitHub issues** (T-247)
 - [x] **M-AUTOPILOT.32 — The shift picker reads issues and committed plans** (T-248)
@@ -90,11 +92,11 @@ No task here depends on another — each is gated independently and can resolve 
 - [x] **M-AUTOPILOT.34 — Morning report and shift record read issues** (T-250)
 - [x] **M-AUTOPILOT.35 — Dashboard board reads issues** (T-251)
 - [x] **M-AUTOPILOT.36 — Specs, commands and agent instructions use issues** (T-252)
-- [ ] **M-AUTOPILOT.37 — Switch the ticket source to GitHub** (T-253)
-- [ ] **M-AUTOPILOT.38 — CI starts the built server** (T-257)
+- [x] **M-AUTOPILOT.37 — Switch the ticket source to GitHub** (T-253)
+- **M-AUTOPILOT.38 — CI starts the built server** ([T-257](https://github.com/AWM-Development/QuestLog/issues/655))
 - [x] **M-AUTOPILOT.39 — Leftovers before the ticket switch** (T-258)
-- [ ] **M-AUTOPILOT.40 — CI warns when a feature branch names no ticket** (T-260)
-- [ ] **M-AUTOPILOT.41 — Every failed read in a shift says what went wrong** (T-261)
+- **M-AUTOPILOT.40 — CI warns when a feature branch names no ticket** ([T-260](https://github.com/AWM-Development/QuestLog/issues/658))
+- **M-AUTOPILOT.41 — Every failed read in a shift says what went wrong** ([T-261](https://github.com/AWM-Development/QuestLog/issues/659))
 
 ### Ordering constraint
 
@@ -109,7 +111,7 @@ Follow the build order in `Docs/AUTOPILOT_MANDATE.md` section 12. Each ticket's 
 ### Tasks
 
 - [x] **M-WEB.1 — Website sessions: sign in, sign out, stay signed in for 30 days** (T-223)
-- [ ] **M-WEB.2 — Sign-in page, and the website served from the API's address** (T-224)
+- **M-WEB.2 — Sign-in page, and the website served from the API's address** ([T-224](https://github.com/AWM-Development/QuestLog/issues/622))
 - [x] **M-WEB.3 — Sources page: readable text and accessible status** (T-230)
 - [x] **M-WEB.4 — Readable text on every web screen** (T-242)
-- [ ] **M-WEB.5 — CI runs the UI tests and keeps the screenshots** (T-245)
+- **M-WEB.5 — CI runs the UI tests and keeps the screenshots** ([T-245](https://github.com/AWM-Development/QuestLog/issues/643))

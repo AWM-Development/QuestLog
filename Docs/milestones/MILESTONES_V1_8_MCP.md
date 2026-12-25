@@ -1,5 +1,7 @@
 # QuestLog — v1.8 Milestones (Encounter Tracking & Stat Blocks)
 
+**Open work:** [the v1.8 milestone on GitHub](https://github.com/AWM-Development/QuestLog/milestone/10). The items below without a checkbox are open there; this file keeps the reasoning (G-059).
+
 **Location:** `Docs/milestones/MILESTONES_V1_8_MCP.md`
 **Status:** Placeholder — `M-STATBLOCK` gained its full task list on `G-039`'s resolution (2026-08-22; `T-171`, `T-175`, `T-176`, `T-177`, `T-178`), `M-ENCOUNTER` gained a full task list on `G-037`'s resolution (2026-08-22; `T-172`), `M-GENERATE` gained a full task list on `G-038`'s resolution (2026-08-22; `T-173`, `T-174`) — its balancing sub-question split into its own gate, `G-049`, still open. All four original v1.8 gates now resolved. Not yet a task source `CLAUDE.md` points to; gets added there once at least one ticket here actually ships (mirrors `MILESTONES_V1_5/6/7_MCP.md`'s own Status line). Takes the next free version slot after `v1.7` (feature exploration, unrelated scope).
 **Created:** 2026-08-06, opened by Alex from a planning conversation proposing MCP-native encounter tracking — a new feature domain, not a continuation of `MILESTONES_V2.md` §7.2's web-UI combat tracker, which stays out of scope until v2 planning opens per `CLAUDE.md`.
@@ -44,13 +46,13 @@ Output format was initially decided as "markdown first, image later" but Alex ov
 - [x] **M-STATBLOCK.1 — monster stat-block columns on entities** (T-175)
   The actual stat-block data: discrete typed columns for fixed fields, JSONB for irregular list data, wired into `create_entity`/`update_entity`. See `T-175` for full scope.
 
-- [ ] **M-STATBLOCK.2 — `stat_block_templates` table + template CRUD + campaign selection** (T-176)
+- **M-STATBLOCK.2 — `stat_block_templates` table + template CRUD + campaign selection** ([T-176](https://github.com/AWM-Development/QuestLog/issues/581))
   Global template library, `campaigns.statBlockTemplateId` selection, three quick-action tools. Independent of `T-175` — can build in either order. See `T-176` for full scope.
 
-- [ ] **M-STATBLOCK.3 — stat block template interpolation + markdown rendering** (T-177, Blocked on T-175, T-176)
+- **M-STATBLOCK.3 — stat block template interpolation + markdown rendering** ([T-177](https://github.com/AWM-Development/QuestLog/issues/582), Blocked on [T-175](https://github.com/AWM-Development/QuestLog/issues/580), [T-176](https://github.com/AWM-Development/QuestLog/issues/581))
   Handlebars-based interpolation against a monster's stat data, rendered to markdown text, surfaced via `get_entity`. See `T-177` for full scope.
 
-- [ ] **M-STATBLOCK.4 — stat block image rendering: Satori render + StorageProvider cache** (T-178, Blocked on T-177)
+- **M-STATBLOCK.4 — stat block image rendering: Satori render + StorageProvider cache** ([T-178](https://github.com/AWM-Development/QuestLog/issues/583), Blocked on [T-177](https://github.com/AWM-Development/QuestLog/issues/582))
   Lightweight SVG-based rendering to a cached PNG, surfaced as an MCP `image` content block alongside the markdown text. See `T-178` for full scope.
 
 ### Ordering constraint
@@ -82,5 +84,5 @@ Output format was initially decided as "markdown first, image later" but Alex ov
 - [x] **M-GENERATE.2 — `generate_encounter`: NL parsing + roster matching + preview/confirm** (T-174)
   Structured-LLM extraction of a creature list from freeform text, fuzzy-matched against the campaign's monster roster, proposing new `monster` entities for the rest — preview/confirm, same pattern `log_session`/`confirm_ingest_entities` already establish. See `T-174` for full scope.
 
-- [ ] **M-GENERATE.3 — `update_encounter` / `delete_encounter`: edit and remove saved encounters** (T-191, Blocked on T-173)
+- **M-GENERATE.3 — `update_encounter` / `delete_encounter`: edit and remove saved encounters** ([T-191](https://github.com/AWM-Development/QuestLog/issues/596), Blocked on [T-173](https://github.com/AWM-Development/QuestLog/issues/578))
   Preview/confirm pairs for editing a saved encounter's name/notes/roster (whole-roster replacement) and hard-deleting one — T-173 shipped create/list/get only. See `T-191` for full scope.
