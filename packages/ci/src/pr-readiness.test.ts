@@ -112,3 +112,59 @@ describe("reviewNotes", () => {
 		expect(notes().openFindings).toBe(0);
 	});
 });
+
+describe("readiness, the ready marker", () => {
+	it.each([
+		`Ready to merge: ${SHA}`,
+		`Ready to merge: \`${SHA}\`${FOOTER}`,
+		`CI is green.\n\nReady to merge: ${SHA}\n`,
+	])("counts as the last line: %j", (body) => {
+		expect(reasonFor(body)).not.toContain("review");
+	});
+
+	it.each([
+		`Ready to merge: ${SHA}\n\nNot yet: one finding is open.`,
+		`The script comments\nReady to merge: ${SHA}\nin a trial.${FOOTER}`,
+		`Ready to merge: ${SHA} once CI is green`,
+		`Ready to merge: ${SHA}\n\nPASS`,
+	])("doesn't count inside another comment: %j", (body) => {
+		expect(reasonFor(body)).toContain("no review");
+	});
+});
+
+describe("readiness, a FAIL that breaks the format", () => {
+	const passed = `Reviewed commit: ${SHA}\nPASS`;
+	const after = (body: string) => {
+		const result = readiness(pr, "alex", {
+			me: () => "alex",
+			comments: () => [
+				{ author: "alex", body: passed },
+				{ author: "alex", body },
+			],
+			checks: () => [],
+		});
+		return result.ready ? "ready" : result.reason;
+	};
+
+	it.each([
+		"**FAIL**",
+		`Reviewed commit: ${SHA}\n**FAIL**${FOOTER}`,
+		`Reviewed commit: ${SHA}\nFAIL: the migration drops a column`,
+		`Reviewed commit: ${SHA}\nFAIL\n\nSee the first finding.`,
+		"Verdict: FAIL",
+		"## FAIL",
+		"`FAIL`.",
+		`FAIL\n\nReady to merge: ${SHA}`,
+	])("blocks an earlier pass: %j", (body) => {
+		expect(after(body)).toContain("review failed");
+	});
+
+	it.each([
+		"This would fail on an empty list.",
+		"The test asserts FAIL is printed.",
+		`**Note** a FAIL line is matched.\n\nReviewed commit: ${SHA}\nPASS`,
+		`Reviewed commit: ${"b".repeat(40)}\n**FAIL**`,
+	])("leaves it standing: %j", (body) => {
+		expect(after(body)).not.toContain("review failed");
+	});
+});
