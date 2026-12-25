@@ -12,9 +12,9 @@ With `ticketSource: "issues"`, the picker takes its tickets from issues and thei
 
 ## Test evidence
 
-Red: the new tests against develop's `pick-tickets.ts` and `issues.ts`: `Tests  21 failed | 65 passed (86)`.
+Red: the new tests against develop's `pick-tickets.ts` and `issues.ts`: `Tests  21 failed | 65 passed (86)`. The review's tests against the reviewed commit: `Tests  5 failed | 87 passed (92)`.
 
-Green: `pnpm lint` and `pnpm typecheck` 9/9 tasks, `pnpm build` 4/4. `pnpm test`, 8/8 tasks (2 replayed from the turbo cache):
+Green: `pnpm lint` and `pnpm typecheck` 9/9 tasks, `pnpm build` 4/4. `pnpm test`, 8/8 tasks (6 replayed from the turbo cache), after the review fixes:
 
 ```
 mcp-stdio                   5 passed
@@ -22,9 +22,9 @@ observability-dashboard    77 passed
 web                       293 passed
 server                    319 passed
 observability              57 passed
-mcp                       206 passed
-ci                       1112 passed
-core                      804 passed
+mcp                       213 passed
+ci                       1118 passed
+core                      811 passed
 ```
 
 From the new block of `pick-tickets.test.ts`:
@@ -55,5 +55,5 @@ The plan's reuse map was enough. 2 retries: 1 `mechanical_lint_typecheck` (the f
 
 ## Anything Alex must decide
 
-- Choices beyond the plan's wording (implementation note): a `Model:` line from the `model:` label, and only the ticket author's issues are read for text and for closed tickets.
+- Choices beyond the plan's wording (implementation note): a `Model:` line from the `model:` label, and only the ticket author's issues become tickets.
 - A closed `not planned` issue counts as done, as the plan says, so it unblocks what waited on it.

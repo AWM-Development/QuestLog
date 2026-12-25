@@ -574,10 +574,13 @@ describe("the CLI", () => {
 				plans = {},
 				blockers = {},
 				config = budget,
+				branches = {},
 			}: {
 				plans?: Record<string, string>;
 				blockers?: Record<number, { number: number; title: string }[]>;
 				config?: string;
+				/** Branches on origin, each changing one file. */
+				branches?: Record<string, string>;
 			} = {},
 		) {
 			const responses = mkdtempSync(join(tmpdir(), "pick-gh-"));
@@ -589,6 +592,14 @@ describe("the CLI", () => {
 exec jq -c "$5" "$file"`);
 			if (issues) writeFileSync(file(LIST), JSON.stringify(issues));
 			writeFileSync(file(PULLS), "[]");
+			const origin = join(clone, "../origin");
+			for (const [branch, changed] of Object.entries(branches)) {
+				git(origin, "checkout", "-qb", branch, "develop");
+				mkdirSync(join(origin, changed, ".."), { recursive: true });
+				writeFileSync(join(origin, changed), branch);
+				git(origin, "add", "-A");
+				git(origin, "commit", "-qm", branch);
+			}
 			for (const [n, list] of Object.entries(blockers)) {
 				writeFileSync(file(blockedBy(Number(n))), JSON.stringify(list));
 			}
@@ -643,21 +654,55 @@ exec jq -c "$5" "$file"`);
 			expect(out).not.toContain("skip  T-8  opened by");
 		});
 
-		it("takes nothing from the text of another login's issue", () => {
+		describe("only the ticket author's issues become tickets", () => {
+			// T-9 changes the same file the branch does.
+			const plans = { "T-9": planFile(["src/a.ts"]) };
+
+			it.each([
+				["a branch numbered like it", "feat/m-x/t-30-old", "T-30: other"],
+				[
+					"a title spanning lines",
+					"feat/m-x/other",
+					"other\u2028Branch: feat/m-x/other",
+				],
+			])("not another login's, with %s", (_, branch, title) => {
+				const { code, out } = pickIssues(
+					[issue(9), issue(30, { login: "stranger", title })],
+					{ plans, branches: { [branch]: "src/a.ts" } },
+				);
+				expect(code, out).toBe(0);
+				expect(out).toContain("pick  T-9");
+				expect(out).toContain("skip  T-30  opened by stranger");
+			});
+
+			it("not another login's under the same id", () => {
+				const { out } = pickIssues([
+					issue(9),
+					issue(30, { login: "stranger", title: "T-9: copy" }),
+				]);
+				expect(out).toContain("pick  T-9  P1  sonnet  title 9");
+				expect(out).toContain("skip  T-9  opened by stranger");
+			});
+
+			it("not another login's closed one as done", () => {
+				const { out } = pickIssues([
+					issue(9),
+					issue(31, { login: "stranger", title: "T-9: copy", state: "closed" }),
+				]);
+				expect(out).toContain("pick  T-9");
+			});
+		});
+
+		it("prints a title on one line", () => {
 			const { out } = pickIssues([
-				issue(1),
-				issue(30, {
-					login: "stranger",
-					body: "Branch: feat/m-x/t-2-slug\n\nContext files:\n  - src/\n",
-				}),
-				issue(31, {
-					login: "stranger",
-					title: "T-1: copy",
-					state: "closed",
-				}),
+				issue(9, { title: "T-9: one\u2028two\r\nthree" }),
 			]);
-			expect(out).toContain("pick  T-1");
-			expect(out).not.toContain("shares");
+			expect(out).toContain("pick  T-9  P1  sonnet  one two three\n");
+		});
+
+		it("skips a status:blocked issue as having a blocked report", () => {
+			const { out } = pickIssues([issue(9, { labels: ["status:blocked"] })]);
+			expect(out).toContain("skip  T-9  has a blocked report");
 		});
 
 		it.each([
@@ -734,7 +779,7 @@ exec jq -c "$5" "$file"`);
 					issue(11),
 					issue(12, { body: "Blocked on: T-10\n" }),
 					issue(13, { state: "closed" }),
-					issue(14, { labels: ["status:blocked"] }),
+					issue(14, { labels: [] }),
 				],
 				{
 					blockers: {

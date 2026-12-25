@@ -127,6 +127,21 @@ describe("listIssueTickets", () => {
 		expect(listBlockers(dir, 402)).toEqual(["T-390"]);
 	});
 
+	it("returns bodies for the author's issues only, when given one", () => {
+		respond(LIST, [
+			issue(406, { user: { login: "Alex" }, body: "mine" }),
+			issue(407, { body: "theirs" }),
+		]);
+		expect(listIssueTickets(dir, "alex").map((t) => t.body)).toEqual([
+			"mine",
+			"",
+		]);
+		expect(listIssueTickets(dir).map((t) => t.body)).toEqual([
+			"mine",
+			"theirs",
+		]);
+	});
+
 	it("does not return a pull request as a ticket", () => {
 		respond(LIST, [
 			issue(403, { pull_request: { url: "u" } }),

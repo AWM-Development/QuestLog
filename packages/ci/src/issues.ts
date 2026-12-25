@@ -86,11 +86,19 @@ function labelFields(issue: Issue) {
 	return fields;
 }
 
-export function listIssueTickets(repoRoot: string): IssueTicket[] {
+/** With `bodiesBy`, only that login's issues come with their body. */
+export function listIssueTickets(
+	repoRoot: string,
+	bodiesBy?: string,
+): IssueTicket[] {
+	const body =
+		bodiesBy === undefined
+			? "body"
+			: `body:(if (.user.login // "" | ascii_downcase) == ${JSON.stringify(bodiesBy.toLowerCase())} then .body else "" end)`;
 	return ghList<Issue>(
 		repoRoot,
 		"repos/{owner}/{repo}/issues?state=all&per_page=100",
-		'.[] | {number,title,author:.user.login,labels:[.labels[].name],milestone:.milestone.title,state,stateReason:.state_reason,body,pullRequest:has("pull_request")}',
+		`.[] | {number,title,author:.user.login,labels:[.labels[].name],milestone:.milestone.title,state,stateReason:.state_reason,${body},pullRequest:has("pull_request")}`,
 	)
 		.filter((issue) => !issue.pullRequest)
 		.map((issue) => ({

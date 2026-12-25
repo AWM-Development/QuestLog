@@ -48,6 +48,8 @@ export interface TicketDoc {
 
 export interface PickInput {
 	tickets: TicketDoc[];
+	/** Listed as skipped, and nothing else: these are not tickets. */
+	skipped?: PickResult["skips"];
 	doneIds: Set<string>;
 	blockedIds: Set<string>;
 	prs: PullRequest[];
@@ -198,7 +200,13 @@ export function pickTickets(input: PickInput): PickResult {
 		return t && isCleanup(t);
 	}).length;
 
-	const result: PickResult = { picks: [], skips: [], toClose: [] };
+	const result: PickResult = {
+		picks: [],
+		skips: (input.skipped ?? []).filter(
+			(s) => only.size === 0 || only.has(s.id),
+		),
+		toClose: [],
+	};
 
 	const whyNot = (t: TicketDoc): string | null => {
 		if (t.skip) return t.skip;
@@ -309,12 +317,12 @@ function format({ picks, skips, toClose }: PickResult): string[] {
 type Repo = Omit<PickInput, "room" | "cap" | "started" | "named" | "only">;
 
 /** Why an open issue may not run, whatever else is true of it. */
-function issueSkip(issue: IssueTicket, byAuthor: boolean): string | undefined {
-	if (!byAuthor) {
-		return `opened by ${issue.author}, not the ticket author`;
-	}
+function issueSkip(issue: IssueTicket): string | undefined {
 	if (issue.gate || /^G-\d+\b/.test(issue.title)) return "is a gate";
-	if (issue.status !== "ready") return "not labelled status:ready";
+	// A blocked one gets its reason from `blockedIds`.
+	if (issue.status !== "ready" && issue.status !== "blocked") {
+		return "not labelled status:ready";
+	}
 	return undefined;
 }
 
@@ -335,29 +343,31 @@ function issueTickets(
 	ref: string,
 	ticketAuthor: string,
 ): Omit<Repo, "prs" | "branches" | "prFiles" | "branchFiles"> {
-	const issues = listIssueTickets(repoRoot);
+	const issues = listIssueTickets(repoRoot, ticketAuthor);
 	const byAuthor = (issue: IssueTicket) =>
 		issue.author.toLowerCase() === ticketAuthor.toLowerCase();
-	// Anyone can open an issue, so only the author's close or describe a ticket.
-	const open = issues.filter((issue) => issue.state === "open");
+	// Anyone can open an issue: only the ticket author's become tickets.
+	const own = issues.filter(byAuthor);
+	const open = own.filter((issue) => issue.state === "open");
 	const ids = (list: IssueTicket[]) => new Set(list.map((issue) => issue.id));
 
 	const toTicket = (issue: IssueTicket): TicketDoc => {
 		const { id } = issue;
-		const skip = issueSkip(issue, byAuthor(issue));
-		const title = issue.title.replace(/^T-\d+\b[\s:—-]*/, "");
+		const skip = issueSkip(issue);
+		// The `m` regexes that read the fields also break lines at U+2028 and U+2029.
+		const title = issue.title
+			.replace(/^T-\d+\b[\s:—-]*/, "")
+			.replace(/[\r\n\u2028\u2029]+/g, " ");
 		const header = [
 			`# ${id} — ${title}`,
 			...(issue.model ? [`Model: ${issue.model}`] : []),
 		];
-		if (!byAuthor(issue)) {
-			return { id, dir: "queue", content: header.join("\n"), skip };
-		}
 		const body = issue.body.replace(/\r\n/g, "\n");
 		const head = body.split(/^## Plan\b/m)[0] as string;
 		// An open fence would hide the plan file's section that follows.
 		const openFence = (head.match(/^\s*```/gm)?.length ?? 0) % 2 === 1;
 		const planFile = readFileAtRef(repoRoot, ref, planPath(id));
+		const candidate = !skip && issue.status === "ready";
 		return {
 			id,
 			dir: "queue",
@@ -368,22 +378,21 @@ function issueTickets(
 				(planFile && plan(planFile)) ?? "",
 			].join("\n"),
 			priority: issuePriority(issue.priority, planFile),
-			blockedOn: skip ? [] : listBlockers(repoRoot, issue.issueNumber),
+			blockedOn: candidate ? listBlockers(repoRoot, issue.issueNumber) : [],
 			skip,
 		};
 	};
 
 	return {
-		// The author's last, so theirs wins where two issues claim one id.
-		tickets: open
-			.sort((a, b) => Number(byAuthor(a)) - Number(byAuthor(b)))
-			.map(toTicket),
-		doneIds: ids(
-			issues.filter((issue) => issue.state === "closed" && byAuthor(issue)),
-		),
-		blockedIds: ids(
-			open.filter((issue) => byAuthor(issue) && issue.status === "blocked"),
-		),
+		tickets: open.map(toTicket),
+		skipped: issues
+			.filter((issue) => issue.state === "open" && !byAuthor(issue))
+			.map((issue) => ({
+				id: issue.id,
+				reason: `opened by ${issue.author}, not the ticket author`,
+			})),
+		doneIds: ids(own.filter((issue) => issue.state === "closed")),
+		blockedIds: ids(open.filter((issue) => issue.status === "blocked")),
 	};
 }
 
