@@ -14,6 +14,7 @@ import {
 	readRepoFile,
 	resolveRepoRoot,
 } from "./guard-utils.js";
+import { planPath, ticketConfigAt } from "./issues.js";
 import { inScope, parseFilesInScope } from "./plan-scope.js";
 
 const TICKET_FILE_RE = /^Docs\/tickets\/(in-progress|done)\/(T-\d+)-.*\.md$/;
@@ -52,6 +53,8 @@ export interface ScopeGuardDeps {
 	allChanges: () => ChangedFile[];
 	/** Every file under Docs/tickets/ on the base branch, path to content. */
 	baseTickets: () => Map<string, string>;
+	/** Where the base branch reads tickets from; files when not given. */
+	ticketSource?: () => "files" | "issues";
 }
 
 export interface ScopeGuardResult {
@@ -93,7 +96,7 @@ function isStandardWrapupFile(path: string): boolean {
 	);
 }
 
-const BRANCH_TICKET_RE = /(?:^|\/)t-(\d+[a-z]?)(?=-|$)/i;
+export const BRANCH_TICKET_RE = /(?:^|\/)t-(\d+[a-z]?)(?=-|$)/i;
 // A part of the branch name that starts like a ticket number.
 const NEAR_TICKET_RE = /(?:^|\/)t[-_]?\d{2,}/i;
 const TYPED_BRANCH_RE = /^(feat|chore|fix)\//;
@@ -109,11 +112,28 @@ interface Plan {
 	error?: string;
 }
 
+/** With tickets on GitHub, the committed plan is the only one, and it must exist. */
+function committedPlan(deps: ScopeGuardDeps, id: string): Plan {
+	const path = planPath(id);
+	const unusable = (error: string) => ({ id, path, files: [], error });
+	const content = deps.baseTickets().get(path);
+	if (content === undefined) return unusable("not on the base branch.");
+	try {
+		const files = parseFilesInScope(content);
+		return files === null
+			? unusable("no ## Plan section.")
+			: { id, path, files };
+	} catch (error) {
+		return unusable((error as Error).message);
+	}
+}
+
 // Read from the base branch, so a PR can't widen its own scope.
 function findPlan(deps: ScopeGuardDeps): Plan | null {
 	const number = deps.headBranch.match(BRANCH_TICKET_RE)?.[1];
 	if (!number) return null;
 	const id = `T-${number}`;
+	if (deps.ticketSource?.() === "issues") return committedPlan(deps, id);
 	const ticketRe = new RegExp(
 		`^Docs/tickets/(?!reports/)(.+/)?${id}-[^/]*\\.md$`,
 	);
@@ -269,6 +289,7 @@ function realDeps(
 			readFilesAtRef(repoRoot, baseRef, (path) =>
 				path.startsWith("Docs/tickets/"),
 			),
+		ticketSource: () => ticketConfigAt(repoRoot, baseRef).ticketSource,
 	};
 }
 

@@ -17,7 +17,8 @@ fi
 cd "$(dirname "$0")/.."
 
 case "${1:-}" in
-  gate) exec scripts/ci-gate-guard.sh "origin/$BASE_BRANCH" ;;
+  # A workflow that predates the gate guard's HEAD_BRANCH sets none.
+  gate) exec scripts/ci-gate-guard.sh "origin/$BASE_BRANCH" "${HEAD_BRANCH:-}" ;;
   scope) exec scripts/ci-scope-guard.sh "origin/$BASE_BRANCH" "$HEAD_BRANCH" "$BASE_BRANCH" ;;
   report) exec scripts/ci-report-guard.sh "origin/$BASE_BRANCH" "$HEAD_BRANCH" ;;
   red-check) exec scripts/ci-red-check-guard.sh "origin/$BASE_BRANCH" "$HEAD_BRANCH" ;;
