@@ -93,11 +93,15 @@ function labelFields(issue: Issue) {
 	return fields;
 }
 
-const sameLogin = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+export const sameLogin = (a: string, b: string) =>
+	a.toLowerCase() === b.toLowerCase();
 
 /** Issue text on one line: the `m` regexes also break at U+2028 and U+2029. */
 export const oneLine = (text: string) =>
 	text.replace(/[\r\n\u2028\u2029]+/g, " ");
+
+/** Starts the shift record's line for issues it couldn't list. */
+export const BLOCKED_UNKNOWN = "- Blocked tickets unknown:";
 
 export const isGate = ({ gate, title }: IssueTicket) =>
 	gate !== undefined || /^G-\d+\b/.test(title);

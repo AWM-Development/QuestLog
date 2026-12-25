@@ -17,7 +17,12 @@ import {
 	recordBranch,
 } from "../../core/src/usage-capture/shift-record.js";
 import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
-import { type ListedIssue, isGate, ownIssuesAt } from "./issues.js";
+import {
+	BLOCKED_UNKNOWN,
+	type ListedIssue,
+	isGate,
+	ownIssuesAt,
+} from "./issues.js";
 import {
 	type ReviewSources,
 	readiness,
@@ -344,6 +349,16 @@ export function gatherFacts(
 		};
 	};
 
+	const unlisted = recent.filter((r) =>
+		r.body.split("\n").some((line) => line.startsWith(BLOCKED_UNKNOWN)),
+	);
+	errors.push(
+		...unlisted.map(
+			({ record }) =>
+				`blocked tickets: unknown, ${record.shiftId} couldn't list the issues`,
+		),
+	);
+
 	const shifts = recent.map(({ path, record, body }) => ({
 		file: path,
 		...record,
@@ -353,6 +368,9 @@ export function gatherFacts(
 		prose: body.trim().slice(0, 3000),
 	}));
 	const tickets = shifts.flatMap((s) => s.tickets);
+	const blocked = tickets
+		.filter((t) => t.outcome === "blocked")
+		.map((t) => t.id);
 	const reverts = [
 		...new Set([
 			...shifts.flatMap((s) => s.reverts),
@@ -414,7 +432,8 @@ export function gatherFacts(
 		unfinished,
 		problems: {
 			reverts,
-			blocked: tickets.filter((t) => t.outcome === "blocked").map((t) => t.id),
+			// Null is unknown, never "none".
+			blocked: unlisted.length && !blocked.length ? null : blocked,
 		},
 		securityFinding: shifts.some((s) => s.securityFinding),
 		numbers: {
