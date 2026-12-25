@@ -51,3 +51,42 @@ Iteration cap: 3 distinct approaches on any single failure, then Blocked Protoco
 Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_BUGS.md,
   IMPLEMENTATION_NOTES.md updated if any non-obvious decision was made,
   a CHANGELOG.md entry under [Unreleased], morning report written.
+
+## Plan
+
+**Goal:** A DM's agent can create, find and list things inside other things (a room in a dungeon), and asks which one is meant when a name is ambiguous.
+
+**Steps:**
+  1. Failing tests first, for each Exit condition — `packages/mcp/src/tools/create-entity.test.ts`, `get-entity.test.ts`, `list-entities.test.ts`. Build fixtures with `entityService.create(db, { campaignId, name, type: "location", parentEntityId })`. Also test that `get_entity` rejects `parentEntityId` together with `entityId`.
+  2. Add optional `parentEntityId: z.string().uuid().optional()` to `EntityCreateInput`, `ListEntitiesInput` and `GetEntityInput`. On `GetEntityInput` add a second `.refine`: `parentEntityId` is only valid with `name` — `packages/shared/src/validators/entity.ts`. Don't touch `statBlockFields` or `EntityUpdateInput`.
+  3. Pass it through: `create-entity.ts` destructures it and passes it to `createSeeded`; `list-entities.ts` passes `{ parentEntityId }` as `list`'s fifth argument; `get-entity.ts` passes it as `getByName`'s fifth argument.
+  4. In `get-entity.ts`, get the children with `entityService.list(db, campaignId, undefined, includeArchived, { parentEntityId: entity.id })`, map to `{ id, name, type }`, and spread `children` in only when there is at least one, exactly as `linkedEntity` is. Archived children show only when `includeArchived` is set.
+  5. Leave `AMBIGUOUS_ENTITY` to `withToolErrors`, which already returns it.
+  6. Update the three descriptions in `tool-descriptions.ts`: the new field on each, `children` on `get_entity`, and on `GET_ENTITY_DESCRIPTION` that after an `AMBIGUOUS_ENTITY` error the model must ask the user which one they mean, then call again with `parentEntityId` or `entityId`, never pick one itself. Say in create and list where a parent id comes from.
+  7. Run `pnpm --filter @questlog/mcp contract:update` and check the snapshot diff only adds optional fields and changes these descriptions. `get_entity` publishes an empty input schema today because of its `.refine` (T-240 fixes that): not yours, leave it.
+
+**Reuse map:**
+  - parent filter and scoped lookup → `entityService.list` / `getByName` in `packages/core/src/services/entity.service.ts` (already built, don't change)
+  - `children` summary → the `linkedEntity` block in `packages/mcp/src/tools/get-entity.ts`
+  - ambiguity error → `packages/mcp/src/tools/errors.ts`
+  - service-level fixtures → `packages/core/src/services/entity.service.test.ts`, "entityService parentEntityId (T-183, G-053)"
+
+**New abstractions allowed:** none
+
+**Files in scope:**
+  - packages/shared/src/validators/entity.ts
+  - packages/mcp/src/tools/create-entity.ts
+  - packages/mcp/src/tools/create-entity.test.ts
+  - packages/mcp/src/tools/get-entity.ts
+  - packages/mcp/src/tools/get-entity.test.ts
+  - packages/mcp/src/tools/list-entities.ts
+  - packages/mcp/src/tools/list-entities.test.ts
+  - packages/mcp/src/content/tool-descriptions.ts
+  - packages/mcp/src/content/tool-descriptions.test.ts
+  - packages/mcp/src/contract/tools.snapshot.json
+
+**Tests:** the new tool tests fail first (the field is stripped by Zod, `children` is missing) and pass after. The contract test passes with the updated snapshot.
+
+**Risk:** escalate — P0, so Alex approves the merge. The contract change is additive.
+
+**Agent:** Sonnet

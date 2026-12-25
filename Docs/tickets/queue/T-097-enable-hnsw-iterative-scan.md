@@ -112,3 +112,33 @@ Definition of done includes: checkbox flip in a milestone doc is NOT
   closed (or, if blocked on pgvector version availability, documenting
   exactly that finding), a `CHANGELOG.md` entry under `[Unreleased]`,
   morning report written.
+
+## Plan
+
+**Goal:** Lore search returns as many matches as asked for, even when the campaign is a small part of the database.
+
+**Steps:**
+  1. Record `SELECT extversion FROM pg_extension WHERE extname='vector'` on this lane's core test database. It must be 0.8.0 or later (0.8.5 is installed); otherwise block.
+  2. Reproduce the problem before changing code. Write a scratch script outside the repo that, in one rolled-back transaction, seeds 2,000 target and 30,000 background chunks across 20 other campaigns with random unit vectors, then runs the exact query from `search.service.ts` five times each at `LIMIT 5` and `LIMIT 40`. Run `ANALYZE chunks` after seeding and confirm with `EXPLAIN` that `chunks_embedding_hnsw_idx` is used; if the planner picks another index, say so and use `SET LOCAL enable_seqscan/enable_sort = off` for both runs. Method and earlier numbers: `Docs/IMPLEMENTATION_NOTES_ARCHIVE.md` § T-016 only.
+  3. Failing test first — in `search.service.test.ts`, spy on the transaction or read `current_setting('hnsw.iterative_scan')` through it to show the setting is active for the query, and add a test that rows come back in score order.
+  4. In `search.service.ts` wrap the select in `db.transaction()`, after the Voyage call so no connection is held during it. First statement: `SET LOCAL hnsw.iterative_scan = 'relaxed_order'`. Leave the select as it is.
+  5. `relaxed_order` may return rows slightly out of order, and `search` promises highest score first, so sort the mapped results by score, descending, with a one-line comment saying why.
+  6. Tests that wrap `search` in a raw `BEGIN`/`ROLLBACK` no longer isolate. Switch those to `deleteCampaignTree`: `search.service.test.ts`, and `search.e2e.test.ts` in `apps/server` (it needs a Voyage key, so say it wasn't run). `routers/search.test.ts` mocks the service and needs no change.
+  7. Re-run step 2's script after the change. Paste both runs in the PR and the implementation note.
+
+**Reuse map:**
+  - `SET LOCAL` in a transaction → `keywordSearch` in `packages/core/src/services/context.service.ts`
+  - cleanup without rollback → `packages/core/src/services/context.service.test.ts` (`deleteCampaignTree`)
+
+**New abstractions allowed:** none
+
+**Files in scope:**
+  - packages/core/src/services/search.service.ts
+  - packages/core/src/services/search.service.test.ts
+  - apps/server/src/search.e2e.test.ts
+
+**Tests:** the setting test fails first and passes after; every search, context and entity test passes. The reproduction returns too few rows before and the full `LIMIT` after.
+
+**Risk:** routine
+
+**Agent:** Sonnet

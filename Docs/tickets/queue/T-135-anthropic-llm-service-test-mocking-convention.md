@@ -43,7 +43,7 @@ here, only code.
 
 Mockup: none
 
-Model: sonnet
+Model: haiku
 
 Scope: Refactor `llm.service.test.ts` to construct
   `createLlmService(mockClient)` with a hand-built mock `Anthropic`-shaped
@@ -83,3 +83,29 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
   chose it over the doc-update alternative T-132 also offered, no
   CHANGELOG.md entry required (test-only change, no shipped behavior
   change), morning report written.
+
+## Plan
+
+**Goal:** Nothing changes for the DM; the Claude service's tests use the documented way to fake the API.
+
+**Steps:**
+  1. In `llm.service.test.ts` import `Anthropic` from `@anthropic-ai/sdk` and `createLlmService`, build `const mockClient = { messages: { create: mockCreate, stream: mockStream } } as unknown as Anthropic`, and `const llmService = createLlmService(mockClient)`, so the test bodies keep their calls.
+  2. Delete the `vi.mock("@anthropic-ai/sdk")` block, the `vi.hoisted` wrapper and the import of the singleton. `mockCreate` and `mockStream` become plain `vi.fn()`.
+  3. Where a test builds an `APIError`, use the SDK's real `Anthropic.APIError`; it is what the service checks with `instanceof`. Match its real constructor (`headers` is a `Headers` object).
+  4. If importing the module builds the real singleton and that fails without a key, don't change the service or set a key in the test: stop and report it.
+  5. Keep every assertion. Break the service's error mapping once, locally, to show the tests still catch it, and put that output in the PR. There is no red-first step: this changes only a test.
+
+**Reuse map:**
+  - injected client → `createLlmService(client?)` in `packages/core/src/services/llm.service.ts`
+  - per-test injection → `packages/core/src/services/embedding.service.test.ts`
+
+**New abstractions allowed:** none
+
+**Files in scope:**
+  - packages/core/src/services/llm.service.test.ts
+
+**Tests:** the same number of tests pass before and after, with no `vi.mock("@anthropic-ai/sdk"` left.
+
+**Risk:** routine
+
+**Agent:** Haiku
