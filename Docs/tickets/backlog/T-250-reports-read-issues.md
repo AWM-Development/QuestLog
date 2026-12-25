@@ -55,7 +55,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6
      - `addedTickets` becomes the bodies of that author's non-gate issues created since then.
      - Issue text from any other login is never passed on: the repo is public.
      - A failed read goes through the file's existing `errors` path, so the report says unknown and not zero.
-  4. `packages/ci/src/write-shift-record.ts`, `issues` mode: `blockedIds` is open issues labelled `status:blocked`, and the ids accepted by `--filed` and named in the report title come from issues. In `packages/ci/src/shift-title.ts` the plans title also reads `Docs/tickets/plans/`, whose files have no slug.
+  4. `packages/ci/src/write-shift-record.ts`, `issues` mode: `blockedIds` is open issues labelled `status:blocked`, and the ids accepted by `--filed` and named in the report title come from issues. `packages/ci/src/shift-title.ts` already matches `Docs/tickets/plans/T-###.md`; add a test for the plans title, and change the file only for the report title's new ids.
   5. Ledger: its branch pattern takes any number, so an issue number already works. Add a test that runs the pattern copied out of the workflow file against `feat/m-x/t-412-slug`, reading the pattern from the file so the two can't drift.
   6. `Docs/tickets/MORNING_REPORT.md`: only if a line is now wrong.
 

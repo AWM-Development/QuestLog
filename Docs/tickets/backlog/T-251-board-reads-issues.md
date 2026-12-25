@@ -50,7 +50,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6
 **Steps:**
   1. Failing tests first — `packages/core/src/services/board.service.test.ts`, new cases only, with a `GhRunner` fake like `makeGh`.
   2. `packages/core/src/services/board.service.ts`: on a cache miss, fetch `Docs/tickets/budget.json` from `develop` through the same contents call the ticket files use, and read it with `parseBudgetConfig`. Empty content means `files` (what the existing fake returns for a path it doesn't know); invalid content throws. Cache the resulting cards for 60s as now, so the setting is re-read with them.
-  3. In `issues` mode, call `gh api --paginate --slurp repos/${REPO}/issues?state=all&per_page=100` (`--slurp` gives one array of pages, which `runGh` can parse). Drop pull requests, gates (`gate:` label or `G-###` title) and issues not opened by `ticketAuthor`: the repo is public.
+  3. In `issues` mode, call `gh api --paginate --slurp repos/${REPO}/issues?state=all&per_page=100` (`--slurp` gives one array of pages, which `runGh` can parse). Raise `runGh`'s `maxBuffer` to 64 MB, as `commandLines` in `packages/ci/src/pulls.ts` does: the default 1 MiB is smaller than this listing. Drop pull requests, gates (`gate:` label or `G-###` title) and issues not opened by `ticketAuthor`: the repo is public.
   4. Map each issue to a `TicketCard`:
      - `id`: `T-###` from the title, else `T-<issue number>`. `title`: without that prefix.
      - `status`: closed → `done`; else by label `status:ready` → `queue`, or `backlog` while an issue it is blocked by is open (`repos/${REPO}/issues/<n>/dependencies/blocked_by`, called for `status:ready` issues only); `status:in-progress`, `status:blocked`, `status:gated`; anything else open → `backlog`.
@@ -72,7 +72,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6
   - packages/shared/src/validators/board.ts
   - apps/server/src/routers/board.ts
 
-**Tests:** one issue per status lands in its column; two pages return every card; a pull request, a gate and another login's issue are left out; an invalid `budget.json` throws. All fail before and pass after. Existing board tests pass unedited.
+**Tests:** one issue per status lands in its column; two pages return every card; a pull request, a gate and another login's issue are left out; an invalid `budget.json` throws; the real `runGh`, with a `gh` script on `PATH` that prints more than 1 MiB of JSON, returns it all. All fail before and pass after. Existing board tests pass unedited.
 
 **Risk:** routine — nothing changes until the cutover (T-253).
 

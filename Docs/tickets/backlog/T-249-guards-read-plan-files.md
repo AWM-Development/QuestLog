@@ -33,6 +33,7 @@ Scope:
   3. The gate check reads the gate and blocker state from issues for the PR's own ticket.
   4. `Docs/tickets/plans/` joins the must-approve paths for any PR that changes code alongside a plan.
   5. With `files`, every guard behaves as before.
+  6. The must-approve check runs only on open PRs, so labelling merged ones in T-253 starts no runs.
 
 Out of scope: Removing the file-based checks. Widening or narrowing the must-approve list beyond the above.
 

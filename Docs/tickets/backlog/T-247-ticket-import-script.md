@@ -63,7 +63,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6
   4. Labels on a PR are added, never replaced. Refuse to write any label outside the five kinds; `alex-approved` must be impossible.
   5. Wrap any `@name` that is outside code in backticks, so the import notifies nobody. Eight files have one (`@questlog`, `@modelcontextprotocol`).
   6. Create in ticket-number order. Wait at least a second between writes, honour `retry-after`, and stop cleanly on a limit with the count done and left. Expect roughly 800 writes; GitHub's limit on creating content is per minute and per hour, so say in the output that it may take more than one run.
-  7. Writing needs both `--write` and `--repo owner/name`; either alone is refused. New `scripts/import-tickets.sh` as the entry point. Run the dry run here and put its totals in the report. Don't run `--write` anywhere: the orchestrator rehearses in the scratch repository Alex named (T-253). Say plainly in the report that it was not run.
+  7. Writing needs both `--write` and `--repo owner/name`; `--write` alone is refused, and `--repo` alone is a dry run against that repository. Every read and write goes to the `--repo` one: `listIssueTickets`, `listBlockers` and `listPulls` call `repos/{owner}/{repo}`, which `gh` fills from `GH_REPO`, so set that before the first call. Otherwise a second rehearsal run would read this repository and create everything again. New `scripts/import-tickets.sh` as the entry point. Run the dry run here and put its totals in the report. Don't run `--write` anywhere: the orchestrator rehearses in the scratch repository Alex named (T-253). Say plainly in the report that it was not run.
 
 **Reuse map:**
   - merged PR for a ticket → `listPulls`, `ticketOf` in `packages/ci/src/pulls.ts`
@@ -79,7 +79,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_6
   - scripts/import-tickets.sh
   - knip.jsonc
 
-**Tests:** the exit conditions, plus: a run cut off halfway leaves a second run only the rest; `--write` without `--repo` writes nothing; a bare `@name` is wrapped and one in code isn't; a dependency-only backlog ticket is `status:ready`. All fail before and pass after.
+**Tests:** the exit conditions, plus: a run cut off halfway leaves a second run only the rest; `--write` without `--repo` writes nothing; with `--repo`, a fake `gh` on `PATH` sees that `GH_REPO` on every read and write; a bare `@name` is wrapped and one in code isn't; a dependency-only backlog ticket is `status:ready`. All fail before and pass after.
 
 **Risk:** escalate — factory controls (`packages/ci/`), so Alex approves the merge. Nothing is written to GitHub by this ticket.
 

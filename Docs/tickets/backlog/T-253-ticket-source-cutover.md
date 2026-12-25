@@ -52,7 +52,7 @@ Run by the orchestrator with Alex present and no shift running or due. Steps mar
 
 **Steps:**
   1. Check nothing is in flight: no open ticket PR, no claimed branch. Save the output of `scripts/start-shift.sh --dry-run` as the last file-based pick.
-  2. Rehearse: in `AWM-Development/FinBot`, the private repository Alex named for this on 2026-12-25, run the import with `--write`, twice. It holds none of this repository's PRs, so tagging merged PRs can't be rehearsed there; read those writes in the dry run instead. The second run must plan no write. Look at one issue of each kind by eye.
+  2. Rehearse: in the private scratch repository Alex named in chat, run the import with `--write`, twice. It holds none of this repository's PRs, so tagging merged PRs can't be rehearsed there; read those writes in the dry run instead. The second run must plan no write. Look at one issue of each kind by eye.
   3. Run the dry run against this repository and read its totals and its no-milestone list with Alex. **Alex** says go: issues can't practically be removed.
   4. Run the import with `--write`. If it stops on a rate limit, run it again later; don't go on until a dry run plans no write.
   5. Check counts against the folders: open issues equal open tickets plus open gates; closed issues cover every file in `done/`. Spot-check five, including a won't-fix and a blocked one.
