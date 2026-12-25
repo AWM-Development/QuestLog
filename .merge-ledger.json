@@ -408,6 +408,12 @@
     "mergedAt": "2026-12-24T16:28:53Z"
   },
   {
+    "ticketId": "T-175",
+    "prNumber": 376,
+    "branch": "feat/m-statblock/t-175-monster-stat-block-columns",
+    "mergedAt": "2026-12-25T01:09:43Z"
+  },
+  {
     "ticketId": "T-179",
     "prNumber": 316,
     "branch": "feat/m-obs/t-179-unify-ticket-field-parsing",
