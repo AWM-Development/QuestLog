@@ -6,9 +6,8 @@ import { mcpOauthService } from "@questlog/core/services/mcp-oauth.service.js";
 import type { StorageProvider } from "@questlog/core/services/storage.service.js";
 import { createMcpServer } from "@questlog/mcp/server.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { baseUrl } from "./mcp-oauth.view.js";
+import { MCP_PATH, baseUrl, mcpResourceUrl } from "./mcp-oauth.view.js";
 
-const MCP_PATH = "/mcp";
 const SESSION_ID_HEADER = "mcp-session-id";
 
 function protectedResourceMetadataUrl(request: {
@@ -75,7 +74,7 @@ export function registerMcpHttpRoutes(
 ) {
 	app.get("/.well-known/oauth-protected-resource", async (request) => {
 		return {
-			resource: `${baseUrl(request)}${MCP_PATH}`,
+			resource: mcpResourceUrl(request),
 			authorization_servers: [baseUrl(request)],
 			bearer_methods_supported: ["header"],
 		};

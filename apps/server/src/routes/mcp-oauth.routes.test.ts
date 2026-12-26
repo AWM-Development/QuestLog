@@ -34,7 +34,9 @@ afterEach(async () => {
 });
 
 const REDIRECT_URI = "https://claude.ai/api/mcp/callback";
-const RESOURCE = "https://questlog.example.com/mcp";
+// `inject` sends `host: localhost:80` over http.
+const RESOURCE = "http://localhost:80/mcp";
+const OTHER_RESOURCE = "https://attacker.example.com/mcp";
 
 function makePkcePair() {
 	const codeVerifier = randomBytes(32).toString("base64url");
@@ -75,6 +77,7 @@ async function completeAuthorization(params: {
 	codeChallenge: string;
 	passphrase: string;
 	state?: string;
+	resource?: string;
 }) {
 	return app.inject({
 		method: "POST",
@@ -86,7 +89,7 @@ async function completeAuthorization(params: {
 			redirect_uri: REDIRECT_URI,
 			code_challenge: params.codeChallenge,
 			code_challenge_method: "S256",
-			resource: RESOURCE,
+			resource: params.resource ?? RESOURCE,
 			passphrase: params.passphrase,
 			...(params.state ? { state: params.state } : {}),
 		}).toString(),
@@ -218,6 +221,55 @@ describe("mcp-oauth routes", () => {
 
 			expect(response.statusCode).toBe(401);
 			expect(response.headers.location).toBeUndefined();
+		});
+	});
+
+	describe("resource parameter", () => {
+		it("is rejected at /authorize when it names another server, and no code is stored", async () => {
+			const clientId = await registerClient();
+			const { codeChallenge } = makePkcePair();
+
+			const response = await completeAuthorization({
+				clientId,
+				codeChallenge,
+				passphrase: ACCESS_PASSPHRASE,
+				resource: OTHER_RESOURCE,
+			});
+
+			expect(response.statusCode).toBe(400);
+			expect(response.json().error).toBe("invalid_target");
+			expect(response.headers.location).toBeUndefined();
+			const stored = await db.execute(
+				sql`SELECT 1 FROM mcp_oauth_codes WHERE client_id = ${clientId}`,
+			);
+			expect([...stored]).toHaveLength(0);
+		});
+
+		it("is rejected at /token when it names another server, even if the code was stored with it", async () => {
+			const clientId = await registerClient();
+			const { codeVerifier, codeChallenge } = makePkcePair();
+			const rawCode = "other-resource-route-test-code";
+			const hashedCode = createHash("sha256").update(rawCode).digest("hex");
+			await db.execute(sql`
+				INSERT INTO mcp_oauth_codes (code, client_id, code_challenge, resource, expires_at, used)
+				VALUES (${hashedCode}, ${clientId}, ${codeChallenge}, ${OTHER_RESOURCE}, now() + interval '1 minute', false)
+			`);
+
+			const response = await app.inject({
+				method: "POST",
+				url: "/token",
+				headers: { "content-type": "application/x-www-form-urlencoded" },
+				payload: new URLSearchParams({
+					grant_type: "authorization_code",
+					code: rawCode,
+					client_id: clientId,
+					code_verifier: codeVerifier,
+					resource: OTHER_RESOURCE,
+				}).toString(),
+			});
+
+			expect(response.statusCode).toBe(400);
+			expect(response.json().error).toBe("invalid_target");
 		});
 	});
 

@@ -8,11 +8,18 @@ export type AuthorizeFields = {
 	state?: string;
 };
 
+export const MCP_PATH = "/mcp";
+
 export function baseUrl(request: {
 	protocol: string;
 	headers: { host?: string };
 }) {
 	return `${request.protocol}://${request.headers.host}`;
+}
+
+/** The only RFC 8707 `resource` this server issues tokens for. */
+export function mcpResourceUrl(request: Parameters<typeof baseUrl>[0]) {
+	return `${baseUrl(request)}${MCP_PATH}`;
 }
 
 function escapeHtml(value: string): string {
