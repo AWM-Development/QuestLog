@@ -468,6 +468,12 @@
     "mergedAt": "2026-12-25T14:58:28Z"
   },
   {
+    "ticketId": "T-189",
+    "prNumber": 686,
+    "branch": "feat/m-bug/t-189-update-entity-parent-entity-id",
+    "mergedAt": "2026-12-26T03:25:53Z"
+  },
+  {
     "ticketId": "T-192",
     "prNumber": 335,
     "branch": "feat/m-autopilot/t-192-cloud-executor-env-preflight",
