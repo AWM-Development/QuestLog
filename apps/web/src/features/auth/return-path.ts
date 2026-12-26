@@ -5,7 +5,6 @@ export function safeReturnPath(path: string | null): string {
 		path,
 		window.location.origin,
 	);
-	// Judged and returned as the router will read it, not as it was written.
 	const onThisSite =
 		origin === window.location.origin && !pathname.startsWith("//");
 	return onThisSite ? pathname + search + hash : "/";
