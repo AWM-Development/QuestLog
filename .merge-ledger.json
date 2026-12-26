@@ -718,5 +718,11 @@
     "prNumber": 694,
     "branch": "feat/m-autopilot/t-672-wiki-folder-and-publishing",
     "mergedAt": "2026-12-26T04:39:23Z"
+  },
+  {
+    "ticketId": "T-691",
+    "prNumber": 711,
+    "branch": "fix/m-bug/t-691-session-autosave-retries",
+    "mergedAt": "2026-12-26T06:58:25Z"
   }
 ]
