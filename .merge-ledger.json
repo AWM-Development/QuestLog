@@ -720,6 +720,12 @@
     "mergedAt": "2026-12-26T15:19:41Z"
   },
   {
+    "ticketId": "T-261",
+    "prNumber": 701,
+    "branch": "feat/m-autopilot/t-261-clear-read-failure-reasons",
+    "mergedAt": "2026-12-26T15:20:03Z"
+  },
+  {
     "ticketId": "T-262",
     "prNumber": 689,
     "branch": "fix/m-bug/t-262-reap-stopped-databases",
