@@ -1,3 +1,4 @@
+import { Card } from "@/components/surfaces/Card.js";
 import { useNavigate, useSearchParams } from "react-router";
 import { SignInForm } from "../components/SignInForm.js";
 import { safeReturnPath } from "../return-path.js";
@@ -19,12 +20,10 @@ export function SignInPage() {
 				fontFamily: "var(--font-body)",
 			}}
 		>
-			<div
+			<Card
 				style={{
 					width: "100%",
 					maxWidth: "360px",
-					backgroundColor: "var(--bg-elevated)",
-					borderRadius: "var(--r-lg)",
 					padding: "var(--space-8)",
 				}}
 			>
@@ -45,7 +44,7 @@ export function SignInPage() {
 						})
 					}
 				/>
-			</div>
+			</Card>
 		</main>
 	);
 }

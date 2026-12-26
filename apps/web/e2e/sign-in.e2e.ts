@@ -6,6 +6,7 @@ import {
 	checkAccessibility,
 	guardNetwork,
 	screenshotWholePage,
+	signIn,
 } from "./page-checks.js";
 import { passphrase, seed } from "./seed.js";
 
@@ -73,5 +74,36 @@ for (const width of WIDTHS) {
 		await expect(form).toBeVisible();
 		await page.goto(wanted);
 		await expect(form).toBeVisible({ timeout: 20_000 });
+	});
+
+	test(`pasted text outlasts an ended session at ${width}px`, async ({
+		page,
+		context,
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await signIn(page);
+		await page.goto(`/campaign/${data.campaignId}/sources`);
+		await page
+			.getByRole("button", { name: "+ or paste text directly" })
+			.click();
+		const content = page.getByLabel("Paste content");
+		await content.fill("The party fled north.");
+
+		await context.clearCookies();
+		// What returning to the tab does: the source list is fetched again.
+		await page.evaluate(() =>
+			window.dispatchEvent(new Event("visibilitychange")),
+		);
+		const dialog = page.getByRole("dialog", { name: "Your session ended" });
+		await expect(dialog).toBeVisible();
+		// Shown only once the retries have run out.
+		const loadError = page.getByText("Failed to load sources");
+		await expect(loadError).toBeVisible({ timeout: 20_000 });
+
+		await page.getByLabel("Passphrase").fill(passphrase);
+		await page.getByRole("button", { name: "Sign in" }).click();
+		await expect(dialog).toHaveCount(0);
+		await expect(loadError).toHaveCount(0);
+		await expect(content).toHaveValue("The party fled north.");
 	});
 }

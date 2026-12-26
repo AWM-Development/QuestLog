@@ -5,7 +5,7 @@ import { Button } from "../components/buttons/Button.js";
 import { IconButton } from "../components/buttons/IconButton.js";
 import { Alert } from "../components/feedback/Alert.js";
 import { Modal } from "../components/overlays/Modal.js";
-import { signOut } from "../features/auth/api.js";
+import { signOut } from "../features/auth/index.js";
 import { trpc } from "../lib/trpc.js";
 
 /**

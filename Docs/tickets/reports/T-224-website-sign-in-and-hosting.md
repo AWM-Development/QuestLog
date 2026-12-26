@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-web/t-224-website-sign-in-and-hosting
-**Diff:** 41 files changed
+**Diff:** 47 files changed
 **Complexity tier:** M
 **Strategy-gate flag:** yes (resolved by G-058)
 
@@ -17,26 +17,35 @@ The website has a sign-in page and a sign-out button, and the API serves the bui
 `pnpm test`:
 
 ```
-@questlog/web:test:  ✓ src/features/auth/auth.test.tsx (15 tests) 1488ms
-@questlog/server:test:  ✓ src/server.static.test.ts (35 tests) 229ms
-@questlog/web:test:  ✓ src/lib/api-fetch.test.ts (7 tests) 5ms
+@questlog/web:test:  ✓ src/features/auth/auth.test.tsx (17 tests) 1452ms
+@questlog/web:test:  ✓ src/features/sources/pages/SourcesPage.test.tsx (8 tests) 119ms
+@questlog/server:test:  ✓ src/server.static.test.ts (35 tests) 66ms
+@questlog/web:test:  ✓ src/lib/api-fetch.test.ts (7 tests) 4ms
 mcp-stdio                 2 files,    5 tests passed
 observability-dashboard  15 files,   77 tests passed
-web                      49 files,  319 tests passed
 server                   22 files,  355 tests passed
+web                      49 files,  323 tests passed
 observability            11 files,   57 tests passed
-mcp                      34 files,  214 tests passed
+mcp                      34 files,  219 tests passed
+core                     43 files,  839 tests passed
 ci                       30 files, 1240 tests passed
-core                     43 files,  830 tests passed
-Tasks: 8 successful, 8 total (run with --force, 0 cached)
+All run with --force. In the all-package run, one ci hook timed out under load
+(deny-direct-merge.test.ts); core and ci were then run on their own, and passed.
 ```
 
-`pnpm --filter @questlog/web test:ui` (375, 768 and 1280 px): `13 passed`.
+`pnpm --filter @questlog/web test:ui` (375, 768 and 1280 px): `16 passed`.
 
 Red first:
 
 - `server.static.test.ts` before `webRoot`: `10 failed | 25 passed (35)`; after: `35 passed`.
 - Web, before the sign-in code: `api-fetch.test.ts` and `auth.test.tsx` failed to import, 2 `Rail` sign-out tests and the `App` redirect test failed, and the `Modal` test without `onClose` threw `onClose is not a function`.
+
+Red first, for the review fixes:
+
+- Return address handling: the two added cases in `auth.test.tsx` failed (`×`), then passed.
+- Sources page: the component test `keeps typed text under the error when a refetch fails` failed, and the browser test `pasted text outlasts an ended session` failed at all three widths (`3 failed, 13 passed`: "element(s) not found" for `Paste content`); then all passed.
+
+`pnpm dead-code:check`: passed (73 in `knip-baseline.json`, 1 removed).
 
 ## Exit condition check
 
@@ -60,5 +69,4 @@ Two test-harness snags: a react-router data router cannot navigate under jsdom, 
 ## Anything Alex must decide
 
 - This changes access control, so Alex approves the merge.
-- Text on SourcesPage is not safe across an ended session. In a browser probe (paste text, end the session, let a background refetch of the source list get 401): signing in at once kept the text; signing in after 12 seconds did not, because the page had replaced itself with "Failed to load sources". A submit that gets 401 starts no refetch and keeps the text. Follow-up: have `SourcesPage` keep its content when a refetch fails.
-- Follow-ups: `.env.example` still describes `VITE_API_URL` as the web app's API address; the inline `Alert` error variant fails the contrast check on an elevated background.
+- Follow-up: the inline `Alert` error variant fails the contrast check on an elevated background.
