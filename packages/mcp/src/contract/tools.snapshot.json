@@ -300,7 +300,38 @@
 		"name": "correct_lore",
 		"description": "Preview a lore correction: given correction text plus exactly one of sourceId (all that source's non-superseded chunks), chunkIds (explicit targets), or entityId (attribution only — empty target set, a pure addition). Returns a token and preview payload without marking anything superseded. Summarize the proposed correction and what it would supersede to the user in plain language before calling confirm_correct_lore (separate tool) with the token to apply.",
 		"inputSchema": {
-			"properties": {},
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"chunkIds": {
+					"items": {
+						"format": "uuid",
+						"type": "string"
+					},
+					"minItems": 1,
+					"type": "array"
+				},
+				"correctionText": {
+					"minLength": 1,
+					"type": "string"
+				},
+				"entityId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"sourceId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"correctionText"
+			],
 			"type": "object"
 		}
 	},
@@ -570,7 +601,80 @@
 		"name": "encounter",
 		"description": "Stateless combat utility actions — no persisted encounter state, no dice rolling. Two actions: \"roll_initiative\" takes a list of combatants (each with an already-decided initiative value) and returns them sorted descending by initiative, ties broken by input order. \"apply_hp_delta\" takes a current/max hp pair and a delta (negative for damage, positive for healing) and returns the clamped newHp (never below 0 or above max) plus a status of \"healthy\", \"bloodied\" (at or below 50% of max), or \"down\" (at 0).",
 		"inputSchema": {
-			"properties": {},
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"action": {
+					"enum": [
+						"roll_initiative",
+						"apply_hp_delta"
+					],
+					"type": "string"
+				},
+				"combatants": {
+					"description": "Required for roll_initiative.",
+					"items": {
+						"additionalProperties": false,
+						"properties": {
+							"entityId": {
+								"format": "uuid",
+								"type": "string"
+							},
+							"hp": {
+								"additionalProperties": false,
+								"properties": {
+									"current": {
+										"type": "number"
+									},
+									"max": {
+										"type": "number"
+									}
+								},
+								"required": [
+									"current",
+									"max"
+								],
+								"type": "object"
+							},
+							"initiative": {
+								"type": "number"
+							},
+							"name": {
+								"type": "string"
+							},
+							"status": {
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							}
+						},
+						"required": [
+							"hp",
+							"initiative",
+							"name",
+							"status"
+						],
+						"type": "object"
+					},
+					"type": "array"
+				},
+				"current": {
+					"description": "Current HP. Required for apply_hp_delta.",
+					"type": "number"
+				},
+				"delta": {
+					"description": "HP change, negative for damage. Required for apply_hp_delta.",
+					"type": "number"
+				},
+				"max": {
+					"description": "Maximum HP. Required for apply_hp_delta.",
+					"type": "number"
+				}
+			},
+			"required": [
+				"action"
+			],
 			"type": "object"
 		}
 	},
@@ -658,7 +762,35 @@
 		"name": "get_entity",
 		"description": "Look up a single entity by id or by fuzzy name match. Exactly one of entityId or name must be provided. With name, optionally pass parentEntityId to search only the sub-entities directly inside that entity; it cannot be combined with entityId. An AMBIGUOUS_ENTITY error means the name matches entities under different parents, listed in candidates: ask the user which one they mean, then call again with that candidate's entityId, or with name and its parentEntityId. Never pick one yourself. A name lookup returns a match object with type (\"exact\" or \"fuzzy\"), score, and query. A \"fuzzy\" match is a suggestion, not proof the named entity exists: confirm with the user before writing to its entityId. To check whether an entity exists before creating it, pass exact: true (only valid with name), which returns NOT_FOUND unless a name matches, ignoring case and extra spaces. dmNotes is DM-only background information — never read aloud or paraphrased to players — while description/summary are party-safe. Returns the matching entity, including any inventory items it owns, and — only when it's paired with another entity, such as an npc linked to its monster combat stats — a linkedEntity summary with id, name, and type, plus — only when it has sub-entities — a children list of their id, name, and type.",
 		"inputSchema": {
-			"properties": {},
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"entityId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"exact": {
+					"type": "boolean"
+				},
+				"includeArchived": {
+					"type": "boolean"
+				},
+				"name": {
+					"minLength": 1,
+					"type": "string"
+				},
+				"parentEntityId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId"
+			],
 			"type": "object"
 		}
 	},
@@ -697,7 +829,67 @@
 		"name": "ingest_text",
 		"description": "Create a new knowledge-base source from text or markdown and start processing it (chunking + embedding) in the background. Provide exactly one of campaignId (from list_campaigns, to attach to an existing campaign) or newCampaign (same shape as create_campaign's input, to spin up a new campaign in the same call) - if newCampaign is used, the response includes the created campaign's id alongside the source's. If the user attaches a document (PDF/DOCX/image) to the conversation, extract its text yourself and call this tool directly - do not ask the user to paste it manually. If writing out the extracted text yourself would take more than roughly a page or two of your own response, don't put it all in one call: split it across multiple calls instead, passing the first call's returned source.id as sourceId on each subsequent call and final: false until the last chunk (final: true, the default, on the last one) so processing only starts once. After the final chunk, proactively call get_source_status to check progress and narrate it to the user. Review entityCandidates.candidates with the user and, if they want them created, call confirm_ingest_entities with entityCandidates.token. Returns immediately with the source's id, pending status, the created campaign's id if newCampaign was used, and entityCandidates: a staged proposal of new NPCs/locations/factions/items/arcs detected in the ingested text (null if none were found).",
 		"inputSchema": {
-			"properties": {},
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"content": {
+					"minLength": 1,
+					"type": "string"
+				},
+				"final": {
+					"type": "boolean"
+				},
+				"newCampaign": {
+					"additionalProperties": false,
+					"properties": {
+						"description": {
+							"maxLength": 500,
+							"type": "string"
+						},
+						"gameSystem": {
+							"maxLength": 100,
+							"type": "string"
+						},
+						"name": {
+							"maxLength": 100,
+							"minLength": 1,
+							"type": "string"
+						},
+						"theme": {
+							"enum": [
+								"fantasy",
+								"sci-fi",
+								"western",
+								"horror",
+								"modern"
+							],
+							"type": "string"
+						}
+					},
+					"required": [
+						"name",
+						"theme"
+					],
+					"type": "object"
+				},
+				"sourceId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"title": {
+					"maxLength": 200,
+					"minLength": 1,
+					"type": "string"
+				}
+			},
+			"required": [
+				"content",
+				"title"
+			],
 			"type": "object"
 		}
 	},
@@ -1054,7 +1246,189 @@
 		"name": "update_entity",
 		"description": "Preview a change to an existing entity's name, type, description, dmNotes, linkedEntityId, parentEntityId, or monster stat-block fields: returns the proposed before/after field values without persisting anything. dmNotes is a manually-authored, DM-only field — for the DM's own eyes, never meant to be read aloud to players or otherwise shared with the party. Pass linkedEntityId to pair this entity with another existing one in the same campaign (set symmetrically on both), or linkedEntityId: null to clear an existing link. Pass parentEntityId to move this entity under another one in the same campaign, or parentEntityId: null to make it top-level. Moving or detaching it does not change its children: its own children stay attached to it and are not archived or renamed. The stat-block fields are armorClass, hitPoints, speed (movement type to distance), strength, dexterity, constitution, intelligence, wisdom, charisma, challengeRating (a number, e.g. 0.25 for CR 1/4), xp, traits and actions (lists of {name, description}), saves (bonus by ability abbreviation), skills (bonus by skill name), resistances, immunities, senses, and languages; each one provided replaces the stored value whole, including lists and maps. Summarize the proposed change to the user in plain language before calling confirm_update_entity with the returned token to save it.",
 		"inputSchema": {
-			"properties": {},
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"actions": {
+					"items": {
+						"$ref": "#/properties/traits/items"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"armorClass": {
+					"minimum": 0,
+					"type": "integer"
+				},
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"challengeRating": {
+					"minimum": 0,
+					"type": "number"
+				},
+				"charisma": {
+					"$ref": "#/properties/armorClass"
+				},
+				"constitution": {
+					"$ref": "#/properties/armorClass"
+				},
+				"description": {
+					"maxLength": 2000,
+					"type": "string"
+				},
+				"dexterity": {
+					"$ref": "#/properties/armorClass"
+				},
+				"dmNotes": {
+					"maxLength": 2000,
+					"type": "string"
+				},
+				"entityId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"hitPoints": {
+					"$ref": "#/properties/armorClass"
+				},
+				"immunities": {
+					"items": {
+						"$ref": "#/properties/traits/items/properties/name"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"intelligence": {
+					"$ref": "#/properties/armorClass"
+				},
+				"languages": {
+					"items": {
+						"$ref": "#/properties/traits/items/properties/name"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"linkedEntityId": {
+					"anyOf": [
+						{
+							"format": "uuid",
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"name": {
+					"maxLength": 200,
+					"minLength": 1,
+					"type": "string"
+				},
+				"parentEntityId": {
+					"anyOf": [
+						{
+							"format": "uuid",
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"resistances": {
+					"items": {
+						"$ref": "#/properties/traits/items/properties/name"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"saves": {
+					"additionalProperties": {
+						"type": "integer"
+					},
+					"propertyNames": {
+						"maxLength": 200,
+						"minLength": 1
+					},
+					"type": "object"
+				},
+				"senses": {
+					"items": {
+						"$ref": "#/properties/traits/items/properties/name"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"skills": {
+					"additionalProperties": {
+						"type": "integer"
+					},
+					"propertyNames": {
+						"maxLength": 200,
+						"minLength": 1
+					},
+					"type": "object"
+				},
+				"speed": {
+					"additionalProperties": {
+						"$ref": "#/properties/armorClass"
+					},
+					"propertyNames": {
+						"maxLength": 200,
+						"minLength": 1
+					},
+					"type": "object"
+				},
+				"strength": {
+					"$ref": "#/properties/armorClass"
+				},
+				"traits": {
+					"items": {
+						"additionalProperties": false,
+						"properties": {
+							"description": {
+								"maxLength": 2000,
+								"type": "string"
+							},
+							"name": {
+								"maxLength": 200,
+								"minLength": 1,
+								"type": "string"
+							}
+						},
+						"required": [
+							"description",
+							"name"
+						],
+						"type": "object"
+					},
+					"maxItems": 50,
+					"type": "array"
+				},
+				"type": {
+					"enum": [
+						"npc",
+						"location",
+						"faction",
+						"item",
+						"arc",
+						"pc",
+						"monster"
+					],
+					"type": "string"
+				},
+				"wisdom": {
+					"$ref": "#/properties/armorClass"
+				},
+				"xp": {
+					"$ref": "#/properties/armorClass"
+				}
+			},
+			"required": [
+				"campaignId",
+				"entityId"
+			],
 			"type": "object"
 		}
 	}

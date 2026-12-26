@@ -1,14 +1,17 @@
+import { campaigns, sources } from "@questlog/core/db/schema/index.js";
 import {
 	basisVector,
 	deleteCampaignTree,
 } from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
 import { sourceService } from "@questlog/core/services/source.service.js";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	connectedClient,
 	createMockFetch,
 	db,
+	parse,
 	waitForStatus,
 } from "../test-helpers.js";
 
@@ -281,7 +284,7 @@ describe("ingest_text tool", () => {
 			name: "ingest_text",
 			arguments: {
 				campaignId,
-				newCampaign: { name: "Brand New Campaign", theme: "fantasy" },
+				newCampaign: { name: "T-240 Rejected Campaign", theme: "fantasy" },
 				title: "Ashfall Primer",
 				content: "Some content.",
 			},
@@ -307,5 +310,16 @@ describe("ingest_text tool", () => {
 		expect(neitherContent[0]?.text).toMatch(
 			/Exactly one of campaignId or newCampaign/,
 		);
+		expect(parse(neitherResult).error.code).toBe("VALIDATION_ERROR");
+		const created = await db
+			.select()
+			.from(campaigns)
+			.where(eq(campaigns.name, "T-240 Rejected Campaign"));
+		expect(created).toEqual([]);
+		const stored = await db
+			.select()
+			.from(sources)
+			.where(eq(sources.campaignId, campaignId));
+		expect(stored).toEqual([]);
 	});
 });

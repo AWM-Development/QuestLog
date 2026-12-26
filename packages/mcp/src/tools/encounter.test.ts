@@ -141,4 +141,25 @@ describe("encounter tool", () => {
 			expect(payload).toEqual({ newHp: 20, status: "healthy" });
 		});
 	});
+
+	it.each([
+		["apply_hp_delta", { current: 5, max: 20 }, "delta: Required"],
+		["roll_initiative", {}, "combatants: Required"],
+	])(
+		"rejects %s without the fields that action needs",
+		async (action, args, message) => {
+			const client = await connectedClient();
+			const result = await client.callTool({
+				name: "encounter",
+				arguments: { action, ...args },
+			});
+
+			expect(result.isError).toBe(true);
+			const content = result.content as Array<{ type: string; text: string }>;
+			expect(JSON.parse(content[0]?.text ?? "{}").error).toEqual({
+				code: "VALIDATION_ERROR",
+				message,
+			});
+		},
+	);
 });

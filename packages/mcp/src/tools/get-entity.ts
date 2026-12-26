@@ -1,9 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
 import { inventoryService } from "@questlog/core/services/inventory.service.js";
-import { GetEntityInput } from "@questlog/shared";
+import { GetEntityFields, GetEntityInput } from "@questlog/shared";
 import { GET_ENTITY_DESCRIPTION } from "../content/tool-descriptions.js";
-import { withToolErrors } from "./errors.js";
+import { parseToolInput, withToolErrors } from "./errors.js";
 import type { ToolDeps } from "./types.js";
 
 const summarize = ({
@@ -17,9 +17,10 @@ export function registerGetEntity(server: McpServer, { db }: ToolDeps) {
 		"get_entity",
 		{
 			description: GET_ENTITY_DESCRIPTION,
-			inputSchema: GetEntityInput,
+			inputSchema: GetEntityFields,
 		},
-		withToolErrors(async (input) => {
+		withToolErrors(async (args) => {
+			const input = parseToolInput(GetEntityInput, args);
 			const { campaignId, entityId, name, includeArchived } = input;
 			const byName = entityId
 				? null

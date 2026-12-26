@@ -85,35 +85,37 @@ export const AppendEntityNoteInput = z.object({
 });
 export type AppendEntityNoteInput = z.infer<typeof AppendEntityNoteInput>;
 
-export const EntityUpdateInput = z
-	.object({
-		campaignId: z.string().uuid(),
-		entityId: z.string().uuid(),
-		name: z.string().min(1).max(200).optional(),
-		type: z.enum(ENTITY_TYPES).optional(),
-		description: z.string().max(2000).optional(),
-		dmNotes: z.string().max(2000).optional(),
-		// null explicitly clears the link, undefined/omitted leaves it unchanged
-		// (T-171, G-036) — same optional-vs-explicit-null convention as the rest
-		// of this input.
-		linkedEntityId: z.string().uuid().nullable().optional(),
-		parentEntityId: z.string().uuid().nullable().optional(),
-		...statBlockFields,
-	})
-	.refine(
-		(input) =>
-			input.name !== undefined ||
-			input.type !== undefined ||
-			input.description !== undefined ||
-			input.dmNotes !== undefined ||
-			input.linkedEntityId !== undefined ||
-			input.parentEntityId !== undefined ||
-			STAT_BLOCK_FIELD_NAMES.some((field) => input[field] !== undefined),
-		{
-			message:
-				"At least one of name, type, description, dmNotes, linkedEntityId, parentEntityId, or a stat-block field must be provided",
-		},
-	);
+// Each `*Fields` object is what an MCP tool publishes, and the refined
+// `*Input` built on it is what the handler enforces (T-240).
+export const EntityUpdateFields = z.object({
+	campaignId: z.string().uuid(),
+	entityId: z.string().uuid(),
+	name: z.string().min(1).max(200).optional(),
+	type: z.enum(ENTITY_TYPES).optional(),
+	description: z.string().max(2000).optional(),
+	dmNotes: z.string().max(2000).optional(),
+	// null explicitly clears the link, undefined/omitted leaves it unchanged
+	// (T-171, G-036) — same optional-vs-explicit-null convention as the rest
+	// of this input.
+	linkedEntityId: z.string().uuid().nullable().optional(),
+	parentEntityId: z.string().uuid().nullable().optional(),
+	...statBlockFields,
+});
+
+export const EntityUpdateInput = EntityUpdateFields.refine(
+	(input) =>
+		input.name !== undefined ||
+		input.type !== undefined ||
+		input.description !== undefined ||
+		input.dmNotes !== undefined ||
+		input.linkedEntityId !== undefined ||
+		input.parentEntityId !== undefined ||
+		STAT_BLOCK_FIELD_NAMES.some((field) => input[field] !== undefined),
+	{
+		message:
+			"At least one of name, type, description, dmNotes, linkedEntityId, parentEntityId, or a stat-block field must be provided",
+	},
+);
 export type EntityUpdateInput = z.infer<typeof EntityUpdateInput>;
 
 export const ConfirmUpdateEntityInput = z.object({
@@ -147,18 +149,19 @@ export type ConfirmUnarchiveEntityInput = z.infer<
 	typeof ConfirmUnarchiveEntityInput
 >;
 
-export const GetEntityInput = z
-	.object({
-		campaignId: z.string().uuid(),
-		entityId: z.string().uuid().optional(),
-		name: z.string().min(1).optional(),
-		includeArchived: z.boolean().optional(),
-		parentEntityId: z.string().uuid().optional(),
-		exact: z.boolean().optional(),
-	})
-	.refine((input) => Boolean(input.entityId) !== Boolean(input.name), {
-		message: "Exactly one of entityId or name must be provided",
-	})
+export const GetEntityFields = z.object({
+	campaignId: z.string().uuid(),
+	entityId: z.string().uuid().optional(),
+	name: z.string().min(1).optional(),
+	includeArchived: z.boolean().optional(),
+	parentEntityId: z.string().uuid().optional(),
+	exact: z.boolean().optional(),
+});
+
+export const GetEntityInput = GetEntityFields.refine(
+	(input) => Boolean(input.entityId) !== Boolean(input.name),
+	{ message: "Exactly one of entityId or name must be provided" },
+)
 	.refine((input) => !(input.entityId && input.parentEntityId), {
 		message: "parentEntityId is only valid with name",
 	})
