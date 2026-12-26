@@ -23,6 +23,8 @@ const REPORT_FILE = "tmp/flaky-tests.json";
 const KILL_GRACE_MS = 5_000;
 const OUTPUT_KEPT = 64 * 1024;
 const MINUTE_MS = 60_000;
+/** A longer delay overflows Node's timer, which then fires at once. */
+const MAX_MINUTES = Math.floor((2 ** 31 - 1) / MINUTE_MS);
 
 export interface PackageResult {
 	package: string;
@@ -53,9 +55,11 @@ export interface Crash {
 	reason: string;
 	file?: string;
 	message?: string;
+	/** Full names of the tests in `file` that the run skipped. */
+	skipped?: string[];
 }
 
-export type Stopped = "completed" | "time-limit" | "interrupted";
+export type Stopped = "completed" | "time-limit" | "interrupted" | "no-results";
 
 export interface Report {
 	runsRequested: number;
@@ -65,6 +69,8 @@ export interface Report {
 	broken: TestResult[];
 	crashes: Crash[];
 	tests: TestResult[];
+	/** The end of the output of a run that left no results at all. */
+	failure?: string;
 }
 
 interface VitestFile {
@@ -108,13 +114,20 @@ export function buildReport({
 	runsRequested,
 	stopped,
 	runs,
+	failure,
 }: {
 	runsRequested: number;
 	stopped: Stopped;
 	runs: PackageResult[][];
+	failure?: string;
 }): Report {
 	const tests = new Map<string, TestResult & { durations: number[] }>();
 	const crashes: Crash[] = [];
+	// Skipped by a file that failed a test too: a hook may or may not be why.
+	const doubtful: (Required<Pick<Crash, "package" | "run" | "file">> & {
+		test: string;
+		key: string;
+	})[] = [];
 
 	for (const [index, packages] of runs.entries()) {
 		for (const { package: name, dir, failed, json } of packages) {
@@ -134,13 +147,21 @@ export function buildReport({
 			for (const suite of parsed.testResults) {
 				const file = relative(dir, suite.name);
 				let reported = 0;
+				let failures = 0;
+				const skipped: { test: string; key: string }[] = [];
 				for (const test of suite.assertionResults) {
-					if (test.status !== "passed" && test.status !== "failed") continue;
-					reported++;
 					const key = JSON.stringify([name, file, test.fullName]);
 					const occurrence = (seen.get(key) ?? 0) + 1;
 					seen.set(key, occurrence);
-					let result = tests.get(`${key}${occurrence}`);
+					const id = `${key}${occurrence}`;
+					if (test.status !== "passed" && test.status !== "failed") {
+						if (test.status === "skipped") {
+							skipped.push({ test: test.fullName, key: id });
+						}
+						continue;
+					}
+					reported++;
+					let result = tests.get(id);
 					if (!result) {
 						result = {
 							package: name,
@@ -153,23 +174,37 @@ export function buildReport({
 							failureMessage: null,
 							durations: [],
 						};
-						tests.set(`${key}${occurrence}`, result);
+						tests.set(id, result);
 					}
 					result[test.status]++;
 					if (typeof test.duration === "number") {
 						result.durations.push(test.duration);
 					}
 					if (test.status === "failed") {
+						failures++;
 						explained = true;
 						result.failureMessage ??= test.failureMessages?.[0] ?? null;
 					}
 				}
-				if (suite.status === "failed" && reported === 0) {
+				if (suite.status !== "failed") continue;
+				if (failures === 0) {
 					explained = true;
-					crash("test file failed without reporting a test", {
-						file,
-						message: suite.message,
-					});
+					crash(
+						reported
+							? "test file failed with no failing test"
+							: "test file failed without reporting a test",
+						{
+							file,
+							...(suite.message && { message: suite.message }),
+							...(skipped.length && {
+								skipped: skipped.map(({ test }) => test),
+							}),
+						},
+					);
+				} else {
+					for (const test of skipped) {
+						doubtful.push({ package: name, run: index + 1, file, ...test });
+					}
 				}
 			}
 			// Vitest's JSON says nothing of an unhandled error or a failed hook.
@@ -178,6 +213,20 @@ export function buildReport({
 			}
 		}
 	}
+
+	const vanished = new Map<string, Crash & { skipped: string[] }>();
+	for (const { test, key, ...where } of doubtful) {
+		if (!tests.has(key)) continue;
+		const group = JSON.stringify(where);
+		const found = vanished.get(group) ?? {
+			...where,
+			reason: "tests skipped that ran in another run",
+			skipped: [],
+		};
+		found.skipped.push(test);
+		vanished.set(group, found);
+	}
+	crashes.push(...vanished.values());
 
 	const all = [...tests.values()].map(({ durations, ...result }) => ({
 		...result,
@@ -191,6 +240,7 @@ export function buildReport({
 		broken: all.filter((test) => test.passed === 0 && test.failed > 0),
 		crashes,
 		tests: all,
+		...(failure !== undefined && { failure }),
 	};
 }
 
@@ -198,6 +248,7 @@ const STOPPED_AT: Record<Stopped, string> = {
 	completed: "",
 	"time-limit": "stopped at the time limit: ",
 	interrupted: "interrupted: ",
+	"no-results": "no package wrote results: ",
 };
 
 export function formatSummary(report: Report): string {
@@ -219,6 +270,14 @@ export function formatSummary(report: Report): string {
 			);
 		}
 	}
+	const failing = new Set(
+		[...report.flaky, ...report.broken].map((test) => test.package),
+	);
+	for (const name of failing) {
+		lines.push(
+			`${name} has failing tests: an unhandled error or a failed hook there can't be ruled out`,
+		);
+	}
 	lines.push(`crashes: ${report.crashes.length}`);
 	for (const crash of report.crashes) {
 		const file = crash.file ? ` ${crash.file}` : "";
@@ -226,6 +285,10 @@ export function formatSummary(report: Report): string {
 		lines.push(
 			`  run ${crash.run} ${crash.package}${file}: ${crash.reason}${message}`,
 		);
+		if (crash.skipped) lines.push(`    skipped: ${crash.skipped.join("; ")}`);
+	}
+	if (report.failure) {
+		lines.push("the last run's output ends:", report.failure);
 	}
 	return lines.join("\n");
 }
@@ -383,6 +446,7 @@ export async function findFlakyTests({
 		signal ? [signal, timeLimit] : ([timeLimit] as AbortSignal[]),
 	);
 	const finished: PackageResult[][] = [];
+	let failure: string | undefined;
 
 	try {
 		while (finished.length < runs && !stop.aborted) {
@@ -397,17 +461,21 @@ export async function findFlakyTests({
 					?.split(",")
 					.map((task) => task.trim().replace(/#test$/, "")),
 			);
-			finished.push(
-				packages.map(({ package: name, dir }) => {
-					let json: string | null = null;
-					try {
-						json = readFileSync(join(dir, RESULTS_FILE), "utf8");
-					} catch (error) {
-						if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-					}
-					return { package: name, dir, failed: failed.has(name), json };
-				}),
-			);
+			const results = packages.map(({ package: name, dir }) => {
+				let json: string | null = null;
+				try {
+					json = readFileSync(join(dir, RESULTS_FILE), "utf8");
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+				}
+				return { package: name, dir, failed: failed.has(name), json };
+			});
+			// Turbo itself never got going, so this was no run of the suite.
+			if (results.every(({ json }) => json === null)) {
+				failure = output.trim().split("\n").slice(-10).join("\n");
+				break;
+			}
+			finished.push(results);
 		}
 	} finally {
 		removeResults();
@@ -415,9 +483,15 @@ export async function findFlakyTests({
 
 	let stopped: Stopped = "completed";
 	if (finished.length < runs) {
-		stopped = signal?.aborted ? "interrupted" : "time-limit";
+		if (failure !== undefined) stopped = "no-results";
+		else stopped = signal?.aborted ? "interrupted" : "time-limit";
 	}
-	return buildReport({ runsRequested: runs, stopped, runs: finished });
+	return buildReport({
+		runsRequested: runs,
+		stopped,
+		runs: finished,
+		failure,
+	});
 }
 
 function positive(option: string, value: string): number {
@@ -435,7 +509,11 @@ async function main() {
 	});
 	const runs = positive("runs", values.runs);
 	if (!Number.isInteger(runs)) throw new Error("--runs needs a whole number");
-	const maxMs = positive("max-minutes", values["max-minutes"]) * MINUTE_MS;
+	const minutes = positive("max-minutes", values["max-minutes"]);
+	if (minutes > MAX_MINUTES) {
+		throw new Error(`--max-minutes can't be above ${MAX_MINUTES}`);
+	}
+	const maxMs = Math.ceil(minutes * MINUTE_MS);
 
 	const root = resolveRepoRoot();
 	const reportFile = join(root, REPORT_FILE);

@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -134,6 +135,7 @@ describe("buildReport", () => {
 				reason: "test file failed without reporting a test",
 				file: "src/a.test.ts",
 				message: "Cannot find module",
+				skipped: ["t"],
 			},
 		]);
 	});
@@ -143,6 +145,48 @@ describe("buildReport", () => {
 		expect(out.crashes).toEqual([
 			{ package: "pkg", run: 1, reason: "failed with no failing test" },
 		]);
+	});
+
+	const skipped = (name: string) => ({ fullName: name, status: "skipped" });
+	const failedFile = (tests: object[]) =>
+		result([], {
+			failed: true,
+			json: JSON.stringify({
+				success: false,
+				testResults: [
+					{
+						name: "/repo/packages/pkg/src/a.test.ts",
+						status: "failed",
+						message: "",
+						assertionResults: tests,
+					},
+				],
+			}),
+		});
+
+	it("reports tests a failed file skipped though they ran in another run", () => {
+		const out = report([
+			[failedFile([failed("dead"), passed("hooked"), skipped("off")])],
+			[failedFile([failed("dead"), skipped("hooked"), skipped("off")])],
+		]);
+		expect(out.crashes).toEqual([
+			{
+				package: "pkg",
+				run: 2,
+				reason: "tests skipped that ran in another run",
+				file: "src/a.test.ts",
+				skipped: ["hooked"],
+			},
+		]);
+		expect(formatSummary(out)).toContain("skipped: hooked");
+	});
+
+	it("says what it can't rule out in a package with failing tests", () => {
+		const line = "pkg has failing tests: an unhandled error or a failed hook";
+		expect(formatSummary(report([[result([failed("dead")])]]))).toContain(line);
+		expect(formatSummary(report([[result([passed("ok")])]]))).not.toContain(
+			line,
+		);
 	});
 
 	it("says how many runs finished when stopped early", () => {
@@ -253,6 +297,143 @@ test("always failing", () => expect(1).toBe(2));
 		}
 	}, 120_000);
 
+	it("reports a failed hook beside a failing test, with real Vitest", async () => {
+		pkg("hooks");
+		write(
+			"packages/hooks/failing.test.js",
+			'test("always failing", () => expect(1).toBe(2));',
+		);
+		write(
+			"packages/hooks/before.test.js",
+			`test("sibling", () => {});
+describe("hooked", () => {
+	beforeAll(() => { throw new Error("before"); });
+	test("never ran", () => {});
+});`,
+		);
+		write(
+			"packages/hooks/after.test.js",
+			`afterAll(() => { throw new Error("after"); });
+test("ran", () => {});`,
+		);
+
+		const out = await findFlakyTests({
+			root,
+			runs: 1,
+			maxMs: 60_000,
+			command: vitestEach(["hooks"]),
+		});
+
+		const crash = {
+			package: "hooks",
+			run: 1,
+			reason: "test file failed with no failing test",
+		};
+		expect(out.broken.map((t) => t.name)).toEqual(["always failing"]);
+		expect(out.crashes).toMatchObject([
+			{ ...crash, file: "after.test.js" },
+			{ ...crash, file: "before.test.js", skipped: ["hooked never ran"] },
+		]);
+	}, 120_000);
+
+	it.each([
+		["fails", "exit 1"],
+		["exits 0", "true"],
+	])(
+		"counts no run when the command %s without any results",
+		async (_how, body) => {
+			pkg("quiet");
+			const out = await findFlakyTests({
+				root,
+				runs: 2,
+				maxMs: 30_000,
+				command: ["bash", "-c", `echo turbo is broken; ${body}`],
+			});
+			expect(out).toMatchObject({ runsFinished: 0, stopped: "no-results" });
+			expect(formatSummary(out)).toContain(
+				"no package wrote results: 0 of 2 runs finished",
+			);
+			expect(formatSummary(out)).toContain("turbo is broken");
+		},
+	);
+
+	describe("scripts/find-flaky-tests.sh", () => {
+		const repoRoot = resolveRepoRoot();
+
+		const script = (turbo: string, ...args: string[]) => {
+			for (const file of [
+				"scripts/find-flaky-tests.sh",
+				"packages/ci/src/find-flaky-tests.ts",
+				"packages/ci/src/guard-utils.ts",
+			]) {
+				write(file, readFileSync(join(repoRoot, file), "utf8"));
+			}
+			write("package.json", '{"type":"module"}');
+			const tsx = join(repoRoot, "packages/ci/node_modules/.bin/tsx");
+			write(
+				"packages/ci/node_modules/.bin/tsx",
+				`#!/bin/bash\nexec "${tsx}" "$@"\n`,
+			);
+			write("node_modules/.bin/turbo", `#!/bin/bash\n${turbo}\n`);
+			for (const bin of [
+				"packages/ci/node_modules/.bin/tsx",
+				"node_modules/.bin/turbo",
+			]) {
+				chmodSync(join(root, bin), 0o755);
+			}
+			spawnSync("git", ["init", "-q"], { cwd: root });
+			return spawnSync("bash", ["scripts/find-flaky-tests.sh", ...args], {
+				cwd: root,
+				encoding: "utf8",
+			});
+		};
+		const written = () =>
+			JSON.parse(readFileSync(join(root, "tmp/flaky-tests.json"), "utf8"));
+		const green = JSON.stringify({
+			success: true,
+			testResults: [
+				{ name: "a", status: "passed", assertionResults: [passed("ok")] },
+			],
+		});
+
+		it("runs turbo uncached past failures, writes the report and exits 0", () => {
+			pkg("one");
+			const child = script(
+				`echo "$@" >> turbo-args; mkdir -p packages/one/node_modules; echo '${green}' > packages/one/${RESULTS_FILE}`,
+				"--runs",
+				"2",
+			);
+			expect(child.status).toBe(0);
+			const args = `run test --force --continue -- --reporter=json --outputFile=${RESULTS_FILE}\n`;
+			expect(readFileSync(join(root, "turbo-args"), "utf8")).toBe(args + args);
+			expect(child.stdout).toContain("2 of 2 runs finished, 1 tests seen");
+			expect(written()).toMatchObject({
+				runsRequested: 2,
+				runsFinished: 2,
+				stopped: "completed",
+				tests: [{ package: "one", name: "ok", passed: 2 }],
+			});
+		});
+
+		it("exits 1 when turbo can't start", () => {
+			pkg("one");
+			const child = script("exit 1", "--runs", "1");
+			expect(child.status).toBe(1);
+			expect(written()).toMatchObject({
+				runsFinished: 0,
+				stopped: "no-results",
+			});
+		});
+
+		it("refuses a time limit the timer can't hold", () => {
+			pkg("one");
+			const child = script("exit 0", "--max-minutes", "35792");
+			expect(child.status).toBe(1);
+			expect(child.stderr).toContain("--max-minutes can't be above 35791");
+			expect(existsSync(join(root, "tmp/flaky-tests.json"))).toBe(false);
+		});
+	});
+
 	// Vitest keeps its own event loop alive, so only a process of its own shows
 	// a runner that lets node exit while it is still waiting.
 	it("outlives a command that closed its output before exiting", () => {
@@ -262,7 +443,7 @@ test("always failing", () => expect(1).toBe(2));
 			`
 const { findFlakyTests } = await import(${JSON.stringify(join(import.meta.dirname, "find-flaky-tests.ts"))});
 const out = await findFlakyTests({ root: ${JSON.stringify(root)}, runs: 2, maxMs: 30_000,
-	command: ["bash", "-c", "exec >/dev/null 2>&1; sleep 0.3"] });
+	command: ["bash", "-c", "exec >/dev/null 2>&1; mkdir -p packages/quiet/node_modules; echo '{}' > packages/quiet/${RESULTS_FILE}; sleep 0.3"] });
 console.log(out.runsFinished);
 `,
 		);
