@@ -23,18 +23,21 @@ FROM base AS deps
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY apps/server/package.json apps/server/package.json
 COPY apps/mcp-stdio/package.json apps/mcp-stdio/package.json
+COPY apps/web/package.json apps/web/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/core/package.json packages/core/package.json
 COPY packages/mcp/package.json packages/mcp/package.json
 RUN pnpm install --frozen-lockfile
 
-# ---- build: bundle apps/server into dist/main.js + dist/db/migrate.js -----
+# ---- build: bundle apps/server, and the website it serves ----------------
 FROM deps AS build
 COPY . .
 # The commit /health reports. Optional: without it the build reads .git, which
 # covers `fly deploy` and any builder that clones the repo (T-228).
 ARG GIT_COMMIT
 RUN pnpm --filter @questlog/server build
+# Vite only: CI already type-checks the website.
+RUN pnpm --filter @questlog/web exec vite build
 
 # ---- prod-deps: apps/server's production dependencies only, standalone ---
 FROM base AS prod-deps
@@ -52,6 +55,8 @@ WORKDIR /repo
 COPY --from=prod-deps /repo/node_modules ./node_modules
 COPY --from=prod-deps /repo/apps/server/node_modules ./apps/server/node_modules
 COPY --from=build /repo/apps/server/dist ./apps/server/dist
+# main.js serves the website from web/ beside itself.
+COPY --from=build /repo/apps/web/dist ./apps/server/dist/web
 # migrate.ts resolves `migrationsFolder` relative to its own file location
 # (import.meta.url), not process.cwd() — cwd-relative broke once this file
 # started running from two different working directories (apps/server
