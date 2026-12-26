@@ -22,8 +22,8 @@ Test Files  1 failed | 2 passed (3)
 The two failures were the new tests (302 instead of 400, 200 instead of 400). After the change, with `server.static` added:
 
 ```
-Test Files  4 passed (4)
-     Tests  90 passed (90)
+ Test Files  4 passed (4)
+      Tests  90 passed (90)
 ```
 
 `pnpm lint`, `pnpm typecheck`: 9 of 9 tasks successful. `pnpm build`: 4 of 4. `pnpm dead-code:check`: no new findings. The full test suite was left to CI.
