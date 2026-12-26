@@ -16,6 +16,7 @@ export {
 	sessionEntities,
 	sessions,
 	sources,
+	statBlockTemplates,
 	webSessions,
 	writeRequests,
 } from "./tables.js";

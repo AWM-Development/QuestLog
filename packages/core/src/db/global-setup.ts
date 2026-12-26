@@ -32,6 +32,8 @@ export const TABLES_IN_DELETE_ORDER = [
 	// chunk_corrections FKs to campaigns (T-152) — must clear before it too.
 	"chunk_corrections",
 	"campaigns",
+	// campaigns FKs to stat_block_templates, so this clears after it.
+	"stat_block_templates",
 	"web_sessions",
 ];
 

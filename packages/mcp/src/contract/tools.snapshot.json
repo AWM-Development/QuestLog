@@ -516,6 +516,31 @@
 		}
 	},
 	{
+		"name": "create_stat_block_template",
+		"description": "Save a stat-block template to the library shared by all campaigns: a name and an HTML/CSS body with placeholder tokens such as {{field}} and {{#each traits}}...{{/each}}. Direct write — only ever inserts a new template, no preview/confirm needed. The body is stored as written and is not validated. Saving does not select it: call set_campaign_stat_block_template for that. Returns the template's id, name, createdAt, and updatedAt (not the body).",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"html": {
+					"maxLength": 100000,
+					"minLength": 1,
+					"type": "string"
+				},
+				"name": {
+					"maxLength": 200,
+					"minLength": 1,
+					"type": "string"
+				}
+			},
+			"required": [
+				"html",
+				"name"
+			],
+			"type": "object"
+		}
+	},
+	{
 		"name": "detect_contradictions",
 		"description": "Check for likely factual contradictions between recent campaign content and existing entity lore (e.g. an entity described as dead elsewhere but referenced as alive here). Pass sourceId or sessionId to scope the check to one source or session; omit both to check the campaign's most recent source and session content. Direct read — no preview/confirm needed. For each candidate returned, summarize which entity is affected and the conflicting claims in plain language, and suggest correct_lore as the next step if the DM confirms it's a real contradiction — never just relay the raw JSON. Returns an empty candidates array when nothing conflicts.",
 		"inputSchema": {
@@ -780,6 +805,14 @@
 		}
 	},
 	{
+		"name": "list_stat_block_templates",
+		"description": "List the stat-block templates in the library shared by all campaigns, newest first. Returns each template's id, name, createdAt, and updatedAt (not the HTML body).",
+		"inputSchema": {
+			"properties": {},
+			"type": "object"
+		}
+	},
+	{
 		"name": "log_session",
 		"description": "Preview a new session log: detects entity mentions in the content and returns the session record plus entity links that would be written, without persisting anything. Summarize the proposed session record and entity links to the user in plain language before calling confirm_log_session with the returned token to save it.",
 		"inputSchema": {
@@ -925,6 +958,36 @@
 				"campaignId",
 				"members",
 				"name"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "set_campaign_stat_block_template",
+		"description": "Choose which stat-block template a campaign uses, with a templateId from list_stat_block_templates, or pass templateId: null to clear the choice. Direct write — no preview/confirm, no audit trail. Returns the updated campaign.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"templateId": {
+					"anyOf": [
+						{
+							"format": "uuid",
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": [
+				"campaignId",
+				"templateId"
 			],
 			"type": "object"
 		}

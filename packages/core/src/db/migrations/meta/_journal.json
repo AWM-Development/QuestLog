@@ -169,6 +169,13 @@
       "when": 1798179991035,
       "tag": "0023_amusing_ares",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798265536028,
+      "tag": "0024_overconfident_kitty_pryde",
+      "breakpoints": true
     }
   ]
 }

@@ -53,6 +53,20 @@ const vector = (name: string, dimensions: number) =>
 		},
 	})(name);
 
+// Global library with no campaignId: any campaign may select any template.
+export const statBlockTemplates = pgTable("stat_block_templates", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	name: text("name").notNull(),
+	html: text("html").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.defaultNow()
+		.notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.defaultNow()
+		.notNull()
+		.$onUpdate(() => new Date()),
+});
+
 export const campaigns = pgTable("campaigns", {
 	id: uuid("id").defaultRandom().primaryKey(),
 	name: text("name").notNull(),
@@ -60,6 +74,9 @@ export const campaigns = pgTable("campaigns", {
 	theme: text("theme").notNull(),
 	gameSystem: text("game_system"),
 	status: text("status").notNull().default("active"),
+	statBlockTemplateId: uuid("stat_block_template_id").references(
+		() => statBlockTemplates.id,
+	),
 	createdAt: timestamp("created_at", { withTimezone: true })
 		.defaultNow()
 		.notNull(),
