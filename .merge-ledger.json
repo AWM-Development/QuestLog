@@ -432,6 +432,12 @@
     "mergedAt": "2026-12-25T01:09:43Z"
   },
   {
+    "ticketId": "T-176",
+    "prNumber": 699,
+    "branch": "feat/m-statblock/t-176-stat-block-templates-crud",
+    "mergedAt": "2026-12-26T06:22:33Z"
+  },
+  {
     "ticketId": "T-179",
     "prNumber": 316,
     "branch": "feat/m-obs/t-179-unify-ticket-field-parsing",
