@@ -22,6 +22,13 @@ Red, before the implementation:
 Green:
 
 ```
+ ✓ src/write-shift-record.test.ts > write-shift-record, the real dependencies > says why in both outputs: two labels of one kind 160ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, the real dependencies > says why in both outputs: an exit with no message 151ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, the real dependencies > says why in both outputs: a signal 152ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, the real dependencies > says why in both outputs: output that isn't JSON 140ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, the real dependencies > records a read that failed once and then worked 155ms
+ ✓ src/write-shift-record.test.ts > write-shift-record, the real dependencies > stops a call that hangs, and still writes the record 1602ms
+
 pnpm --filter @questlog/ci test
  Test Files  32 passed (32)
       Tests  1299 passed (1299)
