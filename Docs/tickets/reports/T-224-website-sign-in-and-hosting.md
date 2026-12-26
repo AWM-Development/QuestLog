@@ -17,6 +17,9 @@ The website has a sign-in page and a sign-out button, and the API serves the bui
 `pnpm test`:
 
 ```
+@questlog/web:test:  ✓ src/features/auth/auth.test.tsx (15 tests) 1488ms
+@questlog/server:test:  ✓ src/server.static.test.ts (35 tests) 229ms
+@questlog/web:test:  ✓ src/lib/api-fetch.test.ts (7 tests) 5ms
 mcp-stdio                 2 files,    5 tests passed
 observability-dashboard  15 files,   77 tests passed
 web                      49 files,  319 tests passed
