@@ -104,6 +104,7 @@ describe("scripts that act on a lane's databases", () => {
 				{ cwd: fixture, encoding: "utf8" },
 			);
 			expect(result.status).toBe(0);
+			return result.stdout;
 		};
 		const addWorktree = (path: string) => {
 			git("worktree", "add", "-q", "--detach", path);
@@ -142,8 +143,9 @@ esac`,
 		const reap = (
 			name: string,
 			env: Record<string, string> = { CLAUDE_CODE_REMOTE: "true" },
+			flags: string[] = [],
 		) =>
-			spawnSync("bash", ["scripts/reap-worktree.sh", name], {
+			spawnSync("bash", ["scripts/reap-worktree.sh", name, ...flags], {
 				cwd: fixture,
 				encoding: "utf8",
 				env: {
@@ -201,14 +203,36 @@ esac`,
 		const stubDocker = (list: string) =>
 			stub("docker", `echo "docker $*" >> "${log}"\n${list}`);
 
-		it("tears down a stack whose database is stopped", () => {
-			// Only `ps -a` sees a stopped container.
+		// Only `ps -a` sees a stopped container.
+		const stoppedStack = () =>
 			stubDocker(`case " $* " in *" ps -aq "*) echo abc123 ;; esac`);
+		const DOWN = "docker compose -p questlog-t-900 down -v\n";
+		const registered = (dir: string) =>
+			git("worktree", "list", "--porcelain").includes(`worktree ${dir}\n`);
+
+		// Reaps `dir`'s name with and without --force; both must change nothing.
+		const expectRefused = (dir: string, why: string) => {
+			stoppedStack();
+			seed(...databasesOf(dir));
+
+			for (const flags of [[], ["--force"]]) {
+				const result = reap("T-900", undefined, flags);
+
+				expect(result.status).toBe(1);
+				expect(result.stderr).toContain(why);
+			}
+			expect(calls()).not.toContain(" down");
+			expect(registered(dir)).toBe(true);
+			expect(existing()).toEqual([...shared, ...databasesOf(dir)]);
+		};
+
+		it("tears down a stack whose database is stopped", () => {
+			stoppedStack();
 			addWorktree("tmp/worktrees/T-900");
 
 			expect(reap("T-900", {}).status).toBe(0);
 
-			expect(calls()).toContain("docker compose -p questlog-t-900 down -v\n");
+			expect(calls()).toContain(DOWN);
 		});
 
 		it("tears nothing down when there is no stack", () => {
@@ -220,6 +244,99 @@ esac`,
 			expect(calls()).toContain("docker compose -p questlog-t-900 ps");
 			expect(calls()).not.toContain(" down");
 		});
+
+		it.each([
+			["with a reason", ["--reason", "still wanted"], "is locked still wanted"],
+			["without a reason", [], "is locked"],
+		])("refuses a worktree locked %s", (_, reason, why) => {
+			const dir = addWorktree("tmp/worktrees/T-900");
+			git("worktree", "lock", ...reason, dir);
+
+			expectRefused(dir, why);
+		});
+
+		it("refuses a locked worktree whose folder is missing", () => {
+			const dir = addWorktree("tmp/worktrees/T-900");
+			git("worktree", "lock", dir);
+			rmSync(dir, { recursive: true });
+
+			expectRefused(dir, "is locked");
+		});
+
+		it.each([
+			["is missing", (file: string) => rmSync(file)],
+			["is garbage", (file: string) => writeFileSync(file, "garbage\n")],
+			[
+				"names another worktree",
+				(file: string) =>
+					cpSync(join(fixture, "tmp/worktrees/T-901/.git"), file),
+			],
+			[
+				"is a directory",
+				(file: string) => {
+					rmSync(file);
+					mkdirSync(file);
+				},
+			],
+		])("refuses a worktree whose .git file %s", (_, spoil) => {
+			const dir = addWorktree("tmp/worktrees/T-900");
+			addWorktree("tmp/worktrees/T-901");
+			spoil(join(dir, ".git"));
+
+			expectRefused(dir, "broken .git file");
+		});
+
+		it("keeps the stack when git cannot read the worktree's state", () => {
+			stoppedStack();
+			addWorktree("tmp/worktrees/T-900");
+			writeFileSync(join(fixture, ".git/worktrees/T-900/index"), "garbage");
+
+			expect(reap("T-900", {}).status).toBe(1);
+
+			expect(calls()).not.toContain(" down");
+		});
+
+		it("keeps the stack of a worktree with uncommitted changes", () => {
+			stoppedStack();
+			const dir = addWorktree("tmp/worktrees/T-900");
+			writeFileSync(join(dir, ".gitignore"), "changed\n");
+
+			expect(reap("T-900", {}).status).toBe(1);
+
+			expect(calls()).not.toContain(" down");
+		});
+
+		it("tears down the stack of a registered worktree whose folder is gone", () => {
+			stoppedStack();
+			const dir = addWorktree("tmp/worktrees/T-900");
+			seed(...databasesOf(dir));
+			rmSync(dir, { recursive: true });
+
+			expect(reap("T-900").status).toBe(0);
+
+			expect(calls()).toContain(DOWN);
+			expect(registered(dir)).toBe(false);
+			expect(existing()).toEqual(shared);
+		});
+
+		it.each([".claude/worktrees/T-900", ".claude/worktrees/t-900"])(
+			"leaves a stack that %s also uses",
+			(path) => {
+				stoppedStack();
+				const dir = addWorktree("tmp/worktrees/T-900");
+				const other = addWorktree(path);
+				seed(...databasesOf(dir), ...databasesOf(other));
+
+				const result = reap("T-900");
+
+				expect(result.status).toBe(0);
+				expect(result.stdout).toContain(other);
+				expect(calls()).not.toContain(" down");
+				expect(registered(dir)).toBe(false);
+				expect(registered(other)).toBe(true);
+				expect(existing()).toEqual([...shared, ...databasesOf(other)]);
+			},
+		);
 
 		it("drops nothing locally, where the container goes instead", () => {
 			addWorktree("tmp/worktrees/T-900");
