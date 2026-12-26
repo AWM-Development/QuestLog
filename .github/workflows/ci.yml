@@ -82,6 +82,10 @@ jobs:
 
       - uses: ./.github/actions/provision-test-databases
 
+      # Before Test, while its database is still empty.
+      - name: Start the built server
+        run: scripts/ci-start-server.sh
+
       # ── Full test suite ───────────────────────────────────────────────────
       # Unit + integration only (real DB, mocked external APIs). The real-API
       # e2e tier (*.e2e.test.ts) is deliberately excluded from this gate — see
