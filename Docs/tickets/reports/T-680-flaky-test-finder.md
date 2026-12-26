@@ -18,8 +18,9 @@ pnpm typecheck  Tasks: 9 successful, 9 total
 pnpm build      Tasks: 4 successful, 4 total
 pnpm dead-code:check  passed, no new findings
 
-Test Files  1 passed (1)
-     Tests  20 passed (20)
+ ✓ src/find-flaky-tests.test.ts (20 tests) 21955ms
+ Test Files  1 passed (1)
+      Tests  20 passed (20)
 
 The real run and Ctrl-C check below were made at a1f8434, before the review fixes.
 
