@@ -22,6 +22,7 @@ export function registerUpdateEntity(server: McpServer, { db }: ToolDeps) {
 				description,
 				dmNotes,
 				linkedEntityId,
+				parentEntityId,
 				...statBlock
 			}) => {
 				const existing = await entityService.getById(db, campaignId, entityId);
@@ -33,6 +34,16 @@ export function registerUpdateEntity(server: McpServer, { db }: ToolDeps) {
 					await entityService.getById(db, campaignId, linkedEntityId);
 				}
 
+				// Also checked on confirm: the tree may change after the preview.
+				if (parentEntityId !== undefined && parentEntityId !== null) {
+					await entityService.assertValidParent(
+						db,
+						campaignId,
+						entityId,
+						parentEntityId,
+					);
+				}
+
 				const fields: Record<string, unknown> = {};
 				if (name !== undefined) fields.name = name;
 				if (type !== undefined) fields.type = type;
@@ -40,6 +51,8 @@ export function registerUpdateEntity(server: McpServer, { db }: ToolDeps) {
 				if (dmNotes !== undefined) fields.dmNotes = dmNotes;
 				if (linkedEntityId !== undefined)
 					fields.linkedEntityId = linkedEntityId;
+				if (parentEntityId !== undefined)
+					fields.parentEntityId = parentEntityId;
 				const statBefore: Record<string, unknown> = {};
 				for (const field of STAT_BLOCK_FIELD_NAMES) {
 					if (statBlock[field] === undefined) continue;
@@ -57,6 +70,7 @@ export function registerUpdateEntity(server: McpServer, { db }: ToolDeps) {
 						description: existing.description,
 						dmNotes: existing.dmNotes,
 						linkedEntityId: existing.linkedEntityId,
+						parentEntityId: existing.parentEntityId,
 						...statBefore,
 					},
 					after: {
@@ -72,6 +86,10 @@ export function registerUpdateEntity(server: McpServer, { db }: ToolDeps) {
 							"linkedEntityId" in fields
 								? fields.linkedEntityId
 								: existing.linkedEntityId,
+						parentEntityId:
+							"parentEntityId" in fields
+								? fields.parentEntityId
+								: existing.parentEntityId,
 					},
 				};
 

@@ -729,6 +729,7 @@ export const entityService = {
 			description?: string;
 			dmNotes?: string;
 			linkedEntityId?: string | null;
+			parentEntityId?: string | null;
 		} & StatBlockInput,
 	) {
 		const { id, campaignId, ...fields } = input;
@@ -740,6 +741,8 @@ export const entityService = {
 		if ("dmNotes" in fields) updateData.dmNotes = fields.dmNotes;
 		if ("linkedEntityId" in fields)
 			updateData.linkedEntityId = fields.linkedEntityId;
+		if ("parentEntityId" in fields)
+			updateData.parentEntityId = fields.parentEntityId;
 		for (const field of STAT_BLOCK_FIELD_NAMES) {
 			if (field in fields) updateData[field] = fields[field];
 		}
@@ -754,8 +757,8 @@ export const entityService = {
 			return row;
 		}
 
-		if (!("linkedEntityId" in fields)) {
-			const rows = await db
+		const writeRow = async (executor: Database | Transaction) => {
+			const rows = await executor
 				.update(entities)
 				.set(updateData)
 				.where(and(eq(entities.id, id), eq(entities.campaignId, campaignId)))
@@ -765,12 +768,26 @@ export const entityService = {
 				throw new NotFoundError("Entity", id);
 			}
 			return first(rows);
-		}
+		};
 
-		// Symmetric link (T-171) — look up the current value first so both
-		// sides stay in sync, including on clear (null).
-		const newLinkedEntityId = fields.linkedEntityId as string | null;
+		// Only a new parent can make a loop; clearing one needs no check.
+		const { parentEntityId } = fields;
+		if (!("linkedEntityId" in fields) && !parentEntityId) return writeRow(db);
+
 		return db.transaction(async (tx) => {
+			if (parentEntityId) {
+				await entityService.assertValidParent(
+					tx,
+					campaignId,
+					id,
+					parentEntityId,
+				);
+			}
+			if (!("linkedEntityId" in fields)) return writeRow(tx);
+
+			// Symmetric link (T-171) — look up the current value first so both
+			// sides stay in sync, including on clear (null).
+			const newLinkedEntityId = fields.linkedEntityId as string | null;
 			const currentRows = await tx
 				.select()
 				.from(entities)
@@ -806,12 +823,7 @@ export const entityService = {
 				}
 			}
 
-			const rows = await tx
-				.update(entities)
-				.set(updateData)
-				.where(and(eq(entities.id, id), eq(entities.campaignId, campaignId)))
-				.returning();
-			const row = first(rows);
+			const row = await writeRow(tx);
 
 			if (newLinkedEntityId !== null) {
 				await tx
@@ -822,6 +834,37 @@ export const entityService = {
 
 			return row;
 		});
+	},
+
+	/** Rejects a parent that is the entity itself or one of its descendants. */
+	async assertValidParent(
+		db: Database | Transaction,
+		campaignId: string,
+		entityId: string,
+		parentEntityId: string,
+	) {
+		// Stored ids are lowercase; an input uuid needn't be.
+		const self = entityId.toLowerCase();
+		if (parentEntityId.toLowerCase() === self) {
+			throw new ValidationError("An entity cannot be its own parent.");
+		}
+
+		let ancestor = await entityService.getById(db, campaignId, parentEntityId);
+		// Visited ids, so a loop already in the data can't hang the walk.
+		const visited = new Set([ancestor.id]);
+		while (ancestor.parentEntityId && !visited.has(ancestor.parentEntityId)) {
+			if (ancestor.parentEntityId === self) {
+				throw new ValidationError(
+					"That parent is inside this entity, so the move would create a loop.",
+				);
+			}
+			visited.add(ancestor.parentEntityId);
+			ancestor = await entityService.getById(
+				db,
+				campaignId,
+				ancestor.parentEntityId,
+			);
+		}
 	},
 
 	async list(

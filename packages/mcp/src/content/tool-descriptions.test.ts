@@ -171,6 +171,14 @@ describe("tool-descriptions sub-entity language (T-184)", () => {
 	});
 });
 
+describe("tool-descriptions re-parenting language (T-189)", () => {
+	it("update_entity documents moving, detaching and what happens to children", () => {
+		expect(UPDATE_ENTITY_DESCRIPTION).toMatch(/parentEntityId: null/);
+		expect(UPDATE_ENTITY_DESCRIPTION).toMatch(/children stay attached/i);
+		expect(UPDATE_ENTITY_DESCRIPTION).toMatch(/not.{0,20}archived or renamed/i);
+	});
+});
+
 describe("tool-descriptions match-quality language (T-188)", () => {
 	it("get_entity tells the model a fuzzy match is only a suggestion", () => {
 		expect(GET_ENTITY_DESCRIPTION).toMatch(/fuzzy.*suggestion/s);

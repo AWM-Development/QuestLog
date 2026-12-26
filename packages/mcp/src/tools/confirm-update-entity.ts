@@ -18,6 +18,7 @@ interface UpdateEntityPayload {
 		description?: string;
 		dmNotes?: string;
 		linkedEntityId?: string | null;
+		parentEntityId?: string | null;
 	} & StatBlockInput;
 }
 
