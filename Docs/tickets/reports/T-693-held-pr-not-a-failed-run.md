@@ -1,14 +1,14 @@
 # T-693 — A PR waiting for Alex's approval no longer sends a failed-run email
 
-**Outcome:** blocked: one test in a file outside the plan's `Files in scope` still expects the old permissions
+**Outcome:** shipped
 **Branch:** feat/m-autopilot/t-693-held-pr-not-a-failed-run
-**Diff:** 17 files; see the PR
+**Diff:** 18 files; see the PR
 **Complexity tier:** none named (the plan says `Risk: escalate`)
 **Strategy-gate flag:** no
 
 ## What shipped
 
-Nothing yet. On the branch: the guard reports `passed` or `waiting`, the workflow turns that into the "Must-approve list" commit status and succeeds for a waiting PR, and `readiness` reads "held" from the status.
+A PR that only waits for the `alex-approved` label no longer fails the Human List run. It gets a pending "Must-approve list" commit status, and the morning report and shift record read "held" from that. A broken guard, or a status that can't be set, still fails the job.
 
 ## Test evidence
 
@@ -27,16 +27,23 @@ The new `merge-pr` tests passed from the start: `merge-pr.ts` needs no logic cha
 Green, `pnpm --filter @questlog/ci test`, after merging `develop`:
 
 ```
- FAIL  src/deny-approval-label.test.ts > deny-approval-label hook > runs the workflow on every event that can change the answer
- Test Files  1 failed | 33 passed (34)
-      Tests  1 failed | 1373 passed (1374)
+ Test Files  34 passed (34)
+      Tests  1374 passed (1374)
 ```
 
-`pnpm lint`, `pnpm typecheck` and `pnpm build` pass. Other packages' tests were left to CI.
+`pnpm lint`, `pnpm typecheck` and `pnpm build`: every task successful. Other packages' tests are left to CI.
+
+The permissions test, with the workflow changed and then restored:
+
+```
+contents: write            expected [ 'write', 'write' ] to deeply equal [ 'write' ]
+job-level write-all added  expected [ 'write', 'write-all' ] to deeply equal [ 'write' ]
+permissions: write-all     failed on the missing 'actions: read'
+```
 
 ## Exit condition check
 
-- All tests green: **not met**, the one test above.
+- All tests green: met for `packages/ci` (above); other packages are left to CI.
 - Typecheck and lint clean: met.
 - Guard outcomes (waiting, broken, never passed): `human-list-guard.test.ts`.
 - The workflow's step with a stand-in `gh`: `human-list-status.test.ts`.
@@ -50,10 +57,10 @@ Pending: reviewed on the PR
 
 ## Efficiency notes
 
-The plan missed `deny-approval-label.test.ts`, which asserts the workflow contains no "write". Its `test-fixtures/**` entry names a folder that doesn't exist, and `morning-facts.ts` and `write-shift-record.ts` needed no change.
+The first plan missed `deny-approval-label.test.ts`, which asserted the workflow contained no "write"; it was added to the scope mid-run (#733). The `test-fixtures/**` entry names a folder that doesn't exist, and `morning-facts.ts` and `write-shift-record.ts` needed no change.
 
 **Retry log:** 1 retry: 1 genuine_bug_caught_by_test (requiring `PR_LABELS` on every base broke the symlinked-path guard test).
 
 ## Anything Alex must decide
 
-- Add `packages/ci/src/deny-approval-label.test.ts` to the plan's `Files in scope`.
+- This PR is on the must-approve list, so it needs the `alex-approved` label. `Human-list guard` stays red on it, because the guard runs from `develop`'s old copy.
