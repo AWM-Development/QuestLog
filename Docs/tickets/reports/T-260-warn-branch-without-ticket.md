@@ -17,7 +17,11 @@ Before the change, `vitest run src/scope-guard.test.ts`: `Tests  4 failed | 78 p
 After:
 
 ```
-src/scope-guard.test.ts    Tests  82 passed (82)
+ ✓ src/scope-guard.test.ts (82 tests) 1147ms
+   ✓ scope-guard CLI on a branch with no ticket number > annotates the PR on GitHub, escaping the branch name  335ms
+   ✓ scope-guard CLI on a branch with no ticket number > prints a plain warning outside GitHub  319ms
+ Test Files  1 passed (1)
+      Tests  82 passed (82)
 pnpm --filter @questlog/ci test
  Test Files  32 passed (32)
       Tests  1299 passed (1299)
