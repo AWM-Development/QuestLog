@@ -8,6 +8,20 @@ export function onSignedOut(listener: () => void): () => void {
 	};
 }
 
+const signedInListeners = new Set<() => void>();
+
+/** Calls `listener` when the user signs in again over an ended session. */
+export function onSignedIn(listener: () => void): () => void {
+	signedInListeners.add(listener);
+	return () => {
+		signedInListeners.delete(listener);
+	};
+}
+
+export function notifySignedIn() {
+	for (const listener of signedInListeners) listener();
+}
+
 /** `fetch` for the API's own addresses, reporting an ended session. */
 export async function apiFetch(
 	input: string | URL | Request,

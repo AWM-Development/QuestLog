@@ -1,6 +1,6 @@
 import { Alert } from "@/components/feedback/Alert.js";
 import { Modal } from "@/components/overlays/Modal.js";
-import { onSignedOut } from "@/lib/api-fetch.js";
+import { notifySignedIn, onSignedOut } from "@/lib/api-fetch.js";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router";
@@ -54,6 +54,7 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
 
 	function handleSignedIn() {
 		setSessionEnded(false);
+		notifySignedIn();
 		void queryClient.refetchQueries({
 			predicate: (query) => query.state.status === "error",
 		});

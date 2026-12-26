@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, onSignedOut } from "./api-fetch.js";
+import {
+	apiFetch,
+	notifySignedIn,
+	onSignedIn,
+	onSignedOut,
+} from "./api-fetch.js";
 
 function answerWith(status: number) {
 	const fetchMock = vi.fn().mockResolvedValue({ status });
@@ -54,5 +59,18 @@ describe("apiFetch", () => {
 		await apiFetch("/trpc/source.list");
 
 		expect(listener).not.toHaveBeenCalled();
+	});
+});
+
+describe("notifySignedIn", () => {
+	it("calls each listener until it unsubscribes", () => {
+		const listener = vi.fn();
+		const stop = onSignedIn(listener);
+
+		notifySignedIn();
+		stop();
+		notifySignedIn();
+
+		expect(listener).toHaveBeenCalledOnce();
 	});
 });

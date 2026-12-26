@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiFetch } from "../../lib/api-fetch.js";
+import { apiFetch, onSignedIn } from "../../lib/api-fetch.js";
 import { TrpcTestProvider } from "../../test-utils.js";
 import { RequireSignIn, SignInPage } from "./index.js";
 import { safeReturnPath } from "./return-path.js";
@@ -152,12 +152,16 @@ describe("RequireSignIn", () => {
 		expect(screen.getByLabelText("Notes")).toHaveValue("the party fled north");
 
 		const loadsBeforeSignIn = loads;
+		const onBack = vi.fn();
+		const stop = onSignedIn(onBack);
 		submitPassphrase();
 
 		await screen.findByText("Ashfall");
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 		expect(loads).toBeGreaterThan(loadsBeforeSignIn);
 		expect(screen.getByLabelText("Notes")).toHaveValue("the party fled north");
+		expect(onBack).toHaveBeenCalledOnce();
+		stop();
 	});
 
 	it("shows the same form when a request outside the query cache gets 401", async () => {
