@@ -34,7 +34,7 @@ export function registerUpdateEntity(server: McpServer, { db }: ToolDeps) {
 					await entityService.getById(db, campaignId, linkedEntityId);
 				}
 
-				// Also checked on confirm: the tree may change after the preview.
+				// See Docs/implementation-notes.d/T-189.md.
 				if (parentEntityId !== undefined && parentEntityId !== null) {
 					await entityService.assertValidParent(
 						db,

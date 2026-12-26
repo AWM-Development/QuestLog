@@ -850,7 +850,7 @@ export const entityService = {
 		}
 
 		let ancestor = await entityService.getById(db, campaignId, parentEntityId);
-		// Visited ids, so a loop already in the data can't hang the walk.
+		// See Docs/implementation-notes.d/T-189.md.
 		const visited = new Set([ancestor.id]);
 		while (ancestor.parentEntityId && !visited.has(ancestor.parentEntityId)) {
 			if (ancestor.parentEntityId === self) {

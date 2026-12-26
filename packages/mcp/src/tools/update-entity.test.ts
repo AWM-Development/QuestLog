@@ -8,7 +8,12 @@ import { entityService } from "@questlog/core/services/entity.service.js";
 import { writeRequestService } from "@questlog/core/services/write-request.service.js";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectedClient, createMockFetch, db } from "../test-helpers.js";
+import {
+	connectedClient,
+	createMockFetch,
+	db,
+	parse,
+} from "../test-helpers.js";
 
 describe("update_entity + confirm_update_entity tools", () => {
 	// confirm_update_entity opens its own db.transaction() (via
@@ -367,11 +372,7 @@ describe("update_entity + confirm_update_entity tools", () => {
 			args: Record<string, unknown>,
 		) => {
 			const result = await client.callTool({ name, arguments: args });
-			const content = result.content as Array<{ type: string; text: string }>;
-			return {
-				isError: result.isError,
-				body: JSON.parse(content[0]?.text ?? "{}"),
-			};
+			return { isError: result.isError, body: parse(result) };
 		};
 
 		const previewCount = async () =>
@@ -414,6 +415,7 @@ describe("update_entity + confirm_update_entity tools", () => {
 					campaignId,
 					parentEntityId: keep.id,
 				});
+				expect(listed.isError).toBeFalsy();
 				expect(JSON.stringify(listed.body).includes(hall.id)).toBe(
 					to === keep.id,
 				);
