@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Rail } from "./Rail.js";
 
 const listUseQuery = vi.fn();
@@ -15,11 +16,19 @@ vi.mock("../lib/trpc.js", () => ({
 	},
 }));
 
-function renderRail(campaignId: string | undefined) {
+function renderRail(
+	campaignId: string | undefined,
+	queryClient = new QueryClient(),
+) {
 	return render(
-		<MemoryRouter>
-			<Rail campaignId={campaignId} />
-		</MemoryRouter>,
+		<QueryClientProvider client={queryClient}>
+			<MemoryRouter>
+				<Routes>
+					<Route path="/" element={<Rail campaignId={campaignId} />} />
+					<Route path="/sign-in" element={<p>Sign-in page</p>} />
+				</Routes>
+			</MemoryRouter>
+		</QueryClientProvider>,
 	);
 }
 
@@ -71,5 +80,42 @@ describe("Rail", () => {
 		expect(
 			screen.queryByLabelText("Draft session in progress"),
 		).not.toBeInTheDocument();
+	});
+
+	describe("sign out", () => {
+		afterEach(() => {
+			vi.unstubAllGlobals();
+		});
+
+		function answerSignOut(status: number) {
+			const fetchMock = vi.fn(async () => new Response("{}", { status }));
+			vi.stubGlobal("fetch", fetchMock);
+			const queryClient = new QueryClient();
+			queryClient.setQueryData(["private"], "campaign notes");
+			renderRail(undefined, queryClient);
+			fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+			return { fetchMock, queryClient };
+		}
+
+		it("signs out, drops cached data and goes to sign-in", async () => {
+			const { fetchMock, queryClient } = answerSignOut(200);
+
+			expect(await screen.findByText("Sign-in page")).toBeInTheDocument();
+			expect(fetchMock).toHaveBeenCalledWith("/api/auth/sign-out", {
+				method: "POST",
+			});
+			expect(queryClient.getQueryData(["private"])).toBeUndefined();
+		});
+
+		it("says so and stays signed in when the call fails", async () => {
+			const { queryClient } = answerSignOut(500);
+
+			expect(await screen.findByRole("alert")).toHaveTextContent("500");
+			expect(screen.queryByText("Sign-in page")).not.toBeInTheDocument();
+			expect(queryClient.getQueryData(["private"])).toBe("campaign notes");
+
+			fireEvent.click(screen.getByRole("button", { name: "Close" }));
+			expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+		});
 	});
 });

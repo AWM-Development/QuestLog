@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 
 interface ModalProps {
 	title: string;
-	onClose: () => void;
+	/** Without it the dialog cannot be dismissed. */
+	onClose?: () => void;
 	maxWidth?: number;
 	children: ReactNode;
 }
@@ -25,7 +26,7 @@ export function Modal({
 
 		const handleCancel = (e: Event) => {
 			e.preventDefault();
-			onClose();
+			onClose?.();
 		};
 		dialog.addEventListener("cancel", handleCancel);
 
@@ -76,7 +77,7 @@ export function Modal({
 				zIndex: 50,
 			}}
 			onClick={(e) => {
-				if (e.target === e.currentTarget) onClose();
+				if (e.target === e.currentTarget) onClose?.();
 			}}
 			onKeyDown={handleKeyDown}
 		>

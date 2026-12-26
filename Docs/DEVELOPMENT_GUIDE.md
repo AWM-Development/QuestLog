@@ -524,13 +524,16 @@ pnpm dev                                    # Same as `pnpm turbo dev`
 
 ### Local URLs
 - **Web UI:** http://localhost:5173
-- **API:** http://localhost:3000 — tRPC: `http://localhost:3000/trpc` (`VITE_API_URL` in `.env` must match)
+- **API:** http://localhost:3000 — tRPC: `http://localhost:3000/trpc`
+- The web app calls the API by relative address; Vite forwards `/api` and `/trpc` to `API_PROXY_TARGET`, else `http://localhost:3000`. `pnpm dev` (turbo) does not pass that variable through, so set it on the web app's own dev script: `API_PROXY_TARGET=http://localhost:3001 pnpm --filter @questlog/web dev`
+- Signing in to the web app needs `MCP_ACCESS_PASSPHRASE` in `.env`
+- The deployed API serves the built website from its own address (`apps/server/Dockerfile`)
 
 ### Turborepo
 - Root **Turborepo** (`turbo`) orchestrates `dev`, `build`, `test`, etc. `turbo.json` should keep `"$schema": "https://v{major}-{minor}-{patch}.turborepo.dev/schema.json"` in sync with the resolved version in `pnpm-lock.yaml`. After upgrading `turbo`, update the schema URL or run `npx @turbo/codemod migrate`.
 
 ### Troubleshooting: API won’t start / UI can’t connect
-- **`EADDRINUSE` … `port: 3000`:** Another process is using port 3000 (often a previous `pnpm dev`). Free it: `lsof -i :3000` (macOS/Linux), then stop that PID. Or set `PORT=3001` (or similar) in `.env` and set `VITE_API_URL=http://localhost:3001/trpc`, then restart web + server.
+- **`EADDRINUSE` … `port: 3000`:** Another process is using port 3000 (often a previous `pnpm dev`). Free it: `lsof -i :3000` (macOS/Linux), then stop that PID. Or set `PORT=3001` (or similar) in `.env`, restart the server, and start the web app with `API_PROXY_TARGET` as under Local URLs.
 - **“Failed to load campaigns”** in the browser usually means Vite is running but the Fastify server never bound to the port — fix the server terminal error first.
 
 ### Common Commands
@@ -547,8 +550,8 @@ pnpm drizzle-kit generate         # Generate migration from schema changes (from
 ```bash
 # Full list: repo .env.example. Highlights:
 DATABASE_URL=postgresql://questlog:questlog@localhost:5433/questlog
-VITE_API_URL=http://localhost:3000/trpc
-# PORT=3000                       # Optional; default 3000. If changed, update VITE_API_URL.
+# PORT=3000                       # Optional; default 3000. If changed, set API_PROXY_TARGET for the web app.
+MCP_ACCESS_PASSPHRASE=...
 ANTHROPIC_API_KEY=sk-ant-...
 VOYAGE_API_KEY=pa-...
 ```

@@ -86,7 +86,8 @@ pnpm install
 
 # 2. Configure environment
 cp .env.example .env
-# Fill in ANTHROPIC_API_KEY and VOYAGE_API_KEY
+# Fill in ANTHROPIC_API_KEY and VOYAGE_API_KEY, and set MCP_ACCESS_PASSPHRASE
+# to sign in to the web app
 
 # 3. Start Postgres (pgvector/pg16) on port 5433
 docker compose up -d
@@ -116,10 +117,16 @@ pnpm --filter @questlog/server dev   # Fastify on :3000 (override with PORT in .
 |------|-----|
 | **Web app (open in the browser)** | [http://localhost:5173](http://localhost:5173) |
 | **API** | [http://localhost:3000](http://localhost:3000) |
-| **tRPC HTTP** | `http://localhost:3000/trpc` — must match `VITE_API_URL` in `.env` |
+| **tRPC HTTP** | `http://localhost:3000/trpc` (the web app reaches it through its own address) |
 | **Remote MCP endpoint (local server)** | `http://localhost:3000/mcp` — Streamable HTTP transport, requires a bearer token from the OAuth shim |
 
-**If the UI shows “Failed to load campaigns” / cannot connect:** the web app is up but the API is not. Check the terminal for `EADDRINUSE` (port **3000** already taken by another process — stop it, e.g. `lsof -i :3000` and kill the PID, or set `PORT` and matching `VITE_API_URL` in `.env`).
+The web app signs you in with `MCP_ACCESS_PASSPHRASE`; without it sign-in fails with a server error. It calls the API by relative address, and Vite forwards `/api` and `/trpc` to `http://localhost:3000`. For an API elsewhere, run the web app's own dev script (`pnpm dev` does not pass the variable through):
+
+```bash
+API_PROXY_TARGET=http://localhost:3001 pnpm --filter @questlog/web dev
+```
+
+**If the UI shows “Failed to load campaigns” / cannot connect:** the web app is up but the API is not. Check the terminal for `EADDRINUSE` (port **3000** already taken by another process — stop it, e.g. `lsof -i :3000` and kill the PID, or set `PORT` in `.env` and point the web app at it with `API_PROXY_TARGET`, above).
 
 ### Common commands
 
