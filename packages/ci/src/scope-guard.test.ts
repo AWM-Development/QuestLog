@@ -585,3 +585,79 @@ describe("scope-guard CLI with tickets on GitHub", () => {
 		expect(result.stderr).toContain("Docs/tickets/plans/T-200.md is outside");
 	}, 30_000);
 });
+
+describe.each(["files", "issues"] as const)(
+	"runScopeGuard on a branch with no ticket number (%s)",
+	(ticketSource) => {
+		const run = (headBranch: string) =>
+			runScopeGuard(
+				deps({
+					headBranch,
+					ticketSource: () => ticketSource,
+					baseTickets: () =>
+						new Map([
+							[
+								"Docs/tickets/plans/T-900.md",
+								"## Plan\n**Files in scope:**\n- a.ts\n",
+							],
+						]),
+				}),
+			);
+
+		it("passes a feat/ branch with one warning naming the expected form", () => {
+			const result = run("feat/m-x/no-ticket");
+			expect(result.ok).toBe(true);
+			expect(result.warnings).toHaveLength(1);
+			expect(result.warnings[0]).toContain('"feat/m-x/no-ticket"');
+			expect(result.warnings[0]).toContain("feat/<milestone>/t-###-<slug>");
+		});
+
+		it.each([
+			"feat/m-x/t-900-y",
+			"chore/no-ticket",
+			"tickets/shift-bookkeeping",
+			"gates/g-900",
+		])("gives %s no warning", (headBranch) => {
+			expect(run(headBranch).warnings).toEqual([]);
+		});
+	},
+);
+
+describe("scope-guard CLI on a branch with no ticket number", () => {
+	let repo: ReturnType<typeof gitFixture>;
+	afterEach(() => repo.remove());
+
+	const run = (headBranch: string, githubActions: string) => {
+		repo = gitFixture();
+		const base = repo.commit({ "a.ts": "a" });
+		return spawnSync(
+			resolve(__dirname, "../node_modules/.bin/tsx"),
+			[resolve(__dirname, "scope-guard.ts"), base, headBranch, "develop"],
+			{
+				encoding: "utf-8",
+				env: {
+					...process.env,
+					GUARD_REPO_ROOT: repo.dir,
+					GITHUB_ACTIONS: githubActions,
+				},
+			},
+		);
+	};
+
+	it("annotates the PR on GitHub, escaping the branch name", () => {
+		const result = run("feat/100%0A::error::x\r\n::error::y", "true");
+		expect(result.status).toBe(0);
+		const lines = `${result.stdout}${result.stderr}`.split(/\r|\n/);
+		const annotations = lines.filter((line) => line.startsWith("::"));
+		expect(annotations).toHaveLength(1);
+		expect(annotations[0]).toMatch(/^::warning::/);
+		expect(annotations[0]).toContain("feat/100%250A::error::x%0D%0A::error::y");
+	}, 30_000);
+
+	it("prints a plain warning outside GitHub", () => {
+		const result = run("feat/no-ticket", "");
+		expect(result.status).toBe(0);
+		expect(result.stderr).toContain('⚠️  Branch "feat/no-ticket"');
+		expect(result.stdout).not.toContain("::warning::");
+	}, 30_000);
+});

@@ -150,6 +150,13 @@ function findPlan(deps: ScopeGuardDeps): Plan | null {
 	return plans.find((p) => p.own) ?? plans[0] ?? null;
 }
 
+const noTicketWarning = (branch: string) =>
+	`Branch "${branch}" names no ticket, so no plan was checked. A ticket's branch is feat/<milestone>/t-###-<slug>.`;
+
+// GitHub's escaping for a workflow command's message: a branch name is the PR author's.
+const escapeCommandData = (text: string) =>
+	text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+
 const unticked = (content: string) => content.replace(TICK_RE, "$1[ ]");
 
 function outOfScope(deps: ScopeGuardDeps, plan: Plan): string[] {
@@ -209,6 +216,9 @@ export function runScopeGuard(deps: ScopeGuardDeps): ScopeGuardResult {
 	// A plan binds whatever kind of branch carries its ticket's number.
 	const isFeature = deps.headBranch.startsWith("feat/");
 	const plan = findPlan(deps);
+	if (isFeature && !BRANCH_TICKET_RE.test(deps.headBranch)) {
+		warnings.push(noTicketWarning(deps.headBranch));
+	}
 	if (!isFeature && plan === null) {
 		return { ok: true, failures, warnings };
 	}
@@ -293,9 +303,15 @@ function realDeps(
 	};
 }
 
-function printResult(result: ScopeGuardResult): void {
+function printResult(result: ScopeGuardResult, headBranch: string): void {
+	const annotated =
+		process.env.GITHUB_ACTIONS === "true" ? noTicketWarning(headBranch) : null;
 	for (const warning of result.warnings) {
-		console.warn(`⚠️  ${warning}`);
+		if (warning === annotated) {
+			console.log(`::warning::${escapeCommandData(warning)}`);
+		} else {
+			console.warn(`⚠️  ${warning}`);
+		}
 	}
 	for (const failure of result.failures) {
 		console.error(`❌ ${failure}`);
@@ -310,6 +326,6 @@ if (isEntryPoint(import.meta.url)) {
 	const headBranch = process.argv[3] ?? "";
 	const baseBranchName = process.argv[4] ?? "develop";
 	const result = runScopeGuard(realDeps(baseRef, headBranch, baseBranchName));
-	printResult(result);
+	printResult(result, headBranch);
 	process.exit(result.ok ? 0 : 1);
 }
