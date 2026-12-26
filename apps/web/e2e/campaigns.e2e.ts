@@ -22,7 +22,7 @@ guardNetwork();
 for (const width of WIDTHS) {
 	test(`campaign list at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
-		await signIn(page, data.accessToken);
+		await signIn(page);
 		await page.goto("/campaigns");
 		// Every test file seeds a campaign of this name.
 		await expect(page.getByText("UI test campaign").first()).toBeVisible({

@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api-fetch.js";
 import { trpc } from "@/lib/trpc.js";
 import { useState } from "react";
 import type {
@@ -89,14 +90,13 @@ export function useFileUpload(campaignId: string) {
 	async function doUpload(file: File, key: string): Promise<void> {
 		updateItem(key, { state: "uploading" });
 
-		const apiBase = new URL(import.meta.env.VITE_API_URL).origin;
-		const uploadUrl = `${apiBase}/api/campaigns/${campaignId}/sources/upload`;
+		const uploadUrl = `/api/campaigns/${campaignId}/sources/upload`;
 
 		const formData = new FormData();
 		formData.append("file", file);
 
 		try {
-			const response = await fetch(uploadUrl, {
+			const response = await apiFetch(uploadUrl, {
 				method: "POST",
 				body: formData,
 			});

@@ -1,4 +1,5 @@
-import { screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "../../../test-utils.js";
 
@@ -172,5 +173,43 @@ describe("SourcesPage", () => {
 
 		expect(screen.getByText("Campaign sources")).toBeInTheDocument();
 		expect(screen.getByText("curse-of-strahd.pdf")).toBeInTheDocument();
+	});
+
+	it("shows only the error when the source list never loaded", () => {
+		mockList.mockReturnValue({
+			isLoading: false,
+			isError: true,
+			data: undefined,
+		});
+
+		renderSourcesPage();
+
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"Failed to load sources",
+		);
+		expect(screen.queryByText("Drop files here")).not.toBeInTheDocument();
+	});
+
+	it("keeps typed text under the error when a refetch fails", () => {
+		let failRefetch = () => {};
+		mockList.mockImplementation(() => {
+			const [isError, setIsError] = useState(false);
+			failRefetch = () => setIsError(true);
+			return { isLoading: false, isError, data: [] };
+		});
+		renderSourcesPage();
+		fireEvent.click(screen.getByText("+ or paste text directly"));
+		fireEvent.change(screen.getByLabelText("Paste content"), {
+			target: { value: "The party fled north." },
+		});
+
+		act(() => failRefetch());
+
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"Failed to load sources",
+		);
+		expect(screen.getByLabelText("Paste content")).toHaveValue(
+			"The party fled north.",
+		);
 	});
 });

@@ -20,7 +20,6 @@
 	{"type":"exports","file":"apps/web/src/features/sources/components/import/index.ts","name":"ImportQueueItem"},
 	{"type":"exports","file":"apps/web/src/features/sources/components/library/index.ts","name":"EmberPlaceholder"},
 	{"type":"exports","file":"apps/web/src/features/sources/components/library/index.ts","name":"SourceListItem"},
-	{"type":"exports","file":"apps/web/src/test-utils.tsx","name":"TrpcTestProvider"},
 	{"type":"exports","file":"packages/ci/src/report-guard.ts","name":"REQUIRED_REPORT_HEADINGS"},
 	{"type":"exports","file":"packages/ci/src/scope-guard.ts","name":"findTicketFile"},
 	{"type":"exports","file":"packages/ci/src/watch-dev.ts","name":"EXIT"},

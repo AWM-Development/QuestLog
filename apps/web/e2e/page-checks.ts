@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
-import { apiUrl } from "./seed.js";
+import { passphrase } from "./seed.js";
 
 export type Finding = { rule: string; target: string; html: string };
 
@@ -36,16 +36,12 @@ export function guardNetwork() {
 	});
 }
 
-/** Stands in for website sign-in (T-223): the token is added in the browser, to API calls only. */
-export async function signIn(page: Page, accessToken: string) {
-	await page.route(`${apiUrl}/trpc/**`, (route) =>
-		route.fallback({
-			headers: {
-				...route.request().headers(),
-				authorization: `Bearer ${accessToken}`,
-			},
-		}),
-	);
+/** Signs in through the site, leaving `page` holding the session cookie. */
+export async function signIn(page: Page) {
+	await page.goto("/sign-in");
+	await page.getByLabel("Passphrase").fill(passphrase);
+	await page.getByRole("button", { name: "Sign in" }).click();
+	await expect(page).toHaveURL(/\/campaigns$/, { timeout: 20_000 });
 }
 
 export async function screenshotWholePage(page: Page, name: string) {

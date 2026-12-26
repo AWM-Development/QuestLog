@@ -16,6 +16,7 @@ export const EXTERNAL_PACKAGES = [
 	"@fastify/cookie",
 	"@fastify/cors",
 	"@fastify/multipart",
+	"@fastify/static",
 	"@trpc/server",
 	"dotenv",
 	"drizzle-orm",

@@ -1,5 +1,11 @@
-import type { CSSProperties } from "react";
-import { NavLink } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { type CSSProperties, useState } from "react";
+import { NavLink, useNavigate } from "react-router";
+import { Button } from "../components/buttons/Button.js";
+import { IconButton } from "../components/buttons/IconButton.js";
+import { Alert } from "../components/feedback/Alert.js";
+import { Modal } from "../components/overlays/Modal.js";
+import { signOut } from "../features/auth/index.js";
 import { trpc } from "../lib/trpc.js";
 
 /**
@@ -102,6 +108,22 @@ export function Rail({ campaignId }: RailProps) {
 	const hasDraftSession =
 		listQuery.data?.some((s) => s.status === "draft") ?? false;
 
+	const queryClient = useQueryClient();
+	const navigate = useNavigate();
+	const [signOutError, setSignOutError] = useState<string | null>(null);
+
+	async function handleSignOut() {
+		try {
+			await signOut();
+		} catch (error) {
+			setSignOutError((error as Error).message);
+			return;
+		}
+		// Leave the page first, so nothing still mounted asks for the data again.
+		await navigate("/sign-in");
+		queryClient.clear();
+	}
+
 	return (
 		<nav style={railStyle}>
 			{/* Logo */}
@@ -198,6 +220,15 @@ export function Rail({ campaignId }: RailProps) {
 						))
 					: null}
 
+				<IconButton
+					label="Sign out"
+					title="Sign out"
+					style={iconBaseStyle}
+					onClick={() => void handleSignOut()}
+				>
+					<span aria-hidden="true">🚪</span>
+				</IconButton>
+
 				{/* Mascot */}
 				<div style={mascotStyle} title="Ember — idle">
 					<span
@@ -210,6 +241,19 @@ export function Rail({ campaignId }: RailProps) {
 					</span>
 				</div>
 			</div>
+
+			{signOutError && (
+				<Modal title="Still signed in" onClose={() => setSignOutError(null)}>
+					<Alert>{signOutError}</Alert>
+					<Button
+						variant="secondary"
+						onClick={() => setSignOutError(null)}
+						style={{ marginTop: "var(--space-4)" }}
+					>
+						Close
+					</Button>
+				</Modal>
+			)}
 		</nav>
 	);
 }

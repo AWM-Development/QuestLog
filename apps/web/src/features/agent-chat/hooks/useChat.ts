@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiFetch } from "../../../lib/api-fetch.js";
 import { trpc } from "../../../lib/trpc.js";
 import type { DisplayMessage, MessageSource } from "../types.js";
 
@@ -84,12 +85,11 @@ export function useChat(
 
 			try {
 				// Use SSE streaming endpoint
-				const apiUrl = import.meta.env.VITE_API_URL?.replace("/trpc", "") ?? "";
-				const url = `${apiUrl}/api/conversation/${conversationId}/stream`;
+				const url = `/api/conversation/${conversationId}/stream`;
 
 				abortRef.current = new AbortController();
 
-				const response = await fetch(url, {
+				const response = await apiFetch(url, {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({ campaignId, query }),
