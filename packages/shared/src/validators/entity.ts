@@ -97,6 +97,7 @@ export const EntityUpdateInput = z
 		// (T-171, G-036) — same optional-vs-explicit-null convention as the rest
 		// of this input.
 		linkedEntityId: z.string().uuid().nullable().optional(),
+		parentEntityId: z.string().uuid().nullable().optional(),
 		...statBlockFields,
 	})
 	.refine(
@@ -106,10 +107,11 @@ export const EntityUpdateInput = z
 			input.description !== undefined ||
 			input.dmNotes !== undefined ||
 			input.linkedEntityId !== undefined ||
+			input.parentEntityId !== undefined ||
 			STAT_BLOCK_FIELD_NAMES.some((field) => input[field] !== undefined),
 		{
 			message:
-				"At least one of name, type, description, dmNotes, linkedEntityId, or a stat-block field must be provided",
+				"At least one of name, type, description, dmNotes, linkedEntityId, parentEntityId, or a stat-block field must be provided",
 		},
 	);
 export type EntityUpdateInput = z.infer<typeof EntityUpdateInput>;
