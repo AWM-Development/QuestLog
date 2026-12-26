@@ -1,6 +1,7 @@
 // Pull requests read by REST, for the scripts that can't use GraphQL.
 
 import { execFileSync } from "node:child_process";
+import { COMMAND_TIMEOUT_MS } from "../../core/src/usage-capture/shift-record.js";
 
 export const TICKET_BRANCH_RE = /^(?:feat|chore|fix|refactor)\/[^/]+\/t-(\d+)-/;
 
@@ -37,16 +38,73 @@ export function ticketOf(pr: PullRequest): string | undefined {
 }
 
 /** Runs a command in the repo and returns its non-empty output lines. */
-export function commandLines(repoRoot: string) {
-	return (command: string, args: string[]): string[] =>
-		execFileSync(command, args, {
-			cwd: repoRoot,
-			encoding: "utf-8",
-			stdio: ["ignore", "pipe", "pipe"],
-			maxBuffer: 64 * 1024 * 1024,
-		})
-			.split("\n")
-			.filter((line) => line !== "");
+export function commandLines(repoRoot: string, timeoutMs = COMMAND_TIMEOUT_MS) {
+	return (command: string, args: string[]): string[] => {
+		try {
+			return execFileSync(command, args, {
+				cwd: repoRoot,
+				encoding: "utf-8",
+				stdio: ["ignore", "pipe", "pipe"],
+				maxBuffer: 64 * 1024 * 1024,
+				timeout: timeoutMs,
+				killSignal: "SIGKILL",
+			})
+				.split("\n")
+				.filter((line) => line !== "");
+		} catch (error) {
+			throw Object.assign(error as Error, { timeoutMs });
+		}
+	};
+}
+
+/** An error whose message is written to be shown: it repeats no issue's text. */
+export class ReadError extends Error {}
+
+export const NO_REASON = "no reason given";
+const REASON_CHARS = 200;
+
+/**
+ * Why a read failed, in one line fit to show. Only a `ReadError` or a failed
+ * `gh` or `git` call is quoted: any other error may repeat an issue's text.
+ * A command's `message` isn't used, as it starts with the command rather than
+ * the reason.
+ */
+export function failureReason(error: unknown): string {
+	if (error instanceof ReadError) return error.message;
+	const {
+		status,
+		signal,
+		code,
+		stderr,
+		timeoutMs = COMMAND_TIMEOUT_MS,
+	} = error as {
+		status?: number | null;
+		signal?: string | null;
+		code?: string;
+		stderr?: string | Buffer | null;
+		timeoutMs?: number;
+	};
+	// Only a failed command's error has a `status`.
+	if (status === undefined) return NO_REASON;
+	const said = String(stderr ?? "")
+		.split(/[\r\n\u2028\u2029]/)
+		.map((line) => line.trim())
+		.find((line) => line !== "")
+		?.replace(/\b(gh[a-z]_|github_pat_)\w+/g, "***")
+		.replace(/\/\/[^/\s@]+@/g, "//")
+		.replace(/\?[^\s"]*/g, "");
+	if (!said) {
+		if (code === "ETIMEDOUT") return `no answer in ${timeoutMs / 1000} seconds`;
+		if (signal) return `stopped by ${signal}`;
+		if (status !== null) return `exit status ${status}`;
+		return code ?? NO_REASON;
+	}
+	const cut = said.slice(0, REASON_CHARS);
+	// gh puts the HTTP status last, where a long message would lose it.
+	const http = said.match(/\(HTTP \d{3}\)/)?.[0];
+	return http && !cut.includes(http)
+		? `${said.slice(0, REASON_CHARS - http.length - 1)} ${http}`
+		: cut;
 }
 
 /** One JSON value a line, from every page of a REST list. */

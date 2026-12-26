@@ -31,6 +31,7 @@ import {
 import {
 	type PullDetails,
 	commandLines,
+	failureReason,
 	listPulls,
 	ticketOf,
 } from "./pulls.js";
@@ -232,7 +233,9 @@ export function gatherFacts(
 			return read();
 		} catch (error) {
 			if (needed) unknown.push(what);
-			errors.push(`${what}: ${(error as Error).message}`);
+			errors.push(`${what}: ${failureReason(error)}`);
+			// stdout is the JSON.
+			console.error(`${what}: ${(error as Error).message}`);
 			return fallback;
 		}
 	};

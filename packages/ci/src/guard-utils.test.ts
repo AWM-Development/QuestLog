@@ -201,4 +201,20 @@ describe("readFileAtRef", () => {
 		expect(readFileAtRef(root, "HEAD", "package.json")).toContain("questlog");
 		expect(readFileAtRef(root, "HEAD", "nope.txt")).toBeNull();
 	});
+
+	it("throws on a git that hangs, rather than call the file missing", () => {
+		const bin = mkdtempSync(join(tmpdir(), "guard-hung-"));
+		try {
+			writeFileSync(join(bin, "git"), "#!/bin/sh\nexec sleep 30\n", {
+				mode: 0o755,
+			});
+			vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+			expect(() => readFileAtRef(bin, "HEAD", "package.json", 500)).toThrow(
+				/ETIMEDOUT/,
+			);
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(bin, { recursive: true, force: true });
+		}
+	});
 });

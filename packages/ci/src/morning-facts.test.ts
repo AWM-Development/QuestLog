@@ -17,6 +17,7 @@ import {
 	realDeps,
 	runMorningFacts,
 } from "./morning-facts.js";
+import { ReadError } from "./pulls.js";
 import { checkRuns, pull, verdict } from "./test-helpers.js";
 
 const record: ShiftRecord = {
@@ -345,14 +346,43 @@ describe("gatherFacts", () => {
 		const partial = gatherFacts(deps({ pulls: down, me: down }), 24);
 
 		expect(partial.errors).toEqual([
-			"account: gh is down",
-			"pull requests: gh is down",
+			"account: no reason given",
+			"pull requests: no reason given",
 		]);
 		expect(partial.needsYou.unknown).toEqual(["account", "pull requests"]);
 		// What can't be checked is not dropped.
 		expect(partial.needsYou.mergeOrder).toEqual([9, 11, 8]);
 		expect(partial.needsYou.strategyDocs.top).toHaveLength(3);
 		expect(partial.numbers.spentUsd).toBe(7.5);
+	});
+
+	it("keeps a plain error's message out of errors and prints it to stderr", () => {
+		const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+		const facts = gatherFacts(
+			deps({
+				pulls: () => {
+					throw new SyntaxError('"SECRET TITLE" is not valid JSON');
+				},
+			}),
+			24,
+		);
+
+		expect(facts.errors).toEqual(["pull requests: no reason given"]);
+		expect(stderr.mock.calls.join("\n")).toContain("SECRET TITLE");
+		stderr.mockRestore();
+	});
+
+	it("shows a message written to be shown", () => {
+		const facts = gatherFacts(
+			deps({
+				me: () => {
+					throw new ReadError("gh names no account");
+				},
+			}),
+			24,
+		);
+
+		expect(facts.errors).toContain("account: gh names no account");
 	});
 });
 
@@ -566,8 +596,8 @@ describe("gatherFacts, with ticketSource issues", () => {
 
 		expect(facts.needsYou.unknown).toEqual(["strategy docs"]);
 		expect(facts.errors).toEqual([
-			"strategy docs: gh is down",
-			"bug tickets: gh is down",
+			"strategy docs: no reason given",
+			"bug tickets: no reason given",
 		]);
 		expect(facts.needsYou.opening).toMatch(/^At least /);
 		expect(facts.numbers.bugsFiled).toBeUndefined();

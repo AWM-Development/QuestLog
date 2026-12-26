@@ -330,7 +330,7 @@ describe("probeIssues", () => {
 		const { exitCode, lines } = probe();
 		expect(exitCode).toBe(1);
 		expect(lines.slice(1)).toEqual([
-			"list issues: error: issue #5 has more than one tier: label (S, M)",
+			"list issues: error: issue #5 has more than one tier: label",
 			"dependencies of #9: allowed (HTTP 200), 0 blocker(s)",
 		]);
 	});

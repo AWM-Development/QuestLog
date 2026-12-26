@@ -17,12 +17,13 @@ import {
 	recordBranch,
 } from "../../core/src/usage-capture/shift-record.js";
 import type { ListedIssue } from "./issues.js";
-import { gatherFacts } from "./morning-facts.js";
-import type { PullDetails } from "./pulls.js";
+import { realDeps as factsDeps, gatherFacts } from "./morning-facts.js";
+import { type PullDetails, commandLines } from "./pulls.js";
 import { checkRuns, pull, verdict } from "./test-helpers.js";
 import { realDeps, runWriteShiftRecord } from "./write-shift-record.js";
 
 const START = "2026-12-24T09:00:00.000Z";
+const UNREAD = "- Blocked tickets unknown: the issues couldn't be listed: ";
 const RECORD = "Docs/tickets/shift-records/2026-12-24-shift-1.md";
 const WORKTREE = "tmp/worktrees/shift-1";
 const limits = {
@@ -823,9 +824,8 @@ describe("write-shift-record, with ticketSource issues", () => {
 			.split("\n")
 			.filter((line) => line.startsWith("- Blocked tickets unknown:"));
 	};
-	const UNREAD = "- Blocked tickets unknown: the issues couldn't be listed: ";
 
-	it("reads the issues again, and says nothing when that works", () => {
+	it("reads the issues again, and records that the retry worked", () => {
 		let reads = 0;
 		run([], {
 			ownIssues: () => {
@@ -840,8 +840,14 @@ describe("write-shift-record, with ticketSource issues", () => {
 			{ id: "T-001", outcome: "blocked" },
 			{ id: "T-002", outcome: "no PR" },
 		]);
+		expect(section("Problems")).toContain(
+			"- Issues read on the second try: no reason given; see the shift's output",
+		);
 		expect(section("Problems")).not.toContain("Blocked tickets unknown");
 		expect(lines.join("\n")).not.toContain("issues unknown");
+
+		run([], { ownIssues: () => [] });
+		expect(section("Problems")).not.toContain("second try");
 	});
 
 	it.each([
@@ -867,11 +873,18 @@ describe("write-shift-record, with ticketSource issues", () => {
 			"bad *** *** https://github.com/o",
 		],
 		[
-			"the code, with nothing on stderr",
-			{ status: null, code: "ETIMEDOUT" },
-			"ETIMEDOUT",
+			"the time limit, with nothing on stderr",
+			{ status: null, signal: "SIGKILL", code: "ETIMEDOUT" },
+			"no answer in 60 seconds",
 		],
-		["neither", { status: 4 }, "no reason given; see the shift's output"],
+		["the signal", { status: null, signal: "SIGTERM" }, "stopped by SIGTERM"],
+		["the exit status", { status: 4 }, "exit status 4"],
+		["the code", { status: null, code: "ENOENT" }, "ENOENT"],
+		[
+			"none of them",
+			{ status: null },
+			"no reason given; see the shift's output",
+		],
 	])("records why after a second failure: %s", (_, fields, reason) => {
 		expect(unreadWith(commandFailure(fields))).toEqual([`${UNREAD}${reason}`]);
 	});
@@ -984,6 +997,98 @@ describe("write-shift-record, the real dependencies", () => {
 		expect(facts.errors).toContain(
 			"blocked tickets: unknown, shift-1 couldn't list the issues: gh: Bad credentials (HTTP 401)",
 		);
+	});
+
+	const standIn = (script: string) => {
+		put(join(root, "bin/gh"), `#!/bin/sh\n${script}\n`);
+		chmodSync(join(root, "bin/gh"), 0o755);
+		vi.stubEnv("PATH", `${join(root, "bin")}:${process.env.PATH}`);
+	};
+	/** The record's Problems and the morning facts' errors, from one stand-in. */
+	const bothSay = (
+		script: string,
+		ownIssues?: () => ListedIssue[] | null,
+	): { problems: string; errors: string[] } => {
+		commit("issues");
+		standIn(script);
+		shiftFile(["T-001"]);
+		const read = ownIssues ?? realDeps(root).ownIssues;
+		expect(run([], { ownIssues: read })).toBe(0);
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const { errors } = gatherFacts(
+			{
+				...factsDeps(root),
+				now: new Date("2026-12-24T14:00:00Z"),
+				records: () => [],
+				pulls: () => [],
+				me: () => "alex",
+				shiftBranches: () => [],
+				ownIssues: read,
+			},
+			24,
+		);
+		return { problems: section("Problems"), errors };
+	};
+	const SECRET = "SECRET TITLE";
+	const listed = (fields: object) =>
+		JSON.stringify({
+			number: 5,
+			title: SECRET,
+			author: "Alex",
+			labels: [],
+			milestone: null,
+			state: "open",
+			stateReason: null,
+			body: "SECRET BODY",
+			createdAt: "2026-12-24T09:30:00Z",
+			url: "u",
+			pullRequest: false,
+			...fields,
+		});
+
+	it.each([
+		[
+			"two labels of one kind",
+			`echo '${listed({ labels: ["priority:SECRET-A", "priority:SECRET-B"] })}'`,
+			"issue #5 has more than one priority: label",
+		],
+		["an exit with no message", "exit 4", "exit status 4"],
+		["a signal", "kill -TERM $$", "stopped by SIGTERM"],
+		[
+			"output that isn't JSON",
+			`echo '${SECRET}'`,
+			"no reason given; see the shift's output",
+		],
+	])("says why in both outputs: %s", (_, script, reason) => {
+		const { problems, errors } = bothSay(script);
+
+		expect(problems).toContain(`${UNREAD}${reason}\n`);
+		expect(errors).toContain(
+			`strategy docs: ${reason.replace("; see the shift's output", "")}`,
+		);
+		expect(`${problems}${errors.join()}`).not.toContain("SECRET");
+	});
+
+	it("records a read that failed once and then worked", () => {
+		const { problems, errors } = bothSay(
+			`[ -e "${root}/once" ] || { touch "${root}/once"; echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }`,
+		);
+
+		expect(problems).toContain(
+			"- Issues read on the second try: gh: Server Error (HTTP 502)\n",
+		);
+		expect(problems).not.toContain("Blocked tickets unknown");
+		expect(errors).toEqual([]);
+	});
+
+	it("stops a call that hangs, and still writes the record", () => {
+		const { problems, errors } = bothSay("exec sleep 30", () => {
+			commandLines(root, 500)("gh", ["api", "user"]);
+			return [];
+		});
+
+		expect(problems).toContain(`${UNREAD}no answer in 0.5 seconds\n`);
+		expect(errors).toContain("strategy docs: no answer in 0.5 seconds");
 	});
 
 	it("stays with the files when develop's budget.json can't be read", () => {

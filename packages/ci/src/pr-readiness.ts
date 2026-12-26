@@ -2,7 +2,7 @@
 // commit, and every check on it is green except the must-approve one.
 
 import { type CheckRun, checkState } from "./merge-pr.js";
-import { type PullDetails, ghList } from "./pulls.js";
+import { type PullDetails, ReadError, ghList } from "./pulls.js";
 
 const HELD_CHECK = "Human-list guard";
 
@@ -127,7 +127,7 @@ export function reviewSources(repoRoot: string): ReviewSources {
 	return {
 		me: () => {
 			login ??= ghList<string>(repoRoot, "user", ".login | @json")[0];
-			if (!login) throw new Error("gh names no account");
+			if (!login) throw new ReadError("gh names no account");
 			return login;
 		},
 		comments: (pr) =>
