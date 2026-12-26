@@ -654,6 +654,12 @@
     "mergedAt": "2026-12-25T16:28:37Z"
   },
   {
+    "ticketId": "T-240",
+    "prNumber": 728,
+    "branch": "fix/m-bug/t-240-tools-publish-empty-input-schema",
+    "mergedAt": "2026-12-26T16:02:13Z"
+  },
+  {
     "ticketId": "T-242",
     "prNumber": 394,
     "branch": "feat/m-web/t-242-readable-text-everywhere",
