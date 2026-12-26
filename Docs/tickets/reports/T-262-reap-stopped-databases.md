@@ -8,42 +8,32 @@
 
 ## What shipped
 
-`scripts/reap-worktree.sh` looks for stopped containers too (`ps -aq`), so reaping a worktree removes its stopped database's container, volume and network.
+`scripts/reap-worktree.sh` looks for stopped containers too (`ps -aq`), so reaping a worktree removes its stopped database. It no longer takes a database that is still wanted:
+
+- A locked worktree, a broken `.git` file, or (without `--force`) a state git cannot read is refused before the teardown.
+- A stack that another registered worktree also uses is kept; the worktree asked for is still removed. On a case-insensitive disk, a case-only namesake under the other layout used to be refused as unregistered.
 
 ## Test evidence
 
-Red, before the script change (`lane-databases.test.ts`):
+Red, first round (unchanged script): the stopped-stack test received `ps -q` where it expected `down -v` (1 failed, 23 passed).
 
-```
-FAIL  reap-worktree.sh > tears down a stack whose database is stopped
-  Expected  docker compose -p questlog-t-900 down -v
-  Received  docker compose -p questlog-t-900 ps -q
-     Tests  1 failed | 23 passed (24)
-```
+Red, second round (`ps -aq` only): 10 failed, 26 passed. Failing: locked with and without a reason, locked with a missing folder, `.git` missing, garbage, naming another worktree or a directory, unreadable state, and both shared-name cases. The uncommitted-changes and missing-folder tests guard what already worked.
 
-Green: `Tests 24 passed (24)`.
-
-`pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` all exit 0:
+Green: `lane-databases.test.ts` 36 passed.
 
 ```
 lint       Tasks: 9 successful, 9 total
 typecheck  Tasks: 9 successful, 9 total
 build      Tasks: 4 successful, 4 total
-mcp-stdio                 Tests     5 passed (5)
-observability-dashboard   Tests    77 passed (77)
-observability             Tests    57 passed (57)
-web                       Tests   293 passed (293)
-server                    Tests   319 passed (319)
-mcp                       Tests   219 passed (219)
-ci                        Tests  1242 passed (1242)
-core                      Tests   839 passed (839)
-test       Tasks: 8 successful, 8 total
+ci         Test Files 30 passed (30), Tests 1254 passed (1254)
 ```
 
 ## Exit condition check
 
-- Teardown runs for a stopped stack: "tears down a stack whose database is stopped", with a stand-in `docker`.
-- It doesn't run when there is none: "tears nothing down when there is no stack".
+- Teardown runs for a stopped stack and not when there is none: two tests with a stand-in `docker`.
+- `down` never runs for a locked or broken worktree, a shared stack or uncommitted changes: one test or more for each.
+- A registered worktree with a missing folder still gets its stack removed: "tears down the stack of a registered worktree whose folder is gone".
+- Cloud databases are dropped as before; the shared-name tests check that only the reaped worktree's go.
 - The changed script was run only against test fixtures, never a real Docker stack.
 
 ## Reviewer verdict
@@ -52,12 +42,12 @@ Pending: reviewed on the PR
 
 ## Efficiency notes
 
-One-flag fix, no surprises.
+The first fix was one flag; review found it could remove a wanted database, and Alex added the edge cases to the ticket.
 
-**Retry log:** 0 retries.
+**Retry log:** 2 retries: 1 genuine_bug_caught_by_test (the case-only namesake was refused), 1 mechanical_lint_typecheck (formatting).
 
 ## Anything Alex must decide
 
 - Merge approval: this changes a factory control.
 - The stacks left by earlier worktrees are still there; clearing them is out of scope.
-- A worktree folder removed by hand makes the script exit as "already reaped" before the teardown, so its stack stays. Not fixed here; it may deserve a ticket.
+- A folder removed by hand stays registered until `git worktree prune`, and its stack is still torn down. Only after a prune does the script exit as "already reaped" before the teardown (T-690).

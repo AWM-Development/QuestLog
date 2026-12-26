@@ -246,7 +246,11 @@ esac`,
 		});
 
 		it.each([
-			["with a reason", ["--reason", "still wanted"], "is locked still wanted"],
+			[
+				"with a reason",
+				["--reason", "still wanted"],
+				"is locked: still wanted",
+			],
 			["without a reason", [], "is locked"],
 		])("refuses a worktree locked %s", (_, reason, why) => {
 			const dir = addWorktree("tmp/worktrees/T-900");

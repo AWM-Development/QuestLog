@@ -114,7 +114,7 @@ refuse() {
 locked="$(entry="worktree $path" awk '$0 == ENVIRON["entry"] { found = 1; next }
   found && /^$/ { exit }
   found && /^locked/ { print; exit }' <<< "$listing")"
-[ -z "$locked" ] || refuse "is $locked"
+[ -z "$locked" ] || refuse "is ${locked/locked /locked: }"
 
 # A folder that is gone is not broken: git can still remove its registration.
 if [ -e "$path" ]; then
