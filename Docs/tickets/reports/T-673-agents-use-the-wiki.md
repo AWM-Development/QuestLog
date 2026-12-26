@@ -21,6 +21,7 @@ pnpm lint       Tasks: 9 successful, 9 total (8 cached)
 pnpm typecheck  Tasks: 9 successful, 9 total (8 cached)
 pnpm build      Tasks: 4 successful, 4 total
 pnpm --filter @questlog/ci test
+  ✓ src/write-obligation.test.ts (8 tests) 388ms
   Test Files  32 passed (32)
        Tests  1290 passed (1290)
 ```
