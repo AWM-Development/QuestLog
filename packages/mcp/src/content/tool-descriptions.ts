@@ -122,5 +122,14 @@ export const DETECT_CONTRADICTIONS_DESCRIPTION =
 	"For each candidate returned, summarize which entity is affected and the conflicting claims in plain language, and suggest correct_lore as the next step if the DM confirms it's a real contradiction — never just relay the raw JSON. " +
 	"Returns an empty candidates array when nothing conflicts.";
 
+export const CREATE_STAT_BLOCK_TEMPLATE_DESCRIPTION =
+	"Save a stat-block template to the library shared by all campaigns: a name and an HTML/CSS body with placeholder tokens such as {{field}} and {{#each traits}}...{{/each}}. Direct write — only ever inserts a new template, no preview/confirm needed. The body is stored as written and is not validated. Saving does not select it: call set_campaign_stat_block_template for that. Returns the template's id, name, createdAt, and updatedAt (not the body).";
+
+export const LIST_STAT_BLOCK_TEMPLATES_DESCRIPTION =
+	"List the stat-block templates in the library shared by all campaigns, newest first. Returns each template's id, name, createdAt, and updatedAt (not the HTML body).";
+
+export const SET_CAMPAIGN_STAT_BLOCK_TEMPLATE_DESCRIPTION =
+	"Choose which stat-block template a campaign uses, with a templateId from list_stat_block_templates, or pass templateId: null to clear the choice. Direct write — no preview/confirm, no audit trail. Returns the updated campaign.";
+
 export const HELP_DESCRIPTION =
 	"Call this if you're unsure where to start. Returns a summary of QuestLog's workflow: uploading campaign documents, tracking sessions, and querying lore.";

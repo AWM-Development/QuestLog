@@ -4,6 +4,7 @@ import type { Database } from "../db/index.js";
 import { campaigns } from "../db/schema/index.js";
 import { NotFoundError } from "../lib/errors.js";
 import { first } from "../lib/utils.js";
+import { statBlockTemplateService } from "./stat-block-template.service.js";
 
 export const campaignService = {
 	async create(db: Database, input: CampaignCreateInput) {
@@ -58,6 +59,27 @@ export const campaignService = {
 
 		if (rows.length === 0) {
 			throw new NotFoundError("Campaign", id);
+		}
+		return first(rows);
+	},
+
+	// Kept out of `update`, whose keys come from the web.
+	async setStatBlockTemplate(
+		db: Database,
+		campaignId: string,
+		templateId: string | null,
+	) {
+		if (templateId !== null) {
+			await statBlockTemplateService.getById(db, templateId);
+		}
+		const rows = await db
+			.update(campaigns)
+			.set({ statBlockTemplateId: templateId })
+			.where(eq(campaigns.id, campaignId))
+			.returning();
+
+		if (rows.length === 0) {
+			throw new NotFoundError("Campaign", campaignId);
 		}
 		return first(rows);
 	},

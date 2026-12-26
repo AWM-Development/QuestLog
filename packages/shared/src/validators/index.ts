@@ -61,6 +61,10 @@ export {
 	TransferItemInput,
 } from "./inventory.js";
 export {
+	CreateStatBlockTemplateInput,
+	SetCampaignStatBlockTemplateInput,
+} from "./stat-block-template.js";
+export {
 	ENCOUNTER_MEMBER_MAX_COUNT,
 	EncounterCreatureExtraction,
 	ConfirmGenerateEncounterInput,
