@@ -322,6 +322,9 @@ function runOnce(
 		child.stdout.setEncoding("utf8").on("data", keep);
 		child.stderr.setEncoding("utf8").on("data", keep);
 
+		// Listened for from the start: it can fire in the same tick as "exit".
+		const closed = new Promise((done) => child.once("close", done));
+
 		let killing: Promise<void> | undefined;
 		const abort = () => {
 			if (child.pid) killing = killTree(child.pid);
@@ -335,10 +338,12 @@ function runOnce(
 				await killing;
 				// A process the run left behind would hold the pipes open.
 				if (child.pid) signalAll([-child.pid], "SIGKILL");
+				const grace = new AbortController();
 				await Promise.race([
-					new Promise((closed) => child.once("close", closed)),
-					sleep(1_000, undefined, { ref: false }),
+					closed,
+					sleep(1_000, undefined, { signal: grace.signal }),
 				]);
+				grace.abort();
 				child.stdout.destroy();
 				child.stderr.destroy();
 				resolve(stop.aborted ? null : stripVTControlCharacters(output));

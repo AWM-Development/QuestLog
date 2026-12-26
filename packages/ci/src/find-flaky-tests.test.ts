@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -251,6 +252,30 @@ test("always failing", () => expect(1).toBe(2));
 			);
 		}
 	}, 120_000);
+
+	// Vitest keeps its own event loop alive, so only a process of its own shows
+	// a runner that lets node exit while it is still waiting.
+	it("outlives a command that closed its output before exiting", () => {
+		pkg("quiet");
+		write(
+			"main.mjs",
+			`
+const { findFlakyTests } = await import(${JSON.stringify(join(import.meta.dirname, "find-flaky-tests.ts"))});
+const out = await findFlakyTests({ root: ${JSON.stringify(root)}, runs: 2, maxMs: 30_000,
+	command: ["bash", "-c", "exec >/dev/null 2>&1; sleep 0.3"] });
+console.log(out.runsFinished);
+`,
+		);
+		const child = spawnSync(
+			join(resolveRepoRoot(), "packages/ci/node_modules/.bin/tsx"),
+			[join(root, "main.mjs")],
+			{ encoding: "utf8" },
+		);
+		expect({ out: child.stdout.trim(), code: child.status }).toEqual({
+			out: "2",
+			code: 0,
+		});
+	});
 
 	const isRunning = (pid: number) => {
 		try {
