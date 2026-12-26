@@ -197,6 +197,30 @@ esac`,
 			expect(existing()).toEqual(shared);
 		});
 
+		// Logs each call; `list` is what it does about listing containers.
+		const stubDocker = (list: string) =>
+			stub("docker", `echo "docker $*" >> "${log}"\n${list}`);
+
+		it("tears down a stack whose database is stopped", () => {
+			// Only `ps -a` sees a stopped container.
+			stubDocker(`case " $* " in *" ps -aq "*) echo abc123 ;; esac`);
+			addWorktree("tmp/worktrees/T-900");
+
+			expect(reap("T-900", {}).status).toBe(0);
+
+			expect(calls()).toContain("docker compose -p questlog-t-900 down -v\n");
+		});
+
+		it("tears nothing down when there is no stack", () => {
+			stubDocker("");
+			addWorktree("tmp/worktrees/T-900");
+
+			expect(reap("T-900", {}).status).toBe(0);
+
+			expect(calls()).toContain("docker compose -p questlog-t-900 ps");
+			expect(calls()).not.toContain(" down");
+		});
+
 		it("drops nothing locally, where the container goes instead", () => {
 			addWorktree("tmp/worktrees/T-900");
 

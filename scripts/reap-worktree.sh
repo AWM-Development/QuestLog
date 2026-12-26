@@ -100,7 +100,7 @@ if [ "$FORCE" != true ] && [ -n "$(git -C "$path" status --porcelain 2>/dev/null
 fi
 
 compose_project="questlog-$(printf '%s' "$WORKTREE_NAME" | tr '[:upper:]' '[:lower:]')"
-if [ -n "$(docker compose -p "$compose_project" ps -q 2>/dev/null)" ]; then
+if [ -n "$(docker compose -p "$compose_project" ps -aq 2>/dev/null)" ]; then
   echo "reap-worktree: tearing down Postgres stack '$compose_project'"
   docker compose -p "$compose_project" down -v
 fi
