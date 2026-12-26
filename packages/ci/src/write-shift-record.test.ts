@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	COMMAND_TIMEOUT_MS,
 	parseRecord,
 	plansBranch,
 	recordBranch,
@@ -1100,7 +1101,20 @@ describe("write-shift-record, the real dependencies", () => {
 		expect(errors).toContain(
 			`strategy docs: ${reason.replace("; see the shift's output", "")}`,
 		);
-		expect(`${problems}${errors.join()}`).not.toContain("SECRET");
+		expect(`${problems}${errors.join()}${lines.join()}`).not.toContain(
+			"SECRET",
+		);
+	});
+
+	it("limits a command by default, and stops one that ignores SIGTERM", () => {
+		expect(() => commandLines(root)("false", [])).toThrow(
+			expect.objectContaining({ timeoutMs: COMMAND_TIMEOUT_MS }),
+		);
+		const started = Date.now();
+		expect(() =>
+			commandLines(root, 500)("sh", ["-c", "trap '' TERM; exec sleep 4"]),
+		).toThrow(/ETIMEDOUT/);
+		expect(Date.now() - started).toBeLessThan(3000);
 	});
 
 	it("records a read that failed once and then worked", () => {

@@ -31,7 +31,7 @@ Green:
 
 pnpm --filter @questlog/ci test
  Test Files  32 passed (32)
-      Tests  1303 passed (1303)
+      Tests  1304 passed (1304)
 packages/core: npx vitest run src/usage-capture
  Test Files  9 passed (9)
       Tests  373 passed (373)

@@ -228,7 +228,7 @@ function attempt<T>(
 	try {
 		return read();
 	} catch (error) {
-		print(`RECORD_WARNING: ${what} unknown: ${(error as Error).message}`);
+		print(`RECORD_WARNING: ${what} unknown: ${fullMessage(error)}`);
 		return null;
 	}
 }
@@ -605,7 +605,7 @@ export function runWriteShiftRecord(
 		print(`TELL_ALEX: ${needsSentence(needs.length)}.`);
 		return 0;
 	} catch (error) {
-		print(`RECORD_FAILED: ${(error as Error).message}`);
+		print(`RECORD_FAILED: ${fullMessage(error)}`);
 		return 1;
 	}
 }

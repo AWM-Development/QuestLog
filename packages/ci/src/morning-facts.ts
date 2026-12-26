@@ -485,7 +485,7 @@ export function runMorningFacts(
 		print(JSON.stringify(gatherFacts(deps, hours, { fetchFailed })));
 		return 0;
 	} catch (error) {
-		print(`FACTS_FAILED: ${(error as Error).message}`);
+		print(`FACTS_FAILED: ${fullMessage(error)}`);
 		return 1;
 	}
 }
