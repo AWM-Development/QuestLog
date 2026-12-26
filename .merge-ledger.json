@@ -714,6 +714,12 @@
     "mergedAt": "2026-12-25T17:36:06Z"
   },
   {
+    "ticketId": "T-260",
+    "prNumber": 698,
+    "branch": "feat/m-autopilot/t-260-warn-branch-without-ticket",
+    "mergedAt": "2026-12-26T15:19:41Z"
+  },
+  {
     "ticketId": "T-262",
     "prNumber": 689,
     "branch": "fix/m-bug/t-262-reap-stopped-databases",
