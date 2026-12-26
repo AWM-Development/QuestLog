@@ -83,18 +83,25 @@ M-MCP.0 → M-MCP.1 → (M-MCP.2 anytime after 1) → M-MCP.3 → M-MCP.4 → M-
 
 ## Deferred to v2 — NOT eligible for any agent selection
 
-No ticket may be written against these, and no agent may select them, regardless of what the retired `MILESTONES_PT1.md`/`PT2.md` (consolidated into `Docs/milestones/MILESTONES_V2.md`) said. Listed by number so there is no ambiguity:
+No ticket may be written against these, and no agent may select them, regardless of what the retired `MILESTONES_PT1.md`/`PT2.md` (consolidated into `Docs/milestones/MILESTONES_V2.md`) said. Listed by number so there is no ambiguity. Rows 10–19 come from the retired `MILESTONES_PT2.md` (consolidated into `Docs/milestones/MILESTONES_V2.md`). Something that shipped in another form is named in its row; the rest of that row stays deferred:
 
 | Milestone | What it is |
 |---|---|
-| 4.3 | Post-save processing (session editor pipeline) — the *MCP equivalent* ships as M-MCP.3 |
-| 5.1–5.4 | Entity pages, relationships UI, visual relationship map, NER suggestion |
-| 6.1–6.3 | Prep brief UI, secret management, player recaps — `prep_brief` MCP tool (M-MCP.4) covers the v1 need |
-| 7.1–7.3 | At-the-table: map reference, combat tracker, quick lookup |
-| 8.1–8.3 | Theming, mascot (Ember), style profiles |
-| 9.1, 9.2, 9.4, 9.5, 9.6 | Web-app-only polish (responsive, perf, nav rail, real-campaign testing, TipTap link UI) |
-| 10–19 | Everything in the retired `MILESTONES_PT2.md` (observability, agent safety UI, autosave resilience, destructive-action safety, shortcuts, onboarding, global search, import streaming, export, token guardrails) — consolidated into `Docs/milestones/MILESTONES_V2.md` |
+| 4.3 | Post-save processing (session editor pipeline) — the *MCP equivalent* ships as M-MCP.3 (`log_session` + `confirm_log_session`: finalizes the session, links mentioned entities, chunks and embeds it, appends notes to those entities). The web editor has a finalize form (title, number, date, summary, tags), but a web save does not chunk, embed or update entities, and nothing suggests relationship edges |
+| 5.1–5.4 | Entity pages, relationships UI, visual relationship map, NER suggestion — MCP covers entity create/read/update/archive (M-MCP.2, M-REMOTE.5, .9, .10), npc↔monster links (T-171), parent/child entities (T-183, T-189) and LLM entity suggestions from ingested text (M-EXTRACT; `confirm_ingest_entities`). Still unbuilt: web entity pages (the Entities route is a placeholder), labelled relationships (`G-055` open), the visual map, and suggestion of new entities from session text |
+| 6.1–6.3 | Prep brief UI, secret management, player recaps — `prep_brief` MCP tool (M-MCP.4) covers the v1 need; it returns loose ends and suggested follow-ups empty. For secrets, MCP has DM-only notes, tagged `[DM]` in `query_lore`, `prep_brief` and `get_entity` (T-161, T-162); nothing filters them out, and there is no reveal workflow. No player-safe recap exists |
+| 7.1–7.3 | At-the-table: map reference, combat tracker, quick lookup — MCP has `encounter` (initiative sort, HP changes; M-ENCOUNTER.1), saved and generated encounter rosters (M-GENERATE.1, .2), and lookups through `get_entity` and `query_lore`. Still unbuilt: map reference, a tracker that keeps turn and HP state, and the web quick-lookup bar |
+| 8.1–8.3 | Theming, mascot (Ember), style profiles — a campaign stores a theme that the web agent prompt uses, and `apps/web/src/index.css` has theme classes, but nothing applies them; Ember is still an emoji placeholder; no style profiles |
+| 9.1, 9.2, 9.4, 9.5, 9.6 | Web-app-only polish (responsive, perf, nav rail, real-campaign testing, TipTap link UI) — the context panel becomes an overlay on narrow screens; the rest of the tablet layout, perf work and the nav rail redesign are unbuilt, and the link UI is still `window.prompt` |
+| 10 | Observability & ops — no product logging with Pino, LLM call log, Sentry or feedback form (10.1–10.4; M-OBS covers the ticket executor, not the product). Parts of 10.5 ship: CI rejects `test.only`/`test.skip`, there is a PR template, migrations run on deploy, and M-CICD.1–3 added dev auto-deploy and smoke tests |
+| 11 | Agent safety for the web chat — the system prompt (M3) already guards against invented lore, asks for citations and states retrieval confidence. Still missing: genre-content permission, off-topic redirect, fuller campaign context, a low-confidence threshold and its UI badge |
+| 12 | Session autosave resilience — the web editor autosaves to the server and retries a failed save (M4.1, T-691). The `localStorage` draft and restore banner are unbuilt |
+| 13 | Destructive-action safety in the web app — MCP's update, archive and lore-correction tools preview and confirm; the web app has no shared confirm dialog or undo toast |
+| 14, 15 | Shortcuts, empty states, onboarding, contextual help — the web app has a few shortcuts (Cmd/Ctrl+Shift+N for session notes, Escape to close) and some empty states, but no shortcut overlay, first-run flow or info popovers. MCP onboarding ships as M-REMOTE.6 (server instructions, `help`) |
+| 16 | Global search — unbuilt; the `search.searchSources` procedure searches source chunks only, and no web screen calls it |
+| 17 | Import progress streaming — unbuilt; the web app polls source status, and MCP has `get_source_status` |
+| 18, 19 | Data export, token budget warnings — unbuilt (the executor's budget guard is not a product feature) |
 
-**Deployment note (2026-07):** the original `9.1–9.6` row bundled *deployment* together with web-app-only polish, written before the MCP-first pivot. Deploying the v1 product (MCP server + backend + DB) is not a v2-deferred concern — it now ships as **M-MCP.5** above, eligible for the normal ticket pipeline like any other v1 work. The remaining `9.x` items (responsive, perf, nav rail, real-campaign testing, TipTap link UI) are genuinely web-app-only and stay deferred. This whole table predates the pivot in more than this one place and is due a full re-audit against the current v1 shape — not done here, flagged for a future pass.
+**Deployment note (2026-07):** the original `9.1–9.6` row bundled *deployment* together with web-app-only polish, written before the MCP-first pivot. Deploying the v1 product (MCP server + backend + DB) is not a v2-deferred concern — it now ships as **M-MCP.5** above, eligible for the normal ticket pipeline like any other v1 work. The remaining `9.x` items (responsive, perf, nav rail, real-campaign testing, TipTap link UI) are genuinely web-app-only and stay deferred.
 
 Already-shipped v2 surfaces (chat UI, session editor, entity linking UI) remain in the repo untouched — maintain green tests, but no feature work.
