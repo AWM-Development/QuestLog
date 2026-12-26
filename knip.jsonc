@@ -41,7 +41,7 @@
 		"packages/ci": {
 			"entry": [
 				"src/{boundary,dead-code,duplicate,gate,human-list,red-check,report,scope}-guard.ts!",
-				"src/{fold-changelog,import-tickets,merge-pr,morning-facts,pick-tickets,wait-for-deploy,watch-dev}.ts!",
+				"src/{find-flaky-tests,fold-changelog,import-tickets,merge-pr,morning-facts,pick-tickets,wait-for-deploy,watch-dev}.ts!",
 				"src/{probe-issues,write-shift-record}.ts!"
 			]
 		},
