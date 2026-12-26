@@ -31,6 +31,20 @@ Green, `pnpm --filter @questlog/ci test`, after merging `develop`:
       Tests  1374 passed (1374)
 ```
 
+The changed areas on their own:
+
+```
+ ✓ src/merge-pr.test.ts (52 tests)
+ ✓ src/write-shift-record.test.ts (75 tests)
+ ✓ src/morning-facts.test.ts (39 tests)
+ ✓ src/deny-approval-label.test.ts (54 tests)
+ ✓ src/pr-readiness.test.ts (56 tests)
+ ✓ src/human-list-status.test.ts (14 tests)
+ ✓ src/human-list-guard.test.ts (153 tests)
+ Test Files  7 passed (7)
+      Tests  443 passed (443)
+```
+
 `pnpm lint`, `pnpm typecheck` and `pnpm build`: every task successful. Other packages' tests are left to CI.
 
 The permissions test, with the workflow changed and then restored:
