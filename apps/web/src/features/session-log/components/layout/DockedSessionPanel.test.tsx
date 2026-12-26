@@ -60,6 +60,7 @@ vi.mock("@/layouts/CampaignChromeContext.js", () => ({
 }));
 
 import { trpc } from "@/lib/trpc.js";
+import { resetSessionSavers, scheduleSave } from "../../session-saver.js";
 import { DockedSessionPanel } from "./DockedSessionPanel.js";
 
 const mockGetById = trpc.session.getById.useQuery as ReturnType<typeof vi.fn>;
@@ -187,5 +188,31 @@ describe("DockedSessionPanel", () => {
 				`/campaign/${CAMPAIGN_ID}/sessions/${SESSION_ID}`,
 			);
 		});
+	});
+
+	it("opens with text that isn't saved yet, not the cached copy", () => {
+		resetSessionSavers();
+		mockActiveSessionId = SESSION_ID;
+		setupMutationMocks();
+		mockGetById.mockReturnValue({
+			data: draftSession(),
+			isLoading: false,
+			isSuccess: true,
+		});
+		const unsaved = {
+			type: "doc",
+			content: [
+				{
+					type: "paragraph",
+					content: [{ type: "text", text: "not yet saved" }],
+				},
+			],
+		};
+		scheduleSave(SESSION_ID, JSON.stringify(unsaved), () => Promise.resolve());
+
+		renderPanel();
+
+		expect(screen.getByText("not yet saved")).toBeTruthy();
+		resetSessionSavers();
 	});
 });
