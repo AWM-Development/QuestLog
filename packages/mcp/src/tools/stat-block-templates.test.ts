@@ -4,7 +4,7 @@ import {
 	deleteCampaignTree,
 } from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
-import { inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	connectedClient,
@@ -17,41 +17,35 @@ const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 const HTML = "<h1>{{name}}</h1>";
 
 describe("stat block template tools", () => {
+	let client: Awaited<ReturnType<typeof connectedClient>>;
 	let campaignId: string;
-	let templateIds: string[];
+	let template: { id: string; name: string };
 
 	beforeEach(async () => {
-		templateIds = [];
-		const campaign = await campaignService.create(db, {
-			name: "Ashfall Primer Campaign",
-			theme: "fantasy",
-		});
-		campaignId = campaign.id;
-	});
-
-	afterEach(async () => {
-		await deleteCampaignTree(db, campaignId);
-		if (templateIds.length > 0) {
-			await db
-				.delete(statBlockTemplates)
-				.where(inArray(statBlockTemplates.id, templateIds));
-		}
-	});
-
-	async function setup() {
-		const client = await connectedClient(createMockFetch(basisVector(0)));
+		client = await connectedClient(createMockFetch(basisVector(0)));
+		campaignId = (
+			await campaignService.create(db, {
+				name: "Ashfall Primer Campaign",
+				theme: "fantasy",
+			})
+		).id;
 		const created = await client.callTool({
 			name: "create_stat_block_template",
 			arguments: { name: "Classic", html: HTML },
 		});
 		expect(created.isError).toBeFalsy();
-		const template = parse(created);
-		templateIds.push(template.id);
-		return { client, template };
-	}
+		template = parse(created);
+	});
+
+	// The campaign may reference the template, so it goes first.
+	afterEach(async () => {
+		await deleteCampaignTree(db, campaignId);
+		await db
+			.delete(statBlockTemplates)
+			.where(eq(statBlockTemplates.id, template.id));
+	});
 
 	it("creates and lists templates without returning html", async () => {
-		const { client, template } = await setup();
 		expect(template.name).toBe("Classic");
 		expect(template).not.toHaveProperty("html");
 
@@ -68,8 +62,6 @@ describe("stat block template tools", () => {
 	});
 
 	it("sets and clears a campaign's template", async () => {
-		const { client, template } = await setup();
-
 		const set = await client.callTool({
 			name: "set_campaign_stat_block_template",
 			arguments: { campaignId, templateId: template.id },
@@ -84,8 +76,6 @@ describe("stat block template tools", () => {
 	});
 
 	it("returns NOT_FOUND for an unknown template or campaign", async () => {
-		const { client, template } = await setup();
-
 		for (const args of [
 			{ campaignId, templateId: UNKNOWN_ID },
 			{ campaignId: UNKNOWN_ID, templateId: template.id },
