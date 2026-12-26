@@ -125,7 +125,12 @@ describe("migrations rule", () => {
 				[MIGRATION]: 'CREATE TABLE "a" ("id" uuid);',
 			}),
 		);
-		expect(result).toEqual({ ok: true, approved: false, matches: [] });
+		expect(result).toEqual({
+			outcome: "passed",
+			ok: true,
+			approved: false,
+			matches: [],
+		});
 	});
 
 	it.each(["modified", "deleted"] as const)(
@@ -484,21 +489,53 @@ describe("approval and scope", () => {
 		);
 	});
 
-	it("fails clearly when the API can't answer", () => {
-		const result = runHumanListGuard(
-			deps(
-				changed,
-				{},
-				{
-					labels: [APPROVAL_LABEL],
-					approvalEvidence: () => {
-						throw new Error("HTTP 403");
-					},
-				},
-			),
-		);
+	it("says passed only when the guard is satisfied", () => {
+		expect(
+			runHumanListGuard(deps([modified("apps/web/src/App.tsx")])).outcome,
+		).toBe("passed");
+		expect(
+			runHumanListGuard(deps(changed, {}, { labels: [APPROVAL_LABEL] }))
+				.outcome,
+		).toBe("passed");
+	});
+
+	it.each<[string, Partial<HumanListDeps>]>([
+		["no label", {}],
+		[
+			"a label for an older commit",
+			{ labels: [APPROVAL_LABEL], headSha: "newer" },
+		],
+		[
+			"a label that started no run",
+			{
+				labels: [APPROVAL_LABEL],
+				approvalEvidence: () => ({
+					labelEvents: [labeled("2026-01-01T00:00:00Z")],
+					runs: [],
+				}),
+			},
+		],
+	])("is waiting for Alex with %s", (_name, overrides) => {
+		const result = runHumanListGuard(deps(changed, {}, overrides));
+		expect(result.outcome).toBe("waiting");
 		expect(result.ok).toBe(false);
-		expect(result.approvalProblem).toContain("HTTP 403");
+	});
+
+	// Thrown, so it is broken: neither passed nor waiting.
+	it("is broken, with the real reason, when the approval can't be read", () => {
+		const d = deps(
+			changed,
+			{},
+			{
+				labels: [APPROVAL_LABEL],
+				approvalEvidence: () => {
+					throw new Error("HTTP 403");
+				},
+			},
+		);
+		expect(() => runHumanListGuard(d)).toThrow(
+			"Could not check which commit was approved: HTTP 403",
+		);
 	});
 
 	it("does not call the API when nothing matches", () => {
@@ -518,7 +555,7 @@ describe("approval and scope", () => {
 	it("skips PRs into main", () => {
 		expect(
 			runHumanListGuard(deps(changed, {}, { baseBranchName: "main" })),
-		).toEqual({ ok: true, approved: false, matches: [] });
+		).toEqual({ outcome: "passed", ok: true, approved: false, matches: [] });
 	});
 });
 
@@ -649,7 +686,12 @@ case "$*" in
 *) exit 1 ;;
 esac
 `;
-	const runCli = (labels: string, approvedSha = "abc") =>
+	const outputs = () => readFileSync(join(repo, ".bin/output"), "utf-8");
+	const runCli = (
+		labels: string | undefined,
+		approvedSha = "abc",
+		env: Record<string, string | undefined> = {},
+	) =>
 		spawnSync(tsx, [script, "base", "develop"], {
 			cwd: repo,
 			encoding: "utf-8",
@@ -663,6 +705,8 @@ esac
 				HEAD_REPO: "o/r",
 				GITHUB_REPOSITORY: "o/r",
 				APPROVED_SHA: approvedSha,
+				GITHUB_OUTPUT: join(repo, ".bin/output"),
+				...env,
 			},
 		});
 
@@ -709,7 +753,45 @@ esac
 		const stale = runCli(`["${APPROVAL_LABEL}"]`, "old");
 		expect(stale.status).toBe(1);
 		expect(stale.stderr).toContain("remove the label and add it again");
+		expect(outputs()).toBe(
+			"outcome=waiting\noutcome=passed\noutcome=waiting\n",
+		);
 	}, 30_000);
+
+	it("gives no outcome when it is broken", () => {
+		repo = mkdtempSync(join(tmpdir(), "human-list-"));
+		git("init", "-q");
+		write("AGENTS.md", "a\n");
+		write(".bin/gh", "#!/bin/sh\necho 'HTTP 403' >&2\nexit 1\n");
+		chmodSync(join(repo, ".bin/gh"), 0o755);
+		write(".bin/output", "");
+		commit();
+		git("branch", "base");
+		write("AGENTS.md", "b\n");
+		commit();
+
+		const labelled = `["${APPROVAL_LABEL}"]`;
+		const unreadable = runCli(labelled);
+		expect(unreadable.status).not.toBe(0);
+		expect(unreadable.stderr).toContain("HTTP 403");
+
+		for (const name of [
+			"HEAD_SHA",
+			"PR_NUMBER",
+			"HEAD_REF",
+			"HEAD_REPO",
+			"GITHUB_REPOSITORY",
+		]) {
+			const missing = runCli(labelled, "abc", { [name]: undefined });
+			expect(missing.status).not.toBe(0);
+			expect(missing.stderr).toContain(`${name} is not set`);
+		}
+		const noLabels = runCli(undefined);
+		expect(noLabels.status).not.toBe(0);
+		expect(noLabels.stderr).toContain("PR_LABELS is not set");
+
+		expect(outputs()).toBe("");
+	}, 60_000);
 });
 
 describe("a shift's record PR", () => {

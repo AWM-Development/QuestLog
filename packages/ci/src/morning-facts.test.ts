@@ -43,6 +43,10 @@ const record: ShiftRecord = {
 const gate = (id: string, rank: string) =>
 	`# ${id} — Title ${id}\n\nGate type: 🧠 strategy\n${rank}\nOpen question: Should we do ${id}?\nMore of it.\n\nBlocks: none\n`;
 
+const statuses = (state: string) => [
+	{ context: "Must-approve list", state, creator: "github-actions[bot]" },
+];
+
 function deps(changes: Partial<FactsDeps> = {}): FactsDeps {
 	return {
 		now: new Date("2026-12-24T14:00:00Z"),
@@ -81,6 +85,7 @@ function deps(changes: Partial<FactsDeps> = {}): FactsDeps {
 							]
 						: [],
 		checks: () => checkRuns(),
+		statuses: () => statuses("success"),
 		developFiles: (dir) =>
 			dir === "Docs/tickets/gated"
 				? [
@@ -160,7 +165,7 @@ describe("gatherFacts", () => {
 			"a red check beside the must-approve one",
 			[verdict("sha11")],
 			{ "Human-list guard": "failure", "Lint · Typecheck · Test": "failure" },
-			"check failed: Lint · Typecheck · Test (failure)",
+			"check failed: Lint · Typecheck · Test (failure); check failed: Human-list guard (failure)",
 		],
 	])("leaves a PR with %s unfinished", (_name, comments, changes, state) => {
 		const one = gatherFacts(
@@ -180,8 +185,7 @@ describe("gatherFacts", () => {
 	it("asks for the approval label when only the human list holds a reviewed PR", () => {
 		const held = gatherFacts(
 			deps({
-				checks: (sha) =>
-					checkRuns(sha === "sha9" ? { "Human-list guard": "failure" } : {}),
+				statuses: (sha) => statuses(sha === "sha9" ? "pending" : "success"),
 			}),
 			24,
 		);
@@ -189,6 +193,24 @@ describe("gatherFacts", () => {
 		expect(held.needsYou.pullRequests).toContainEqual(
 			expect.objectContaining({ number: 9, waiting: "needs your approval" }),
 		);
+	});
+
+	it("never offers a PR whose must-approve status it can't read", () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const one = gatherFacts(
+			deps({
+				pulls: () => [pull({ number: 11 })],
+				comments: () => [verdict("sha11")],
+				statuses: () => {
+					throw new Error("HTTP 502");
+				},
+			}),
+			24,
+		);
+
+		expect(one.needsYou.pullRequests).toEqual([]);
+		expect(one.unfinished).toMatchObject([{ number: 11, state: "unknown" }]);
+		expect(one.needsYou.unknown).toContain("PR #11 review or checks");
 	});
 
 	it("keeps ticket PRs out of the merge order while the plans PR isn't ready", () => {
@@ -475,7 +497,7 @@ describe("gatherFacts, the opening sentence", () => {
 			quiet({
 				pulls: () => [shiftPr],
 				comments: () => [verdict("sha11")],
-				checks: () => checkRuns({ "Human-list guard": "failure" }),
+				statuses: () => statuses("pending"),
 			}),
 			24,
 		);
