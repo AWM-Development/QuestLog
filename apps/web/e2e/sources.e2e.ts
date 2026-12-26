@@ -11,7 +11,7 @@ import {
 	screenshotWholePage,
 	signIn,
 } from "./page-checks.js";
-import { apiUrl, seed, webUrl } from "./seed.js";
+import { passphrase, seed } from "./seed.js";
 
 const KNOWN_A11Y_VIOLATIONS: Finding[] = [];
 const KNOWN_ERROR_STATE_VIOLATIONS: Finding[] = [];
@@ -27,7 +27,7 @@ guardNetwork();
 for (const width of WIDTHS) {
 	test(`sources page at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
-		await signIn(page, data.accessToken);
+		await signIn(page);
 		await page.goto(`/campaign/${data.campaignId}/sources`);
 
 		const loadError = page.getByText("Failed to load sources");
@@ -44,14 +44,10 @@ for (const width of WIDTHS) {
 
 	test(`sources page load failure at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
-		await signIn(page, data.accessToken);
+		await signIn(page);
 		// A batched call names every procedure in the path, so match anywhere in it.
 		await page.route(/\/trpc\/[^?]*source\.list/, (route) =>
-			route.fulfill({
-				status: 500,
-				headers: { "access-control-allow-origin": webUrl },
-				body: "",
-			}),
+			route.fulfill({ status: 500, body: "" }),
 		);
 		await page.goto(`/campaign/${data.campaignId}/sources`);
 		await expect(page.getByText("Failed to load sources")).toBeVisible({
@@ -63,13 +59,12 @@ for (const width of WIDTHS) {
 	});
 }
 
-test("production bundle holds no access token", ({
+test("production bundle holds no passphrase or access token", ({
 	browserName: _,
 }, testInfo) => {
 	const outDir = testInfo.outputPath("bundle");
 	execFileSync("pnpm", ["exec", "vite", "build", "--outDir", outDir], {
 		cwd: WEB_ROOT,
-		env: { ...process.env, VITE_API_URL: `${apiUrl}/trpc` },
 	});
 	const bundle = readdirSync(outDir, { recursive: true, withFileTypes: true })
 		.filter((entry) => entry.isFile())
@@ -77,6 +72,7 @@ test("production bundle holds no access token", ({
 		.join("\n");
 
 	// Shows the search is reading the built app.
-	expect(bundle).toContain(`${apiUrl}/trpc`);
+	expect(bundle).toContain("/trpc");
 	expect(bundle.includes(data.accessToken)).toBe(false);
+	expect(bundle.includes(passphrase)).toBe(false);
 });

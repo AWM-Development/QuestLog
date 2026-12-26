@@ -1,5 +1,4 @@
 import { Button } from "@/components/buttons/Button.js";
-import { Alert } from "@/components/feedback/Alert.js";
 import { FormField } from "@/components/inputs/FormField.js";
 import { Input } from "@/components/inputs/Input.js";
 import { type SubmitEvent, useState } from "react";
@@ -33,7 +32,7 @@ export function SignInForm({ onSignedIn }: { onSignedIn: () => void }) {
 				gap: "var(--space-4)",
 			}}
 		>
-			<FormField label="Passphrase">
+			<FormField label="Passphrase" error={error ?? undefined}>
 				<Input
 					type="password"
 					autoComplete="current-password"
@@ -42,7 +41,6 @@ export function SignInForm({ onSignedIn }: { onSignedIn: () => void }) {
 					style={{ width: "100%", boxSizing: "border-box" }}
 				/>
 			</FormField>
-			{error && <Alert layout="inline">{error}</Alert>}
 			<Button
 				type="submit"
 				variant="accent"

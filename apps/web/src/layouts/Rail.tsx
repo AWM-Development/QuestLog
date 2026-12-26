@@ -244,7 +244,7 @@ export function Rail({ campaignId }: RailProps) {
 
 			{signOutError && (
 				<Modal title="Still signed in" onClose={() => setSignOutError(null)}>
-					<Alert layout="inline">{signOutError}</Alert>
+					<Alert>{signOutError}</Alert>
 					<Button
 						variant="secondary"
 						onClick={() => setSignOutError(null)}
