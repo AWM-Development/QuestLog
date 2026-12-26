@@ -214,10 +214,7 @@ describe("publish-wiki.sh", { timeout: 30_000 }, () => {
 	});
 
 	it.each([
-		[
-			"a URL carrying a credential",
-			"http://x:hunter2@127.0.0.1:1/q.wiki.git",
-		],
+		["a URL carrying a credential", "http://x:hunter2@127.0.0.1:1/q.wiki.git"],
 		["a path that doesn't exist", "/nonexistent/hunter2.wiki.git"],
 	])("shows why cloning failed but never %s", (_, url) => {
 		const result = run(url);
@@ -236,14 +233,16 @@ describe("Docs/wiki", () => {
 		"every page link in %s names a page that exists",
 		(file) => {
 			const text = readFileSync(join(folder, file), "utf8");
-			const markdown = [...text.matchAll(/\]\(([^)\s]+)/g)].map((m) => m[1]);
+			const markdown = [...text.matchAll(/\]\(([^)\s]+)/g)].map(
+				(m) => m[1] ?? "",
+			);
 			// GitHub's own form: [[Page]] or [[text|Page]].
 			const wikiStyle = [...text.matchAll(/\[\[([^\]]+)\]\]/g)].map((m) =>
-				(m[1].split("|").pop() ?? "").trim().replaceAll(" ", "-"),
+				((m[1] ?? "").split("|").pop() ?? "").trim().replaceAll(" ", "-"),
 			);
 			const targets = [...markdown, ...wikiStyle]
 				.filter((target) => !/^(https?:|mailto:|#)/.test(target))
-				.map((target) => target.split("#")[0]);
+				.map((target) => target.split("#")[0] ?? "");
 
 			expect(targets.length).toBeGreaterThan(0);
 			expect(
