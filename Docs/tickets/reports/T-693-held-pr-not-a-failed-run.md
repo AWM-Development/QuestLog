@@ -2,7 +2,7 @@
 
 **Outcome:** blocked: one test in a file outside the plan's `Files in scope` still expects the old permissions
 **Branch:** feat/m-autopilot/t-693-held-pr-not-a-failed-run
-**Diff:** 19 files or so; see the PR
+**Diff:** 17 files; see the PR
 **Complexity tier:** none named (the plan says `Risk: escalate`)
 **Strategy-gate flag:** no
 
