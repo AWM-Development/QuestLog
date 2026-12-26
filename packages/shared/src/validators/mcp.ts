@@ -15,18 +15,19 @@ export const PrepBriefInput = z.object({
 });
 export type PrepBriefInput = z.infer<typeof PrepBriefInput>;
 
-export const IngestTextInput = z
-	.object({
-		campaignId: z.string().uuid().optional(),
-		newCampaign: CampaignCreateInput.optional(),
-		title: z.string().min(1).max(200),
-		content: z.string().min(1),
-		sourceId: z.string().uuid().optional(),
-		final: z.boolean().optional(),
-	})
-	.refine((input) => Boolean(input.campaignId) !== Boolean(input.newCampaign), {
-		message: "Exactly one of campaignId or newCampaign must be provided",
-	});
+export const IngestTextFields = z.object({
+	campaignId: z.string().uuid().optional(),
+	newCampaign: CampaignCreateInput.optional(),
+	title: z.string().min(1).max(200),
+	content: z.string().min(1),
+	sourceId: z.string().uuid().optional(),
+	final: z.boolean().optional(),
+});
+
+export const IngestTextInput = IngestTextFields.refine(
+	(input) => Boolean(input.campaignId) !== Boolean(input.newCampaign),
+	{ message: "Exactly one of campaignId or newCampaign must be provided" },
+);
 export type IngestTextInput = z.infer<typeof IngestTextInput>;
 
 export const ConfirmIngestEntitiesInput = z.object({
@@ -45,26 +46,25 @@ export const GetSourceStatusInput = z.object({
 });
 export type GetSourceStatusInput = z.infer<typeof GetSourceStatusInput>;
 
-export const CorrectLoreInput = z
-	.object({
-		campaignId: z.string().uuid(),
-		correctionText: z.string().min(1),
-		entityId: z.string().uuid().optional(),
-		sourceId: z.string().uuid().optional(),
-		chunkIds: z.array(z.string().uuid()).min(1).optional(),
-	})
-	.refine(
-		(input) => {
-			const forms = [input.entityId, input.sourceId, input.chunkIds].filter(
-				(value) => value !== undefined,
-			);
-			return forms.length === 1;
-		},
-		{
-			message:
-				"Exactly one of entityId, sourceId, or chunkIds must be provided",
-		},
-	);
+export const CorrectLoreFields = z.object({
+	campaignId: z.string().uuid(),
+	correctionText: z.string().min(1),
+	entityId: z.string().uuid().optional(),
+	sourceId: z.string().uuid().optional(),
+	chunkIds: z.array(z.string().uuid()).min(1).optional(),
+});
+
+export const CorrectLoreInput = CorrectLoreFields.refine(
+	(input) => {
+		const forms = [input.entityId, input.sourceId, input.chunkIds].filter(
+			(value) => value !== undefined,
+		);
+		return forms.length === 1;
+	},
+	{
+		message: "Exactly one of entityId, sourceId, or chunkIds must be provided",
+	},
+);
 export type CorrectLoreInput = z.infer<typeof CorrectLoreInput>;
 
 export const ConfirmCorrectLoreInput = z.object({
@@ -108,16 +108,39 @@ export const Combatant = z.object({
 });
 export type Combatant = z.infer<typeof Combatant>;
 
+const RollInitiativeInput = z.object({
+	action: z.literal("roll_initiative"),
+	combatants: z.array(Combatant),
+});
+
+const ApplyHpDeltaInput = z.object({
+	action: z.literal("apply_hp_delta"),
+	current: z.number(),
+	max: z.number(),
+	delta: z.number(),
+});
+
 export const EncounterUtilityInput = z.discriminatedUnion("action", [
-	z.object({
-		action: z.literal("roll_initiative"),
-		combatants: z.array(Combatant),
-	}),
-	z.object({
-		action: z.literal("apply_hp_delta"),
-		current: z.number(),
-		max: z.number(),
-		delta: z.number(),
-	}),
+	RollInitiativeInput,
+	ApplyHpDeltaInput,
 ]);
 export type EncounterUtilityInput = z.infer<typeof EncounterUtilityInput>;
+
+const rollShape = RollInitiativeInput.shape;
+const hpShape = ApplyHpDeltaInput.shape;
+
+export const EncounterUtilityFields = z.object({
+	action: z.enum([rollShape.action.value, hpShape.action.value]),
+	combatants: rollShape.combatants
+		.optional()
+		.describe("Required for roll_initiative."),
+	current: hpShape.current
+		.optional()
+		.describe("Current HP. Required for apply_hp_delta."),
+	max: hpShape.max
+		.optional()
+		.describe("Maximum HP. Required for apply_hp_delta."),
+	delta: hpShape.delta
+		.optional()
+		.describe("HP change, negative for damage. Required for apply_hp_delta."),
+});

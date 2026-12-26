@@ -263,6 +263,13 @@ describe("update_entity + confirm_update_entity tools", () => {
 		});
 
 		expect(result.isError).toBe(true);
+		expect(parse(result).error.code).toBe("VALIDATION_ERROR");
+		expect(parse(result).error.message).toMatch(/^At least one of name/);
+		const requests = await db
+			.select()
+			.from(writeRequests)
+			.where(eq(writeRequests.campaignId, campaignId));
+		expect(requests).toEqual([]);
 
 		const [unchanged] = await db
 			.select()

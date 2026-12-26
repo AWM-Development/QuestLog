@@ -335,6 +335,7 @@ describe("get_entity tool", () => {
 
 			expect(result.isError).toBe(true);
 			expect(result.text).toMatch(/parentEntityId is only valid with name/);
+			expect(JSON.parse(result.text).error.code).toBe("VALIDATION_ERROR");
 		});
 
 		it("includes a children summary on a parent", async () => {
@@ -439,6 +440,7 @@ describe("get_entity tool", () => {
 
 			expect(result.isError).toBe(true);
 			expect(result.text).toMatch(/exact is only valid with name/);
+			expect(JSON.parse(result.text).error.code).toBe("VALIDATION_ERROR");
 		});
 	});
 });

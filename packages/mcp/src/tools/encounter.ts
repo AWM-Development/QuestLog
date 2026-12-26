@@ -1,7 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { EncounterUtilityInput } from "@questlog/shared";
+import {
+	EncounterUtilityFields,
+	EncounterUtilityInput,
+} from "@questlog/shared";
 import { ENCOUNTER_DESCRIPTION } from "../content/tool-descriptions.js";
-import { withToolErrors } from "./errors.js";
+import { parseToolInput, withToolErrors } from "./errors.js";
 
 function hpStatus(newHp: number, max: number): "healthy" | "bloodied" | "down" {
 	if (newHp <= 0) return "down";
@@ -21,9 +24,10 @@ export function registerEncounter(server: McpServer) {
 		"encounter",
 		{
 			description: ENCOUNTER_DESCRIPTION,
-			inputSchema: EncounterUtilityInput,
+			inputSchema: EncounterUtilityFields,
 		},
-		withToolErrors(async (input) => {
+		withToolErrors(async (args) => {
+			const input = parseToolInput(EncounterUtilityInput, args);
 			if (input.action === "roll_initiative") {
 				// Array.prototype.sort is a stable sort (guaranteed since
 				// ES2019) — ties naturally keep their original input order

@@ -4,6 +4,27 @@ import {
 	NotFoundError,
 	ValidationError,
 } from "@questlog/core/lib/errors.js";
+import type { z } from "zod";
+
+/**
+ * Enforces the cross-field rules that a tool's published `inputSchema` can't
+ * carry: the SDK publishes properties only for a plain Zod object (T-240).
+ * Call inside `withToolErrors`, before any service call.
+ */
+export function parseToolInput<Schema extends z.ZodTypeAny>(
+	schema: Schema,
+	input: unknown,
+): z.output<Schema> {
+	const result = schema.safeParse(input);
+	if (result.success) return result.data;
+	throw new ValidationError(
+		result.error.issues
+			.map(({ path, message }) =>
+				path.length > 0 ? `${path.join(".")}: ${message}` : message,
+			)
+			.join("; "),
+	);
+}
 
 /**
  * Wraps a tool handler so a thrown `NotFoundError`/`ValidationError`/

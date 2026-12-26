@@ -1,4 +1,8 @@
-import { chunks, sources } from "@questlog/core/db/schema/index.js";
+import {
+	chunks,
+	sources,
+	writeRequests,
+} from "@questlog/core/db/schema/index.js";
 import {
 	basisVector,
 	deleteCampaignTree,
@@ -7,7 +11,12 @@ import { campaignService } from "@questlog/core/services/campaign.service.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectedClient, createMockFetch, db } from "../test-helpers.js";
+import {
+	connectedClient,
+	createMockFetch,
+	db,
+	parse,
+} from "../test-helpers.js";
 
 describe("correct_lore tool (T-075)", () => {
 	// createPreview writes a write_requests row (not a chunk mutation); use
@@ -140,6 +149,12 @@ describe("correct_lore tool (T-075)", () => {
 		expect(neitherContent[0]?.text).toMatch(
 			/Exactly one of entityId, sourceId, or chunkIds/,
 		);
+		expect(parse(neitherResult).error.code).toBe("VALIDATION_ERROR");
+		const requests = await db
+			.select()
+			.from(writeRequests)
+			.where(eq(writeRequests.campaignId, campaignId));
+		expect(requests).toEqual([]);
 	});
 
 	it("returns empty targetChunkIds when only entityId is provided (pure addition)", async () => {
