@@ -12,7 +12,16 @@ import {
 	registerBodySchema,
 	tokenBodySchema,
 } from "./mcp-oauth.schemas.js";
-import { baseUrl, renderAuthorizeForm } from "./mcp-oauth.view.js";
+import {
+	baseUrl,
+	mcpResourceUrl,
+	renderAuthorizeForm,
+} from "./mcp-oauth.view.js";
+
+const WRONG_RESOURCE = new OAuthError(
+	"invalid_target",
+	"resource is not this server's MCP URL",
+);
 
 /** True only if client_id is registered AND redirect_uri matches exactly — never redirect to an unregistered target. */
 async function isValidClientRedirect(
@@ -116,6 +125,10 @@ export function registerMcpOauthRoutes(
 		}
 
 		const fields = parsed.data;
+		if (fields.resource !== mcpResourceUrl(request)) {
+			return sendOAuthError(reply, WRONG_RESOURCE);
+		}
+
 		const validClientRedirect = await isValidClientRedirect(
 			db,
 			fields.client_id,
@@ -187,6 +200,13 @@ export function registerMcpOauthRoutes(
 				error_description:
 					parsed.error.issues[0]?.message ?? "Invalid token request",
 			});
+		}
+
+		if (
+			parsed.data.grant_type === "authorization_code" &&
+			parsed.data.resource !== mcpResourceUrl(request)
+		) {
+			return sendOAuthError(reply, WRONG_RESOURCE);
 		}
 
 		try {
