@@ -19,6 +19,13 @@ limit="${CI_START_SERVER_TIMEOUT:-30}"
 unset NODE_OPTIONS
 
 db_port="${QUESTLOG_PG_PORT:-}"
+# It goes into the address, where anything but digits could change the host.
+case "$db_port" in
+	*[!0-9]*)
+		echo "ci-start-server: QUESTLOG_PG_PORT must be a number" >&2
+		exit 1
+		;;
+esac
 # A cloud session serves every worktree from one Postgres on 5433.
 if [ -z "$db_port" ] && [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
 	db_port="$(worktree_port "$root")" || exit 1
@@ -31,6 +38,7 @@ export DATABASE_URL="$db_server/$dbname"
 export OBSERVABILITY_DATABASE_URL="$db_server/$obs_dbname"
 # Never a paid service.
 export VOYAGE_API_KEY=dummy ANTHROPIC_API_KEY=dummy
+unset ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN
 
 PORT="$(node -e 'const s = require("node:net").createServer(); s.listen(0, () => { console.log(s.address().port); s.close(); });')" || exit 1
 export PORT

@@ -1,6 +1,8 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
+	cpSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -11,7 +13,8 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveRepoRoot } from "./guard-utils.js";
 
-const script = join(resolveRepoRoot(), "scripts/ci-start-server.sh");
+const repoRoot = resolveRepoRoot();
+const script = join(repoRoot, "scripts/ci-start-server.sh");
 
 const ANSWERS_HEALTH = `
 const { createServer } = require("node:http");
@@ -21,6 +24,9 @@ createServer((req, res) => {
 }).listen(Number(process.env.PORT), "0.0.0.0");
 `;
 const NEVER_LISTENS = "setInterval(() => {}, 1000);";
+const answering = (handler: string) => `
+require("node:http").createServer(${handler}).listen(Number(process.env.PORT), "0.0.0.0");
+`;
 
 describe("ci-start-server.sh", () => {
 	let dir: string;
@@ -43,27 +49,30 @@ describe("ci-start-server.sh", () => {
 	});
 
 	// A stand-in for the built server, which records its pid and says it ran.
-	const run = (
-		body: string,
-		{ limit = 15, env = {} as Record<string, string> } = {},
-	) => {
+	const standIn = (body: string) => {
 		const bundle = join(dir, "main.cjs");
 		writeFileSync(
 			bundle,
-			`require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
-console.log("stand-in ran");
+			`console.log("stand-in ran");
+require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
 ${body}`,
 		);
-		return spawnSync("bash", [script, bundle], {
+		return bundle;
+	};
+	const scriptEnv = (limit: number, env: Record<string, string>) => ({
+		PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+		CI_START_SERVER_TIMEOUT: String(limit),
+		...env,
+	});
+	const run = (
+		body: string,
+		{ limit = 15, env = {} as Record<string, string>, from = script } = {},
+	) =>
+		spawnSync("bash", [from, standIn(body)], {
 			encoding: "utf8",
 			timeout: 30_000,
-			env: {
-				PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-				CI_START_SERVER_TIMEOUT: String(limit),
-				...env,
-			},
+			env: scriptEnv(limit, env),
 		});
-	};
 	const expectStopped = () => {
 		const pid = Number(readFileSync(pidFile, "utf8"));
 		expect(() => process.kill(pid, 0)).toThrow();
@@ -95,6 +104,36 @@ ${body}`,
 		expectStopped();
 	});
 
+	it.each([
+		["answers 503", answering("(req, res) => res.writeHead(503).end()")],
+		["never responds", answering("() => {}")],
+	])("fails a bundle that listens but %s", (_, body) => {
+		const result = run(body, { limit: 3 });
+
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain("did not answer /health within 3s");
+		expect(result.stderr).toContain("stand-in ran");
+		expectStopped();
+	});
+
+	it("stops the server when it is told to stop during startup", async () => {
+		const child = spawn("bash", [script, standIn(NEVER_LISTENS)], {
+			stdio: "ignore",
+			env: scriptEnv(20, {}),
+		});
+		const exited = new Promise((resolve) => child.on("exit", resolve));
+		await expect
+			.poll(() => existsSync(pidFile) && readFileSync(pidFile, "utf8"), {
+				timeout: 10_000,
+			})
+			.toBeTruthy();
+
+		child.kill("SIGTERM");
+
+		expect(await exited).toBe(143);
+		expectStopped();
+	}, 30_000);
+
 	it("kills a bundle that ignores the request to stop", () => {
 		const result = run(`process.on("SIGTERM", () => {});${ANSWERS_HEALTH}`);
 
@@ -104,7 +143,7 @@ ${body}`,
 
 	// Made-up addresses, standing for a database that holds real data.
 	const ELSEWHERE = "postgresql://someone@db.example.com:7002/other";
-	const PRINTS_WHAT_IT_GOT = `for (const key of ["DATABASE_URL", "OBSERVABILITY_DATABASE_URL", "VOYAGE_API_KEY", "ANTHROPIC_API_KEY"]) {
+	const PRINTS_WHAT_IT_GOT = `for (const key of ["DATABASE_URL", "OBSERVABILITY_DATABASE_URL", "VOYAGE_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"]) {
 	console.log(key + "=" + process.env[key]);
 }
 process.exit(1);`;
@@ -119,6 +158,8 @@ process.exit(1);`;
 				OBSERVABILITY_DATABASE_URL: ELSEWHERE,
 				VOYAGE_API_KEY: "real-voyage",
 				ANTHROPIC_API_KEY: "real-anthropic",
+				ANTHROPIC_AUTH_TOKEN: "real-token",
+				ANTHROPIC_BASE_URL: "http://anthropic.example.invalid",
 			},
 		});
 
@@ -130,6 +171,18 @@ process.exit(1);`;
 		);
 		expect(result.stderr).toContain("VOYAGE_API_KEY=dummy\n");
 		expect(result.stderr).toContain("ANTHROPIC_API_KEY=dummy\n");
+		expect(result.stderr).toContain("ANTHROPIC_AUTH_TOKEN=undefined\n");
+		expect(result.stderr).toContain("ANTHROPIC_BASE_URL=undefined\n");
+	});
+
+	it("refuses a port that would change the address", () => {
+		const result = run(PRINTS_WHAT_IT_GOT, {
+			env: { QUESTLOG_PG_PORT: "5433@db.example.invalid:7002" },
+		});
+
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain("QUESTLOG_PG_PORT must be a number");
+		expect(existsSync(pidFile)).toBe(false);
 	});
 
 	it("drops NODE_OPTIONS, which could load a .env file over its settings", () => {
@@ -151,14 +204,32 @@ process.exit(1);`;
 		);
 	});
 
-	it("uses port 5433 and the lane's own database in a cloud session", () => {
-		const result = run(
-			"console.log(process.env.DATABASE_URL); process.exit(1);",
-			{ env: { CLAUDE_CODE_REMOTE: "true" } },
-		);
+	// Copies of the scripts in a worktree of their own, so that the port and
+	// names are the same wherever these tests run.
+	it.each([
+		["local", {}, 6106, ""],
+		["cloud", { CLAUDE_CODE_REMOTE: "true" }, 5433, "_lane_8cad8c5d"],
+	])(
+		"uses its own worktree's databases in a %s session",
+		(_, env: Record<string, string>, port, suffix) => {
+			const scripts = join(dir, "tmp/worktrees/T-900/scripts");
+			mkdirSync(scripts, { recursive: true });
+			for (const file of ["ci-start-server.sh", "test-db-names.sh"]) {
+				cpSync(join(repoRoot, "scripts", file), join(scripts, file));
+			}
 
-		expect(result.stderr).toMatch(
-			/localhost:5433\/questlog_test_server(_lane_[0-9a-f]{8})?\n/,
-		);
-	});
+			const result = run(PRINTS_WHAT_IT_GOT, {
+				env,
+				from: join(scripts, "ci-start-server.sh"),
+			});
+
+			const url = `postgresql://questlog:questlog@localhost:${port}`;
+			expect(result.stderr).toContain(
+				`DATABASE_URL=${url}/questlog_test_server${suffix}\n`,
+			);
+			expect(result.stderr).toContain(
+				`OBSERVABILITY_DATABASE_URL=${url}/questlog_test_server_observability${suffix}\n`,
+			);
+		},
+	);
 });
