@@ -1,14 +1,9 @@
-import {
-	type CSSProperties,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import { Button } from "../../../../components/buttons/Button.js";
 import { IconButton } from "../../../../components/buttons/IconButton.js";
 import { useCampaignChrome } from "../../../../layouts/CampaignChromeContext.js";
 import { trpc } from "../../../../lib/trpc.js";
+import { useSaveSessionContent } from "../../hooks/useSaveSessionContent.js";
 import { useSessionAutoSave } from "../../hooks/useSessionAutoSave.js";
 import {
 	FinalizeForm,
@@ -81,21 +76,12 @@ export function SessionNotesPanel({
 		},
 	});
 
-	const updateMutateAsyncRef = useRef(updateMutation.mutateAsync);
-	updateMutateAsyncRef.current = updateMutation.mutateAsync;
+	const saveContent = useSaveSessionContent(campaignId);
 
-	const saveContent = useCallback(
-		async (contentJson: string) => {
-			if (!activeSessionId) return;
-			await updateMutateAsyncRef.current({
-				id: activeSessionId,
-				content: contentJson,
-			});
-		},
-		[activeSessionId],
+	const { saveState, scheduleSave, unsavedText } = useSessionAutoSave(
+		activeSessionId ?? undefined,
+		saveContent,
 	);
-
-	const { saveState, scheduleSave } = useSessionAutoSave(saveContent);
 
 	useEffect(() => {
 		if (!activeSessionId && listQuery.data?.[0]) {
@@ -324,7 +310,7 @@ export function SessionNotesPanel({
 							key={session.id}
 							sessionId={session.id}
 							campaignId={campaignId}
-							content={session.content}
+							content={unsavedText ?? session.content}
 							placeholder="Start writing your session notes here. Type / for formatting options."
 							onContentChange={(json) => {
 								scheduleSave(json);

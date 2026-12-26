@@ -55,6 +55,7 @@ vi.mock("@/lib/trpc.js", () => {
 });
 
 import { trpc } from "@/lib/trpc.js";
+import { resetSessionSavers, scheduleSave } from "../session-saver.js";
 import { SessionEditorPage } from "./SessionEditorPage.js";
 
 const mockGetById = trpc.session.getById.useQuery as ReturnType<typeof vi.fn>;
@@ -204,5 +205,25 @@ describe("SessionEditorPage", () => {
 		setupMocks({});
 		renderPage();
 		expect(screen.getByRole("button", { name: /dock/i })).toBeTruthy();
+	});
+
+	it("opens with text that isn't saved yet, not the cached copy", () => {
+		resetSessionSavers();
+		setupMocks({});
+		const unsaved = {
+			type: "doc",
+			content: [
+				{
+					type: "paragraph",
+					content: [{ type: "text", text: "not yet saved" }],
+				},
+			],
+		};
+		scheduleSave(SESSION_ID, JSON.stringify(unsaved), () => Promise.resolve());
+
+		renderPage();
+
+		expect(screen.getByText("not yet saved")).toBeTruthy();
+		resetSessionSavers();
 	});
 });
