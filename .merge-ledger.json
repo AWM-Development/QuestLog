@@ -694,5 +694,11 @@
     "prNumber": 414,
     "branch": "feat/m-autopilot/t-258-ticket-switch-leftovers",
     "mergedAt": "2026-12-25T17:36:06Z"
+  },
+  {
+    "ticketId": "T-262",
+    "prNumber": 689,
+    "branch": "fix/m-bug/t-262-reap-stopped-databases",
+    "mergedAt": "2026-12-26T04:13:57Z"
   }
 ]
