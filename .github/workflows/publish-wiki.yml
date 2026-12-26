@@ -1,0 +1,50 @@
+name: Publish Wiki
+
+# Copies Docs/wiki/ to the GitHub wiki, one way (scripts/publish-wiki.sh).
+# The wiki needs a first page, made by hand, before this can clone it.
+
+on:
+  push:
+    branches: [develop]
+    paths: ["Docs/wiki/**"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List what would change without pushing
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+# One publish at a time, never canceled. Dry runs queue apart: a queued run is
+# replaced by a newer one in its group, and a dry run must not replace a publish.
+concurrency:
+  group: publish-wiki-${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'dry-run' || 'publish' }}
+  cancel-in-progress: false
+
+jobs:
+  publish-wiki:
+    name: Publish Docs/wiki
+    runs-on: ubuntu-latest
+
+    steps:
+      # Always develop's pages, whichever branch a manual run starts from.
+      - uses: actions/checkout@v5
+        with:
+          ref: develop
+          persist-credentials: false
+
+      - name: Publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          scripts/publish-wiki.sh ${args[@]+"${args[@]}"} \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"

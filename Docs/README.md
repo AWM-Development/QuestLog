@@ -1,6 +1,6 @@
 # QuestLog Documentation
 
-**Last Updated:** 2026-08-07
+**Last Updated:** 2026-12-25
 
 This folder contains all project documentation and planning artifacts.
 
@@ -32,6 +32,7 @@ This folder contains all project documentation and planning artifacts.
 - **implementation-notes/** — Non-obvious implementation decisions, tooling gotchas, and known gaps, one file per area, indexed by its `README.md`. Read the sections relevant to what you're touching. Newer entries are in `implementation-notes.d/`; search both.
 - **implementation-notes.d/** — One note file per ticket. Add one any time you make a decision that isn't obvious from the code; rule in its `README.md`.
 - **IMPLEMENTATION_NOTES_ARCHIVE.md** — Retired entries from `implementation-notes/`: moved here once their governing milestone shipped and the entry stopped being a live gotcha, or the surface it describes went v2-deferred. Historical record, not required reading. Populated and maintained by the `/archive-implementation-notes` command.
+- **wiki/** — The source of the GitHub wiki, published one way on merge to `develop`; edits made on GitHub are overwritten. Format: `wiki/Page-format.md`.
 - **STYLE_AUDIT.md** — Repeatable design-token compliance sweep procedure for `apps/web` (hardcoded colors/spacing/radius/shadows vs. token equivalents, copy-pasted style blocks). Invoke whenever a style/consistency audit is needed, ticket or interactive.
 
 ### Ticket Pipeline
