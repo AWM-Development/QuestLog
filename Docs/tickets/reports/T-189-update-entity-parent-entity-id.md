@@ -30,6 +30,9 @@ Green, `pnpm test` (exit 0, 8 of 8 tasks):
 @questlog/observability-dashboard:test:       Tests  77 passed (77)
 @questlog/observability:test:       Tests  57 passed (57)
 @questlog/mcp-stdio:test:       Tests  5 passed (5)
+@questlog/mcp:test:  ✓ src/tools/update-entity.test.ts (13 tests) 809ms
+@questlog/core:test:  ✓ |core| src/services/entity.service.test.ts (111 tests) 1737ms
+@questlog/mcp:test:  ✓ src/content/tool-descriptions.test.ts (44 tests) 4ms
 ```
 
 `pnpm lint` (9 of 9 tasks), `pnpm typecheck` (9 of 9) and `pnpm build` (4 of 4) pass.
