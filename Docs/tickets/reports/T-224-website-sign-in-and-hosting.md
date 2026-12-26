@@ -45,6 +45,8 @@ Red first, for the review fixes:
 - Return address handling: the two added cases in `auth.test.tsx` failed (`×`), then passed.
 - Sources page: the component test `keeps typed text under the error when a refetch fails` failed, and the browser test `pasted text outlasts an ended session` failed at all three widths (`3 failed, 13 passed`: "element(s) not found" for `Paste content`); then all passed.
 
+Second review round, return address handling: 7 added cases failed (`7 failed | 17 passed (24)`), then passed; web `330 passed (330)`. The other packages were left to CI.
+
 `pnpm dead-code:check`: passed (73 in `knip-baseline.json`, 1 removed).
 
 ## Exit condition check

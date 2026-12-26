@@ -186,6 +186,13 @@ describe("SignInPage", () => {
 		"campaigns",
 		"/.\\\\example.com",
 		"/.\\/example.com",
+		"//",
+		"///",
+		"/\\",
+		"//[",
+		"//:80",
+		"//%",
+		"//example.com:99999",
 	])("does not follow %j after signing in", async (next) => {
 		fakeApi({ "/api/auth/sign-in": accepted });
 		renderSite(`/sign-in?next=${encodeURIComponent(next)}`);
