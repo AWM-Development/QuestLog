@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** fix/m-bug/t-712-session-text-between-panels
-**Diff:** 17 files; the autosave queue moves from the hook into `session-saver.ts`
+**Diff:** 16 files; the autosave queue moves from the hook into `session-saver.ts`
 **Complexity tier:** not set on the issue (plan: risk routine)
 **Strategy-gate flag:** no
 
