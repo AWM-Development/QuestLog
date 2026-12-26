@@ -8,6 +8,12 @@ import {
 	serializeContract,
 } from "./snapshot.js";
 
+const TOOLS_WITHOUT_INPUT = [
+	"help",
+	"list_campaigns",
+	"list_stat_block_templates",
+];
+
 describe("MCP contract snapshot", () => {
 	it("matches the tool list the server serves", async () => {
 		const client = await connectedClient(createMockFetch([]));
@@ -17,6 +23,23 @@ describe("MCP contract snapshot", () => {
 		if (process.env.UPDATE_MCP_CONTRACT) writeFileSync(SNAPSHOT_URL, live);
 
 		expect(live, REGENERATE_HINT).toBe(readSnapshot());
+	});
+
+	// The SDK publishes `properties: {}` for any schema that isn't a plain
+	// Zod object, such as one ending in `.refine()`.
+	it("publishes the input properties of every tool that takes input", async () => {
+		const client = await connectedClient(createMockFetch([]));
+		const { tools } = await client.listTools();
+
+		const empty = tools
+			.filter(
+				({ inputSchema }) =>
+					Object.keys(inputSchema.properties ?? {}).length === 0,
+			)
+			.map(({ name }) => name)
+			.sort();
+
+		expect(empty).toEqual(TOOLS_WITHOUT_INPUT);
 	});
 });
 
