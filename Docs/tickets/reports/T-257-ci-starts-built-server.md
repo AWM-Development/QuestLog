@@ -22,6 +22,15 @@ Red, before the script existed:
 Green, with one more case added for cloud sessions:
 
 ```
+ ✓ src/start-built-server.test.ts (8 tests) 8381ms
+   ✓ ci-start-server.sh > passes a bundle that answers /health, and stops it  450ms
+   ✓ ci-start-server.sh > fails a bundle that exits 0 at startup  316ms
+   ✓ ci-start-server.sh > fails a bundle that exits 1 at startup  361ms
+   ✓ ci-start-server.sh > fails a bundle that never listens, and stops it  2629ms
+   ✓ ci-start-server.sh > kills a bundle that ignores the request to stop  3639ms
+   ✓ ci-start-server.sh > starts it on the test database with dummy keys  338ms
+   ✓ ci-start-server.sh > uses port 5433 and the lane's own database in a cloud session  347ms
+   ✓ ci-start-server.sh > uses DATABASE_URL when it is set  301ms
  Test Files  1 passed (1)
       Tests  8 passed (8)
 ```
@@ -36,7 +45,7 @@ web 293, server 319, core 839, ci 1248 passed
 Against a fresh real build:
 
 ```
-ci-start-server: <worktree>/apps/server/dist/main.js answered /health
+ci-start-server: tmp/worktrees/T-257/apps/server/dist/main.js answered /health
 ```
 
 ## Exit condition check
