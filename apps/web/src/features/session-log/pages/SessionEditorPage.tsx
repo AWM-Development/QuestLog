@@ -13,6 +13,7 @@ import {
 	SessionMetadata,
 } from "../components/editor/index.js";
 import { useHoveredEntity } from "../hooks/useHoveredEntity.js";
+import { useSaveSessionContent } from "../hooks/useSaveSessionContent.js";
 import { useSessionAutoSave } from "../hooks/useSessionAutoSave.js";
 import type { EntitySpan } from "../types.js";
 
@@ -152,23 +153,10 @@ export function SessionEditorPage() {
 		},
 	});
 
-	// Ref-based mutateAsync so the autosave closure is stable across renders.
-	const updateMutateAsyncRef = useRef(updateMutation.mutateAsync);
-	updateMutateAsyncRef.current = updateMutation.mutateAsync;
+	const saveContent = useSaveSessionContent(campaignId ?? "");
 
-	const saveContent = useCallback(
-		async (contentJson: string) => {
-			if (!sessionId) return;
-			await updateMutateAsyncRef.current({
-				id: sessionId,
-				content: contentJson,
-			});
-		},
-		[sessionId],
-	);
-
-	const { saveState, scheduleSave, flushSave } =
-		useSessionAutoSave(saveContent);
+	const { saveState, scheduleSave, flushSave, unsavedText } =
+		useSessionAutoSave(sessionId, saveContent);
 
 	const handleTitleCommit = useCallback(
 		(raw: string) => {
@@ -316,7 +304,7 @@ export function SessionEditorPage() {
 								key={session.id}
 								sessionId={session.id}
 								campaignId={campaignId}
-								content={session.content}
+								content={unsavedText ?? session.content}
 								placeholder="Start writing your session notes here. Jot quick lines as things happen — entity links will be detected automatically.
 
 Type / for formatting options."

@@ -11,6 +11,7 @@ import { IconButton } from "../../../../components/buttons/IconButton.js";
 import { useCampaignChrome } from "../../../../layouts/CampaignChromeContext.js";
 import { trpc } from "../../../../lib/trpc.js";
 import { useHoveredEntity } from "../../hooks/useHoveredEntity.js";
+import { useSaveSessionContent } from "../../hooks/useSaveSessionContent.js";
 import { useSessionAutoSave } from "../../hooks/useSessionAutoSave.js";
 import type { EntitySpan } from "../../types.js";
 import { DetectedEntitiesPanel } from "../editor/DetectedEntitiesPanel.js";
@@ -93,22 +94,10 @@ export function DockedSessionPanel({ campaignId }: DockedSessionPanelProps) {
 		},
 	});
 
-	const updateMutateAsyncRef = useRef(updateMutation.mutateAsync);
-	updateMutateAsyncRef.current = updateMutation.mutateAsync;
+	const saveContent = useSaveSessionContent(campaignId);
 
-	const saveContent = useCallback(
-		async (contentJson: string) => {
-			if (!activeSessionId) return;
-			await updateMutateAsyncRef.current({
-				id: activeSessionId,
-				content: contentJson,
-			});
-		},
-		[activeSessionId],
-	);
-
-	const { saveState, scheduleSave, flushSave } =
-		useSessionAutoSave(saveContent);
+	const { saveState, scheduleSave, flushSave, unsavedText } =
+		useSessionAutoSave(activeSessionId ?? undefined, saveContent);
 
 	const handleTitleCommit = useCallback(
 		(raw: string) => {
@@ -292,7 +281,7 @@ export function DockedSessionPanel({ campaignId }: DockedSessionPanelProps) {
 							key={session.id}
 							sessionId={session.id}
 							campaignId={campaignId}
-							content={session.content}
+							content={unsavedText ?? session.content}
 							placeholder="Start writing your session notes here. Type / for formatting options."
 							onContentChange={(json) => {
 								scheduleSave(json);
