@@ -738,6 +738,12 @@
     "mergedAt": "2026-12-26T04:39:23Z"
   },
   {
+    "ticketId": "T-673",
+    "prNumber": 705,
+    "branch": "feat/m-autopilot/t-673-agents-use-the-wiki",
+    "mergedAt": "2026-12-26T15:20:22Z"
+  },
+  {
     "ticketId": "T-691",
     "prNumber": 711,
     "branch": "fix/m-bug/t-691-session-autosave-retries",
