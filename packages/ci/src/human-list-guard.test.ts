@@ -878,7 +878,7 @@ describe("tickets on GitHub", () => {
 			[added(PLAN), modified("Docs/milestones/MILESTONES_V1.md")],
 			{ headBranch: "chore/plans" },
 		);
-		expect(result).toEqual({ ok: true, approved: false, matches: [] });
+		expect(result).toMatchObject({ outcome: "passed", matches: [] });
 	});
 
 	it.each(["", undefined])("fails when the head branch is %j", (headBranch) => {
