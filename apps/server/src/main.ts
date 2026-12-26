@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { db } from "@questlog/core/db/index.js";
 import { buildApp } from "./server.js";
 
@@ -17,7 +19,14 @@ async function loadObservabilityDb() {
 }
 
 const observabilityDb = await loadObservabilityDb();
-const app = buildApp({ db, observabilityDb, autoProcessUploads: true });
+// The Docker image puts the built website beside this bundle; local dev has none.
+const builtSite = fileURLToPath(new URL("./web", import.meta.url));
+const app = buildApp({
+	db,
+	observabilityDb,
+	autoProcessUploads: true,
+	webRoot: existsSync(builtSite) ? builtSite : undefined,
+});
 
 const start = async () => {
 	const port = Number(process.env.PORT) || 3000;
@@ -38,7 +47,8 @@ start().catch((err: unknown) => {
 		console.error(
 			`Port ${port} is already in use — the API did not start. Stop the other process (often a leftover dev server) or pick a new port:
   macOS/Linux: lsof -i :${port}   # then kill the PID
-  Or set PORT in .env to a free port and set VITE_API_URL to http://localhost:<that-port>/trpc`,
+  Or set PORT in .env to a free port and start the web app with
+  API_PROXY_TARGET=http://localhost:<that-port> pnpm --filter @questlog/web dev`,
 		);
 	}
 	console.error(err);
