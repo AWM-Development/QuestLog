@@ -49,7 +49,7 @@ genuinely read-only sessions that make no edits.
 
 ## Wrap-up files
 
-- **Wiki (`Docs/wiki/`, format: `Page-format.md`).** When an area has a wiki page, read it, and update it in the same PR as a change that makes it wrong. Until an area has one (`Home.md` lists those), its old notes still count and a ticket still writes `Docs/implementation-notes.d/T-###.md`.
+- **Wiki (`Docs/wiki/`, format: `Page-format.md`).** When an area has a wiki page, read it, and update it in the same PR as a change that makes it wrong. Until an area has one (`Home.md` lists those), its old notes still count and a ticket still writes `Docs/implementation-notes.d/T-###.md` for a non-obvious decision.
 - Changelog entries and implementation notes are one file per ticket: `Docs/changelog.d/T-###.md` and `Docs/implementation-notes.d/T-###.md` (a short slug without a ticket). Don't add to `CHANGELOG.md` or `Docs/implementation-notes/`. Format: each folder's `README.md`.
 - Older tickets that name `CHANGELOG.md`, `[Unreleased]` or `IMPLEMENTATION_NOTES.md` mean these per-ticket files.
 - Ticket files and milestone checkboxes: in an orchestrated shift (`Docs/AUTOPILOT_MANDATE.md` § 4), the implementer leaves both alone and the orchestrator moves and ticks them in one bookkeeping PR per shift. An ordinary single-ticket PR from an interactive session does both itself.
