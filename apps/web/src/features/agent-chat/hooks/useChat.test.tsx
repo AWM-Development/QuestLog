@@ -170,5 +170,9 @@ describe("useChat", () => {
 			expect(invalidateMessages).toHaveBeenCalled();
 		});
 		expect(global.fetch).toHaveBeenCalledTimes(2);
+		expect(global.fetch).toHaveBeenLastCalledWith(
+			"/api/conversation/conversation-1/stream",
+			expect.objectContaining({ method: "POST" }),
+		);
 	});
 });

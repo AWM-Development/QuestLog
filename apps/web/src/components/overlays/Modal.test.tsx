@@ -70,6 +70,20 @@ describe("Modal", () => {
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 
+	it("stays open on Escape and backdrop clicks without onClose", () => {
+		render(
+			<Modal title="Test">
+				<p>Inner</p>
+			</Modal>,
+		);
+		const cancel = new Event("cancel", { bubbles: true, cancelable: true });
+		fireEvent(screen.getByRole("dialog"), cancel);
+		fireEvent.click(document.querySelector(".modal-overlay") as HTMLElement);
+
+		expect(cancel.defaultPrevented).toBe(true);
+		expect(screen.getByText("Inner")).toBeInTheDocument();
+	});
+
 	it("does not call onClose when dialog content is clicked", () => {
 		const onClose = vi.fn();
 		render(

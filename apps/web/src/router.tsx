@@ -2,6 +2,7 @@ import { Navigate, Outlet, createBrowserRouter } from "react-router";
 import { RouteErrorBoundary } from "./components/utilities/ErrorBoundary.js";
 import { PlaceholderPage } from "./components/utilities/PlaceholderPage.js";
 import { ChatPage } from "./features/agent-chat/index.js";
+import { RequireSignIn, SignInPage } from "./features/auth/index.js";
 import { CampaignListPage } from "./features/campaigns/index.js";
 import {
 	SessionEditorPage,
@@ -12,8 +13,17 @@ import { AppShell } from "./layouts/AppShell.js";
 
 export const router = createBrowserRouter([
 	{
+		path: "/sign-in",
+		element: <SignInPage />,
+		errorElement: <RouteErrorBoundary />,
+	},
+	{
 		path: "/",
-		element: <AppShell />,
+		element: (
+			<RequireSignIn>
+				<AppShell />
+			</RequireSignIn>
+		),
 		errorElement: <RouteErrorBoundary />,
 		children: [
 			{ index: true, element: <Navigate to="/campaigns" replace /> },
