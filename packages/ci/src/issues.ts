@@ -5,7 +5,7 @@ import {
 	parseBudgetConfig,
 } from "../../core/src/usage-capture/budget-guard.js";
 import { readFileAtRef } from "./guard-utils.js";
-import { commandLines, ghList, ticketInTitle } from "./pulls.js";
+import { ReadError, commandLines, ghList, ticketInTitle } from "./pulls.js";
 
 const BUDGET_PATH = "Docs/tickets/budget.json";
 
@@ -84,8 +84,9 @@ function labelFields(issue: Issue) {
 			.filter((label) => label.startsWith(`${kind}:`))
 			.map((label) => label.slice(kind.length + 1));
 		if (values.length > 1) {
-			throw new Error(
-				`issue #${issue.number} has more than one ${kind}: label (${values.join(", ")})`,
+			// The label values are the issue's text, so they are left out.
+			throw new ReadError(
+				`issue #${issue.number} has more than one ${kind}: label`,
 			);
 		}
 		fields[kind] = values[0];

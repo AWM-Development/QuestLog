@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { COMMAND_TIMEOUT_MS } from "../../core/src/usage-capture/shift-record.js";
 
 // Not generalized into scripts/*.sh — bash solves this cwd problem
 // differently already. Full rationale: Docs/IMPLEMENTATION_NOTES.md § T-111.
@@ -115,6 +116,7 @@ export function readFileAtRef(
 	repoRoot: string,
 	ref: string,
 	path: string,
+	timeoutMs = COMMAND_TIMEOUT_MS,
 ): string | null {
 	try {
 		return execFileSync("git", ["show", `${ref}:${path}`], {
@@ -122,8 +124,12 @@ export function readFileAtRef(
 			cwd: repoRoot,
 			stdio: ["ignore", "pipe", "ignore"],
 			maxBuffer: 64 * 1024 * 1024,
+			timeout: timeoutMs,
+			killSignal: "SIGKILL",
 		});
-	} catch {
+	} catch (error) {
+		// A call that hung says nothing about whether the file is there.
+		if ((error as NodeJS.ErrnoException).code === "ETIMEDOUT") throw error;
 		return null;
 	}
 }
@@ -208,11 +214,15 @@ export function readFilesAtRef(
 	ref: string,
 	include: (path: string) => boolean,
 ): Map<string, string> {
-	const maxBuffer = 512 * 1024 * 1024;
+	const limits = {
+		maxBuffer: 512 * 1024 * 1024,
+		timeout: COMMAND_TIMEOUT_MS,
+		killSignal: "SIGKILL",
+	} as const;
 	const entries = execFileSync("git", ["ls-tree", "-r", "-z", ref], {
 		cwd: repoRoot,
 		encoding: "utf-8",
-		maxBuffer,
+		...limits,
 	})
 		.split("\0")
 		.flatMap((entry) => {
@@ -224,7 +234,7 @@ export function readFilesAtRef(
 	const output = execFileSync("git", ["cat-file", "--batch"], {
 		cwd: repoRoot,
 		input: entries.map((e) => `${e.sha}\n`).join(""),
-		maxBuffer,
+		...limits,
 	});
 	let at = 0;
 	return new Map(

@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { BUDGET_MODES, type BudgetMode, isZonedTime } from "./shift-file.js";
 
 const RECORDS_DIR = "Docs/tickets/shift-records";
+/** How long a `gh` or `git` call may run before it is stopped with SIGKILL. */
+export const COMMAND_TIMEOUT_MS = 60_000;
 /** A broken record on a branch untouched for longer than this is a leftover. */
 const LIVE_BRANCH_MS = 24 * 3_600_000;
 
@@ -144,6 +146,8 @@ function recordsAtRefs(dir: string): RecordFile[] {
 			cwd: dir,
 			encoding: "utf-8",
 			stdio: ["ignore", "pipe", "pipe"],
+			timeout: COMMAND_TIMEOUT_MS,
+			killSignal: "SIGKILL",
 		});
 	const lines = (text: string) => text.split("\n").filter(Boolean);
 

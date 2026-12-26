@@ -31,6 +31,8 @@ import {
 import {
 	type PullDetails,
 	commandLines,
+	failureReason,
+	fullMessage,
 	listPulls,
 	ticketOf,
 } from "./pulls.js";
@@ -232,7 +234,9 @@ export function gatherFacts(
 			return read();
 		} catch (error) {
 			if (needed) unknown.push(what);
-			errors.push(`${what}: ${(error as Error).message}`);
+			errors.push(`${what}: ${failureReason(error)}`);
+			// stdout is the JSON.
+			console.error(`${what}: ${fullMessage(error)}`);
 			return fallback;
 		}
 	};
@@ -481,7 +485,7 @@ export function runMorningFacts(
 		print(JSON.stringify(gatherFacts(deps, hours, { fetchFailed })));
 		return 0;
 	} catch (error) {
-		print(`FACTS_FAILED: ${(error as Error).message}`);
+		print(`FACTS_FAILED: ${fullMessage(error)}`);
 		return 1;
 	}
 }

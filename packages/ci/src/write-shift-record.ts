@@ -56,7 +56,14 @@ import {
 	reviewNotes,
 	reviewSources,
 } from "./pr-readiness.js";
-import { type PullDetails, listPulls, ticketOf } from "./pulls.js";
+import {
+	NO_REASON,
+	type PullDetails,
+	failureReason,
+	fullMessage,
+	listPulls,
+	ticketOf,
+} from "./pulls.js";
 import { type TitleKind, shiftTitle, ticketFiles } from "./shift-title.js";
 import {
 	type Judged,
@@ -94,48 +101,27 @@ export interface WriteDeps extends ReviewSources {
 /** `list` is null where tickets are files; the whole is null if unread. */
 type Issues = { list: ListedIssue[] | null } | null;
 
-const REASON_CHARS = 200;
-const NO_REASON = "no reason given; see the shift's output";
+/** Starts the line for a retry that worked. */
+const SECOND_TRY = "- Issues read on the second try:";
 
-/**
- * Why a command failed, in one line fit for the record. Only a `gh` or `git`
- * failure is quoted: any other error may repeat an issue's text. `message`
- * isn't used, as it starts with the command rather than the reason.
- */
-function failureReason(error: unknown): string {
-	const { status, code, stderr } = error as {
-		status?: number | null;
-		code?: string;
-		stderr?: string;
-	};
-	// Only a failed command's error has a `status`.
-	if (status === undefined) return NO_REASON;
-	const said = (stderr ?? "")
-		.split(/[\r\n\u2028\u2029]/)
-		.map((line) => line.trim())
-		.find((line) => line !== "")
-		?.replace(/\b(gh[a-z]_|github_pat_)\w+/g, "***")
-		.replace(/\/\/[^/\s@]+@/g, "//")
-		.replace(/\?[^\s"]*/g, "");
-	if (!said) return code ?? NO_REASON;
-	const cut = said.slice(0, REASON_CHARS);
-	// gh puts the HTTP status last, where a long message would lose it.
-	const http = said.match(/\(HTTP \d{3}\)/)?.[0];
-	return http && !cut.includes(http)
-		? `${said.slice(0, REASON_CHARS - http.length - 1)} ${http}`
-		: cut;
+/** `failureReason`, saying where to look when the record has nothing to add. */
+function recordReason(error: unknown): string {
+	const reason = failureReason(error);
+	return reason === NO_REASON ? `${reason}; see the shift's output` : reason;
 }
 
-/** Tried twice. `unread` is told why the second read failed. */
+/** Tried twice. `problem` is given the record's line about a failed read. */
 function readIssues(
 	deps: WriteDeps,
 	print: (line: string) => void,
-	unread: (reason: string) => void = () => {},
+	problem: (line: string) => void = () => {},
 ): Issues {
 	const read = () => ({ list: deps.ownIssues?.() ?? null });
+	let first: unknown;
 	try {
 		return read();
-	} catch {
+	} catch (error) {
+		first = error;
 		Atomics.wait(
 			new Int32Array(new SharedArrayBuffer(4)),
 			0,
@@ -145,9 +131,16 @@ function readIssues(
 	}
 	return attempt(print, "issues", () => {
 		try {
-			return read();
+			const issues = read();
+			print(
+				`RECORD_WARNING: issues read on the second try: ${fullMessage(first)}`,
+			);
+			problem(`${SECOND_TRY} ${recordReason(first)}`);
+			return issues;
 		} catch (error) {
-			unread(failureReason(error));
+			problem(
+				`${BLOCKED_UNKNOWN} the issues couldn't be listed: ${recordReason(error)}`,
+			);
 			throw error;
 		}
 	});
@@ -235,7 +228,7 @@ function attempt<T>(
 	try {
 		return read();
 	} catch (error) {
-		print(`RECORD_WARNING: ${what} unknown: ${(error as Error).message}`);
+		print(`RECORD_WARNING: ${what} unknown: ${fullMessage(error)}`);
 		return null;
 	}
 }
@@ -470,10 +463,8 @@ export function runWriteShiftRecord(
 			return 0;
 		}
 
-		let whyUnread = "";
-		const issues = readIssues(deps, print, (reason) => {
-			whyUnread = reason;
-		});
+		const readProblems: string[] = [];
+		const issues = readIssues(deps, print, (line) => readProblems.push(line));
 		let pulls: PullDetails[] | null = null;
 		let machine: Omit<ShiftRecord, "mergeOrder" | "needs">;
 		if (shift === null) {
@@ -591,11 +582,9 @@ export function runWriteShiftRecord(
 		body = withLines(
 			body,
 			"Problems",
-			["- Review findings: ", BLOCKED_UNKNOWN],
+			["- Review findings: ", BLOCKED_UNKNOWN, SECOND_TRY],
 			[
-				...(issues === null
-					? [`${BLOCKED_UNKNOWN} the issues couldn't be listed: ${whyUnread}`]
-					: []),
+				...readProblems,
 				...problems.map((problem) => `- Review findings: ${problem}`),
 			],
 		);
@@ -616,7 +605,7 @@ export function runWriteShiftRecord(
 		print(`TELL_ALEX: ${needsSentence(needs.length)}.`);
 		return 0;
 	} catch (error) {
-		print(`RECORD_FAILED: ${(error as Error).message}`);
+		print(`RECORD_FAILED: ${fullMessage(error)}`);
 		return 1;
 	}
 }
