@@ -760,5 +760,11 @@
     "prNumber": 711,
     "branch": "fix/m-bug/t-691-session-autosave-retries",
     "mergedAt": "2026-12-26T06:58:25Z"
+  },
+  {
+    "ticketId": "T-722",
+    "prNumber": 726,
+    "branch": "fix/m-bug/t-722-flaky-finder-test-imports",
+    "mergedAt": "2026-12-26T15:49:11Z"
   }
 ]
