@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-autopilot/t-680-flaky-test-finder
-**Diff:** 8 files changed, about +1,270/-1 lines
+**Diff:** 8 files changed, about +1,210/-1 lines
 **Complexity tier:** S (the ticket names none)
 **Strategy-gate flag:** yes (decided in G-679)
 
