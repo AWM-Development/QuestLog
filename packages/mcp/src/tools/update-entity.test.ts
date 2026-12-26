@@ -1,4 +1,4 @@
-import { entities } from "@questlog/core/db/schema/index.js";
+import { entities, writeRequests } from "@questlog/core/db/schema/index.js";
 import {
 	basisVector,
 	deleteCampaignTree,
@@ -8,7 +8,12 @@ import { entityService } from "@questlog/core/services/entity.service.js";
 import { writeRequestService } from "@questlog/core/services/write-request.service.js";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectedClient, createMockFetch, db } from "../test-helpers.js";
+import {
+	connectedClient,
+	createMockFetch,
+	db,
+	parse,
+} from "../test-helpers.js";
 
 describe("update_entity + confirm_update_entity tools", () => {
 	// confirm_update_entity opens its own db.transaction() (via
@@ -193,6 +198,7 @@ describe("update_entity + confirm_update_entity tools", () => {
 			description: null,
 			dmNotes: null,
 			linkedEntityId: null,
+			parentEntityId: null,
 		};
 		expect(preview.before).toEqual({
 			...unchanged,
@@ -348,5 +354,139 @@ describe("update_entity + confirm_update_entity tools", () => {
 			.from(entities)
 			.where(eq(entities.id, entity.id));
 		expect(updated?.name).toBe("Mira Voss");
+	});
+
+	describe("parentEntityId (T-189)", () => {
+		const place = (name: string, parentEntityId?: string) =>
+			entityService.create(db, {
+				campaignId,
+				name,
+				type: "location",
+				parentEntityId,
+			});
+
+		type Client = Awaited<ReturnType<typeof connectedClient>>;
+		const call = async (
+			client: Client,
+			name: string,
+			args: Record<string, unknown>,
+		) => {
+			const result = await client.callTool({ name, arguments: args });
+			return { isError: result.isError, body: parse(result) };
+		};
+
+		const previewCount = async () =>
+			(
+				await db
+					.select()
+					.from(writeRequests)
+					.where(eq(writeRequests.campaignId, campaignId))
+			).length;
+
+		it("previews, then confirms, moving an entity under a parent and detaching it", async () => {
+			const keep = await place("Ash Keep");
+			const hall = await place("Entrance Hall");
+			const client = await connectedClient(createMockFetch(basisVector(0)));
+
+			for (const [from, to] of [
+				[null, keep.id],
+				[keep.id, null],
+			]) {
+				const { body } = await call(client, "update_entity", {
+					campaignId,
+					entityId: hall.id,
+					parentEntityId: to,
+				});
+				expect(body.preview.before.parentEntityId).toBe(from);
+				expect(body.preview.after.parentEntityId).toBe(to);
+
+				const confirmed = await call(client, "confirm_update_entity", {
+					token: body.token,
+				});
+				expect(confirmed.isError).toBeFalsy();
+
+				const fetched = await call(client, "get_entity", {
+					campaignId,
+					entityId: hall.id,
+				});
+				expect(fetched.body.parentEntityId).toBe(to);
+
+				const listed = await call(client, "list_entities", {
+					campaignId,
+					parentEntityId: keep.id,
+				});
+				expect(listed.isError).toBeFalsy();
+				expect(JSON.stringify(listed.body).includes(hall.id)).toBe(
+					to === keep.id,
+				);
+			}
+		});
+
+		it("rejects a self-parent and a loop without creating a preview", async () => {
+			const keep = await place("Ash Keep");
+			const hall = await place("Entrance Hall", keep.id);
+			const client = await connectedClient(createMockFetch(basisVector(0)));
+
+			for (const parentEntityId of [keep.id, hall.id]) {
+				const { isError, body } = await call(client, "update_entity", {
+					campaignId,
+					entityId: keep.id,
+					parentEntityId,
+				});
+				expect(isError).toBe(true);
+				expect(body.error.code).toBe("VALIDATION_ERROR");
+			}
+			expect(await previewCount()).toBe(0);
+		});
+
+		it("returns NOT_FOUND for another campaign's parent without creating a preview", async () => {
+			const otherCampaign = await campaignService.create(db, {
+				name: "Other Campaign",
+				theme: "fantasy",
+			});
+			const outsider = await entityService.create(db, {
+				campaignId: otherCampaign.id,
+				name: "Castle Ravenloft",
+				type: "location",
+			});
+			const hall = await place("Entrance Hall");
+			const client = await connectedClient(createMockFetch(basisVector(0)));
+
+			const { isError, body } = await call(client, "update_entity", {
+				campaignId,
+				entityId: hall.id,
+				parentEntityId: outsider.id,
+			});
+
+			expect(isError).toBe(true);
+			expect(body.error.code).toBe("NOT_FOUND");
+			expect(await previewCount()).toBe(0);
+			await deleteCampaignTree(db, otherCampaign.id);
+		});
+
+		it("rejects on confirm when the tree has changed since the preview", async () => {
+			const keep = await place("Ash Keep");
+			const hall = await place("Entrance Hall");
+			const client = await connectedClient(createMockFetch(basisVector(0)));
+			const { body } = await call(client, "update_entity", {
+				campaignId,
+				entityId: keep.id,
+				parentEntityId: hall.id,
+			});
+			await entityService.update(db, {
+				id: hall.id,
+				campaignId,
+				parentEntityId: keep.id,
+			});
+
+			const confirmed = await call(client, "confirm_update_entity", {
+				token: body.token,
+			});
+
+			expect(confirmed.isError).toBe(true);
+			expect(confirmed.body.error.code).toBe("VALIDATION_ERROR");
+			const unchanged = await entityService.getById(db, campaignId, keep.id);
+			expect(unchanged.parentEntityId).toBeNull();
+		});
 	});
 });

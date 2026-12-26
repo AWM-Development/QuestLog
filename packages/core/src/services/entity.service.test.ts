@@ -1,5 +1,5 @@
 import { EntityCreateInput, EntityUpdateInput } from "@questlog/shared";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
 	afterAll,
 	afterEach,
@@ -9,7 +9,7 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { chunks, sources } from "../db/schema/index.js";
+import { chunks, entities, sources } from "../db/schema/index.js";
 import {
 	basisVector,
 	createTestDb,
@@ -1218,6 +1218,153 @@ describe("entityService linkedEntityId (T-171)", () => {
 		).rejects.toThrow(NotFoundError);
 
 		await deleteCampaignTree(db, otherCampaign.id);
+	});
+});
+
+describe("entityService.update parentEntityId (T-189)", () => {
+	// update opens its own transaction, so no raw BEGIN/ROLLBACK here.
+	let campaignId: string;
+
+	beforeEach(async () => {
+		const campaign = await campaignService.create(db, {
+			name: "Test Campaign",
+			theme: "fantasy",
+		});
+		campaignId = campaign.id;
+	});
+
+	afterEach(async () => {
+		await deleteCampaignTree(db, campaignId);
+	});
+
+	const place = (name: string, parentEntityId?: string) =>
+		entityService.create(db, {
+			campaignId,
+			name,
+			type: "location",
+			parentEntityId,
+		});
+
+	const reparent = (id: string, parentEntityId: string | null) =>
+		entityService.update(db, { id, campaignId, parentEntityId });
+
+	it("sets, changes and clears the parent", async () => {
+		const keep = await place("Ash Keep");
+		const castle = await place("Castle Ravenloft");
+		const hall = await place("Entrance Hall");
+
+		expect((await reparent(hall.id, keep.id)).parentEntityId).toBe(keep.id);
+		expect((await reparent(hall.id, castle.id)).parentEntityId).toBe(castle.id);
+		expect((await reparent(hall.id, null)).parentEntityId).toBeNull();
+	});
+
+	it("leaves the children attached when their parent moves", async () => {
+		const region = await place("Barovia");
+		const keep = await place("Ash Keep");
+		const hall = await place("Entrance Hall", keep.id);
+
+		await reparent(keep.id, region.id);
+
+		const child = await entityService.getById(db, campaignId, hall.id);
+		expect(child.parentEntityId).toBe(keep.id);
+	});
+
+	it("rejects an entity made its own parent, whatever the id's case", async () => {
+		const keep = await place("Ash Keep");
+
+		await expect(reparent(keep.id, keep.id)).rejects.toThrow(ValidationError);
+		await expect(reparent(keep.id, keep.id.toUpperCase())).rejects.toThrow(
+			ValidationError,
+		);
+	});
+
+	it("rejects a two-level and a three-level loop", async () => {
+		const keep = await place("Ash Keep");
+		const hall = await place("Entrance Hall", keep.id);
+		const alcove = await place("Alcove", hall.id);
+
+		await expect(reparent(keep.id, hall.id)).rejects.toThrow(ValidationError);
+		await expect(reparent(keep.id, alcove.id)).rejects.toThrow(ValidationError);
+	});
+
+	it("does not hang on a loop already in the data", async () => {
+		const a = await place("Room A");
+		const b = await place("Room B", a.id);
+		await db
+			.update(entities)
+			.set({ parentEntityId: b.id })
+			.where(eq(entities.id, a.id));
+		const c = await place("Room C");
+
+		expect((await reparent(c.id, a.id)).parentEntityId).toBe(a.id);
+	});
+
+	it("throws NotFoundError for a parent from a different campaign", async () => {
+		const otherCampaign = await campaignService.create(db, {
+			name: "Other Campaign",
+			theme: "fantasy",
+		});
+		const outsider = await entityService.create(db, {
+			campaignId: otherCampaign.id,
+			name: "Castle Ravenloft",
+			type: "location",
+		});
+		const hall = await place("Entrance Hall");
+
+		await expect(reparent(hall.id, outsider.id)).rejects.toThrow(NotFoundError);
+
+		await deleteCampaignTree(db, otherCampaign.id);
+	});
+
+	it("sets parentEntityId and linkedEntityId in one call", async () => {
+		const keep = await place("Ash Keep");
+		const hall = await place("Entrance Hall");
+		const warden = await place("Warden");
+
+		const updated = await entityService.update(db, {
+			id: hall.id,
+			campaignId,
+			parentEntityId: keep.id,
+			linkedEntityId: warden.id,
+		});
+
+		expect(updated).toMatchObject({
+			parentEntityId: keep.id,
+			linkedEntityId: warden.id,
+		});
+		const partner = await entityService.getById(db, campaignId, warden.id);
+		expect(partner.linkedEntityId).toBe(hall.id);
+	});
+
+	it("leaves every field as it was when the change is rejected", async () => {
+		const keep = await place("Ash Keep");
+		const hall = await place("Entrance Hall", keep.id);
+		const warden = await place("Warden");
+
+		await expect(
+			entityService.update(db, {
+				id: keep.id,
+				campaignId,
+				name: "Renamed",
+				parentEntityId: hall.id,
+				linkedEntityId: warden.id,
+			}),
+		).rejects.toThrow(ValidationError);
+
+		expect(await entityService.getById(db, campaignId, keep.id)).toEqual(keep);
+		expect(await entityService.getById(db, campaignId, warden.id)).toEqual(
+			warden,
+		);
+	});
+
+	it("accepts an update holding only parentEntityId, including null", () => {
+		const ids = { campaignId, entityId: campaignId };
+
+		for (const parentEntityId of [campaignId, null]) {
+			expect(
+				EntityUpdateInput.safeParse({ ...ids, parentEntityId }).success,
+			).toBe(true);
+		}
 	});
 });
 
