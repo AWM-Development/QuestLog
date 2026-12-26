@@ -258,6 +258,12 @@
     "mergedAt": "2026-12-24T20:26:28Z"
   },
   {
+    "ticketId": "T-137",
+    "prNumber": 717,
+    "branch": "chore/m-audit/t-137-v2-deferred-table-re-audit",
+    "mergedAt": "2026-12-26T07:07:04Z"
+  },
+  {
     "ticketId": "T-138",
     "prNumber": 255,
     "branch": "feat/m-pipeline/t-138-runner-neutral-project-dir-default",
