@@ -2,7 +2,7 @@
 
 **Outcome:** shipped (the live publish is unverified until after merge)
 **Branch:** feat/m-autopilot/t-672-wiki-folder-and-publishing
-**Diff:** 11 files: the six in the plan's scope (`Docs/wiki/` holds three pages) plus the changelog, note and this report
+**Diff:** 10 files: the six in the plan's scope (`Docs/wiki/` holds three pages) plus the changelog and this report
 **Complexity tier:** M
 **Strategy-gate flag:** yes (`G-061`, resolved)
 
@@ -50,14 +50,29 @@ All against a local bare repository, in `packages/ci/src/publish-wiki.test.ts`:
 
 Unknown until after merge. The workflow uses its own token with `contents: write`. No credential was created or stored.
 
-## Live check for Alex, after merge
+## Live check for Alex
 
-1. On GitHub, open the Wiki tab and create the first page (any text; the publish replaces it).
-2. Actions → Publish Wiki → Run workflow, leaving `dry_run` ticked. It should list the pages to add or change and end with "Dry run: nothing was pushed."
-3. Run it again with `dry_run` unticked. Then check that the wiki shows Home, Page format and the sidebar.
-4. A dry run only shows that the token can read. If the real run says the push to the wiki was refused, or the clone fails although the first page exists, the workflow's token is not enough: send the log to a session. It would take a credential that you create and add as an Actions secret, and a change to the workflow to use it.
+The wiki's first page already exists, so merging publishes for real straight away: there is no dry run first, and `Home.md` replaces that page. The wiki ends up holding only the `.md` files in `Docs/wiki/`.
 
-The merge itself touches `Docs/wiki/`, so it starts a publish. Until step 1 is done that run fails with a message asking for the first page. If step 1 is done before merging, the merge publishes for real without a dry run first, replacing whatever the wiki holds.
+1. Merge.
+2. Actions → Publish Wiki: check that the run passed, and that the wiki shows Home, Page format and the sidebar.
+3. If the push or the clone was refused, the workflow's token is not enough: send the log to a session. It would take a credential that you create and add as an Actions secret, and a change to the workflow to use it.
+
+A later manual run is a dry run unless `dry_run` is unticked.
+
+## Review follow-up
+
+`origin/develop` merged in. The script now stops unless the copy succeeded and `Home.md` is staged, publishes `*.md` only, and has tests for the failing copy (real and dry run), the ignore rule and the redaction. The note file was removed: its reasons are comments in the workflow and script.
+
+`pnpm lint --force` and `pnpm typecheck --force` (9/9 each), `actionlint`, and the whole `@questlog/ci` suite:
+
+```
+ ✓ src/publish-wiki.test.ts (20 tests) 38185ms
+ Test Files  31 passed (31)
+      Tests  1274 passed (1274)
+```
+
+With the guard removed, the two failing-copy tests fail (`Tests  2 failed | 18 passed (20)`); with `set -e` removed too, they still fail. The full-suite totals above are from before the merge.
 
 ## Reviewer verdict
 

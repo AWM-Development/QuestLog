@@ -15,6 +15,7 @@ The repository is public, and so is every page.
 ## Files and links
 
 - The folder is flat: no subfolders.
+- Only `.md` files are published.
 - The file name is the page name, with hyphens for spaces: `Page-format.md` is the page "Page format".
 - Link to another page by its name without `.md`: `[Page format](Page-format)`.
 - List a new page in `_Sidebar.md`.

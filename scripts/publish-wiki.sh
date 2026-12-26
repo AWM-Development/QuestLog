@@ -1,5 +1,6 @@
 #!/bin/bash
 # Makes the GitHub wiki match Docs/wiki/, deletions included. One way only.
+# Publishes the folder's *.md files and nothing else, committed or not.
 # Usage: scripts/publish-wiki.sh [--dry-run] <wiki-git-url>
 set -euo pipefail
 
@@ -56,9 +57,14 @@ if ! git -C "$wiki" rev-parse -q --verify HEAD >/dev/null; then
 fi
 
 git -C "$wiki" rm -rq --ignore-unmatch .
-cp -R "$pages/." "$wiki/"
+# Checked here, not left to set -e: a commit without the pages deletes them all.
 # -f: an ignore rule on this machine must not drop a page.
-git -C "$wiki" add -A -f
+if ! { cp "$pages"/*.md "$wiki/" &&
+  git -C "$wiki" add -A -f &&
+  git -C "$wiki" cat-file -e :Home.md; }; then
+  echo "Copying Docs/wiki/ into the wiki failed; nothing was published." >&2
+  exit 1
+fi
 
 if git -C "$wiki" diff --cached --quiet; then
   echo "The wiki already matches Docs/wiki/."

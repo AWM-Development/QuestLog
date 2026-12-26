@@ -193,6 +193,51 @@ describe("publish-wiki.sh", { timeout: 30_000 }, () => {
 			expect(wikiFiles()).toEqual(["Home.md", "Made-on-GitHub.md"]);
 		});
 
+		it.each([
+			[
+				"fails part way",
+				'/bin/cp "$1" "$2" 2>/dev/null; touch "${@: -1}/Home.md"; exit 1',
+			],
+			["copies nothing but reports success", "exit 0"],
+		])("publishes nothing when the copy %s", (_, body) => {
+			const stub = join(fixture, "stubs/cp");
+			writeFileSync(stub, `#!/bin/bash\n${body}\n`);
+			chmodSync(stub, 0o755);
+			const before = wikiHead();
+
+			for (const args of [[wiki], ["--dry-run", wiki]]) {
+				const result = run(...args);
+
+				expect(result.status, result.output).toBe(1);
+				expect(result.output).toContain("nothing was published");
+			}
+			expect(wikiHead()).toBe(before);
+		});
+
+		it("publishes a page that an ignore rule would skip", () => {
+			const ignore = join(fixture, "ignore");
+			writeFileSync(ignore, "Area.md\n");
+			const config = join(fixture, "gitconfig");
+			writeFileSync(config, `[core]\n\texcludesFile = ${ignore}\n`);
+			env.GIT_CONFIG_GLOBAL = config;
+
+			const result = run(wiki);
+
+			expect(result.status, result.output).toBe(0);
+			expect(wikiFiles()).toContain("Area.md");
+		});
+
+		it("publishes page files only", () => {
+			page(".DS_Store", "finder\n");
+			page("._Home.md", "finder\n");
+			page("notes.txt", "scratch\n");
+
+			const result = run(wiki);
+
+			expect(result.status, result.output).toBe(0);
+			expect(wikiFiles()).toEqual(["Area.md", "Home.md", "_Sidebar.md"]);
+		});
+
 		it("reports a refused push without printing the URL", () => {
 			const hook = join(wiki, "hooks/pre-receive");
 			writeFileSync(hook, "#!/bin/bash\necho refused-by-test >&2\nexit 1\n");
@@ -215,7 +260,7 @@ describe("publish-wiki.sh", { timeout: 30_000 }, () => {
 
 	it.each([
 		["a URL carrying a credential", "http://x:hunter2@127.0.0.1:1/q.wiki.git"],
-		["a path that doesn't exist", "/nonexistent/hunter2.wiki.git"],
+		["a path that doesn't exist", "/nonexistent/hunter2/q.wiki.git"],
 	])("shows why cloning failed but never %s", (_, url) => {
 		const result = run(url);
 
@@ -223,6 +268,8 @@ describe("publish-wiki.sh", { timeout: 30_000 }, () => {
 		expect(result.output).toContain("create the first page");
 		expect(result.output).toContain("fatal:");
 		expect(result.output).not.toContain("hunter2");
+		// git drops a password itself; only the script's redaction hides the rest.
+		expect(result.output).not.toContain("q.wiki.git");
 	});
 });
 
