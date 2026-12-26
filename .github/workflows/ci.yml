@@ -218,8 +218,8 @@ jobs:
             if echo "$file" | grep -qE "\.(service|schema|router)\.(ts|tsx)$|schema/tables\.ts|/ai/"; then
               SENSITIVE_CHANGED=true
             fi
-            if echo "$file" | grep -qE "^Docs/(IMPLEMENTATION_NOTES\.md|implementation-notes\.d/.+\.md)$" \
-              && [ "$file" != "Docs/implementation-notes.d/README.md" ] \
+            if echo "$file" | grep -qE "^Docs/(IMPLEMENTATION_NOTES\.md|implementation-notes\.d/.+\.md|wiki/[^/]+\.md)$" \
+              && ! echo "$file" | grep -qE "^Docs/(implementation-notes\.d/README|wiki/(Home|_Sidebar|Page-format))\.md$" \
               && grep -q '[^[:space:]]' "$file" 2>/dev/null; then
               IMPL_NOTES_CHANGED=true
             fi
@@ -231,8 +231,9 @@ jobs:
               exit 0
             fi
             echo ""
-            echo "❌ Service, schema, or AI files changed without an implementation note."
-            echo "   Add Docs/implementation-notes.d/<T-### or slug>.md (see its README.md)."
+            echo "❌ Service, schema, or AI files changed without a wiki page or an implementation note."
+            echo "   Update the area's page in Docs/wiki/ (not Home.md, _Sidebar.md or Page-format.md),"
+            echo "   or, where it has no page yet, add Docs/implementation-notes.d/<T-### or slug>.md."
             echo "   Document the non-obvious decision before merging, or add [skip-impl-notes] to your PR title."
             exit 1
           else

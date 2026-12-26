@@ -1,7 +1,7 @@
 # Gate Spec
 
 **Location:** `Docs/tickets/GATE_SPEC.md`
-**Last Updated:** 2026-12-25
+**Last Updated:** 2026-12-26
 **Purpose:** The exact format for a gate-stub, also called a strategy doc — a placeholder for work that's blocked on a human decision (🎨 design or 🧠 strategy), not on a code dependency. `.claude/skills/ticket-writer/SKILL.md` and the night shift both file these; `.claude/skills/ungate/SKILL.md` (the `/ungate` command) is the only thing that resolves them. See `TICKET_SPEC.md`'s `Gated on:` field for how a ticket references one.
 
 With `ticketSource: files`, every gate-stub lives at `Docs/tickets/gated/G-###-slug.md` (`###` sequential, zero-padded, never reused — its own sequence, separate from tickets' `T-###`, since a gate-stub isn't yet an executable unit of work and shouldn't consume a ticket number before it becomes one — see "Claiming a number" below for how a filer picks `###` without colliding with a concurrent session) and contains these fields and sections, in this order (with `issues`, see "Gates as GitHub issues" below):
@@ -65,9 +65,9 @@ Filing a gate-stub is otherwise a look-then-act operation — scan every existin
 
 With `ticketSource: issues`, a gate is an issue, and what `TICKET_SPEC.md` § "Tickets as GitHub issues" says on who counts, comments and REST calls applies. It wins over the file steps in this spec.
 
-- **Issue.** Titled `G-### — <title>` (a new one: open it, then retitle it `G-<its issue number>`), labelled `gate:design` or `gate:strategy`, with the fields and sections above as its body. No `status:` label.
+- **Issue.** Titled `G-### — <title>` (a new one: open it, then retitle it `G-<its issue number>`), labelled `gate:design` or `gate:strategy`, with the fields and sections above as its body. No `status:` label. An open gate stays an issue, in a GitHub milestone when it has one.
 - **A ticket waiting on it** has `Gated on: G-###` in its body and `status:gated` in place of `status:ready`. The picker reads both.
-- **Resolving** (`/ungate`): append `## Resolution (<date>)` to the gate's body and close it as completed. The closed issue is the record. Then, on every open ticket that names it, remove the `Gated on:` line and change `status:gated` to `status:ready`, even if a dependency still holds it. A mockup the ticket needs is merged first.
+- **Resolving** (`/ungate`): append `## Resolution (<date>)` to the gate's body and close it as completed. The closed issue is the record; the outcome goes on the wiki ("Lifecycle" below). Then, on every open ticket that names it, remove the `Gated on:` line and change `status:gated` to `status:ready`, even if a dependency still holds it. A mockup the ticket needs is merged first.
 
 ## Lifecycle
 
@@ -82,6 +82,7 @@ On resolution, `/ungate`:
 - Makes the decision with Alex (produces a mockup for a 🎨 gate; records rationale for a 🧠 gate).
 - Finalizes or drafts every ticket named in `Blocks:`, landing each in `queue/` (or `backlog/` if it separately carries its own unresolved `Blocked on:` merge dependency) — following `TICKET_SPEC.md` exactly, same as `ticket-writer` would.
 - Sweeps `backlog/`, `queue/`, and `in-progress/` for any other `Gated on: G-###` reference to this same id that `Blocks:` missed, and clears those too.
+- Puts the outcome on the `Docs/wiki/` page it affects: what is true now, why, and a link to the gate's issue (with `files`, to the resolved gate-stub). The page summarises; it doesn't copy. Only where the area has no page yet (`AGENTS.md` § "Wrap-up files"), a durable, non-obvious decision gets a one-line pointer in `Docs/implementation-notes.d/<gate-slug>.md` instead.
 
 A resolved gate-stub is never deleted — `git mv` it to `Docs/tickets/gated/resolved/G-###-slug.md` with a `## Resolution (<date>)` section appended recording the decision, mirroring `TICKET_SPEC.md`'s WON'T-FIX convention for tickets (a durable record of "resolved," not silent removal).
 

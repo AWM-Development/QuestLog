@@ -9,6 +9,7 @@ Every finding is **blocking** or a **note**, with a `file:line`. Without one, fi
 - A test that would still pass if the behaviour it names were broken.
 - Duplicated logic, a second way to do something the codebase already does, an abstraction or dependency the plan doesn't list, or an edit outside the plan's files or in its ticket's Out of scope.
 - A break with a `.claude/rules/*.md` rule for the paths touched.
+- A `Docs/wiki/` page the change makes wrong and leaves so (`AGENTS.md` § "Wrap-up files").
 
 ## Note
 
@@ -24,7 +25,7 @@ Every finding is **blocking** or a **note**, with a `file:line`. Without one, fi
 - Run the real entry point (script, tool, route), not only its unit tests.
 - Look at what landed on `develop` since the branch was cut and at the other open PRs: do they still work together?
 - CI already covers build, lint, types, tests and `test.only`.
-- Comments are short and carry a durable why. Flag ones that restate the code, narrate the ticket, or repeat a rationale written elsewhere, even once (`G-013`; search `Docs/implementation-notes/` and `Docs/implementation-notes.d/`). Tickets and reports are exempt.
+- Comments are short and carry a durable why. Flag ones that restate the code, narrate the ticket, or repeat a rationale written elsewhere, even once (`G-013`; search `Docs/wiki/`, `Docs/implementation-notes/` and `Docs/implementation-notes.d/`). Tickets and reports are exempt.
 
 ## The loop
 
