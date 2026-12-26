@@ -2,6 +2,7 @@
 // (Docs/AUTOPILOT_MANDATE.md § 6) until Alex adds APPROVAL_LABEL.
 // Same layout as scope-guard.ts.
 import { execFileSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { BASELINE_FILE, baselineKeys } from "./dead-code-guard.js";
 import {
 	type ChangedFile,
@@ -69,6 +70,8 @@ export interface HumanListDeps {
 }
 
 export interface HumanListResult {
+	/** A guard that couldn't run or read what it needs throws: it has none. */
+	outcome: "passed" | "waiting";
 	ok: boolean;
 	approved: boolean;
 	matches: RuleMatch[];
@@ -345,11 +348,15 @@ export function decideApproval(
 		: `The label approved ${run.head_sha}, but the PR is now at ${headSha}. ${redo}`;
 }
 
+// Thrown: an approval that can't be read is a broken guard, not a waiting PR.
 function approvalProblem(deps: HumanListDeps): string | null {
 	try {
 		return decideApproval(deps.headSha, deps.prNumber, deps.approvalEvidence());
 	} catch (error) {
-		return `Could not check which commit was approved: ${(error as Error).message}`;
+		throw new Error(
+			`Could not check which commit was approved: ${(error as Error).message}`,
+			{ cause: error },
+		);
 	}
 }
 
@@ -383,7 +390,7 @@ function planMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 	// PRs into main are releases, which only Alex merges.
 	if (deps.baseBranchName !== "develop") {
-		return { ok: true, approved: false, matches: [] };
+		return { outcome: "passed", ok: true, approved: false, matches: [] };
 	}
 	const changed = deps.changedFiles();
 	const matches = [
@@ -405,13 +412,19 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 			return { rule: "factory-controls", file, detail: "symlink or submodule" };
 		}),
 	];
+	const result = (ok: boolean, approved = false) => ({
+		outcome: ok ? ("passed" as const) : ("waiting" as const),
+		ok,
+		approved,
+		matches,
+	});
 	if (matches.length === 0 || !deps.labels.includes(APPROVAL_LABEL)) {
-		return { ok: matches.length === 0, approved: false, matches };
+		return result(matches.length === 0);
 	}
 	const problem = approvalProblem(deps);
 	return problem === null
-		? { ok: true, approved: true, matches }
-		: { ok: false, approved: false, matches, approvalProblem: problem };
+		? result(true, true)
+		: { ...result(false), approvalProblem: problem };
 }
 
 function gitOutput(repoRoot: string, args: string[]): string {
@@ -440,6 +453,8 @@ export function ghList<T>(endpoint: string, jq: string): T[] {
 }
 
 function fetchApprovalEvidence(): ApprovalEvidence {
+	// Judged against it: unset, any approval would look like an older commit's.
+	env("HEAD_SHA");
 	const repo = env("GITHUB_REPOSITORY");
 	const headRepo = env("HEAD_REPO");
 	const branch = encodeURIComponent(env("HEAD_REF"));
@@ -529,8 +544,15 @@ function printResult(result: HumanListResult): void {
 if (isEntryPoint(import.meta.url)) {
 	const baseRef = process.argv[2] ?? "origin/develop";
 	const baseBranchName = process.argv[3] ?? "develop";
-	const labels = JSON.parse(process.env.PR_LABELS || "[]") as string[];
+	// A release PR needs no labels, so it needs none named.
+	const labels = JSON.parse(
+		baseBranchName === "develop" ? env("PR_LABELS") : "[]",
+	) as string[];
 	const result = runHumanListGuard(realDeps(baseRef, baseBranchName, labels));
 	printResult(result);
+	// Last: a run that broke before here leaves no outcome.
+	if (process.env.GITHUB_OUTPUT) {
+		appendFileSync(process.env.GITHUB_OUTPUT, `outcome=${result.outcome}\n`);
+	}
 	process.exit(result.ok ? 0 : 1);
 }

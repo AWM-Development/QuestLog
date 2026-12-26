@@ -110,7 +110,9 @@ describe("deny-approval-label hook", () => {
 		);
 		expect(workflow).toContain("actions: read");
 		expect(workflow).toContain("issues: read");
-		expect(workflow).not.toContain("write");
+		// One write permission only: the status that says a PR waits (T-693).
+		expect(workflow.match(/\bwrite(-all)?\b/g)).toEqual(["write"]);
+		expect(workflow).toContain("statuses: write");
 	});
 
 	it("is registered as a PreToolUse hook for shell and MCP tools", () => {

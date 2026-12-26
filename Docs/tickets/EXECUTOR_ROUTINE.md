@@ -76,7 +76,7 @@ bash scripts/start-shift.sh --ticket-started T-###
 Record first: the hook then refuses past the cap. Obey refusals on lanes, caps and time.
 When it finishes, launch a fresh `reviewer` with the same `git show` line, the PR number and the head SHA. After each review, at once file a ticket in the shift worktree (`backlog/`, `queue/`) for every finding the PR won't fix. If an agent ends without a report, read its branch and resume once with a fresh agent or write the handoff note.
 - `FAIL`: the same implementer fixes the blocking findings, then the reviewer re-checks. Two rounds, then you decide: re-plan, escalate to Alex, or close with a reason.
-- Red CI (not `human-list` holding a PR): back to its implementer once, as a round; a known infrastructure failure instead gets one re-run (`gh run rerun <run-id> --failed`). Still red: say so in the handoff note.
+- Red CI: back to its implementer once, as a round; a known infrastructure failure instead gets one re-run (`gh run rerun <run-id> --failed`). Still red: say so in the handoff note.
 - Pass: the reviewer merges through `scripts/merge-pr.sh`, which refuses until `trialsPassed` is true. In a trial it leaves `Ready to merge: <sha>` on the PR instead. A PR on the must-approve list is Alex's.
 - After a merge, dev is healthy only if `scripts/watch-dev.sh` exited 0; else record it unverified. On exit 1 follow the revert steps it prints, give the revert its own reviewer and file a bug ticket.
 - A new import-boundary exception needs its own PR, merged before the ticket's.

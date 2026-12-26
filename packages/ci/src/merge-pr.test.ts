@@ -151,6 +151,18 @@ describe("mergePr", () => {
 		expect(text).toContain("factory-controls: x");
 	});
 
+	it("refuses a waiting PR with every check green", async () => {
+		const output =
+			"factory-controls: AGENTS.md (modified)\n❌ This PR is on Alex's must-approve list.";
+		const { code, text } = await refusal({
+			checkRuns: () => green(),
+			humanListGuard: () => ({ ok: false, output }),
+		});
+		expect(code).toBe(1);
+		expect(text).toContain("this PR is Alex's to merge");
+		expect(text).toContain("factory-controls: AGENTS.md");
+	});
+
 	it.each(["failure", "cancelled", "skipped", "neutral", "timed_out"])(
 		"refuses an expected check that ended %s",
 		async (conclusion) => {
@@ -412,6 +424,17 @@ esac
 		const { work, sha, calls } = fixture({ guardExit: 1 });
 		const result = await runCli(["7", sha, work]);
 		expect(result.code).toBe(1);
+		expect(calls()).not.toContain("PUT");
+	});
+
+	it("refuses a waiting PR whose checks are all green", async () => {
+		const { work, sha, calls } = fixture({
+			guard: "❌ This PR is on Alex's must-approve list.",
+			guardExit: 1,
+		});
+		const result = await runCli(["7", sha, work]);
+		expect(result.code).toBe(1);
+		expect(result.messages.join()).toContain("must-approve");
 		expect(calls()).not.toContain("PUT");
 	});
 

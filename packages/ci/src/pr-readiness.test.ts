@@ -1,9 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	type CommitStatus,
 	type ReviewSources,
 	readiness,
 	reviewGap,
 	reviewNotes,
+	reviewSources,
 } from "./pr-readiness.js";
 import type { PullDetails } from "./pulls.js";
 import { checkRuns } from "./test-helpers.js";
@@ -11,11 +16,18 @@ import { checkRuns } from "./test-helpers.js";
 const SHA = "a".repeat(40);
 const pr = { number: 7, sha: SHA } as PullDetails;
 
+const status = (
+	state: string,
+	creator: string | null = "github-actions[bot]",
+	context = "Must-approve list",
+): CommitStatus => ({ state, creator, context });
+
 function reasonFor(body: string): string {
 	const sources: ReviewSources = {
 		me: () => "alex",
 		comments: () => [{ author: "alex", body }],
 		checks: () => [],
+		statuses: () => [status("success")],
 	};
 	const result = readiness(pr, "alex", sources);
 	return result.ready ? "ready" : result.reason;
@@ -68,16 +80,114 @@ describe("readiness, a verdict above the cloud footer (T-241)", () => {
 			"no review",
 		);
 	});
+});
 
-	it("is ready and held when only the must-approve check fails", () => {
-		const result = readiness(pr, "alex", {
+describe("readiness, the must-approve status", () => {
+	const judge = (
+		statuses: CommitStatus[],
+		changes: Record<string, string> = {},
+	) =>
+		readiness(pr, "alex", {
 			me: () => "alex",
 			comments: () => [
-				{ author: "alex", body: `Reviewed commit: ${SHA}\nPASS${FOOTER}` },
+				{ author: "alex", body: `Reviewed commit: ${SHA}\nPASS` },
 			],
-			checks: () => checkRuns({ "Human-list guard": "failure" }),
+			checks: () => checkRuns(changes),
+			statuses: (sha) => (sha === SHA ? statuses : []),
 		});
-		expect(result).toEqual({ ready: true, held: true });
+
+	it("is ready and held while the status is pending", () => {
+		expect(judge([status("pending")])).toEqual({ ready: true, held: true });
+	});
+
+	it("is ready and not held once the status is success", () => {
+		expect(judge([status("success")])).toEqual({ ready: true, held: false });
+	});
+
+	it("goes by the newest status of its own context", () => {
+		const other = status("success", "github-actions[bot]", "Other");
+		expect(judge([other, status("pending"), status("success")])).toEqual({
+			ready: true,
+			held: true,
+		});
+		expect(judge([status("success"), status("pending")])).toEqual({
+			ready: true,
+			held: false,
+		});
+	});
+
+	it.each<[string, CommitStatus[], string]>([
+		["no status", [], 'no "Must-approve list" status'],
+		[
+			"only another context's",
+			[status("success", "github-actions[bot]", "Other")],
+			'no "Must-approve list" status',
+		],
+		["a failure", [status("failure")], '"Must-approve list" status: failure'],
+		["an error", [status("error")], '"Must-approve list" status: error'],
+		[
+			"a success someone else posted",
+			[status("success", "alex")],
+			'no "Must-approve list" status',
+		],
+		[
+			"a success posted over the job's pending one",
+			[status("success", null), status("pending")],
+			'no "Must-approve list" status',
+		],
+	])("is not ready with %s", (_name, statuses, reason) => {
+		expect(judge(statuses)).toEqual({ ready: false, reason });
+	});
+
+	it.each(["pending", "success"])(
+		"treats a failed guard check as any failure, the status being %s",
+		(state) => {
+			expect(judge([status(state)], { "Human-list guard": "failure" })).toEqual(
+				{
+					ready: false,
+					reason: "check failed: Human-list guard (failure)",
+				},
+			);
+		},
+	);
+
+	it("gives no verdict when the statuses can't be read", () => {
+		expect(() =>
+			readiness(pr, "alex", {
+				me: () => "alex",
+				comments: () => [],
+				checks: () => checkRuns(),
+				statuses: () => {
+					throw new Error("HTTP 502");
+				},
+			}),
+		).toThrow("HTTP 502");
+	});
+});
+
+describe("reviewSources, the statuses", () => {
+	let dir = "";
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("reads the commit's statuses from gh, every page", () => {
+		dir = mkdtempSync(join(tmpdir(), "statuses-"));
+		writeFileSync(
+			join(dir, "gh"),
+			`#!/bin/sh
+case "$*" in
+"api --paginate repos/{owner}/{repo}/commits/${SHA}/statuses?per_page=100 --jq "*) echo '${JSON.stringify(status("pending"))}' ;;
+*) exit 1 ;;
+esac
+`,
+		);
+		chmodSync(join(dir, "gh"), 0o755);
+		vi.stubEnv("PATH", `${dir}:${process.env.PATH}`);
+
+		expect(reviewSources(dir).statuses(SHA)).toEqual([status("pending")]);
+		expect(() => reviewSources(dir).statuses("other")).toThrow();
 	});
 });
 
@@ -148,6 +258,7 @@ describe("readiness, a FAIL that breaks the format", () => {
 				{ author: "alex", body },
 			],
 			checks: () => [],
+			statuses: () => [status("success")],
 		});
 		return result.ready ? "ready" : result.reason;
 	};

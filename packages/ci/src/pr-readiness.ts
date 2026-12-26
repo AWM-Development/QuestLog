@@ -1,16 +1,28 @@
 // Whether a PR may be offered to Alex for merging: the reviewer passed its head
-// commit, and every check on it is green except the must-approve one.
+// commit, every check on it is green, and the must-approve status says whether
+// it still waits for him.
 
 import { type CheckRun, checkState } from "./merge-pr.js";
 import { type PullDetails, ReadError, ghList } from "./pulls.js";
 
-const HELD_CHECK = "Human-list guard";
+/** Set by scripts/ci-human-list-status.sh: pending while a PR waits for Alex. */
+const STATUS_CONTEXT = "Must-approve list";
+/** Who the workflow posts as. Anyone with push access can post a status. */
+const STATUS_AUTHOR = "github-actions[bot]";
+
+export interface CommitStatus {
+	context: string;
+	state: string;
+	creator: string | null;
+}
 
 export interface ReviewSources {
 	/** The login this runs as, whose comments hold the reviewer's verdicts. */
 	me: () => string;
 	comments: (pr: number) => { author: string; body: string }[];
 	checks: (sha: string) => CheckRun[];
+	/** Newest first, as GitHub lists them. */
+	statuses: (sha: string) => CommitStatus[];
 }
 
 export type Readiness =
@@ -101,6 +113,12 @@ export function reviewNotes(
 	};
 }
 
+/** The job's latest word on a commit; undefined if it has none we can trust. */
+function mustApproveState(statuses: CommitStatus[]): string | undefined {
+	const latest = statuses.find((s) => s.context === STATUS_CONTEXT);
+	return latest?.creator === STATUS_AUTHOR ? latest.state : undefined;
+}
+
 export function readiness(
 	pr: PullDetails,
 	me: string,
@@ -108,18 +126,23 @@ export function readiness(
 ): Readiness {
 	const review = reviewGap(pr, me, sources.comments(pr.number));
 	const { missing, pending, failed } = checkState(sources.checks(pr.sha));
-	const heldFailure = `${HELD_CHECK} (failure)`;
+	const status = mustApproveState(sources.statuses(pr.sha));
 	const reasons = [
 		...(review ? [review] : []),
-		...failed
-			.filter((name) => name !== heldFailure)
-			.map((name) => `check failed: ${name}`),
+		...failed.map((name) => `check failed: ${name}`),
 		...missing.map((name) => `check missing: ${name}`),
 		...pending.map((name) => `check still running: ${name}`),
+		...(status === "pending" || status === "success"
+			? []
+			: [
+					status
+						? `"${STATUS_CONTEXT}" status: ${status}`
+						: `no "${STATUS_CONTEXT}" status`,
+				]),
 	];
 	return reasons.length
 		? { ready: false, reason: reasons.join("; ") }
-		: { ready: true, held: failed.includes(heldFailure) };
+		: { ready: true, held: status === "pending" };
 }
 
 export function reviewSources(repoRoot: string): ReviewSources {
@@ -141,6 +164,12 @@ export function reviewSources(repoRoot: string): ReviewSources {
 				repoRoot,
 				`repos/{owner}/{repo}/commits/${sha}/check-runs?per_page=100&filter=latest`,
 				".check_runs[]",
+			),
+		statuses: (sha) =>
+			ghList(
+				repoRoot,
+				`repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100`,
+				".[] | {context,state,creator:.creator.login}",
 			),
 	};
 }

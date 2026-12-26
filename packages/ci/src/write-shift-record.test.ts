@@ -102,6 +102,10 @@ function transcripts() {
 	);
 }
 
+const mustApprove = (state: string) => [
+	{ context: "Must-approve list", state, creator: "github-actions[bot]" },
+];
+
 function run(
 	argv: string[] = [],
 	{
@@ -110,6 +114,7 @@ function run(
 		fails = false,
 		comments = (n: number) => [verdict(`sha${n}`)],
 		checks = (_sha: string) => checkRuns(),
+		statuses = (_sha: string) => mustApprove("success"),
 		develop = new Map<string, string>(),
 		ownIssues = (): ListedIssue[] | null => null,
 	} = {},
@@ -128,6 +133,7 @@ function run(
 			me: () => "alex",
 			comments,
 			checks,
+			statuses,
 			developTickets: () => develop,
 			ownIssues,
 			retryWaitMs: 0,
@@ -252,14 +258,31 @@ describe("write-shift-record", () => {
 
 		run([], {
 			pulls: trialPulls.slice(0, 2),
-			checks: (sha) =>
-				checkRuns(sha === "sha11" ? { "Human-list guard": "failure" } : {}),
+			statuses: (sha) => mustApprove(sha === "sha11" ? "pending" : "success"),
 		});
 
 		expect(read().record.mergeOrder).toEqual([9, 11]);
 		expect(forAlex()).toContain(
-			"merge (its red Human-list guard is expected): https://github.com/o/r/pull/11",
+			"merge (it waits for your alex-approved label): https://github.com/o/r/pull/11",
 		);
+	});
+
+	it("offers no PR whose must-approve status it can't read", () => {
+		shiftFile(["T-001"]);
+
+		run([], {
+			pulls: trialPulls.slice(0, 2),
+			statuses: (sha) => {
+				if (sha === "sha11") throw new Error("HTTP 502");
+				return mustApprove("success");
+			},
+		});
+
+		expect(read().record.mergeOrder).toEqual([9]);
+		expect(section("Unfinished and next command")).toContain(
+			"pull/11 (review or checks unknown)",
+		);
+		expect(lines.join("\n")).toContain("HTTP 502");
 	});
 
 	it("offers nothing while the plans PR isn't ready", () => {
@@ -544,8 +567,7 @@ describe("write-shift-record, For Alex", () => {
 	it("asks only for what the must-approve list holds, and what was asked", () => {
 		run(["--ask", "Decide whether trials have passed"], {
 			pulls,
-			checks: (sha) =>
-				checkRuns(sha === "sha12" ? { "Human-list guard": "failure" } : {}),
+			statuses: (sha) => mustApprove(sha === "sha12" ? "pending" : "success"),
 		});
 
 		expect(forAlex()).toBe(
@@ -553,7 +575,7 @@ describe("write-shift-record, For Alex", () => {
 
 2 things need you.
 
-1. new hooks (T-002): merge (its red Human-list guard is expected): https://github.com/o/r/pull/12
+1. new hooks (T-002): merge (it waits for your alex-approved label): https://github.com/o/r/pull/12
 2. Decide whether trials have passed
 `,
 		);
@@ -1023,6 +1045,7 @@ describe("write-shift-record, the real dependencies", () => {
 				me: () => "alex",
 				comments: () => [],
 				checks: () => checkRuns(),
+				statuses: () => [],
 				developFiles: () => [],
 				addedTickets: () => [],
 				shiftBranches: () => [],
