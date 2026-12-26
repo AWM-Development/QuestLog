@@ -102,28 +102,53 @@ ${body}`,
 		expectStopped();
 	});
 
-	it("starts it on the test database with dummy keys", () => {
-		const result = run(
-			`for (const key of ["DATABASE_URL", "VOYAGE_API_KEY", "ANTHROPIC_API_KEY", "OBSERVABILITY_DATABASE_URL"]) {
-	console.log(key + "=" + (process.env[key] ?? "unset"));
+	// Made-up addresses, standing for a database that holds real data.
+	const ELSEWHERE = "postgresql://someone@db.example.com:7002/other";
+	const PRINTS_WHAT_IT_GOT = `for (const key of ["DATABASE_URL", "OBSERVABILITY_DATABASE_URL", "VOYAGE_API_KEY", "ANTHROPIC_API_KEY"]) {
+	console.log(key + "=" + process.env[key]);
 }
-process.exit(1);`,
-			{
-				env: {
-					QUESTLOG_PG_PORT: "7001",
-					VOYAGE_API_KEY: "real-voyage",
-					ANTHROPIC_API_KEY: "real-anthropic",
-					OBSERVABILITY_DATABASE_URL: "postgresql://db.example.com/obs",
-				},
+process.exit(1);`;
+	const testDb = (name: string) =>
+		`postgresql://questlog:questlog@localhost:7001/${name}\n`;
+
+	it("starts it on the test databases with dummy keys, whatever it was given", () => {
+		const result = run(PRINTS_WHAT_IT_GOT, {
+			env: {
+				QUESTLOG_PG_PORT: "7001",
+				DATABASE_URL: ELSEWHERE,
+				OBSERVABILITY_DATABASE_URL: ELSEWHERE,
+				VOYAGE_API_KEY: "real-voyage",
+				ANTHROPIC_API_KEY: "real-anthropic",
 			},
-		);
+		});
 
 		expect(result.stderr).toContain(
-			"DATABASE_URL=postgresql://questlog:questlog@localhost:7001/questlog_test_server\n",
+			`DATABASE_URL=${testDb("questlog_test_server")}`,
+		);
+		expect(result.stderr).toContain(
+			`OBSERVABILITY_DATABASE_URL=${testDb("questlog_test_server_observability")}`,
 		);
 		expect(result.stderr).toContain("VOYAGE_API_KEY=dummy\n");
 		expect(result.stderr).toContain("ANTHROPIC_API_KEY=dummy\n");
-		expect(result.stderr).toContain("OBSERVABILITY_DATABASE_URL=unset\n");
+	});
+
+	it("drops NODE_OPTIONS, which could load a .env file over its settings", () => {
+		const preload = join(dir, "preload.cjs");
+		writeFileSync(
+			preload,
+			`process.env.DATABASE_URL = ${JSON.stringify(ELSEWHERE)};`,
+		);
+
+		const result = run(PRINTS_WHAT_IT_GOT, {
+			env: {
+				QUESTLOG_PG_PORT: "7001",
+				NODE_OPTIONS: `--require ${preload}`,
+			},
+		});
+
+		expect(result.stderr).toContain(
+			`DATABASE_URL=${testDb("questlog_test_server")}`,
+		);
 	});
 
 	it("uses port 5433 and the lane's own database in a cloud session", () => {
@@ -135,15 +160,5 @@ process.exit(1);`,
 		expect(result.stderr).toMatch(
 			/localhost:5433\/questlog_test_server(_lane_[0-9a-f]{8})?\n/,
 		);
-	});
-
-	it("uses DATABASE_URL when it is set", () => {
-		const url = "postgresql://someone@localhost:7002/other";
-		const result = run(
-			"console.log(process.env.DATABASE_URL); process.exit(1);",
-			{ env: { DATABASE_URL: url } },
-		);
-
-		expect(result.stderr).toContain(url);
 	});
 });

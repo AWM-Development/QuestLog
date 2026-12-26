@@ -4,7 +4,8 @@
 # database: this proves the bundle starts and listens, and nothing more.
 #
 # Usage: scripts/ci-start-server.sh [bundle]   (default apps/server/dist/main.js)
-# Uses DATABASE_URL if set, else this checkout's questlog_test_server.
+# The server processes pending imports at startup, so it only ever gets this
+# checkout's own test databases: a caller's DATABASE_URL is ignored.
 # CI_START_SERVER_TIMEOUT is the time limit in seconds (default 30).
 set -uo pipefail
 
@@ -14,19 +15,22 @@ source "$root/scripts/test-db-names.sh" || exit 1
 bundle="${1:-$root/apps/server/dist/main.js}"
 limit="${CI_START_SERVER_TIMEOUT:-30}"
 
-if [ -z "${DATABASE_URL:-}" ]; then
-	port="${QUESTLOG_PG_PORT:-}"
-	# A cloud session serves every worktree from one Postgres on 5433.
-	if [ -z "$port" ] && [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
-		port="$(worktree_port "$root")" || exit 1
-	fi
-	dbname="$(lane_db_name "$TEST_DB_NAME_SERVER" "$root")" || exit 1
-	DATABASE_URL="postgresql://questlog:questlog@localhost:${port:-5433}/${dbname}"
+# A preload in it (dotenv/config) could load a .env over what is set below.
+unset NODE_OPTIONS
+
+db_port="${QUESTLOG_PG_PORT:-}"
+# A cloud session serves every worktree from one Postgres on 5433.
+if [ -z "$db_port" ] && [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
+	db_port="$(worktree_port "$root")" || exit 1
 fi
-export DATABASE_URL
-# Never a paid service, nor a second database from the caller's environment.
+db_server="postgresql://questlog:questlog@localhost:${db_port:-5433}"
+dbname="$(lane_db_name "$TEST_DB_NAME_SERVER" "$root")" || exit 1
+obs_dbname="$(lane_db_name "$TEST_DB_NAME_SERVER_OBSERVABILITY" "$root")" || exit 1
+# Both set, not unset, so that nothing reading a .env file later can supply them.
+export DATABASE_URL="$db_server/$dbname"
+export OBSERVABILITY_DATABASE_URL="$db_server/$obs_dbname"
+# Never a paid service.
 export VOYAGE_API_KEY=dummy ANTHROPIC_API_KEY=dummy
-unset OBSERVABILITY_DATABASE_URL
 
 PORT="$(node -e 'const s = require("node:net").createServer(); s.listen(0, () => { console.log(s.address().port); s.close(); });')" || exit 1
 export PORT
