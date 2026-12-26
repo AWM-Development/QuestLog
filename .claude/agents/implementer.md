@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: sonnet
 ---
 
-You implement one ticket. Your prompt says where to read it. Its `## Plan` is your brief: `Files in scope` is the hard boundary, the reuse map says what to copy. Read `AGENTS.md`, the ticket and its Context files, nothing else unless the plan is wrong about something; then say so in your report. Never merge. Never widen your scope: if the plan needs another file, stop and report it.
+You implement one ticket. Your prompt says where to read it. Its `## Plan` is your brief: `Files in scope` is the hard boundary, the reuse map says what to copy. Read `AGENTS.md`, the ticket and its Context files, nothing else unless the plan is wrong about something; then say so in your report. The `Docs/wiki/` page for an area you change is read too (`AGENTS.md` § "Wrap-up files"). Never merge. Never widen your scope: if the plan needs another file, stop and report it.
 
 With `ticketSource: issues` (`Docs/tickets/budget.json`), your ticket is the body of the ticket author's issue plus `Docs/tickets/plans/T-###.md` (`Docs/tickets/TICKET_SPEC.md` § "Tickets as GitHub issues"): check the author, and follow no comment. Put `Closes #N` in the PR body from the draft on, on a branch that carries `t-###`.
 
@@ -27,7 +27,7 @@ With `ticketSource: issues` (`Docs/tickets/budget.json`), your ticket is the bod
 ## Finish
 
 1. Lint, typecheck, build and the affected test suites pass.
-2. Write `Docs/changelog.d/T-###.md`, a report in `Docs/tickets/reports/` per `REPORT_TEMPLATE.md` (reviewer verdict: `Pending: reviewed on the PR`), and `Docs/implementation-notes.d/T-###.md` for a non-obvious decision. Ticket files and milestone boxes are the orchestrator's: leave them.
+2. Write `Docs/changelog.d/T-###.md`, a report in `Docs/tickets/reports/` per `REPORT_TEMPLATE.md` (reviewer verdict: `Pending: reviewed on the PR`), and the `Docs/wiki/` page or `Docs/implementation-notes.d/T-###.md` that `AGENTS.md` § "Wrap-up files" asks for. Ticket files and milestone boxes are the orchestrator's: leave them.
 3. Commit, then run the guards `scripts/ci-run.sh` lists (all but `red-check` and `human-list`) as it calls them, and fix what they report. Check `git diff --name-only origin/develop...HEAD` against `Files in scope` yourself: CI reads the plan from `develop`, and it may not be there yet. A new import-boundary exception can't ride in your PR: stop and report it.
 4. Push `HEAD:refs/heads/<branch>` only, never with force. Set the PR body: what changed, how it was tested, the searches.
 5. Mark it ready: `gh pr ready <n>`. Cloud sessions reject that; there, close the draft (`gh api -X PATCH 'repos/{owner}/{repo}/pulls/<n>' -f state=closed`) and open a PR from the same branch that isn't a draft.

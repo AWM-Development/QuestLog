@@ -42,7 +42,7 @@
 ## Documentation
 
 - [ ] `Docs/PRD.md` updated if behaviour changed or spec was wrong
-- [ ] `Docs/implementation-notes.d/T-###.md` written if a non-obvious decision was made
+- [ ] The area's `Docs/wiki/` page updated, or, with no page yet, `Docs/implementation-notes.d/T-###.md` written for a non-obvious decision
 - [ ] `Docs/milestones/MILESTONES_V1_MCP.md` task checked off (in an orchestrated shift, left to the orchestrator)
 - [ ] `Docs/changelog.d/T-###.md` written
 

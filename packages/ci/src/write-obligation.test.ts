@@ -41,6 +41,10 @@ beforeAll(() => {
 	write("Docs/implementation-notes.d/T-000.md", "## T-000 — x\n");
 	write("Docs/implementation-notes.d/empty.md", "\n  \n");
 	write("Docs/changelog.d/T-000.md", "### Added — T-000\n");
+	for (const page of ["Database", "Home", "_Sidebar", "Page-format"]) {
+		write(`Docs/wiki/${page}.md`, "# Page\n");
+	}
+	write("Docs/wiki/Empty.md", "\n  \n");
 });
 
 afterAll(() => {
@@ -63,6 +67,21 @@ const run = (...changed: string[]) =>
 describe("write-obligation step", () => {
 	it("accepts a notes fragment", () => {
 		expect(run("Docs/implementation-notes.d/T-000.md")).toBe(0);
+	});
+
+	it("accepts a wiki page", () => {
+		expect(run("Docs/wiki/Database.md")).toBe(0);
+	});
+
+	it("doesn't count the wiki's home, sidebar or format guide", () => {
+		expect(run("Docs/wiki/Home.md")).toBe(1);
+		expect(run("Docs/wiki/_Sidebar.md")).toBe(1);
+		expect(run("Docs/wiki/Page-format.md")).toBe(1);
+	});
+
+	it("doesn't count a deleted or empty wiki page", () => {
+		expect(run("Docs/wiki/Deleted.md")).toBe(1);
+		expect(run("Docs/wiki/Empty.md")).toBe(1);
 	});
 
 	it("accepts an edit to the shared notes file", () => {

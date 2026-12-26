@@ -9,6 +9,7 @@ Every finding is **blocking** or a **note**, with a `file:line`. Without one, fi
 - A test that would still pass if the behaviour it names were broken.
 - Duplicated logic, a second way to do something the codebase already does, an abstraction or dependency the plan doesn't list, or an edit outside the plan's files or in its ticket's Out of scope.
 - A break with a `.claude/rules/*.md` rule for the paths touched.
+- A `Docs/wiki/` page the change makes wrong and leaves so (`AGENTS.md` § "Wrap-up files").
 
 ## Note
 
