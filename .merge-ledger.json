@@ -706,5 +706,11 @@
     "prNumber": 689,
     "branch": "fix/m-bug/t-262-reap-stopped-databases",
     "mergedAt": "2026-12-26T04:13:57Z"
+  },
+  {
+    "ticketId": "T-672",
+    "prNumber": 694,
+    "branch": "feat/m-autopilot/t-672-wiki-folder-and-publishing",
+    "mergedAt": "2026-12-26T04:39:23Z"
   }
 ]
