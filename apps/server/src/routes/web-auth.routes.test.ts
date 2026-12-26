@@ -194,7 +194,10 @@ describe("POST /api/auth/sign-in", () => {
 		const response = await app.inject({
 			method: "POST",
 			url: "/authorize",
-			headers: { "content-type": "application/x-www-form-urlencoded" },
+			headers: {
+				host: HOST,
+				"content-type": "application/x-www-form-urlencoded",
+			},
 			payload: new URLSearchParams({
 				response_type: "code",
 				client_id: "unknown",
