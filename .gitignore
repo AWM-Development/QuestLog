@@ -48,3 +48,6 @@ tmp/worktrees/
 
 # Playwright screenshots (`pnpm --filter @questlog/web test:ui`); its other output is under coverage/.
 apps/web/screenshots/
+
+# Report of scripts/find-flaky-tests.sh.
+tmp/flaky-tests.json
