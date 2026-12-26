@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	cpSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -368,6 +369,11 @@ test("ran", () => {});`,
 			]) {
 				write(file, readFileSync(join(repoRoot, file), "utf8"));
 			}
+			cpSync(
+				join(repoRoot, "packages/core/src/usage-capture"),
+				join(root, "packages/core/src/usage-capture"),
+				{ recursive: true },
+			);
 			write("package.json", '{"type":"module"}');
 			const tsx = join(repoRoot, "packages/ci/node_modules/.bin/tsx");
 			write(
