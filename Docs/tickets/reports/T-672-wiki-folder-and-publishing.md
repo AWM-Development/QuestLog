@@ -21,6 +21,7 @@ lint       Tasks: 9 successful, 9 total
 typecheck  Tasks: 9 successful, 9 total
 build      Tasks: 4 successful, 4 total
 test       Tasks: 8 successful, 8 total
+@questlog/ci:test:  ✓ src/publish-wiki.test.ts (16 tests) 33327ms
   @questlog/ci                       Tests  1256 passed (1256)
   @questlog/core                     Tests   839 passed (839)
   @questlog/server                   Tests   319 passed (319)
