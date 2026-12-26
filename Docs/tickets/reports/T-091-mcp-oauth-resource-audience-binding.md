@@ -22,6 +22,10 @@ Test Files  1 failed | 2 passed (3)
 The two failures were the new tests (302 instead of 400, 200 instead of 400). After the change, with `server.static` added:
 
 ```
+ ✓ src/routes/mcp-oauth.routes.test.ts > mcp-oauth routes > full authorization code flow > registers, authorizes with the correct passphrase, and exchanges the code for tokens 14ms
+ ✓ src/routes/mcp-oauth.routes.test.ts > mcp-oauth routes > resource parameter > is rejected at /authorize when it names another server, and no code is stored 4ms
+ ✓ src/routes/mcp-oauth.routes.test.ts > mcp-oauth routes > resource parameter > is rejected at /token when it names another server, even if the code was stored with it 5ms
+ ✓ src/routes/web-auth.routes.test.ts > POST /api/auth/sign-in > shares its count with POST /authorize 11ms
  Test Files  4 passed (4)
       Tests  90 passed (90)
 ```
