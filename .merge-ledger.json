@@ -744,6 +744,12 @@
     "mergedAt": "2026-12-26T15:20:22Z"
   },
   {
+    "ticketId": "T-680",
+    "prNumber": 706,
+    "branch": "feat/m-autopilot/t-680-flaky-test-finder",
+    "mergedAt": "2026-12-26T15:20:55Z"
+  },
+  {
     "ticketId": "T-691",
     "prNumber": 711,
     "branch": "fix/m-bug/t-691-session-autosave-retries",
