@@ -61,7 +61,13 @@ export function commandLines(repoRoot: string, timeoutMs = COMMAND_TIMEOUT_MS) {
 export class ReadError extends Error {}
 
 export const NO_REASON = "no reason given";
+/** A `SyntaxError`'s message quotes what was parsed, which may be an issue. */
+const BAD_JSON = "its output wasn't valid JSON";
 const REASON_CHARS = 200;
+
+/** An error's whole message, fit to print. */
+export const fullMessage = (error: unknown) =>
+	error instanceof SyntaxError ? BAD_JSON : (error as Error).message;
 
 /**
  * Why a read failed, in one line fit to show. Only a `ReadError` or a failed
@@ -71,6 +77,7 @@ const REASON_CHARS = 200;
  */
 export function failureReason(error: unknown): string {
 	if (error instanceof ReadError) return error.message;
+	if (error instanceof SyntaxError) return BAD_JSON;
 	const {
 		status,
 		signal,
@@ -86,6 +93,9 @@ export function failureReason(error: unknown): string {
 	};
 	// Only a failed command's error has a `status`.
 	if (status === undefined) return NO_REASON;
+	// Whatever was printed first, these are why the call was stopped.
+	if (code === "ETIMEDOUT") return `no answer in ${timeoutMs / 1000} seconds`;
+	if (code === "ENOBUFS") return code;
 	const said = String(stderr ?? "")
 		.split(/[\r\n\u2028\u2029]/)
 		.map((line) => line.trim())
@@ -94,7 +104,6 @@ export function failureReason(error: unknown): string {
 		.replace(/\/\/[^/\s@]+@/g, "//")
 		.replace(/\?[^\s"]*/g, "");
 	if (!said) {
-		if (code === "ETIMEDOUT") return `no answer in ${timeoutMs / 1000} seconds`;
 		if (signal) return `stopped by ${signal}`;
 		if (status !== null) return `exit status ${status}`;
 		return code ?? NO_REASON;

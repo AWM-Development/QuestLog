@@ -17,7 +17,7 @@ import {
 	realDeps,
 	runMorningFacts,
 } from "./morning-facts.js";
-import { ReadError } from "./pulls.js";
+import { ReadError, listPulls } from "./pulls.js";
 import { checkRuns, pull, verdict } from "./test-helpers.js";
 
 const record: ShiftRecord = {
@@ -361,7 +361,7 @@ describe("gatherFacts", () => {
 		const facts = gatherFacts(
 			deps({
 				pulls: () => {
-					throw new SyntaxError('"SECRET TITLE" is not valid JSON');
+					throw new Error("SECRET TITLE");
 				},
 			}),
 			24,
@@ -650,6 +650,41 @@ describe("gatherFacts, with ticketSource issues", () => {
 		const facts = gatherFacts(deps({ ownIssues: () => null }), 24);
 		expect(facts.needsYou.strategyDocs.top[0]?.id).toBe("G-003");
 		expect(facts.numbers.bugsFiled).toBe(1);
+	});
+});
+
+describe("runMorningFacts, with a gh that prints broken JSON", () => {
+	let dir: string;
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("passes its text to neither stdout nor stderr", () => {
+		dir = mkdtempSync(join(tmpdir(), "facts-broken-"));
+		writeFileSync(
+			join(dir, "gh"),
+			`#!/bin/sh\necho '{"title":SECRET TITLE}'\n`,
+		);
+		chmodSync(join(dir, "gh"), 0o755);
+		vi.stubEnv("PATH", `${dir}:${process.env.PATH}`);
+		const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+		const stdout: string[] = [];
+
+		const code = runMorningFacts(
+			[],
+			deps({ pulls: () => listPulls(dir) }),
+			(line) => stdout.push(line),
+		);
+
+		expect(code).toBe(0);
+		const said = stderr.mock.calls.join("\n");
+		expect(said).toContain("pull requests: its output wasn't valid JSON");
+		expect(stdout.join()).toContain(
+			"pull requests: its output wasn't valid JSON",
+		);
+		expect(`${stdout.join()}${said}`).not.toContain("SECRET");
 	});
 });
 

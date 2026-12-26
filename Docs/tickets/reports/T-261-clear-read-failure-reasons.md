@@ -31,7 +31,7 @@ Green:
 
 pnpm --filter @questlog/ci test
  Test Files  32 passed (32)
-      Tests  1299 passed (1299)
+      Tests  1303 passed (1303)
 packages/core: npx vitest run src/usage-capture
  Test Files  9 passed (9)
       Tests  373 passed (373)
@@ -60,6 +60,6 @@ Stayed tight: the plan named every change. The draft PR was opened after the fir
 
 ## Anything Alex must decide
 
-- The morning facts now say "no reason given" for any plain error, including a shift record or a `budget.json` that can't be parsed. Their full message is on stderr. A follow-up could make those `ReadError`s.
+- The morning facts now give no message for a plain error, including a shift record or a `budget.json` that can't be parsed. Their full message is on stderr. A follow-up could make those `ReadError`s.
 - Some `git` calls still have no limit, being outside the plan's list: `resolveRepoRoot`, `primaryCheckout` and the shell scripts' own `git fetch`.
 - A later run of the record in the same shift drops the second-try line if its own read works first time, as the plan's "lines a rerun replaces" has it.

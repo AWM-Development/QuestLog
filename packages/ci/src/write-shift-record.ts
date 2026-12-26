@@ -60,6 +60,7 @@ import {
 	NO_REASON,
 	type PullDetails,
 	failureReason,
+	fullMessage,
 	listPulls,
 	ticketOf,
 } from "./pulls.js";
@@ -131,6 +132,9 @@ function readIssues(
 	return attempt(print, "issues", () => {
 		try {
 			const issues = read();
+			print(
+				`RECORD_WARNING: issues read on the second try: ${fullMessage(first)}`,
+			);
 			problem(`${SECOND_TRY} ${recordReason(first)}`);
 			return issues;
 		} catch (error) {

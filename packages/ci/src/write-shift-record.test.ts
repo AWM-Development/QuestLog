@@ -844,6 +844,9 @@ describe("write-shift-record, with ticketSource issues", () => {
 			"- Issues read on the second try: no reason given; see the shift's output",
 		);
 		expect(section("Problems")).not.toContain("Blocked tickets unknown");
+		expect(lines).toContain(
+			"RECORD_WARNING: issues read on the second try: gh is down",
+		);
 		expect(lines.join("\n")).not.toContain("issues unknown");
 
 		run([], { ownIssues: () => [] });
@@ -877,6 +880,16 @@ describe("write-shift-record, with ticketSource issues", () => {
 			{ status: null, signal: "SIGKILL", code: "ETIMEDOUT" },
 			"no answer in 60 seconds",
 		],
+		[
+			"the time limit, over what was printed first",
+			{ status: null, code: "ETIMEDOUT", stderr: "warning: slow\n" },
+			"no answer in 60 seconds",
+		],
+		[
+			"too much output, over what was printed first",
+			{ status: null, code: "ENOBUFS", stderr: "warning: big\n" },
+			"ENOBUFS",
+		],
 		["the signal", { status: null, signal: "SIGTERM" }, "stopped by SIGTERM"],
 		["the exit status", { status: 4 }, "exit status 4"],
 		["the code", { status: null, code: "ENOENT" }, "ENOENT"],
@@ -900,9 +913,30 @@ describe("write-shift-record, with ticketSource issues", () => {
 	});
 
 	it("passes on no text from an error that isn't a command's", () => {
-		expect(unreadWith(new SyntaxError("Unexpected token in SECRET"))).toEqual([
+		expect(unreadWith(new TypeError("Unexpected SECRET"))).toEqual([
 			`${UNREAD}no reason given; see the shift's output`,
 		]);
+	});
+
+	it("gives a fixed text for broken JSON, on a retry too", () => {
+		const broken = new SyntaxError("Unexpected token in SECRET");
+		expect(unreadWith(broken)).toEqual([
+			`${UNREAD}its output wasn't valid JSON`,
+		]);
+
+		let reads = 0;
+		lines = [];
+		run([], {
+			ownIssues: () => {
+				reads += 1;
+				if (reads === 1) throw broken;
+				return [];
+			},
+		});
+		expect(lines).toContain(
+			"RECORD_WARNING: issues read on the second try: its output wasn't valid JSON",
+		);
+		expect(lines.join("\n")).not.toContain("SECRET");
 	});
 
 	it("drops the unknown line once the issues can be read", () => {
@@ -1057,7 +1091,7 @@ describe("write-shift-record, the real dependencies", () => {
 		[
 			"output that isn't JSON",
 			`echo '${SECRET}'`,
-			"no reason given; see the shift's output",
+			"its output wasn't valid JSON",
 		],
 	])("says why in both outputs: %s", (_, script, reason) => {
 		const { problems, errors } = bothSay(script);
@@ -1082,10 +1116,13 @@ describe("write-shift-record, the real dependencies", () => {
 	});
 
 	it("stops a call that hangs, and still writes the record", () => {
-		const { problems, errors } = bothSay("exec sleep 30", () => {
-			commandLines(root, 500)("gh", ["api", "user"]);
-			return [];
-		});
+		const { problems, errors } = bothSay(
+			"echo warning >&2; exec sleep 30",
+			() => {
+				commandLines(root, 500)("gh", ["api", "user"]);
+				return [];
+			},
+		);
 
 		expect(problems).toContain(`${UNREAD}no answer in 0.5 seconds\n`);
 		expect(errors).toContain("strategy docs: no answer in 0.5 seconds");
