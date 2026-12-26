@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import { sep } from "node:path";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import formbody from "@fastify/formbody";
 import multipart from "@fastify/multipart";
+import fastifyStatic from "@fastify/static";
 import type { Database } from "@questlog/core/db/index.js";
 import { mapDomainError } from "@questlog/core/lib/errors.js";
 import { conversationService } from "@questlog/core/services/conversation.service.js";
@@ -21,7 +23,7 @@ import {
 	type FastifyTRPCPluginOptions,
 	fastifyTRPCPlugin,
 } from "@trpc/server/adapters/fastify";
-import Fastify from "fastify";
+import Fastify, { type FastifyInstance } from "fastify";
 import { createAttemptLimiter } from "./lib/attempt-limiter.js";
 import { type AppRouter, appRouter } from "./routers/_app.js";
 import {
@@ -78,6 +80,57 @@ export interface BuildAppOptions {
 	accessPassphrase?: string;
 	/** Clock for the sign-in attempt limit. Defaults to `Date.now`. */
 	signInClock?: () => number;
+	/** Folder holding the built website. Without it the app serves the API only. */
+	webRoot?: string;
+}
+
+/** Addresses that never fall back to the site (Docs/implementation-notes.d/T-224.md). */
+const NOT_SITE_ADDRESSES = [
+	"/api",
+	"/trpc",
+	"/mcp",
+	"/.well-known",
+	"/authorize",
+	"/token",
+	"/register",
+	"/health",
+	"/assets",
+];
+
+function isSiteAddress(url: string): boolean {
+	const path = url.split("?", 1)[0] ?? "";
+	return !NOT_SITE_ADDRESSES.some(
+		(address) => path === address || path.startsWith(`${address}/`),
+	);
+}
+
+function serveSite(app: FastifyInstance, webRoot: string) {
+	app.register(fastifyStatic, {
+		root: webRoot,
+		// A route per built file, so unknown addresses still reach the handler below.
+		wildcard: false,
+		cacheControl: false,
+		setHeaders: (reply, filePath) => {
+			reply.header(
+				"cache-control",
+				filePath.includes(`${sep}assets${sep}`)
+					? "public, max-age=31536000, immutable"
+					: "no-cache",
+			);
+		},
+	});
+
+	app.setNotFoundHandler((request, reply) => {
+		const isRead = request.method === "GET" || request.method === "HEAD";
+		if (isRead && isSiteAddress(request.url)) {
+			return reply.sendFile("index.html");
+		}
+		// Fastify's own answer, which setting a handler replaces.
+		const message = `Route ${request.method}:${request.url} not found`;
+		return reply
+			.status(404)
+			.send({ message, error: "Not Found", statusCode: 404 });
+	});
 }
 
 /** Postgres SQLSTATE from driver-wrapped errors (42P01 = undefined_table). */
@@ -97,6 +150,7 @@ export function buildApp({
 	autoProcessOptions,
 	accessPassphrase: accessPassphraseOption,
 	signInClock,
+	webRoot,
 }: BuildAppOptions) {
 	const storage =
 		storageOption ??
@@ -124,6 +178,7 @@ export function buildApp({
 
 	app.register(formbody);
 	app.register(cookie);
+	if (webRoot) serveSite(app, webRoot);
 
 	// Shared by both sign-ins: Docs/implementation-notes.d/T-223.md.
 	const signInLimiter = createAttemptLimiter({ now: signInClock });

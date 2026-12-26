@@ -14,7 +14,7 @@ import { useSourcePolling } from "../hooks/useSourcePolling.js";
 
 export function SourcesPage() {
 	const { id: campaignId = "" } = useParams<{ id: string }>();
-	const { activeSources, completedSources, isLoading, isError } =
+	const { activeSources, completedSources, isLoading, isError, hasList } =
 		useSourcePolling(campaignId);
 	const { uploadFiles, resolveDuplicate, queueItems } =
 		useFileUpload(campaignId);
@@ -46,16 +46,19 @@ export function SourcesPage() {
 		);
 	}
 
-	if (isError) {
-		return (
-			<Alert>Failed to load sources. Make sure the server is running.</Alert>
-		);
-	}
+	const loadError = isError && (
+		<Alert style={{ marginBottom: "var(--space-4)" }}>
+			Failed to load sources. Make sure the server is running.
+		</Alert>
+	);
+	// Replacing a page that has a list would throw away what was typed into it.
+	if (loadError && !hasList) return loadError;
 
 	const hasActiveSection = queueItems.length > 0 || activeSources.length > 0;
 
 	return (
 		<PageContainer>
+			{loadError}
 			<PageHeader
 				title="Import campaign material"
 				subtitle="Add documents to your campaign's knowledge base"

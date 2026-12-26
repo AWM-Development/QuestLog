@@ -3,7 +3,9 @@
 # the git worktree itself, then, in a cloud session, drops its databases.
 # Uncommitted changes block removal (all steps) unless --force is passed — see
 # Docs/IMPLEMENTATION_NOTES.md § T-087. Safe to run twice on an already-reaped
-# name, and a rerun drops whatever databases a failed run left.
+# name, and a rerun drops whatever databases a failed run left. A locked or
+# broken worktree is refused even with --force, and a stack that another
+# worktree also uses is kept.
 set -uo pipefail
 
 WORKTREE_NAME="${1:-}"
@@ -23,24 +25,32 @@ unset PGHOSTADDR PGHOST PGSERVICE PGSERVICEFILE
 source "$(dirname "${BASH_SOURCE[0]}")/test-db-names.sh"
 
 # Every registered worktree's path, the primary checkout first.
-worktrees="$(git worktree list --porcelain | sed -n 's/^worktree //p')" || exit 1
+listing="$(git worktree list --porcelain)" || exit 1
+worktrees="$(sed -n 's/^worktree //p' <<< "$listing")"
 primary="${worktrees%%$'\n'*}"
 [ -n "$primary" ] || { echo "reap-worktree: not in a git checkout" >&2; exit 1; }
 
 # The registered worktree of this name, and the paths where one is gone.
 path=""
 gone=()
+stray=""
 for layout in tmp/worktrees .claude/worktrees; do
   candidate="$primary/$layout/$WORKTREE_NAME"
   if grep -qxF -- "$candidate" <<< "$worktrees"; then
     path="${path:-$candidate}"
   elif [ -e "$candidate" ]; then
-    echo "reap-worktree: '$candidate' is not a registered worktree — refusing" >&2
-    exit 1
+    stray="$candidate"
   else
     gone+=("$candidate")
   fi
 done
+
+# A case-insensitive disk also finds a worktree registered as `t-1` under `T-1`;
+# that one is no stray when the name asked for is registered elsewhere.
+if [ -n "$stray" ] && ! { [ -n "$path" ] && grep -qixF -- "$stray" <<< "$worktrees"; }; then
+  echo "reap-worktree: '$stray' is not a registered worktree — refusing" >&2
+  exit 1
+fi
 
 port="${QUESTLOG_PG_PORT:-5433}"
 psql_cmd=(psql -h localhost -p "$port" -U questlog -d "$TEST_DB_NAME_DEV")
@@ -94,13 +104,52 @@ if [ -z "$path" ] || [ "$finished" -gt 0 ]; then
   exit 0
 fi
 
-if [ "$FORCE" != true ] && [ -n "$(git -C "$path" status --porcelain 2>/dev/null)" ]; then
-  echo "reap-worktree: '$path' has uncommitted changes — refusing (pass --force to override)" >&2
+refuse() {
+  echo "reap-worktree: '$path' $1, nothing removed" >&2
   exit 1
+}
+
+# `git worktree remove` would refuse what follows, so these must run before the
+# teardown takes the database with it.
+locked="$(entry="worktree $path" awk '$0 == ENVIRON["entry"] { found = 1; next }
+  found && /^$/ { exit }
+  found && /^locked/ { print; exit }' <<< "$listing")"
+[ -z "$locked" ] || refuse "is ${locked/locked /locked: }"
+
+# A folder that is gone is not broken: git can still remove its registration.
+if [ -e "$path" ]; then
+  # `.git` must be a file naming an admin directory that names it back. Without
+  # one, git run in the folder answers for the primary checkout.
+  admin="$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null)"
+  { [ -f "$path/.git" ] && [ "$(cat "$admin/gitdir" 2>/dev/null)" -ef "$path/.git" ]; } ||
+    refuse "has a broken .git file"
+
+  if [ "$FORCE" != true ]; then
+    changes="$(git -C "$path" status --porcelain)" || refuse "cannot be checked for uncommitted changes"
+    if [ -n "$changes" ]; then
+      echo "reap-worktree: '$path' has uncommitted changes — refusing (pass --force to override)" >&2
+      exit 1
+    fi
+  fi
 fi
 
-compose_project="questlog-$(printf '%s' "$WORKTREE_NAME" | tr '[:upper:]' '[:lower:]')"
-if [ -n "$(docker compose -p "$compose_project" ps -q 2>/dev/null)" ]; then
+compose_project_name() {
+  printf 'questlog-%s' "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+}
+
+compose_project="$(compose_project_name "$WORKTREE_NAME")"
+sharer=""
+while IFS= read -r other; do
+  if [ "$other" != "$primary" ] && [ "$other" != "$path" ] &&
+    [ "$(compose_project_name "$(basename "$other")")" = "$compose_project" ]; then
+    sharer="$other"
+    break
+  fi
+done <<< "$worktrees"
+
+if [ -n "$sharer" ]; then
+  echo "reap-worktree: keeping Postgres stack '$compose_project', '$sharer' uses it too"
+elif [ -n "$(docker compose -p "$compose_project" ps -aq 2>/dev/null)" ]; then
   echo "reap-worktree: tearing down Postgres stack '$compose_project'"
   docker compose -p "$compose_project" down -v
 fi

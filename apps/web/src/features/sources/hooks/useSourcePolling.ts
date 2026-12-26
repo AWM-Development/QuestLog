@@ -43,6 +43,8 @@ export function useSourcePolling(campaignId: string) {
 		completedSources,
 		isLoading: query.isLoading,
 		isError: query.isError,
+		/** A list has loaded at least once, even if a later fetch failed. */
+		hasList: query.data !== undefined,
 		refetch: query.refetch,
 	};
 }

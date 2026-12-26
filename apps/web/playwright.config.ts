@@ -1,5 +1,12 @@
 import { defineConfig } from "@playwright/test";
-import { apiPort, apiUrl, databaseUrl, webPort, webUrl } from "./e2e/seed.js";
+import {
+	apiPort,
+	apiUrl,
+	databaseUrl,
+	passphrase,
+	webPort,
+	webUrl,
+} from "./e2e/seed.js";
 
 export default defineConfig({
 	testDir: "./e2e",
@@ -10,7 +17,7 @@ export default defineConfig({
 	reporter: "list",
 	use: {
 		baseURL: webUrl,
-		// A trace would record the access token.
+		// A trace would record the access token and the passphrase.
 		trace: "off",
 		launchOptions: {
 			args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"],
@@ -26,7 +33,7 @@ export default defineConfig({
 				PORT: String(apiPort),
 				DATABASE_URL: databaseUrl,
 				OBSERVABILITY_DATABASE_URL: databaseUrl,
-				CORS_ORIGIN: webUrl,
+				MCP_ACCESS_PASSPHRASE: passphrase,
 				VOYAGE_API_KEY: "dummy",
 				ANTHROPIC_API_KEY: "dummy",
 			},
@@ -34,7 +41,7 @@ export default defineConfig({
 		{
 			command: `pnpm exec vite --port ${webPort} --strictPort`,
 			url: webUrl,
-			env: { VITE_API_URL: `${apiUrl}/trpc` },
+			env: { API_PROXY_TARGET: apiUrl },
 		},
 	],
 });

@@ -5,6 +5,7 @@ import {
 	httpBatchLink,
 } from "@trpc/react-query";
 import superjson from "superjson";
+import { apiFetch } from "./api-fetch.js";
 
 export const trpc: CreateTRPCReact<AppRouter, unknown> =
 	createTRPCReact<AppRouter>();
@@ -13,7 +14,8 @@ export function createTRPCClient() {
 	return trpc.createClient({
 		links: [
 			httpBatchLink({
-				url: import.meta.env.VITE_API_URL,
+				url: "/trpc",
+				fetch: apiFetch,
 				transformer: superjson,
 			}),
 		],

@@ -1,6 +1,7 @@
 // The UI tests' local stack and data. `test:ui` runs this file first to set up
 // the database; the config and tests import the rest.
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -32,6 +33,10 @@ export const apiPort = laneBase + 10_000;
 export const webPort = laneBase + 12_000;
 export const apiUrl = `http://localhost:${apiPort}`;
 export const webUrl = `http://localhost:${webPort}`;
+
+// Made up per run. The config sets it first and the test workers inherit it.
+process.env.QUESTLOG_UI_PASSPHRASE ??= randomUUID();
+export const passphrase = process.env.QUESTLOG_UI_PASSPHRASE;
 
 const SOURCE_TITLES = ["Ashfall primer.md", "Session zero notes"];
 
