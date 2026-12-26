@@ -690,6 +690,12 @@
     "mergedAt": "2026-12-25T18:31:13Z"
   },
   {
+    "ticketId": "T-257",
+    "prNumber": 692,
+    "branch": "feat/m-autopilot/t-257-ci-starts-built-server",
+    "mergedAt": "2026-12-26T04:34:30Z"
+  },
+  {
     "ticketId": "T-258",
     "prNumber": 414,
     "branch": "feat/m-autopilot/t-258-ticket-switch-leftovers",
