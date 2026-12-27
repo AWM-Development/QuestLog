@@ -65,6 +65,7 @@ export {
 	ListInventoryInput,
 	TransferItemInput,
 } from "./inventory.js";
+export { CreateItemTemplateInput } from "./item-template.js";
 export {
 	CreateStatBlockTemplateInput,
 	SetCampaignStatBlockTemplateInput,

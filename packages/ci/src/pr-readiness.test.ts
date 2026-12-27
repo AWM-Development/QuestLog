@@ -1,14 +1,10 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { GuardVerdict } from "./pr-guard.js";
 import {
-	type CommitStatus,
 	type ReviewSources,
 	readiness,
 	reviewGap,
 	reviewNotes,
-	reviewSources,
 } from "./pr-readiness.js";
 import type { PullDetails } from "./pulls.js";
 import { checkRuns } from "./test-helpers.js";
@@ -16,18 +12,18 @@ import { checkRuns } from "./test-helpers.js";
 const SHA = "a".repeat(40);
 const pr = { number: 7, sha: SHA } as PullDetails;
 
-const status = (
-	state: string,
-	creator: string | null = "github-actions[bot]",
-	context = "Must-approve list",
-): CommitStatus => ({ state, creator, context });
+const guardSays = (verdict: GuardVerdict) => ({
+	check: () => verdict,
+	close: () => {},
+});
+const passes = guardSays({ outcome: "passed" });
 
 function reasonFor(body: string): string {
 	const sources: ReviewSources = {
 		me: () => "alex",
 		comments: () => [{ author: "alex", body }],
 		checks: () => [],
-		statuses: () => [status("success")],
+		guard: passes,
 	};
 	const result = readiness(pr, "alex", sources);
 	return result.ready ? "ready" : result.reason;
@@ -82,112 +78,62 @@ describe("readiness, a verdict above the cloud footer (T-241)", () => {
 	});
 });
 
-describe("readiness, the must-approve status", () => {
+describe("readiness, the must-approve guard", () => {
 	const judge = (
-		statuses: CommitStatus[],
-		changes: Record<string, string> = {},
-	) =>
-		readiness(pr, "alex", {
+		verdict: GuardVerdict,
+		{ status = "success", changes = {} as Record<string, string> } = {},
+	) => {
+		const check = vi.fn(() => verdict);
+		// What the PR page shows, which readiness no longer reads.
+		const sources = {
 			me: () => "alex",
 			comments: () => [
 				{ author: "alex", body: `Reviewed commit: ${SHA}\nPASS` },
 			],
 			checks: () => checkRuns(changes),
-			statuses: (sha) => (sha === SHA ? statuses : []),
-		});
-
-	it("is ready and held while the status is pending", () => {
-		expect(judge([status("pending")])).toEqual({ ready: true, held: true });
-	});
-
-	it("is ready and not held once the status is success", () => {
-		expect(judge([status("success")])).toEqual({ ready: true, held: false });
-	});
-
-	it("goes by the newest status of its own context", () => {
-		const other = status("success", "github-actions[bot]", "Other");
-		expect(judge([other, status("pending"), status("success")])).toEqual({
-			ready: true,
-			held: true,
-		});
-		expect(judge([status("success"), status("pending")])).toEqual({
-			ready: true,
-			held: false,
-		});
-	});
-
-	it.each<[string, CommitStatus[], string]>([
-		["no status", [], 'no "Must-approve list" status'],
-		[
-			"only another context's",
-			[status("success", "github-actions[bot]", "Other")],
-			'no "Must-approve list" status',
-		],
-		["a failure", [status("failure")], '"Must-approve list" status: failure'],
-		["an error", [status("error")], '"Must-approve list" status: error'],
-		[
-			"a success someone else posted",
-			[status("success", "alex")],
-			'no "Must-approve list" status',
-		],
-		[
-			"a success posted over the job's pending one",
-			[status("success", null), status("pending")],
-			'no "Must-approve list" status',
-		],
-	])("is not ready with %s", (_name, statuses, reason) => {
-		expect(judge(statuses)).toEqual({ ready: false, reason });
-	});
-
-	it.each(["pending", "success"])(
-		"treats a failed guard check as any failure, the status being %s",
-		(state) => {
-			expect(judge([status(state)], { "Human-list guard": "failure" })).toEqual(
+			guard: { check, close: () => {} },
+			statuses: () => [
 				{
-					ready: false,
-					reason: "check failed: Human-list guard (failure)",
+					context: "Must-approve list",
+					state: status,
+					creator: "github-actions[bot]",
 				},
-			);
+			],
+		};
+		return { result: readiness(pr, "alex", sources), check };
+	};
+
+	it.each(["success", "pending", "failure"])(
+		"goes by the guard's answer, the status being %s",
+		(status) => {
+			expect(judge({ outcome: "waiting" }, { status }).result).toEqual({
+				ready: true,
+				held: true,
+			});
+			expect(judge({ outcome: "passed" }, { status }).result).toEqual({
+				ready: true,
+				held: false,
+			});
+			expect(
+				judge({ outcome: null, why: "no network" }, { status }).result,
+			).toEqual({
+				ready: false,
+				reason: "must-approve guard couldn't run: no network",
+				unchecked: true,
+			});
 		},
 	);
 
-	it("gives no verdict when the statuses can't be read", () => {
-		expect(() =>
-			readiness(pr, "alex", {
-				me: () => "alex",
-				comments: () => [],
-				checks: () => checkRuns(),
-				statuses: () => {
-					throw new Error("HTTP 502");
-				},
-			}),
-		).toThrow("HTTP 502");
-	});
-});
-
-describe("reviewSources, the statuses", () => {
-	let dir = "";
-	afterEach(() => {
-		vi.unstubAllEnvs();
-		rmSync(dir, { recursive: true, force: true });
-	});
-
-	it("reads the commit's statuses from gh, every page", () => {
-		dir = mkdtempSync(join(tmpdir(), "statuses-"));
-		writeFileSync(
-			join(dir, "gh"),
-			`#!/bin/sh
-case "$*" in
-"api --paginate repos/{owner}/{repo}/commits/${SHA}/statuses?per_page=100 --jq "*) echo '${JSON.stringify(status("pending"))}' ;;
-*) exit 1 ;;
-esac
-`,
+	it("doesn't run the guard for a PR that isn't ready anyway", () => {
+		const { result, check } = judge(
+			{ outcome: "passed" },
+			{ changes: { "Human-list guard": "failure" } },
 		);
-		chmodSync(join(dir, "gh"), 0o755);
-		vi.stubEnv("PATH", `${dir}:${process.env.PATH}`);
-
-		expect(reviewSources(dir).statuses(SHA)).toEqual([status("pending")]);
-		expect(() => reviewSources(dir).statuses("other")).toThrow();
+		expect(result).toEqual({
+			ready: false,
+			reason: "check failed: Human-list guard (failure)",
+		});
+		expect(check).not.toHaveBeenCalled();
 	});
 });
 
@@ -258,7 +204,7 @@ describe("readiness, a FAIL that breaks the format", () => {
 				{ author: "alex", body },
 			],
 			checks: () => [],
-			statuses: () => [status("success")],
+			guard: passes,
 		});
 		return result.ready ? "ready" : result.reason;
 	};

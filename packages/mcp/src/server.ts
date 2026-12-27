@@ -15,6 +15,7 @@ import { registerConfirmUpdateEntity } from "./tools/confirm-update-entity.js";
 import { registerCorrectLore } from "./tools/correct-lore.js";
 import { registerCreateCampaign } from "./tools/create-campaign.js";
 import { registerCreateEntity } from "./tools/create-entity.js";
+import { registerCreateItemTemplate } from "./tools/create-item-template.js";
 import { registerCreateStatBlockTemplate } from "./tools/create-stat-block-template.js";
 import { registerDetectContradictions } from "./tools/detect-contradictions.js";
 import { registerEncounter } from "./tools/encounter.js";
@@ -29,6 +30,7 @@ import { registerListCampaigns } from "./tools/list-campaigns.js";
 import { registerListEncounters } from "./tools/list-encounters.js";
 import { registerListEntities } from "./tools/list-entities.js";
 import { registerListInventory } from "./tools/list-inventory.js";
+import { registerListItemTemplates } from "./tools/list-item-templates.js";
 import { registerListSources } from "./tools/list-sources.js";
 import { registerListStatBlockTemplates } from "./tools/list-stat-block-templates.js";
 import { registerLogSession } from "./tools/log-session.js";
@@ -87,6 +89,8 @@ export function createMcpServer(deps: CreateMcpServerOptions): McpServer {
 	registerCreateStatBlockTemplate(server, deps);
 	registerListStatBlockTemplates(server, deps);
 	registerSetCampaignStatBlockTemplate(server, deps);
+	registerCreateItemTemplate(server, deps);
+	registerListItemTemplates(server, deps);
 	registerEncounter(server);
 	registerHelp(server);
 

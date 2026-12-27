@@ -547,6 +547,51 @@
 		}
 	},
 	{
+		"name": "create_item_template",
+		"description": "Save an item template to the library shared by all campaigns: a name and a category (free text, e.g. \"weapon\", \"armor\", \"consumable\", \"treasure\" or \"other\"), with optional rarity, baseValue, weight, description (flavor text), and properties (an object of any further effects). Direct write — only ever inserts a new template, no preview/confirm needed. It does not add an item to any campaign's inventory. Returns the whole template.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"baseValue": {
+					"maximum": 2147483647,
+					"minimum": 0,
+					"type": "integer"
+				},
+				"category": {
+					"maxLength": 50,
+					"minLength": 1,
+					"type": "string"
+				},
+				"description": {
+					"maxLength": 2000,
+					"type": "string"
+				},
+				"name": {
+					"maxLength": 200,
+					"minLength": 1,
+					"type": "string"
+				},
+				"properties": {
+					"additionalProperties": {},
+					"type": "object"
+				},
+				"rarity": {
+					"maxLength": 50,
+					"type": "string"
+				},
+				"weight": {
+					"$ref": "#/properties/baseValue"
+				}
+			},
+			"required": [
+				"category",
+				"name"
+			],
+			"type": "object"
+		}
+	},
+	{
 		"name": "create_stat_block_template",
 		"description": "Save a stat-block template to the library shared by all campaigns: a name and an HTML/CSS body with placeholder tokens such as {{field}} and {{#each traits}}...{{/each}}. Direct write — only ever inserts a new template, no preview/confirm needed. The body is stored as written and is not validated. Saving does not select it: call set_campaign_stat_block_template for that. Returns the template's id, name, createdAt, and updatedAt (not the body).",
 		"inputSchema": {
@@ -975,6 +1020,14 @@
 			"required": [
 				"campaignId"
 			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "list_item_templates",
+		"description": "List the item templates in the library shared by all campaigns, newest first. Returns each template in full, including its properties.",
+		"inputSchema": {
+			"properties": {},
 			"type": "object"
 		}
 	},

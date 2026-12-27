@@ -34,6 +34,7 @@ export const TABLES_IN_DELETE_ORDER = [
 	"campaigns",
 	// campaigns FKs to stat_block_templates, so this clears after it.
 	"stat_block_templates",
+	"item_templates",
 	"web_sessions",
 ];
 

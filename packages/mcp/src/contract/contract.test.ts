@@ -12,6 +12,7 @@ import {
 const TOOLS_WITHOUT_INPUT = [
 	"help",
 	"list_campaigns",
+	"list_item_templates",
 	"list_stat_block_templates",
 ];
 

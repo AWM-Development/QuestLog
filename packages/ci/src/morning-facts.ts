@@ -23,6 +23,7 @@ import {
 	isGate,
 	ownIssuesAt,
 } from "./issues.js";
+import { prChecker } from "./pr-guard.js";
 import {
 	type ReviewSources,
 	readiness,
@@ -285,6 +286,10 @@ export function gatherFacts(
 		const found = attempt(`PR #${pr.number} review or checks`, null, () =>
 			readiness(pr, me, deps),
 		);
+		// "Nothing needs you" can't be said over a PR nobody could check.
+		if (found && !found.ready && found.unchecked) {
+			unknown.push(`PR #${pr.number} approval`);
+		}
 		if (found?.ready) {
 			ready.add(pr.number);
 			waiting.push({
@@ -487,6 +492,8 @@ export function runMorningFacts(
 	} catch (error) {
 		print(`FACTS_FAILED: ${fullMessage(error)}`);
 		return 1;
+	} finally {
+		deps.guard.close();
 	}
 }
 
@@ -498,6 +505,7 @@ export function realDeps(repoRoot: string): FactsDeps {
 		records: (warn) => readShiftRecords(repoRoot, warn),
 		pulls: () => listPulls(repoRoot),
 		...reviewSources(repoRoot),
+		guard: prChecker(repoRoot),
 		developFiles: (dir) =>
 			run("git", ["ls-tree", BASE, `${dir}/`])
 				.map((line) => line.match(/^\d+ blob \S+\t(.*)$/)?.[1])

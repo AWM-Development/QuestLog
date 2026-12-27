@@ -176,6 +176,13 @@
       "when": 1798265536028,
       "tag": "0024_overconfident_kitty_pryde",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798352125369,
+      "tag": "0025_low_vin_gonzales",
+      "breakpoints": true
     }
   ]
 }
