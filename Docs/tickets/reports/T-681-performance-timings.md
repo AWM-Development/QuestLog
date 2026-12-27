@@ -27,7 +27,7 @@ The whole suite, three times over, in the fifth calibration run (commit `80b1146
 3 of 3 runs finished, 3333 tests seen
 flaky: 0, broken: 0, crashes: 0
 ci 1390, core 852, web 363, server 361, mcp 228, observability-dashboard 77, observability 57, mcp-stdio 5
-measure-performance.test.ts at the final code: Tests 16 passed (16)
+✓ src/measure-performance.test.ts (16 tests), at the final code: Tests 16 passed (16)
 ```
 
 Red first: `lore-search-timings.test.ts` failed with `Failed to load url ./lore-search-timings.js` before the module existed, then 8 passed.
