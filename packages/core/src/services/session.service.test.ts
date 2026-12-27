@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb } from "../db/test-helpers.js";
-import { NotFoundError } from "../lib/errors.js";
+import { NotFoundError, ValidationError } from "../lib/errors.js";
 import { campaignService } from "./campaign.service.js";
 import { entityService } from "./entity.service.js";
 import { sessionService } from "./session.service.js";
@@ -152,6 +152,80 @@ describe("sessionService", () => {
 				sessionService.update(db, {
 					id: "00000000-0000-0000-0000-000000000000",
 					title: "Nope",
+				}),
+			).rejects.toThrow(NotFoundError);
+		});
+
+		const writer = "11111111-1111-4111-8111-111111111111";
+		const otherWriter = "22222222-2222-4222-8222-222222222222";
+
+		async function savedAtTwo() {
+			const { id } = await sessionService.create(db, { campaignId });
+			await sessionService.update(db, {
+				id,
+				content: "newer",
+				contentVersion: { writer, number: 2 },
+			});
+			return id;
+		}
+
+		it("refuses a save sent earlier but applied later", async () => {
+			const id = await savedAtTwo();
+
+			await expect(
+				sessionService.update(db, {
+					id,
+					content: "older",
+					contentVersion: { writer, number: 1 },
+				}),
+			).rejects.toThrow(ValidationError);
+			const stored = await sessionService.getByIdUnscoped(db, id);
+			expect(stored.content).toBe("newer");
+			expect(stored.contentVersion).toBe(2);
+		});
+
+		it("accepts the same number again", async () => {
+			const id = await savedAtTwo();
+
+			const row = await sessionService.update(db, {
+				id,
+				content: "again",
+				contentVersion: { writer, number: 2 },
+			});
+
+			expect(row.content).toBe("again");
+		});
+
+		it("accepts a lower number from another writer", async () => {
+			const id = await savedAtTwo();
+
+			const row = await sessionService.update(db, {
+				id,
+				content: "elsewhere",
+				contentVersion: { writer: otherWriter, number: 1 },
+			});
+
+			expect(row.content).toBe("elsewhere");
+			expect(row.contentWriter).toBe(otherWriter);
+			expect(row.contentVersion).toBe(1);
+		});
+
+		it("saves without a version and keeps the stored one", async () => {
+			const id = await savedAtTwo();
+
+			const row = await sessionService.update(db, { id, content: "plain" });
+
+			expect(row.content).toBe("plain");
+			expect(row.contentWriter).toBe(writer);
+			expect(row.contentVersion).toBe(2);
+		});
+
+		it("throws NotFoundError for a versioned save of a missing session", async () => {
+			await expect(
+				sessionService.update(db, {
+					id: "00000000-0000-0000-0000-000000000000",
+					content: "text",
+					contentVersion: { writer, number: 1 },
 				}),
 			).rejects.toThrow(NotFoundError);
 		});
