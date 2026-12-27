@@ -786,6 +786,12 @@
     "mergedAt": "2026-12-26T15:20:55Z"
   },
   {
+    "ticketId": "T-681",
+    "prNumber": 753,
+    "branch": "feat/m-autopilot/t-681-performance-timings",
+    "mergedAt": "2026-12-27T14:23:07Z"
+  },
+  {
     "ticketId": "T-691",
     "prNumber": 711,
     "branch": "fix/m-bug/t-691-session-autosave-retries",
