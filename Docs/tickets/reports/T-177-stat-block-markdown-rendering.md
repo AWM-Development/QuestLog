@@ -37,6 +37,17 @@ Green (`pnpm lint`, `pnpm typecheck` and `pnpm build` exit 0):
       Tests  5 passed (5)
 ```
 
+The two new test files' runs:
+
+```
+ ✓ |core| src/services/stat-block-render.service.test.ts (17 tests) 150ms
+ Test Files  1 passed (1)
+      Tests  17 passed (17)
+ ✓ src/tools/get-entity.test.ts (28 tests) 324ms
+ Test Files  1 passed (1)
+      Tests  28 passed (28)
+```
+
 Built binaries, started with `node`:
 
 ```
