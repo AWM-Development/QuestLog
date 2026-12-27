@@ -1,10 +1,11 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { chunks } from "../db/schema/index.js";
 import { entityService } from "./entity.service.js";
 import { llmService as defaultLlmService } from "./llm.service.js";
 import type { LlmService } from "./llm.service.js";
+import { liveCampaignChunks } from "./search.service.js";
 
 /**
  * Confidence-gated filtering per G-031's resolution: moderate tolerance, not
@@ -90,8 +91,7 @@ async function getEntityLore(
 		.from(chunks)
 		.where(
 			and(
-				eq(chunks.campaignId, campaignId),
-				ne(chunks.status, "superseded"),
+				liveCampaignChunks(campaignId),
 				sql`${chunks.content} ILIKE ${`%${entityName}%`}`,
 			),
 		)

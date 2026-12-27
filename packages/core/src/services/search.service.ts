@@ -80,9 +80,7 @@ export const searchService = {
 		// Use pgvector cosine distance operator (<=>).
 		// Cosine distance = 1 - cosine_similarity, so score = 1 - distance.
 		const rows = await db.transaction(async (tx) => {
-			// Without this the HNSW scan stops at ef_search candidates and the
-			// campaign filter can leave far fewer rows than `limit`. SET takes no
-			// bind parameters.
+			// See Docs/implementation-notes.d/T-097.md.
 			await tx.execute(
 				sql`SET LOCAL hnsw.iterative_scan = ${sql.raw("'relaxed_order'")}`,
 			);
