@@ -2,8 +2,8 @@ import postgres from "postgres";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {
 	PERF_DB_NAME,
-	perfDbUrl,
 	percentile,
+	perfDbUrl,
 	timeLoreSearches,
 } from "./lore-search-timings.js";
 import { FAKE_HOSTED_DB_URL, testDbUrl } from "./test-db-url.js";
@@ -103,8 +103,8 @@ describe("timeLoreSearches", () => {
 	}, 60_000);
 
 	it("refuses fewer than 100 timings", async () => {
-		await expect(
-			timeLoreSearches({ ...OPTIONS, timings: 99 }),
-		).rejects.toThrow(/100/);
+		await expect(timeLoreSearches({ ...OPTIONS, timings: 99 })).rejects.toThrow(
+			/100/,
+		);
 	});
 });

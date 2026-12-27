@@ -14,12 +14,12 @@ import { searchService } from "../services/search.service.js";
 import type { FetchFn } from "../services/voyage.client.js";
 import { REQUIRED_EXTENSIONS, migrationsFolder } from "./migrate.js";
 import * as schema from "./schema/index.js";
-import { createTestDb, similarityVector } from "./test-helpers.js";
 import { assertLocalDatabaseUrl, testDbUrl } from "./test-db-url.js";
+import { createTestDb, similarityVector } from "./test-helpers.js";
 
 export const PERF_DB_NAME = "questlog_test_perf";
 /** Raise it when what gets seeded changes: a kept database is then reseeded. */
-const SEED_VERSION = 1;
+const SEED_VERSION = 2;
 const RANDOM_SEED = 681;
 const DIMENSIONS = 1024;
 const INSERT_BATCH = 500;
@@ -27,7 +27,8 @@ const VECTOR_INDEX = "chunks_embedding_hnsw_idx";
 const LOADED_INDEXES = [VECTOR_INDEX, "chunks_content_trgm_idx"];
 const LARGE_CAMPAIGN = "perf-large";
 const SOURCES_PER_CAMPAIGN = 10;
-const WORDS_PER_CHUNK = 12;
+const WORDS_PER_CHUNK = 8;
+const VOCABULARY = 1_000;
 const MIN_TIMINGS = 100;
 
 export interface SeedSize {
@@ -39,9 +40,9 @@ export interface SeedSize {
 // The large campaign has to be most of the table, or Postgres reads it through
 // chunks_campaign_id_idx and sorts exactly (Docs/implementation-notes.d/T-097.md).
 const FULL_SEED: SeedSize = {
-	largeChunks: 20_000,
+	largeChunks: 40_000,
 	smallCampaigns: 5,
-	smallChunks: 1_000,
+	smallChunks: 2_000,
 };
 
 export interface SearchTiming {
@@ -127,20 +128,20 @@ function randomFrom(seed: number): () => number {
 	};
 }
 
+// Random letters, so two words share few trigrams and the keyword search
+// matches a few percent of the chunks, not nearly all of them.
 function vocabulary(): string[] {
 	const random = randomFrom(RANDOM_SEED);
-	const syllables =
-		"ash bel cor dun el fen gar hol ith jor kel lum mor nar oth pel quor ryn sil tor ul ven wyr yar zem".split(
-			" ",
-		);
-	const pick = () => syllables[Math.floor(random() * syllables.length)];
-	return Array.from({ length: 300 }, () => `${pick()}${pick()}${pick()}`);
+	const letter = () => String.fromCharCode(97 + Math.floor(random() * 26));
+	return Array.from({ length: VOCABULARY }, () =>
+		Array.from({ length: 6 + Math.floor(random() * 3) }, letter).join(""),
+	);
 }
 
 const WORDS = vocabulary();
 
 const QUERIES = Array.from({ length: 5 }, (_, i) => ({
-	text: [WORDS[i * 7], WORDS[i * 7 + 1], WORDS[i * 7 + 2]].join(" "),
+	text: `${WORDS[i * 7]} ${WORDS[i * 7 + 1]}`,
 	vector: similarityVector(i, 0.8, i + DIMENSIONS / 2),
 }));
 
@@ -258,7 +259,8 @@ function openPerfDb(databaseUrl: string) {
 		// The combined search runs two queries at once, as the server's pool does.
 		return createTestDb({ max: 4 });
 	} finally {
-		if (previous === undefined) delete process.env.DATABASE_URL;
+		if (previous === undefined)
+			Reflect.deleteProperty(process.env, "DATABASE_URL");
 		else process.env.DATABASE_URL = previous;
 	}
 }
@@ -281,10 +283,14 @@ async function assertVectorIndexUsed(
 	if (!sent) throw new Error("the meaning search sent no vector query");
 	const { query, params } = sent;
 	const plan = await client.begin(async (tx) => {
-		await tx`SET LOCAL hnsw.iterative_scan = 'relaxed_order'`;
+		await tx.unsafe("SET LOCAL hnsw.iterative_scan = 'relaxed_order'");
 		return tx.unsafe(`EXPLAIN ${query}`, params as never[]);
 	});
-	const text = plan.map((row) => row["QUERY PLAN"]).join("\n");
+	const text = plan
+		.map((row) => row["QUERY PLAN"])
+		.join("\n")
+		// A 1024-number query vector would bury the plan.
+		.replace(/'\[[^\]]*\]'/g, "'[...]'");
 	if (!text.includes(VECTOR_INDEX)) {
 		throw new Error(
 			`Postgres does not pick ${VECTOR_INDEX} for the meaning search:\n${text}`,
