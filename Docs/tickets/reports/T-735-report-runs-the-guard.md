@@ -17,7 +17,9 @@ pnpm lint       Tasks: 9 successful, 9 total
 pnpm typecheck  Tasks: 9 successful, 9 total
 pnpm build      Tasks: 4 successful, 4 total
 pnpm --filter @questlog/ci test
-  Test Files  35 passed (35)
+ ✓ src/morning-facts.test.ts (39 tests)
+ ✓ src/pr-readiness.test.ts (47 tests)
+ Test Files  35 passed (35)
        Tests  1371 passed (1371)
 ```
 
