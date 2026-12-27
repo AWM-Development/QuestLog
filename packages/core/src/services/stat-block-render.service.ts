@@ -35,6 +35,8 @@ const CLOSE = "\uE004";
 const ITEM_END = "\uE005";
 const LINE_BREAK = "\uE006";
 
+const TAG = /<(\/?)([a-z][a-z0-9-]*)(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+
 const BLOCK_TAGS =
 	/^(address|article|aside|blockquote|body|caption|dd|div|dl|dt|figure|footer|header|html|li|main|nav|ol|p|pre|section|table|tbody|tfoot|thead|tr|ul)$/;
 
@@ -65,11 +67,15 @@ const ENTITIES: Record<string, string> = {
 	"#160": " ",
 };
 
-/** Marks the breaks inside a value, which would otherwise collapse with the template's. */
+/** Marks the breaks between a plain-text value's words, which would otherwise collapse with the template's. */
 function markLineBreaks(value: unknown): unknown {
 	if (typeof value === "string") {
-		// Trimmed: a break at either end would split emphasis or a bullet from its text.
-		return value.trim().replace(/\r\n|\r|\n/g, LINE_BREAK);
+		// An HTML value is markup: its line breaks are source layout.
+		if (value.search(TAG) !== -1) return value;
+		// Those at either end stay: they would split emphasis or a bullet from its text.
+		return value.replace(/\S[\s\S]*\S/, (text) =>
+			text.replace(/\r\n|\r|\n/g, LINE_BREAK),
+		);
 	}
 	if (Array.isArray(value)) return value.map(markLineBreaks);
 	if (value === null || typeof value !== "object") return value;
@@ -78,19 +84,27 @@ function markLineBreaks(value: unknown): unknown {
 	);
 }
 
+// Markdown emphasis can't span a blank line, so a value's breaks inside it are spaces.
+function resolveLineBreaks(text: string) {
+	let depth = 0;
+	return text.replace(/[\uE003\uE004\uE006]/g, (mark) => {
+		if (mark === LINE_BREAK) return depth > 0 ? " " : "\n";
+		depth = mark === OPEN ? depth + 1 : Math.max(0, depth - 1);
+		return mark;
+	});
+}
+
 function htmlToText(html: string) {
-	let text = html
+	const marked = html
 		.replace(/<!--[\s\S]*?-->/g, "")
 		.replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, "")
 		.replace(/<![^>]*>/g, "")
 		// As in HTML, source layout is only a space.
 		.replace(/[ \t\r\n\f]+/g, " ")
-		.replaceAll(LINE_BREAK, "\n")
-		.replace(
-			/<(\/?)([a-z][a-z0-9-]*)(?:"[^"]*"|'[^']*'|[^'">])*>/gi,
-			(_match, slash: string, tag: string) =>
-				markFor(slash === "/", tag.toLowerCase()),
+		.replace(TAG, (_match, slash: string, tag: string) =>
+			markFor(slash === "/", tag.toLowerCase()),
 		);
+	let text = resolveLineBreaks(marked);
 	// Dropping one empty pair or item can leave the one around it empty.
 	let previous: string;
 	do {

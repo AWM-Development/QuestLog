@@ -8,22 +8,23 @@
 
 ## What shipped
 
-`renderMarkdown` drops nested empty emphasis and empty list items, and keeps the line breaks inside a field's value. Each value is trimmed, so a break at its end can't split emphasis, a bullet or a heading from its text. Three comments are now pointers to the T-177 note.
+`renderMarkdown` drops nested empty emphasis and empty list items, and keeps the line breaks between the words of a plain-text field value. Inside `<strong>`, `<b>`, `<em>` or `<i>` those breaks are spaces. A value containing an HTML tag, and breaks or spaces at either end of any value, are treated as before. Three comments are now pointers to the T-177 note.
 
 ## Test evidence
 
 ```
-red, service as on develop:   Tests  11 failed | 23 passed (34)
-green:                        Tests  34 passed (34)
+first pass, red:              Tests  11 failed | 23 passed (34)
+review fixes, red:            Tests  13 failed | 34 passed (47)
+green:                        Tests  47 passed (47)
 pnpm lint                     Tasks: 9 successful, 9 total
 pnpm typecheck                Tasks: 9 successful, 9 total
 pnpm build                    Tasks: 4 successful, 4 total
-pnpm --filter @questlog/core test
-                              Test Files  47 passed (47)
-                              Tests  891 passed (891)
+pnpm test                     Tasks: 8 successful, 8 total
+  core 910, ci 1428, web 365, server 359, mcp 240,
+  observability-dashboard 77, observability 64, mcp-stdio 5
 ```
 
-The four "drops the line breaks around a value" cases passed before too; they guard the trim.
+The old and new `renderMarkdown` were also run side by side over templates and values. The differences seen were dropped empty items and empty emphasis, and kept value breaks.
 
 ## Exit condition check
 
@@ -37,8 +38,8 @@ Pending: reviewed on the PR
 
 ## Efficiency notes
 
-**Retry log:** 1 retry: mechanical_lint_typecheck (test formatting).
+**Retry log:** 3 retries: 1 mechanical_lint_typecheck (test formatting), 1 genuine_bug_caught_by_review (value breaks in emphasis and HTML values, and trimming), 1 wrong expectation in a new test.
 
 ## Anything Alex must decide
 
-Nothing. Two cases are outside the plan and unchanged: an empty list item whose closing tag is left out still takes the following text, and emphasis around a value of several paragraphs is not valid markdown.
+Nothing. Left as before: an empty list item whose closing tag is left out still takes the following text. New, outside the ticket: a template that writes markdown asterisks itself around a placeholder (`**{{description}}**`) shows them literally if the value has a blank line, since only HTML emphasis tags are recognised.

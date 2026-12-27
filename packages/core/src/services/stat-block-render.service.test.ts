@@ -228,6 +228,73 @@ describe("statBlockRenderService", () => {
 		});
 
 		it.each([
+			"<p><em>{{description}}</em></p>",
+			"<p><strong>{{description}}</strong></p>",
+			"<p><strong><em>{{description}}</em></strong></p>",
+			"<p><em>{{summary}}</em></p>",
+		])(
+			"reads a value's line breaks as spaces in emphasis: %s",
+			async (html) => {
+				const description = "one\n\ntwo";
+				const entity = {
+					...(await monster({ description })),
+					summary: description,
+				};
+
+				expect(statBlockRenderService.renderMarkdown(html, entity)).toMatch(
+					/^(\*+)one two\1$/,
+				);
+			},
+		);
+
+		it("keeps the line breaks after emphasis closes", async () => {
+			const entity = await monster({ description: "one\ntwo" });
+
+			expect(
+				statBlockRenderService.renderMarkdown(
+					"</i><em><b>{{description}}</b> {{description}}</em> {{description}}",
+					entity,
+				),
+			).toBe("****one two** one two* one\ntwo");
+		});
+
+		it.each([
+			["<ul>\n  <li>\n    <p>text</p>\n  </li>\n</ul>", "- text"],
+			["<ul>\n<li>\nBite\n</li>\n<li>\nClaw\n</li>\n</ul>", "- Bite\n- Claw"],
+			["<ul>\n<li>\n</li>\n</ul>\n<p>after</p>", "after"],
+			["<p><em>\nrumour\n</em></p>", "*rumour*"],
+			["<table>\n<tr>\n<td>1</td>\n<td>2</td>\n</tr>\n</table>", "1 2"],
+		])(
+			"collapses the source line breaks of an HTML value: %j",
+			async (description, text) => {
+				const entity = await monster({ description });
+
+				expect(
+					statBlockRenderService.renderMarkdown(
+						"<div>{{{description}}}</div>",
+						entity,
+					),
+				).toBe(text);
+			},
+		);
+
+		it.each([
+			["Speed:{{description}}ft", " 5 ", "Speed: 5 ft"],
+			["a{{description}}b", "\nx\r\n", "a x b"],
+			["{{#each senses}}{{this}}{{/each}}", "", "a b c"],
+		])(
+			"leaves the ends of a value as they are: %s",
+			async (html, description, text) => {
+				const entity = await monster({
+					description,
+					senses: ["a ", "b\n", "c"],
+				});
+
+				expect(statBlockRenderService.renderMarkdown(html, entity)).toBe(text);
+			},
+		);
+
+		it.each([
 			["<p>x <em>{{description}}</em> y</p>", "\r\ntext\n\n", "x *text* y"],
 			[
 				"<ul><li><b>{{description}}</b></li></ul>",
@@ -237,7 +304,7 @@ describe("statBlockRenderService", () => {
 			["<h2>{{description}}</h2>", "\ntext", "## text"],
 			["<p><em>{{description}}</em>x</p>", "\n\n", "x"],
 		])(
-			"drops the line breaks around a value: %s",
+			"reads breaks around a value as spaces: %s",
 			async (html, description, text) => {
 				const entity = await monster({ description });
 
