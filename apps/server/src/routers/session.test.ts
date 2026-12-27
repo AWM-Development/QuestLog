@@ -146,6 +146,51 @@ describe("session router", () => {
 		});
 	});
 
+	describe("session.update with a content version", () => {
+		const writer = "11111111-1111-4111-8111-111111111111";
+
+		const post = (procedure: string, json: object) =>
+			app.inject({
+				method: "POST",
+				url: `/trpc/session.${procedure}`,
+				headers: { "content-type": "application/json" },
+				payload: { json },
+			});
+
+		async function createSession() {
+			const campaignId = await createCampaign();
+			const response = await post("create", { campaignId });
+			return response.json().result.data.json.id as string;
+		}
+
+		it("answers an older save with an error and keeps the text", async () => {
+			const id = await createSession();
+			const save = (content: string, number: number) =>
+				post("update", { id, content, contentVersion: { writer, number } });
+			expect((await save("newer", 2)).statusCode).toBe(200);
+
+			expect((await save("older", 1)).statusCode).toBe(400);
+
+			const read = await app.inject({
+				method: "GET",
+				url: `/trpc/session.getById?input=${encodeURIComponent(JSON.stringify({ json: { id } }))}`,
+			});
+			expect(read.json().result.data.json.content).toBe("newer");
+		});
+
+		it("rejects a version that comes without content", async () => {
+			const id = await createSession();
+
+			const response = await post("update", {
+				id,
+				title: "t",
+				contentVersion: { writer, number: 1 },
+			});
+
+			expect(response.statusCode).toBe(400);
+		});
+	});
+
 	describe("session.finalize", () => {
 		it("sets status to finalized", async () => {
 			const campaignId = await createCampaign();

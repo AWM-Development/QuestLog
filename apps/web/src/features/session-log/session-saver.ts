@@ -1,9 +1,15 @@
 import { onSignedIn } from "@/lib/api-fetch.js";
+import type { SessionUpdateInput } from "@questlog/shared";
 
 const DEBOUNCE_MS = 2000;
 const FIRST_RETRY_MS = 2000;
 const MAX_RETRY_MS = 60_000;
 const SAVE_TIMEOUT_MS = 30_000;
+
+// The server refuses a send numbered below one it took from this page load.
+// Kept here, not on a saver: savers are dropped and made again.
+const WRITER_ID = crypto.randomUUID();
+let lastNumber = 0;
 
 export type SaveState =
 	| { kind: "idle" }
@@ -16,6 +22,7 @@ export type SaveFn = (
 	sessionId: string,
 	contentJson: string,
 	signal: AbortSignal,
+	version: NonNullable<SessionUpdateInput["contentVersion"]>,
 ) => Promise<void>;
 
 const IDLE: SaveState = { kind: "idle" };
@@ -113,7 +120,11 @@ async function sendWithTimeout(saver: Saver, text: string) {
 	});
 	const timeout = setTimeout(() => controller.abort(), SAVE_TIMEOUT_MS);
 	try {
-		await Promise.race([saver.saveFn(saver.sessionId, text, signal), timedOut]);
+		const version = { writer: WRITER_ID, number: ++lastNumber };
+		await Promise.race([
+			saver.saveFn(saver.sessionId, text, signal, version),
+			timedOut,
+		]);
 	} finally {
 		clearTimeout(timeout);
 	}
