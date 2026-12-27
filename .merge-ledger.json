@@ -612,6 +612,12 @@
     "mergedAt": "2026-12-24T21:52:49Z"
   },
   {
+    "ticketId": "T-222",
+    "prNumber": 749,
+    "branch": "fix/m-bug/t-222-blocked-report-type",
+    "mergedAt": "2026-12-27T07:03:32Z"
+  },
+  {
     "ticketId": "T-223",
     "prNumber": 393,
     "branch": "feat/m-web/t-223-website-sessions-api",
