@@ -124,6 +124,8 @@ Confirmed by Alex on 2026-12-24. The orchestrator can escalate anything. It cann
 - Breaking changes to an MCP tool (see section 7)
 - The factory's own controls:
   - CI, guards, the MCP contract tests, hooks, agent definitions and the rest of `.claude/` except `rules/`
+    - Not a new script directly in `packages/ci/src/`: it waits for Alex once a guard, hook or shift script uses it, or beside a change to an existing script
+    - Not a contract test change that only lists new tools without input
   - merge, deploy-watch, shift, database-lane and worktree scripts; build and dead-code config; `package.json` `scripts`; dead-code baseline additions; `.gitattributes`, symlinks and submodules
   - the budget, including the shift budget code (`packages/core/src/usage-capture/`)
   - `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, this mandate, the executor routine and the ticket and gate specs

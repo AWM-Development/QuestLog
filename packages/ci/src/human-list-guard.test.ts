@@ -364,6 +364,120 @@ describe("factory controls rule", () => {
 	});
 });
 
+describe("new files in packages/ci", () => {
+	it("passes a new script and its test", () => {
+		const files = ["measure.ts", "measure.test.ts"].map((name) =>
+			added(`packages/ci/src/${name}`),
+		);
+		expect(rules(deps(files))).toEqual([]);
+	});
+
+	it("matches the guard, hook or shift script that starts using one", () => {
+		for (const user of [
+			"packages/ci/src/scope-guard.ts",
+			".claude/hooks/shift-limits.sh",
+			"scripts/start-shift.sh",
+			"packages/core/src/usage-capture/shift-limits.ts",
+		]) {
+			const result = runHumanListGuard(
+				deps([added("packages/ci/src/measure.ts"), modified(user)]),
+			);
+			expect(result.matches.map((m) => m.file)).toContain(user);
+		}
+	});
+
+	it.each(["cloud-setup.sh", "executor-env-preflight.sh", "morning-facts.sh"])(
+		"matches a new script beside a change to scripts/%s, which hooks or shifts run",
+		(name) => {
+			const file = added("packages/ci/src/measure.ts");
+			expect(rules(deps([file, modified(`scripts/${name}`)]))).toEqual([
+				"factory-controls",
+			]);
+		},
+	);
+
+	it("passes a new script with a new wrapper in scripts/", () => {
+		const files = ["packages/ci/src/measure.ts", "scripts/measure.sh"];
+		expect(rules(deps(files.map(added)))).toEqual([]);
+	});
+
+	it.each([
+		["a changed file", modified("packages/ci/src/measure.ts")],
+		[
+			"a deleted file",
+			{ path: "packages/ci/src/measure.ts", status: "deleted" } as ChangedFile,
+		],
+		// Each of these would be picked up without any existing file changing.
+		["a config file", added("packages/ci/vitest.config.mts")],
+		["a file that shadows an import", added("packages/ci/src/guard-utils.js")],
+		["a folder's index", added("packages/ci/src/guard-utils/index.ts")],
+	])("matches %s", (_label, file) => {
+		expect(rules(deps([file]))).toEqual(["factory-controls"]);
+	});
+});
+
+describe("the contract test's list of tools without input", () => {
+	const PATH = "packages/mcp/src/contract/contract.test.ts";
+	const SNAPSHOT = "packages/mcp/src/contract/tools.snapshot.json";
+	const EMPTY = { type: "object", properties: {} };
+	const source = (names: string[], rest = "expect(1).toBe(1);") =>
+		`import x from "y";\n\nconst TOOLS_WITHOUT_INPUT = [\n${names
+			.map((name) => `\t"${name}",\n`)
+			.join("")}];\n\n${rest}\n`;
+	const snapshot = (tools: Record<string, object>) =>
+		JSON.stringify(
+			Object.entries(tools).map(([name, inputSchema]) => ({
+				name,
+				description: "",
+				inputSchema,
+			})),
+		);
+	const base: Record<string, string> = {
+		[PATH]: source(["help"]),
+		[SNAPSHOT]: snapshot({ help: EMPTY, old: EMPTY }),
+	};
+	const judge = (head: string | null, tools: Record<string, object>) =>
+		rules(
+			deps(
+				[modified(PATH), modified(SNAPSHOT)],
+				{
+					...(head === null ? {} : { [PATH]: head }),
+					[SNAPSHOT]: snapshot({ help: EMPTY, old: EMPTY, ...tools }),
+				},
+				{ readBaseFile: (path) => base[path] ?? null },
+			),
+		);
+
+	it("passes when it only gains new tools that take no input", () => {
+		expect(
+			judge(source(["help", "list_a", "list_b"]), {
+				list_a: EMPTY,
+				list_b: EMPTY,
+			}),
+		).toEqual([]);
+	});
+
+	it.each<[string, string | null, Record<string, object>]>([
+		[
+			"a new tool that takes input",
+			source(["help", "add_a"]),
+			{ add_a: { type: "object", properties: { id: {} } } },
+		],
+		["a tool that isn't new", source(["help", "old"]), {}],
+		["a tool the snapshot lacks", source(["help", "ghost"]), {}],
+		["a tool taken off the list", source(["list_a"]), { list_a: EMPTY }],
+		[
+			"another change beside it",
+			source(["help", "list_a"], "expect(1).toBe(2);"),
+			{ list_a: EMPTY },
+		],
+		["a change with no new entry", `${source(["help"])}// x\n`, {}],
+		["the test deleted", null, {}],
+	])("matches %s", (_label, head, tools) => {
+		expect(judge(head, tools)).toEqual(["factory-controls"]);
+	});
+});
+
 describe("package.json scripts", () => {
 	const pkg = (test: string, dep: string) =>
 		JSON.stringify({ scripts: { test }, devDependencies: { turbo: dep } });

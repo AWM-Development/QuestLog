@@ -14,7 +14,7 @@ import {
 	resolveRepoRoot,
 } from "./guard-utils.js";
 import { planPath, ticketConfigAt } from "./issues.js";
-import { breakingChanges } from "./mcp-contract.js";
+import { type ContractTool, breakingChanges } from "./mcp-contract.js";
 import { BRANCH_TICKET_RE } from "./scope-guard.js";
 
 export const APPROVAL_LABEL = "alex-approved";
@@ -174,6 +174,16 @@ const FACTORY_PATHS: RegExp[] = [
 	/(^|\/)(AGENTS|CLAUDE|REVIEW|AUTOPILOT_MANDATE|EXECUTOR_ROUTINE|TICKET_SPEC|GATE_SPEC)\.md$/,
 ];
 
+// A new script controls nothing until something that runs uses it: a change to a
+// guard, hook or shift script is itself on the list, and one to any other script
+// keeps the new file on it. Only plain names directly in src/: a config file, a
+// .js or a folder can be picked up without any other file changing.
+const NEW_CI_SCRIPT_RE = /^packages\/ci\/src\/[a-z0-9-]+(\.test)?\.ts$/;
+
+const CONTRACT_TEST = "packages/mcp/src/contract/contract.test.ts";
+const NO_INPUT_LIST_RE =
+	/(const TOOLS_WITHOUT_INPUT = \[\n)((?:\t"\w+",\n)*)\];/;
+
 const MCP_SOURCE_RE = /^packages\/mcp\/src\/(?!.*\.test\.ts$).*\.ts$/;
 const REGISTER_TOOL_RE = /\bregisterTool\(\s*(["'`])([^"'`]+)\1/g;
 
@@ -284,6 +294,68 @@ function mcpMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 }
 
 const CONTRACT_SNAPSHOT = "packages/mcp/src/contract/tools.snapshot.json";
+
+/**
+ * Whether the contract test only gains new tools that publish no input. That
+ * they take none is checked by that test, which this keeps from changing.
+ */
+function onlyListsNewTools({ readFile, readBaseFile }: HumanListDeps): boolean {
+	const parse = (content: string | null) => {
+		const list = content?.match(NO_INPUT_LIST_RE)?.[2];
+		return list === undefined
+			? null
+			: {
+					names: [...list.matchAll(/"(\w+)"/g)].map((m) => m[1] as string),
+					rest: content?.replace(NO_INPUT_LIST_RE, "$1];"),
+				};
+	};
+	const before = parse(readBaseFile(CONTRACT_TEST));
+	const after = parse(readFile(CONTRACT_TEST));
+	if (!before || !after || before.rest !== after.rest) return false;
+	const gained = after.names.filter((name) => !before.names.includes(name));
+	if (gained.length === 0 || before.names.some((n) => !after.names.includes(n)))
+		return false;
+	try {
+		const tools = (content: string | null) =>
+			new Map(
+				(JSON.parse(content ?? "") as ContractTool[]).map((t) => [t.name, t]),
+			);
+		const old = tools(readBaseFile(CONTRACT_SNAPSHOT));
+		const now = tools(readFile(CONTRACT_SNAPSHOT));
+		return gained.every((name) => {
+			const schema = now.get(name)?.inputSchema as
+				| { properties?: object }
+				| undefined;
+			return (
+				!old.has(name) &&
+				schema !== undefined &&
+				Object.keys(schema.properties ?? {}).length === 0
+			);
+		});
+	} catch {
+		return false;
+	}
+}
+
+function factoryMatches(
+	changed: ChangedFile[],
+	deps: HumanListDeps,
+): RuleMatch[] {
+	const changesAScript = changed.some(
+		(f) => f.status !== "added" && f.path.startsWith("scripts/"),
+	);
+	const isUnusedScript = (f: ChangedFile) =>
+		f.status === "added" && NEW_CI_SCRIPT_RE.test(f.path) && !changesAScript;
+	return pathMatches(
+		changed.filter(
+			(f) =>
+				!isUnusedScript(f) &&
+				!(f.path === CONTRACT_TEST && onlyListsNewTools(deps)),
+		),
+		"factory-controls",
+		FACTORY_PATHS,
+	);
+}
 
 /** Compares the snapshot at the PR's base with its head. Fails closed once the base has one. */
 export function mcpContractMatches(
@@ -403,7 +475,7 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 		...wiringMatches(changed, deps),
 		...mcpMatches(changed, deps),
 		...deps.mcpContractBreakingChanges(),
-		...pathMatches(changed, "factory-controls", FACTORY_PATHS),
+		...factoryMatches(changed, deps),
 		...scriptsMatches(changed, deps),
 		...deadCodeMatches(changed, deps),
 		...planMatches(changed, deps),
