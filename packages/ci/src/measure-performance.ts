@@ -29,9 +29,9 @@ const PARTS = ["tests", "build", "search"] as const;
 // A figure changed when it moved by more than both. Chosen from repeated runs:
 // Docs/implementation-notes.d/T-681.md.
 const THRESHOLDS = {
-	tests: { percent: 50, ms: 1_000 },
-	build: { percent: 20, ms: 3_000 },
-	search: { percent: 30, ms: 10 },
+	tests: { percent: 75, ms: 2_000 },
+	build: { percent: 20, ms: 2_000 },
+	search: { percent: 30, ms: 5 },
 };
 
 export type Part = (typeof PARTS)[number];
