@@ -171,7 +171,7 @@ function applyRecencyWeighting(
  * Run a pg_trgm similarity search against chunk content for a campaign.
  * Returns results ordered by trgm similarity (highest first).
  */
-async function keywordSearch(
+export async function keywordSearch(
 	db: Database,
 	campaignId: string,
 	query: string,
