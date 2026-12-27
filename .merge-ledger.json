@@ -808,5 +808,11 @@
     "prNumber": 726,
     "branch": "fix/m-bug/t-722-flaky-finder-test-imports",
     "mergedAt": "2026-12-26T15:49:11Z"
+  },
+  {
+    "ticketId": "T-735",
+    "prNumber": 744,
+    "branch": "feat/m-autopilot/t-735-report-runs-the-guard",
+    "mergedAt": "2026-12-27T14:22:56Z"
   }
 ]
