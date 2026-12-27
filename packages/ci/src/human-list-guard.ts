@@ -3,7 +3,12 @@
 // Same layout as scope-guard.ts.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { BASELINE_FILE, baselineKeys } from "./dead-code-guard.js";
+import { isDeepStrictEqual } from "node:util";
+import {
+	BASELINE_FILE,
+	baselineKeys,
+	parseKnipConfig,
+} from "./dead-code-guard.js";
 import {
 	type ChangedFile,
 	gitChangedFiles,
@@ -337,6 +342,58 @@ function onlyListsNewTools({ readFile, readBaseFile }: HumanListDeps): boolean {
 	}
 }
 
+const KNIP_CONFIG = "knip.jsonc";
+
+/** The packages/ci entries of a knip config, one per file, and all the rest. */
+function ciEntries(content: string | null) {
+	const config = structuredClone(parseKnipConfig(content ?? ""));
+	const workspace = config.workspaces["packages/ci"];
+	const entries = (workspace.entry as string[]).flatMap((entry) => {
+		const [, before, names, after] = entry.match(/^(.*)\{(.*)\}(.*)$/) ?? [];
+		return names === undefined
+			? [entry]
+			: names.split(",").map((name) => `${before}${name}${after}`);
+	});
+	workspace.entry = [];
+	return { entries: new Set(entries), rest: config };
+}
+
+/**
+ * Whether knip.jsonc only gains entries for these new packages/ci scripts. knip
+ * has its own parser, so the text is compared too: without the scripts' names,
+ * only commas and spacing may differ.
+ */
+function onlyListsScripts(
+	scripts: ChangedFile[],
+	{ readFile, readBaseFile }: HumanListDeps,
+): boolean {
+	const added = scripts.map((f) => `${f.path.replace(/^packages\/ci\//, "")}!`);
+	const names = scripts.map((f) => f.path.match(/([^/]+)\.ts$/)?.[1]).join("|");
+	const spelled = new RegExp(
+		`"src/(?:${names})\\.ts!"|(?<![\\w-])(?:${names})(?![\\w-])`,
+		"g",
+	);
+	const bare = (text: string) => text.replace(/[ \t\n,]/g, "");
+	try {
+		const base = readBaseFile(KNIP_CONFIG);
+		const head = readFile(KNIP_CONFIG);
+		if (bare(base ?? "") !== bare((head ?? "").replace(spelled, ""))) {
+			return false;
+		}
+		const before = ciEntries(base);
+		const after = ciEntries(head);
+		const gained = [...after.entries].filter((e) => !before.entries.has(e));
+		return (
+			gained.length > 0 &&
+			gained.every((entry) => added.includes(entry)) &&
+			[...before.entries].every((entry) => after.entries.has(entry)) &&
+			isDeepStrictEqual(before.rest, after.rest)
+		);
+	} catch {
+		return false;
+	}
+}
+
 function factoryMatches(
 	changed: ChangedFile[],
 	deps: HumanListDeps,
@@ -346,10 +403,12 @@ function factoryMatches(
 	);
 	const isUnusedScript = (f: ChangedFile) =>
 		f.status === "added" && NEW_CI_SCRIPT_RE.test(f.path) && !changesAScript;
+	const unusedScripts = changed.filter(isUnusedScript);
 	return pathMatches(
 		changed.filter(
 			(f) =>
-				!isUnusedScript(f) &&
+				!unusedScripts.includes(f) &&
+				!(f.path === KNIP_CONFIG && onlyListsScripts(unusedScripts, deps)) &&
 				!(f.path === CONTRACT_TEST && onlyListsNewTools(deps)),
 		),
 		"factory-controls",

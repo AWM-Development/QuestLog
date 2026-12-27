@@ -416,6 +416,84 @@ describe("new files in packages/ci", () => {
 	});
 });
 
+describe("a new script's entry in knip.jsonc", () => {
+	const NEW = "packages/ci/src/measure.ts";
+	const config = (entry: string[], rest: object = { ignore: ["a/**"] }) =>
+		`// A comment.\n${JSON.stringify({
+			...rest,
+			workspaces: {
+				"packages/ci": { entry },
+				"packages/core": { entry: ["src/a.ts!"] },
+			},
+		})}`;
+	const BASE = ["src/{gate,scope}-guard.ts!", "src/{merge,watch}.ts!"];
+	const judge = (
+		head: string | null,
+		files = [added(NEW)],
+		base: string | null = config(BASE),
+	) =>
+		rules(
+			deps(
+				[modified("knip.jsonc"), ...files],
+				head === null ? {} : { "knip.jsonc": head },
+				{ readBaseFile: (path) => (path === "knip.jsonc" ? base : null) },
+			),
+		);
+
+	it.each([
+		["inside braces", [BASE[0], "src/{measure,merge,watch}.ts!"]],
+		["on a line of its own", [...BASE, "src/measure.ts!"]],
+	])("passes one added %s", (_label, entry) => {
+		expect(judge(config(entry as string[]))).toEqual([]);
+	});
+
+	it.each<[string, string | null, ChangedFile[]?]>([
+		["an entry for a file the PR doesn't add", config([...BASE, "src/x.ts!"])],
+		["a wildcard", config([...BASE, "src/measure*.ts!"])],
+		["an entry taken away", config([BASE[0] as string, "src/measure.ts!"])],
+		[
+			"another setting changed",
+			config([...BASE, "src/measure.ts!"], { ignore: ["a/**", "b/**"] }),
+		],
+		["no new entry", config(BASE)],
+		[
+			"a brace group of one, which knip takes literally",
+			config([
+				"src/{gate,scope}-guard.ts!",
+				"src/{merge}.ts!",
+				"src/{watch}.ts!",
+				"src/measure.ts!",
+			]),
+		],
+		// knip ends a comment only at \n, so each hides something from one of us.
+		...["\r", "\u2028", "\u2029"].map((end): [string, string] => [
+			`a comment ended by ${JSON.stringify(end)}`,
+			`// x${end}${config([...BASE, "src/measure.ts!"])}`,
+		]),
+		[
+			"a __proto__ key",
+			config([...BASE, "src/measure.ts!"]).replace(
+				'{"ignore"',
+				'{"__proto__":{"a":1},"ignore"',
+			),
+		],
+		["a changed comment", `// B.\n${config([...BASE, "src/measure.ts!"])}`],
+		["a file that can't be read", "{ nope"],
+		["the file deleted", null],
+	])("matches %s", (_label, head) => {
+		expect(judge(head)).toEqual(["factory-controls"]);
+	});
+
+	it("matches when the script itself is held", () => {
+		expect(
+			judge(config([...BASE, "src/measure.ts!"]), [
+				added(NEW),
+				modified("scripts/cloud-setup.sh"),
+			]),
+		).toEqual(["factory-controls", "factory-controls"]);
+	});
+});
+
 describe("the contract test's list of tools without input", () => {
 	const PATH = "packages/mcp/src/contract/contract.test.ts";
 	const SNAPSHOT = "packages/mcp/src/contract/tools.snapshot.json";
