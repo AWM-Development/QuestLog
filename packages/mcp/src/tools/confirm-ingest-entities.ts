@@ -27,6 +27,7 @@ export function registerConfirmIngestEntities(
 			const result = await writeRequestService.confirm(
 				db,
 				token,
+				"ingest_entities",
 				async (tx, rawPayload) => {
 					const { campaignId, sourceId, candidates } =
 						rawPayload as IngestEntitiesPayload;

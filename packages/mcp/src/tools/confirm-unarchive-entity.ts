@@ -25,6 +25,7 @@ export function registerConfirmUnarchiveEntity(
 			const result = await writeRequestService.confirm(
 				db,
 				token,
+				"unarchive_entity",
 				async (tx, rawPayload) => {
 					const { campaignId, entityId } = rawPayload as UnarchiveEntityPayload;
 					return entityService.unarchive(tx, campaignId, entityId);

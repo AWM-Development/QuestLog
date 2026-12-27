@@ -9,7 +9,7 @@ import {
 	vi,
 } from "vitest";
 import { createTestDb, deleteCampaignTree } from "../db/test-helpers.js";
-import { NotFoundError } from "../lib/errors.js";
+import { NotFoundError, ValidationError } from "../lib/errors.js";
 import { campaignService } from "./campaign.service.js";
 import { writeRequestService } from "./write-request.service.js";
 
@@ -63,6 +63,7 @@ describe("writeRequestService", () => {
 			const result = await writeRequestService.confirm(
 				db,
 				preview.token,
+				"log_session",
 				applyFn,
 			);
 
@@ -81,11 +82,16 @@ describe("writeRequestService", () => {
 				payload: { content: "session content" },
 			});
 
-			await writeRequestService.confirm(db, preview.token, applyFn);
+			await writeRequestService.confirm(
+				db,
+				preview.token,
+				"log_session",
+				applyFn,
+			);
 			expect(applyFn).toHaveBeenCalledTimes(1);
 
 			await expect(
-				writeRequestService.confirm(db, preview.token, applyFn),
+				writeRequestService.confirm(db, preview.token, "log_session", applyFn),
 			).rejects.toThrow(NotFoundError);
 			expect(applyFn).toHaveBeenCalledTimes(1);
 		});
@@ -97,7 +103,7 @@ describe("writeRequestService", () => {
 			const fakeToken = "00000000-0000-0000-0000-000000000000";
 
 			await expect(
-				writeRequestService.confirm(db, fakeToken, applyFn),
+				writeRequestService.confirm(db, fakeToken, "log_session", applyFn),
 			).rejects.toThrow(NotFoundError);
 			expect(applyFn).not.toHaveBeenCalled();
 		});
@@ -116,10 +122,64 @@ describe("writeRequestService", () => {
 			const applyFn = vi.fn();
 
 			await expect(
-				writeRequestService.confirm(db, id, applyFn),
+				writeRequestService.confirm(db, id, "log_session", applyFn),
 			).rejects.toThrow(NotFoundError);
 			expect(applyFn).not.toHaveBeenCalled();
 		});
+	});
+
+	describe("a token from another tool", () => {
+		it("names the tool to confirm with and leaves the token usable by it", async () => {
+			const applyFn = vi.fn().mockResolvedValue({ ok: true });
+			const preview = await writeRequestService.createPreview(db, {
+				campaignId,
+				toolName: "log_session",
+				payload: { content: "session content" },
+			});
+
+			const wrong = writeRequestService.confirm(
+				db,
+				preview.token,
+				"generate_encounter",
+				applyFn,
+			);
+			await expect(wrong).rejects.toThrow(ValidationError);
+			await expect(wrong).rejects.toThrow(
+				"This token is from log_session. Confirm it with confirm_log_session.",
+			);
+			expect(applyFn).not.toHaveBeenCalled();
+
+			await expect(
+				writeRequestService.confirm(db, preview.token, "log_session", applyFn),
+			).resolves.toEqual({ ok: true });
+		});
+
+		it.each(["log_session", "generate_encounter"])(
+			"gives NotFoundError for an expired or used token when %s asks",
+			async (toolName) => {
+				const applyFn = vi.fn().mockResolvedValue({ ok: true });
+				const expired = await insertExpiredRequest();
+				const used = await writeRequestService.createPreview(db, {
+					campaignId,
+					toolName: "log_session",
+					payload: {},
+				});
+				await writeRequestService.confirm(
+					db,
+					used.token,
+					"log_session",
+					applyFn,
+				);
+				applyFn.mockClear();
+
+				for (const token of [expired, used.token]) {
+					await expect(
+						writeRequestService.confirm(db, token, toolName, applyFn),
+					).rejects.toThrow(NotFoundError);
+				}
+				expect(applyFn).not.toHaveBeenCalled();
+			},
+		);
 	});
 
 	describe("concurrent confirm calls on the same token", () => {
@@ -142,8 +202,18 @@ describe("writeRequestService", () => {
 				});
 
 				const results = await Promise.allSettled([
-					writeRequestService.confirm(concurrentDb, preview.token, applyFn),
-					writeRequestService.confirm(concurrentDb, preview.token, applyFn),
+					writeRequestService.confirm(
+						concurrentDb,
+						preview.token,
+						"log_session",
+						applyFn,
+					),
+					writeRequestService.confirm(
+						concurrentDb,
+						preview.token,
+						"log_session",
+						applyFn,
+					),
 				]);
 
 				const fulfilled = results.filter((r) => r.status === "fulfilled");
@@ -168,7 +238,12 @@ describe("writeRequestService", () => {
 			const failingApplyFn = vi.fn().mockRejectedValue(new Error("boom"));
 
 			await expect(
-				writeRequestService.confirm(db, preview.token, failingApplyFn),
+				writeRequestService.confirm(
+					db,
+					preview.token,
+					"log_session",
+					failingApplyFn,
+				),
 			).rejects.toThrow("boom");
 
 			const rows = await db.execute(sql`
@@ -183,6 +258,7 @@ describe("writeRequestService", () => {
 			const result = await writeRequestService.confirm(
 				db,
 				preview.token,
+				"log_session",
 				retryApplyFn,
 			);
 			expect(result).toEqual({ ok: true });
@@ -197,7 +273,12 @@ describe("writeRequestService", () => {
 			const failingApplyFn = vi.fn().mockRejectedValue(new Error("boom"));
 
 			await expect(
-				writeRequestService.confirm(db, preview.token, failingApplyFn),
+				writeRequestService.confirm(
+					db,
+					preview.token,
+					"log_session",
+					failingApplyFn,
+				),
 			).rejects.toThrow("boom");
 
 			const rows = await db.execute(sql`
@@ -241,7 +322,12 @@ describe("writeRequestService", () => {
 					return { ok: true };
 				});
 
-				await writeRequestService.confirm(db, preview.token, applyFn);
+				await writeRequestService.confirm(
+					db,
+					preview.token,
+					"log_session",
+					applyFn,
+				);
 
 				expect(sawDuringApplyFn?.claimed_at).not.toBeNull();
 				expect(sawDuringApplyFn?.confirmed_at).toBeNull();

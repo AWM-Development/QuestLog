@@ -29,6 +29,7 @@ export function registerConfirmGenerateEncounter(
 			const result = await writeRequestService.confirm(
 				db,
 				token,
+				"generate_encounter",
 				(tx, rawPayload) =>
 					encounterService.savePlan(tx, rawPayload as GenerateEncounterPayload),
 			);

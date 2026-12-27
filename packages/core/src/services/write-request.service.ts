@@ -1,7 +1,7 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Database, Transaction } from "../db/index.js";
 import { writeRequests } from "../db/schema/index.js";
-import { NotFoundError } from "../lib/errors.js";
+import { NotFoundError, ValidationError } from "../lib/errors.js";
 import { first } from "../lib/utils.js";
 
 const DEFAULT_TTL_MS = 15 * 60 * 1000;
@@ -38,6 +38,7 @@ export const writeRequestService = {
 	async confirm(
 		db: Database,
 		token: string,
+		toolName: string,
 		applyFn: (db: Transaction, payload: unknown) => Promise<unknown>,
 	) {
 		// Atomic conditional claim, not a row lock: only one of two concurrent
@@ -50,6 +51,7 @@ export const writeRequestService = {
 			.where(
 				and(
 					eq(writeRequests.id, token),
+					eq(writeRequests.toolName, toolName),
 					isNull(writeRequests.claimedAt),
 					isNull(writeRequests.confirmedAt),
 					gt(writeRequests.expiresAt, new Date()),
@@ -58,6 +60,12 @@ export const writeRequestService = {
 			.returning();
 		const row = claimedRows[0];
 		if (!row) {
+			const pending = await findPendingRow(db, token);
+			if (pending.toolName !== toolName) {
+				throw new ValidationError(
+					`This token is from ${pending.toolName}. Confirm it with confirm_${pending.toolName}.`,
+				);
+			}
 			throw new NotFoundError("WriteRequest", token);
 		}
 

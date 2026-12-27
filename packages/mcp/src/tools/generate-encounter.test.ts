@@ -234,6 +234,39 @@ describe("generate_encounter / confirm_generate_encounter tools (T-174)", () => 
 		]);
 	});
 
+	it("names the right confirm tool for a log_session token and saves nothing", async () => {
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+		const { token } = parse(
+			await client.callTool({
+				name: "log_session",
+				arguments: { campaignId, content: "The party crossed the bridge." },
+			}),
+		);
+
+		const wrong = await client.callTool({
+			name: "confirm_generate_encounter",
+			arguments: { token },
+		});
+
+		expect(wrong.isError).toBe(true);
+		expect(parse(wrong).error).toEqual({
+			code: "VALIDATION_ERROR",
+			message:
+				"This token is from log_session. Confirm it with confirm_log_session.",
+		});
+		const saved = await db
+			.select()
+			.from(encounters)
+			.where(eq(encounters.campaignId, campaignId));
+		expect(saved).toHaveLength(0);
+
+		const confirmed = await client.callTool({
+			name: "confirm_log_session",
+			arguments: { token },
+		});
+		expect(confirmed.isError).toBeFalsy();
+	});
+
 	async function monsterRows() {
 		return db
 			.select()

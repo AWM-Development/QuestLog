@@ -47,6 +47,7 @@ export function registerConfirmLogSession(
 			const result = await writeRequestService.confirm(
 				db,
 				token,
+				"log_session",
 				async (tx, rawPayload) => {
 					const { campaignId, session, entityLinks, entityConsolidation } =
 						rawPayload as LogSessionPayload;
