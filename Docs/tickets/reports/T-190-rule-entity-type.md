@@ -55,3 +55,7 @@ Pending: reviewed on the PR
 The rule wording sits inside the first sentence of `CREATE_ENTITY_DESCRIPTION` because an existing test (T-139) requires `Direct write —` to be the second sentence.
 
 **Retry log:** 2 retries: 1 mechanical_lint_typecheck (import order), 1 genuine_bug_caught_by_test (T-139 sentence order). Earlier full test runs also hit timeouts in `observability` under machine load; they passed on rerun.
+
+## Anything Alex must decide
+
+Nothing. After merge, the existing "Ash Keep — Caldera Heat" entity in prod can be retyped with `update_entity`; the ticket leaves that to you or an agent.
