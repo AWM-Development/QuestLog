@@ -10,6 +10,7 @@ import { join } from "node:path";
 import {
 	afterAll,
 	afterEach,
+	beforeAll,
 	beforeEach,
 	describe,
 	expect,
@@ -184,7 +185,27 @@ describe("compareMeasurements", () => {
 });
 
 describe("a search slowed on purpose", () => {
-	const databaseUrl = perfDbUrl(`${PERF_DB_NAME}_ci`);
+	let databaseUrl: string;
+	// The server's own database, which is always there.
+	const connectToServer = () => {
+		vi.stubEnv("DATABASE_URL", testDbUrl("postgres"));
+		return createTestDb();
+	};
+
+	// Turbo passes CLAUDE_CODE_REMOTE to core's tests and not to this package's
+	// (turbo.json), so in a cloud session the worktree's port doesn't answer.
+	beforeAll(async () => {
+		const { client, close } = connectToServer();
+		try {
+			await client`SELECT 1`;
+		} catch {
+			vi.stubEnv("CLAUDE_CODE_REMOTE", "true");
+		} finally {
+			await close();
+		}
+		databaseUrl = perfDbUrl(`${PERF_DB_NAME}_ci`);
+	});
+
 	const time = (delayMs: number) =>
 		timeLoreSearches({
 			databaseUrl,
@@ -196,9 +217,7 @@ describe("a search slowed on purpose", () => {
 		});
 
 	afterAll(async () => {
-		// Connected to the server's own database, which is always there.
-		vi.stubEnv("DATABASE_URL", testDbUrl("postgres"));
-		const { client, close } = createTestDb();
+		const { client, close } = connectToServer();
 		const name = new URL(databaseUrl).pathname.slice(1);
 		await client.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
 		await close();
@@ -207,7 +226,7 @@ describe("a search slowed on purpose", () => {
 
 	it("is reported", async () => {
 		const before = measurement({ search: await time(0) });
-		const after = measurement({ search: await time(100) });
+		const after = measurement({ search: await time(50) });
 
 		const { changes } = compareMeasurements(before, after);
 

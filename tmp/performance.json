@@ -1,0 +1,157 @@
+{
+	"commit": "51e1be4f2f15b98a96fc56f31219f43219b74674",
+	"date": "2026-12-27T06:38:45.339Z",
+	"loadAverage": {
+		"tests": 4.39
+	},
+	"machine": {
+		"cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+		"cores": 4,
+		"memoryGb": 16,
+		"platform": "linux x64",
+		"node": 22,
+		"postgres": 16
+	},
+	"tests": [
+		{
+			"package": "@questlog/mcp",
+			"file": "src/server.test.ts",
+			"name": "global-setup DB truncation wiring (T-052) truncates questlog_test_mcp (this package's own DB), not questlog_test, on a fresh run",
+			"occurrence": 1,
+			"medianMs": 62349.740098
+		},
+		{
+			"package": "@questlog/ci",
+			"file": "src/human-list-guard.test.ts",
+			"name": "CLI against a real git repo gives no outcome when it is broken",
+			"occurrence": 1,
+			"medianMs": 23049.841881
+		},
+		{
+			"package": "@questlog/ci",
+			"file": "src/human-list-guard.test.ts",
+			"name": "CLI against a real git repo catches a protected file moved elsewhere and a removed tool, then clears on the label",
+			"occurrence": 1,
+			"medianMs": 12837.469346999998
+		},
+		{
+			"package": "@questlog/ci",
+			"file": "src/find-flaky-tests.test.ts",
+			"name": "findFlakyTests stops at the time limit and leaves no process running",
+			"occurrence": 1,
+			"medianMs": 10256.443175
+		},
+		{
+			"package": "@questlog/core",
+			"file": "src/db/lore-search-timings.test.ts",
+			"name": "timeLoreSearches keeps the seeded database, and reseeds when the seed differs",
+			"occurrence": 1,
+			"medianMs": 9072.611938
+		},
+		{
+			"package": "@questlog/ci",
+			"file": "src/find-flaky-tests.test.ts",
+			"name": "findFlakyTests stops the same way when interrupted",
+			"occurrence": 1,
+			"medianMs": 7017.589026999998
+		},
+		{
+			"package": "@questlog/core",
+			"file": "src/db/lore-search-timings.test.ts",
+			"name": "timeLoreSearches times the three searches without calling fetch or reading DATABASE_URL",
+			"occurrence": 1,
+			"medianMs": 5889.496903999999
+		},
+		{
+			"package": "@questlog/ci",
+			"file": "src/human-list-guard.test.ts",
+			"name": "CLI against a real git repo reads changed lines whatever .gitattributes says about the file",
+			"occurrence": 1,
+			"medianMs": 5876.970366
+		},
+		{
+			"package": "@questlog/core",
+			"file": "src/usage-capture/shift-limits.test.ts",
+			"name": "new agent launches are allowed at minute 84, by either tool name",
+			"occurrence": 1,
+			"medianMs": 5503.912726
+		},
+		{
+			"package": "@questlog/ci",
+			"file": "src/find-flaky-tests.test.ts",
+			"name": "findFlakyTests tells steady, alternating and broken tests apart, with real Vitest",
+			"occurrence": 1,
+			"medianMs": 4881.30027
+		},
+		{
+			"package": "@questlog/ci",
+			"file": "src/start-built-server.test.ts",
+			"name": "ci-start-server.sh fails a bundle that listens but never responds",
+			"occurrence": 1,
+			"medianMs": 4683.943497
+		},
+		{
+			"package": "@questlog/core",
+			"file": "src/usage-capture/shift-limits.test.ts",
+			"name": "new agent launches still allow a reviewer at minute 104 but not at 105",
+			"occurrence": 1,
+			"medianMs": 4473.507181000001
+		},
+		{
+			"package": "@questlog/ci",
+			"file": "src/start-built-server.test.ts",
+			"name": "ci-start-server.sh fails a bundle that listens but answers 503",
+			"occurrence": 1,
+			"medianMs": 3983.2013080000006
+		},
+		{
+			"package": "@questlog/observability",
+			"file": "src/cli.test.ts",
+			"name": "ingest script — repo-root .env (T-182) ingests when OBSERVABILITY_DATABASE_URL is set only in .env",
+			"occurrence": 1,
+			"medianMs": 3848.0543150000003
+		},
+		{
+			"package": "@questlog/mcp-stdio",
+			"file": "src/contract.test.ts",
+			"name": "MCP contract over stdio serves the committed contract from the real entry point",
+			"occurrence": 1,
+			"medianMs": 3792.1900539999997
+		},
+		{
+			"package": "@questlog/core",
+			"file": "src/usage-capture/shift-limits.test.ts",
+			"name": "lanes deny a launch when full and allow it once freed",
+			"occurrence": 1,
+			"medianMs": 3702.853028999998
+		},
+		{
+			"package": "@questlog/ci",
+			"file": "src/start-built-server.test.ts",
+			"name": "ci-start-server.sh kills a bundle that ignores the request to stop",
+			"occurrence": 1,
+			"medianMs": 3387.863202999999
+		},
+		{
+			"package": "@questlog/observability",
+			"file": "src/cli.test.ts",
+			"name": "ingest script — repo-root .env (T-182) still warns and exits 0 when neither the shell nor .env sets it",
+			"occurrence": 1,
+			"medianMs": 3342.522632
+		},
+		{
+			"package": "@questlog/ci",
+			"file": "src/executor-env-preflight.test.ts",
+			"name": "scripts/executor-env-preflight.sh with no `timeout` on PATH leaves no helper process behind a hung git",
+			"occurrence": 1,
+			"medianMs": 3319.5775009999998
+		},
+		{
+			"package": "@questlog/core",
+			"file": "src/usage-capture/shift-limits.test.ts",
+			"name": "new agent launches reuse the budget result for a short while",
+			"occurrence": 1,
+			"medianMs": 3244.5527089999996
+		}
+	]
+}
