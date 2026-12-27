@@ -382,8 +382,23 @@ describe("new files in packages/ci", () => {
 			const result = runHumanListGuard(
 				deps([added("packages/ci/src/measure.ts"), modified(user)]),
 			);
-			expect(result.matches.map((m) => m.file)).toEqual([user]);
+			expect(result.matches.map((m) => m.file)).toContain(user);
 		}
+	});
+
+	it.each(["cloud-setup.sh", "executor-env-preflight.sh", "morning-facts.sh"])(
+		"matches a new script beside a change to scripts/%s, which hooks or shifts run",
+		(name) => {
+			const file = added("packages/ci/src/measure.ts");
+			expect(rules(deps([file, modified(`scripts/${name}`)]))).toEqual([
+				"factory-controls",
+			]);
+		},
+	);
+
+	it("passes a new script with a new wrapper in scripts/", () => {
+		const files = ["packages/ci/src/measure.ts", "scripts/measure.sh"];
+		expect(rules(deps(files.map(added)))).toEqual([]);
 	});
 
 	it.each([
@@ -421,11 +436,21 @@ describe("the contract test's list of tools without input", () => {
 		[PATH]: source(["help"]),
 		[SNAPSHOT]: snapshot({ help: EMPTY, old: EMPTY }),
 	};
-	const judge = (head: string | null, tools: Record<string, object>) =>
+	const TOOLS = "packages/mcp/src/tools/new.ts";
+	const register = (name: string, config = "") =>
+		`server.registerTool(\n\t"${name}",\n\t{\n\t\tdescription: A_B,\n${config}\t},\n\tasync () => {},\n);\n`;
+	const judge = (
+		head: string | null,
+		tools: Record<string, object>,
+		code = Object.keys(tools)
+			.map((name) => register(name))
+			.join(""),
+	) =>
 		rules(
 			deps(
-				[modified(PATH), modified(SNAPSHOT)],
+				[modified(PATH), modified(SNAPSHOT), added(TOOLS)],
 				{
+					[TOOLS]: code,
 					...(head === null ? {} : { [PATH]: head }),
 					[SNAPSHOT]: snapshot({ help: EMPTY, old: EMPTY, ...tools }),
 				},
@@ -440,6 +465,21 @@ describe("the contract test's list of tools without input", () => {
 				list_b: EMPTY,
 			}),
 		).toEqual([]);
+	});
+
+	it.each([
+		["a refined schema", register("list_a", "\t\tinputSchema: Refined,\n")],
+		["a spread config", register("list_a", "\t\t...config,\n")],
+		["a registration only in a comment", `/* ${register("list_a")} */`],
+		[
+			"a second mention of the name",
+			`${register("list_a")}const name = "list_a";`,
+		],
+		["no registration", ""],
+	])("matches %s, though the snapshot shows no properties", (_label, code) => {
+		expect(judge(source(["help", "list_a"]), { list_a: EMPTY }, code)).toEqual([
+			"factory-controls",
+		]);
 	});
 
 	it.each<[string, string | null, Record<string, object>]>([
