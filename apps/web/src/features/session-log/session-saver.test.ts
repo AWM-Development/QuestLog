@@ -1,6 +1,7 @@
 import { notifySignedIn } from "@/lib/api-fetch.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	type SaveFn,
 	flushSave,
 	getSaveState,
 	getUnsavedText,
@@ -79,5 +80,27 @@ describe("session saver", () => {
 		await wait(2000);
 
 		expect(getSaveState("a").kind).toBe("idle");
+	});
+
+	it("numbers every send higher, retries and remade savers included", async () => {
+		const save = vi
+			.fn<SaveFn>(async () => {})
+			.mockRejectedValueOnce(new Error("refused"));
+
+		scheduleSave("a", "v1", save);
+		await wait(2000);
+		expect(getSaveState("a").kind).toBe("error");
+		await wait(2000);
+		// Saved and unwatched, so this is a new saver.
+		scheduleSave("a", "v2", save);
+		await wait(2000);
+		scheduleSave("b", "v1", save);
+		await wait(2000);
+
+		const versions = save.mock.calls.map((call) => call[3]);
+		expect(new Set(versions.map(({ writer }) => writer)).size).toBe(1);
+		const numbers = versions.map(({ number }) => number);
+		expect(numbers).toHaveLength(4);
+		expect(numbers).toEqual([...new Set(numbers)].sort((x, y) => x - y));
 	});
 });

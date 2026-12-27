@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { trpc } from "../../../lib/trpc.js";
+import type { SaveFn } from "../session-saver.js";
 
 /**
  * Saves a session's text. Goes through the client rather than a mutation hook
@@ -8,10 +9,10 @@ import { trpc } from "../../../lib/trpc.js";
 export function useSaveSessionContent(campaignId: string) {
 	const utils = trpc.useUtils();
 
-	return useCallback(
-		async (sessionId: string, content: string, signal: AbortSignal) => {
+	return useCallback<SaveFn>(
+		async (sessionId, content, signal, contentVersion) => {
 			await utils.client.session.update.mutate(
-				{ id: sessionId, content },
+				{ id: sessionId, content, contentVersion },
 				{ signal },
 			);
 			// A read already under way holds the older text.

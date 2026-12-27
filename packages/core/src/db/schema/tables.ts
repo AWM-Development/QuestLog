@@ -120,6 +120,9 @@ export const sessions = pgTable(
 		title: text("title"),
 		summary: text("summary"),
 		content: text("content").notNull(),
+		// The last numbered save: who sent it and its number there (T-729).
+		contentWriter: uuid("content_writer"),
+		contentVersion: integer("content_version"),
 		status: text("status").notNull().default("draft"),
 		tags: jsonb("tags").$type<string[]>().default([]),
 		dismissedEntityTexts: jsonb("dismissed_entity_texts")

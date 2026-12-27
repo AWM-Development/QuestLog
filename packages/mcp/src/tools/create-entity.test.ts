@@ -223,6 +223,16 @@ describe("create_entity tool", () => {
 		return entityService.getById(db, campaignId, id);
 	}
 
+	it("stores an entity of type rule (T-190)", async () => {
+		const stored = await createViaTool({
+			type: "rule",
+			name: "Caldera Heat",
+		});
+
+		expect(stored.type).toBe("rule");
+		expect(stored.name).toBe("Caldera Heat");
+	});
+
 	it("persists a monster's full stat block (T-175)", async () => {
 		expect(Object.keys(STAT_BLOCK).sort()).toEqual(
 			[...STAT_BLOCK_FIELD_NAMES].sort(),

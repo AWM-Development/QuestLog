@@ -75,7 +75,7 @@ interface CandidateExtractionResult {
 
 const CANDIDATE_EXTRACTION_SCHEMA_NAME = "propose_entity_candidates";
 
-const CANDIDATE_EXTRACTION_PROMPT_PREAMBLE = `Identify every new named entity (NPC, location, faction, item, or story arc) mentioned in the document text below that is not already a known entity. For each one, report its name, a best-guess entityType, a one-sentence description drawn from the text, and the character start/end offsets of its first mention in the text. Use entityType "unclassified" only when the entity genuinely cannot be classified into any of ${ENTITY_TYPES.join(", ")}.`;
+const CANDIDATE_EXTRACTION_PROMPT_PREAMBLE = `Identify every new named entity (NPC, location, faction, item, story arc, player character, monster, or campaign rule) mentioned in the document text below that is not already a known entity. For each one, report its name, a best-guess entityType, a one-sentence description drawn from the text, and the character start/end offsets of its first mention in the text. Use entityType "unclassified" only when the entity genuinely cannot be classified into any of ${ENTITY_TYPES.join(", ")}.`;
 
 /** Marker separating the fixed preamble from the raw document text — exported so tests can recover the original text from a captured prompt without re-parsing arbitrary prompt structure. */
 export const CANDIDATE_EXTRACTION_TEXT_MARKER = "\n\nDocument text:\n";

@@ -3,10 +3,10 @@ import type {
 	SessionFinalizeInput,
 	SessionUpdateInput,
 } from "@questlog/shared";
-import { and, desc, eq, max } from "drizzle-orm";
+import { type SQL, and, desc, eq, isNull, lte, max, ne, or } from "drizzle-orm";
 import type { Database, Transaction } from "../db/index.js";
 import { campaigns, sessionEntities, sessions } from "../db/schema/index.js";
-import { NotFoundError } from "../lib/errors.js";
+import { NotFoundError, ValidationError } from "../lib/errors.js";
 import { first } from "../lib/utils.js";
 import type { EntitySpan } from "./entity.service.js";
 
@@ -81,7 +81,7 @@ export const sessionService = {
 	},
 
 	async update(db: Database, input: SessionUpdateInput) {
-		const { id, ...fields } = input;
+		const { id, contentVersion, ...fields } = input;
 		const updateData: Record<string, unknown> = {};
 		if ("title" in fields) updateData.title = fields.title;
 		if ("content" in fields) updateData.content = fields.content;
@@ -97,14 +97,31 @@ export const sessionService = {
 			return this.getByIdUnscoped(db, id);
 		}
 
+		// In the `WHERE`, so two saves arriving together can't both pass.
+		let notOlder: SQL | undefined;
+		if (contentVersion) {
+			const { writer, number } = contentVersion;
+			updateData.contentWriter = writer;
+			updateData.contentVersion = number;
+			notOlder = or(
+				isNull(sessions.contentWriter),
+				ne(sessions.contentWriter, writer),
+				lte(sessions.contentVersion, number),
+			);
+		}
+
 		const rows = await db
 			.update(sessions)
 			.set(updateData)
-			.where(eq(sessions.id, id))
+			.where(and(eq(sessions.id, id), notOlder))
 			.returning();
 
 		if (rows.length === 0) {
-			throw new NotFoundError("Session", id);
+			// Throws NotFoundError when it was the session that was missing.
+			await this.getByIdUnscoped(db, id);
+			throw new ValidationError(
+				"A newer save of this session is already stored",
+			);
 		}
 		return first(rows);
 	},

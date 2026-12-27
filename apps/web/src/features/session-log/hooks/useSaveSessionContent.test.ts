@@ -25,9 +25,12 @@ const { calls, utils } = vi.hoisted(() => {
 
 vi.mock("../../../lib/trpc.js", () => ({ trpc: { useUtils: () => utils } }));
 
+const version = { writer: "w", number: 3 };
+
 function setup() {
 	const { result } = renderHook(() => useSaveSessionContent("c"));
-	return (signal: AbortSignal) => act(() => result.current("a", "v2", signal));
+	return (signal: AbortSignal) =>
+		act(() => result.current("a", "v2", signal, version));
 }
 
 describe("useSaveSessionContent", () => {
@@ -49,7 +52,7 @@ describe("useSaveSessionContent", () => {
 		]);
 		expect(calls[0]).toEqual([
 			"mutate",
-			{ id: "a", content: "v2" },
+			{ id: "a", content: "v2", contentVersion: version },
 			{ signal },
 		]);
 		expect(calls[1]).toEqual(["cancel", { id: "a" }]);
@@ -70,5 +73,16 @@ describe("useSaveSessionContent", () => {
 
 		expect(calls.map(([name]) => name)).not.toContain("setData");
 		expect(calls.map(([name]) => name)).toContain("invalidate getById");
+	});
+
+	it("rejects a refused save and writes nothing to the cache", async () => {
+		vi.spyOn(utils.client.session.update, "mutate").mockRejectedValueOnce(
+			new Error("refused"),
+		);
+		const { signal } = new AbortController();
+
+		await expect(setup()(signal)).rejects.toThrow("refused");
+
+		expect(calls).toEqual([]);
 	});
 });
