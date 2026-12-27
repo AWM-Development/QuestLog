@@ -36,6 +36,7 @@ export function registerConfirmUpdateEntity(
 			const result = await writeRequestService.confirm(
 				db,
 				token,
+				"update_entity",
 				async (tx, rawPayload) => {
 					const { campaignId, entityId, fields } =
 						rawPayload as UpdateEntityPayload;

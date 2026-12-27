@@ -36,6 +36,7 @@ export function registerConfirmCorrectLore(
 			const result = await writeRequestService.confirm(
 				db,
 				token,
+				"correct_lore",
 				async (tx, rawPayload) => {
 					const { campaignId, sourceId, correctionText, targetChunkIds } =
 						rawPayload as CorrectLorePayload;

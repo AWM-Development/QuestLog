@@ -25,6 +25,7 @@ export function registerConfirmArchiveEntity(
 			const result = await writeRequestService.confirm(
 				db,
 				token,
+				"archive_entity",
 				async (tx, rawPayload) => {
 					const { campaignId, entityId } = rawPayload as ArchiveEntityPayload;
 					return entityService.archive(tx, campaignId, entityId);
