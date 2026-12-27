@@ -30,6 +30,7 @@ These two are otherwise unconnected — bundled into one version number only bec
 
 **Resolved gates going into this milestone:**
 - `G-041` (`Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md`) — resolved 2026-08-25 via `/ungate`, together with Alex. Pluggable detector registry built now, with only `log_session` moved onto it; ticketed `T-200`.
+- [G-764](https://github.com/AWM-Development/QuestLog/issues/764) — resolved 2026-12-27 via `/ungate`, together with Alex. Replaces the drawn image in `G-042` below with a live HTML card; the one fixed layout stays.
 - `G-042` (`Docs/tickets/gated/resolved/G-042-item-template-system.md`) — resolved 2026-09-04 via `/ungate`, together with Alex. Global shared `item_templates` library (not per-campaign/per-ruleset), hybrid discrete/JSONB field shape (mirroring `G-036`'s monster-schema split), snapshot instantiation into `inventory_items` (not a live reference), and an image-rendering ambition — but with one fixed, QuestLog-built card layout rather than a DM-authorable template library, reusing `T-178`'s Satori/`StorageProvider` pipeline rather than integrating a second time. `M-ITEMTEMPLATE` drafted three tickets (`T-185`, `T-186`, `T-187`). See the resolved gate-stub for full rationale.
 
 ---
@@ -56,17 +57,15 @@ decision.
 
 **Goal:** A global library of reusable, structured item definitions
 (`item_templates`) that `add_item` can instantiate from (snapshot copy),
-each rendered through one fixed built-in card layout into a cached PNG
-image — the same image ambition `G-036`/`G-039` set for monster stat
-blocks, without standing up a second DM-authorable template-layout system.
+each shown through one fixed built-in card layout as a live card, as
+monster stat blocks are (`G-764`), without standing up a second DM-authorable template-layout system.
 Resolved via `G-042` (2026-09-04) — see "Resolved gates" above for the
 full design decisions this task list builds from.
 
 **Context:** No PRD section covers this — new feature idea raised while
 resolving `G-023` (v1.5, inventory management), gated as `G-042` and
 resolved 2026-09-04. Builds on `inventory_items` (`G-023`/`T-142`) and
-reuses `T-178`'s Satori-rendering/`StorageProvider`-caching pipeline
-(`G-036`/`G-039`, v1.8) rather than duplicating either.
+reuses `T-178`'s card page (`G-764`, v1.8) rather than duplicating either.
 
 ### Tasks
 
@@ -82,20 +81,16 @@ reuses `T-178`'s Satori-rendering/`StorageProvider`-caching pipeline
   caller-supplied fields still win), with `metadata` carrying `templateId`
   as write-once provenance only. See `T-186` for full scope.
 
-- **M-ITEMTEMPLATE.3 — item template image rendering: fixed card layout + Satori + StorageProvider cache** ([T-187](https://github.com/AWM-Development/QuestLog/issues/592), Blocked on [T-185](https://github.com/AWM-Development/QuestLog/issues/590), [T-178](https://github.com/AWM-Development/QuestLog/issues/583))
-  One fixed, code-authored HTML/CSS card layout (not DM-editable),
-  rendered per-template (not per-instance) via the same Satori/rasterize
-  pipeline and `StorageProvider` cache `T-178` introduces for stat blocks;
-  surfaced as an MCP `image` content block alongside `list_item_templates`'
-  existing text fields. See `T-187` for full scope.
+- **M-ITEMTEMPLATE.3 — item card: one fixed layout shown live in the chat** ([T-187](https://github.com/AWM-Development/QuestLog/issues/592), Blocked on [T-178](https://github.com/AWM-Development/QuestLog/issues/583))
+  One layout built by QuestLog (not DM-editable), shown for a template (not
+  for each item) as a live HTML card through MCP Apps ([G-764](https://github.com/AWM-Development/QuestLog/issues/764)).
 
 ### Ordering constraint
 
 `T-185` first (both `T-186` and `T-187` need its schema/service). `T-186`
 and `T-187` are independent of each other once `T-185` lands, but `T-187`
-additionally needs `T-178` (stat block image rendering, v1.8) merged first
-— it reuses that ticket's Satori/rasterize dependency and render-service
-pattern rather than integrating a second time.
+additionally needs `T-178` (stat block card, v1.8) merged first
+— it reuses that ticket's card page.
 
 **Anticipated but not yet gated:** loot-table generation (assembling a
 weighted/random-draw table of possible loot, some entries drawn from
