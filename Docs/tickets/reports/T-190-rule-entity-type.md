@@ -21,7 +21,15 @@ Red, before the change (`-t T-190`):
   → expected 'NPC, location, faction, item, or stor…' to contain 'player character'
 ```
 
-Green: `pnpm lint` 9/9 tasks, `pnpm typecheck` 9/9 tasks, `pnpm build` passed, `turbo test --continue --concurrency=1` 8/8 tasks:
+Green, the same tests after the change:
+
+```
+✓ src/tools/create-entity.test.ts > create_entity tool > stores an entity of type rule (T-190)
+✓ src/tools/list-entities.test.ts > list_entities tool > returns only rule entities when type is rule (T-190)
+✓ |core| src/services/entity.service.test.ts > entityService.detectCandidates > names every entity type in the extraction prompt's prose list (T-190)
+```
+
+Whole run: `pnpm lint` 9/9 tasks, `pnpm typecheck` 9/9 tasks, `pnpm build` passed, `turbo test --continue --concurrency=1` 8/8 tasks:
 
 ```
 core           Test Files 47 passed (47)   Tests  875 passed (875)
