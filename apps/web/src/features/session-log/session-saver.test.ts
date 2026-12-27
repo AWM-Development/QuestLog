@@ -1,11 +1,11 @@
 import { notifySignedIn } from "@/lib/api-fetch.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	type SaveFn,
 	flushSave,
 	getSaveState,
 	getUnsavedText,
 	resetSessionSavers,
-	type SaveFn,
 	scheduleSave,
 	subscribeToSaver,
 } from "./session-saver.js";

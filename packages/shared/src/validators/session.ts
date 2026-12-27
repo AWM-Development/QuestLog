@@ -7,16 +7,28 @@ export const SessionCreateInput = z.object({
 });
 export type SessionCreateInput = z.infer<typeof SessionCreateInput>;
 
-export const SessionUpdateInput = z.object({
-	id: z.string().uuid(),
-	title: z.string().max(200).optional().nullable(),
-	content: z.string().optional(),
-	summary: z.string().max(2000).optional().nullable(),
-	tags: z.array(z.string().max(100)).max(50).optional(),
-	sessionNumber: z.number().int().positive().optional(),
-	date: z.coerce.date().optional(),
-	dismissedEntityTexts: z.array(z.string()).optional(),
-});
+export const SessionUpdateInput = z
+	.object({
+		id: z.string().uuid(),
+		title: z.string().max(200).optional().nullable(),
+		content: z.string().optional(),
+		/** Orders one writer's saves of `content` (T-729). */
+		contentVersion: z
+			.object({
+				writer: z.string().uuid(),
+				number: z.number().int().positive(),
+			})
+			.optional(),
+		summary: z.string().max(2000).optional().nullable(),
+		tags: z.array(z.string().max(100)).max(50).optional(),
+		sessionNumber: z.number().int().positive().optional(),
+		date: z.coerce.date().optional(),
+		dismissedEntityTexts: z.array(z.string()).optional(),
+	})
+	.refine(
+		(input) => !input.contentVersion || input.content !== undefined,
+		"contentVersion needs content",
+	);
 export type SessionUpdateInput = z.infer<typeof SessionUpdateInput>;
 
 export const SessionFinalizeInput = z.object({
