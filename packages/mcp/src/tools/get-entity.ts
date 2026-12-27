@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
 import { inventoryService } from "@questlog/core/services/inventory.service.js";
+import { statBlockRenderService } from "@questlog/core/services/stat-block-render.service.js";
 import { GetEntityFields, GetEntityInput } from "@questlog/shared";
 import { GET_ENTITY_DESCRIPTION } from "../content/tool-descriptions.js";
 import { parseToolInput, withToolErrors } from "./errors.js";
@@ -46,6 +47,11 @@ export function registerGetEntity(server: McpServer, { db }: ToolDeps) {
 			const linkedEntity = entity.linkedEntityId
 				? await entityService.getById(db, campaignId, entity.linkedEntityId)
 				: null;
+			const statBlock = await statBlockRenderService.renderForEntity(
+				db,
+				campaignId,
+				entity,
+			);
 			const children = await entityService.list(
 				db,
 				campaignId,
@@ -72,6 +78,7 @@ export function registerGetEntity(server: McpServer, { db }: ToolDeps) {
 							...(linkedEntity
 								? { linkedEntity: summarize(linkedEntity) }
 								: {}),
+							...(statBlock ? { statBlock } : {}),
 							...(children.length > 0
 								? { children: children.map(summarize) }
 								: {}),

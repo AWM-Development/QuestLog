@@ -2,6 +2,7 @@ import { basisVector } from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
 import { inventoryService } from "@questlog/core/services/inventory.service.js";
+import { statBlockTemplateService } from "@questlog/core/services/stat-block-template.service.js";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectedClient, createMockFetch, db } from "../test-helpers.js";
@@ -441,6 +442,58 @@ describe("get_entity tool", () => {
 			expect(result.isError).toBe(true);
 			expect(result.text).toMatch(/exact is only valid with name/);
 			expect(JSON.parse(result.text).error.code).toBe("VALIDATION_ERROR");
+		});
+	});
+
+	describe("stat block (T-177)", () => {
+		async function selectTemplate() {
+			const template = await statBlockTemplateService.create(db, {
+				name: "Compact",
+				html: "<h1>{{name}}</h1><p>AC {{armorClass}}</p>",
+			});
+			await campaignService.setStatBlockTemplate(db, campaignId, template.id);
+		}
+
+		async function lookUp(
+			type: "monster" | "npc",
+			stats: { armorClass?: number; hitPoints?: number } = {
+				armorClass: 15,
+				hitPoints: 52,
+			},
+		) {
+			const entity = await entityService.create(db, {
+				campaignId,
+				name: "Ashfang",
+				type,
+				...stats,
+			});
+			const result = await getEntity({ entityId: entity.id });
+			expect(result.isError).toBeFalsy();
+			return JSON.parse(result.text);
+		}
+
+		it("attaches the rendered text for a stat-blocked monster", async () => {
+			await selectTemplate();
+
+			const payload = await lookUp("monster");
+
+			expect(payload.statBlock).toEqual({ text: "# Ashfang\nAC 15" });
+		});
+
+		it("omits statBlock with no template selected", async () => {
+			expect(await lookUp("monster")).not.toHaveProperty("statBlock");
+		});
+
+		it("omits statBlock on a monster with no stat-block fields", async () => {
+			await selectTemplate();
+
+			expect(await lookUp("monster", {})).not.toHaveProperty("statBlock");
+		});
+
+		it("omits statBlock on a non-monster", async () => {
+			await selectTemplate();
+
+			expect(await lookUp("npc")).not.toHaveProperty("statBlock");
 		});
 	});
 });
