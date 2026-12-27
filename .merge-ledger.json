@@ -486,6 +486,12 @@
     "mergedAt": "2026-12-25T14:18:18Z"
   },
   {
+    "ticketId": "T-185",
+    "prNumber": 738,
+    "branch": "feat/m-itemtemplate/t-185-item-templates-schema-and-crud",
+    "mergedAt": "2026-12-27T14:23:41Z"
+  },
+  {
     "ticketId": "T-188",
     "prNumber": 403,
     "branch": "feat/m-bug/t-188-get-entity-match-quality",
