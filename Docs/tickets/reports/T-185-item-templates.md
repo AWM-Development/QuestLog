@@ -25,6 +25,12 @@ Green:
 pnpm lint       Tasks: 9 successful, 9 total
 pnpm typecheck  Tasks: 9 successful, 9 total
 pnpm build      Tasks: 4 successful, 4 total
+✓ |core| src/services/item-template.service.test.ts (2 tests) 61ms
+✓ src/tools/item-templates.test.ts (4 tests) 60ms
+✓ src/contract/contract.test.ts (3 tests) 30ms
+✓ src/content/onboarding-instructions.test.ts (1 test) 3ms
+✓ src/content/validators-barrel-drift.test.ts (1 test) 3ms
+✓ src/tools/campaign-scoping.test.ts (3 tests) 3ms
 core            Test Files  45 passed (45)   Tests  846 passed (846)
 mcp             Test Files  36 passed (36)   Tests  232 passed (232)
 ```
