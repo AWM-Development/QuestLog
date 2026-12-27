@@ -72,6 +72,37 @@ describe("list_entities tool", () => {
 		expect(payload.entities[0].name).toBe("Mira Duskwood");
 	});
 
+	it("returns only rule entities when type is rule (T-190)", async () => {
+		await entityService.create(db, {
+			campaignId,
+			name: "Caldera Heat",
+			type: "rule",
+		});
+		await entityService.create(db, {
+			campaignId,
+			name: "Mira Duskwood",
+			type: "npc",
+		});
+		await entityService.create(db, {
+			campaignId,
+			name: "Ashfall Peak",
+			type: "location",
+		});
+
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+		const result = await client.callTool({
+			name: "list_entities",
+			arguments: { campaignId, type: "rule" },
+		});
+
+		expect(result.isError).toBeFalsy();
+		const content = result.content as Array<{ type: string; text: string }>;
+		const payload = JSON.parse(content[0]?.text ?? "{}");
+		expect(payload.entities.map((e: { name: string }) => e.name)).toEqual([
+			"Caldera Heat",
+		]);
+	});
+
 	it("surfaces attributes set on each entity (e.g. extractedFrom, T-081)", async () => {
 		await entityService.create(db, {
 			campaignId,
