@@ -504,6 +504,12 @@
     "mergedAt": "2026-12-26T03:25:53Z"
   },
   {
+    "ticketId": "T-190",
+    "prNumber": 763,
+    "branch": "feat/m-bug/t-190-rule-entity-type",
+    "mergedAt": "2026-12-27T21:36:52Z"
+  },
+  {
     "ticketId": "T-192",
     "prNumber": 335,
     "branch": "feat/m-autopilot/t-192-cloud-executor-env-preflight",
