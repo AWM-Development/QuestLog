@@ -56,6 +56,7 @@ import {
 	reviewNotes,
 	reviewSources,
 } from "./pr-readiness.js";
+import { prChecker } from "./pr-guard.js";
 import {
 	NO_REASON,
 	type PullDetails,
@@ -607,6 +608,8 @@ export function runWriteShiftRecord(
 	} catch (error) {
 		print(`RECORD_FAILED: ${fullMessage(error)}`);
 		return 1;
+	} finally {
+		deps.guard.close();
 	}
 }
 
@@ -631,6 +634,7 @@ export function realDeps(root: string): WriteDeps {
 		sessionId: process.env.CLAUDE_CODE_SESSION_ID,
 		pulls: () => listPulls(root),
 		...reviewSources(root),
+		guard: prChecker(root),
 		ownIssues: () => developIssues(root),
 		retryWaitMs: 5000,
 		developTickets: () =>

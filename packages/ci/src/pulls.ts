@@ -23,6 +23,10 @@ export interface PullDetails extends PullRequest {
 	createdAt: string;
 	sha: string;
 	url: string;
+	/** Label names. */
+	labels: string[];
+	/** `owner/name` of the head; null once a fork is deleted. */
+	headRepo: string | null;
 }
 
 /** The `T-###` a title starts with. */
@@ -131,6 +135,6 @@ export function listPulls(repoRoot: string): PullDetails[] {
 	return ghList(
 		repoRoot,
 		"repos/{owner}/{repo}/pulls?state=all&per_page=100",
-		".[] | {number,title,head:.head.ref,base:.base.ref,state,mergedAt:.merged_at,sameRepo:(.head.repo.full_name == .base.repo.full_name),draft,author:.user.login,createdAt:.created_at,sha:.head.sha,url:.html_url}",
+		".[] | {number,title,head:.head.ref,base:.base.ref,state,mergedAt:.merged_at,sameRepo:(.head.repo.full_name == .base.repo.full_name),draft,author:.user.login,createdAt:.created_at,sha:.head.sha,url:.html_url,labels:[.labels[]?.name],headRepo:.head.repo.full_name}",
 	);
 }

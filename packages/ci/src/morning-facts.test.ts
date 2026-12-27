@@ -17,7 +17,7 @@ import {
 	realDeps,
 	runMorningFacts,
 } from "./morning-facts.js";
-import { ReadError, listPulls } from "./pulls.js";
+import { type PullDetails, ReadError, listPulls } from "./pulls.js";
 import { checkRuns, pull, verdict } from "./test-helpers.js";
 
 const record: ShiftRecord = {
@@ -43,9 +43,15 @@ const record: ShiftRecord = {
 const gate = (id: string, rank: string) =>
 	`# ${id} — Title ${id}\n\nGate type: 🧠 strategy\n${rank}\nOpen question: Should we do ${id}?\nMore of it.\n\nBlocks: none\n`;
 
-const statuses = (state: string) => [
-	{ context: "Must-approve list", state, creator: "github-actions[bot]" },
-];
+/** A guard that holds the PRs named. */
+const holds = (...numbers: number[]) => ({
+	check: (pr: PullDetails) => ({
+		outcome: numbers.includes(pr.number)
+			? ("waiting" as const)
+			: ("passed" as const),
+	}),
+	close: () => {},
+});
 
 function deps(changes: Partial<FactsDeps> = {}): FactsDeps {
 	return {
@@ -85,7 +91,7 @@ function deps(changes: Partial<FactsDeps> = {}): FactsDeps {
 							]
 						: [],
 		checks: () => checkRuns(),
-		statuses: () => statuses("success"),
+		guard: holds(),
 		developFiles: (dir) =>
 			dir === "Docs/tickets/gated"
 				? [
@@ -185,7 +191,7 @@ describe("gatherFacts", () => {
 	it("asks for the approval label when only the human list holds a reviewed PR", () => {
 		const held = gatherFacts(
 			deps({
-				statuses: (sha) => statuses(sha === "sha9" ? "pending" : "success"),
+				guard: holds(9),
 			}),
 			24,
 		);
@@ -195,22 +201,37 @@ describe("gatherFacts", () => {
 		);
 	});
 
-	it("never offers a PR whose must-approve status it can't read", () => {
-		vi.spyOn(console, "error").mockImplementation(() => {});
-		const one = gatherFacts(
+	it("leaves a PR the guard can't check unfinished, and reports the rest", () => {
+		const close = vi.fn();
+		const lines: string[] = [];
+		const code = runMorningFacts(
+			[],
 			deps({
-				pulls: () => [pull({ number: 11 })],
-				comments: () => [verdict("sha11")],
-				statuses: () => {
-					throw new Error("HTTP 502");
+				guard: {
+					check: (pr) =>
+						pr.number === 11
+							? { outcome: null, why: "no network" }
+							: { outcome: "passed" },
+					close,
 				},
 			}),
-			24,
+			(line) => lines.push(line),
 		);
+		const facts = JSON.parse(lines[0] ?? "");
 
-		expect(one.needsYou.pullRequests).toEqual([]);
-		expect(one.unfinished).toMatchObject([{ number: 11, state: "unknown" }]);
-		expect(one.needsYou.unknown).toContain("PR #11 review or checks");
+		expect(code).toBe(0);
+		expect(facts.needsYou.pullRequests.map((p: PullDetails) => p.number)).toEqual(
+			[9, 14],
+		);
+		expect(facts.unfinished).toContainEqual(
+			expect.objectContaining({
+				number: 11,
+				state: "must-approve guard couldn't run: no network",
+			}),
+		);
+		expect(facts.needsYou.unknown).toEqual(["PR #11 approval"]);
+		expect(facts.numbers.shifts).toBe(1);
+		expect(close).toHaveBeenCalled();
 	});
 
 	it("keeps ticket PRs out of the merge order while the plans PR isn't ready", () => {
@@ -497,7 +518,7 @@ describe("gatherFacts, the opening sentence", () => {
 			quiet({
 				pulls: () => [shiftPr],
 				comments: () => [verdict("sha11")],
-				statuses: () => statuses("pending"),
+				guard: holds(11),
 			}),
 			24,
 		);

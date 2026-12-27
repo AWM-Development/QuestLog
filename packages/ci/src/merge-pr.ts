@@ -6,9 +6,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isEntryPoint } from "./guard-utils.js";
 import { ghList } from "./human-list-guard.js";
+import { REPO, runPrGuard } from "./pr-guard.js";
 import { reviewGap, reviewSources } from "./pr-readiness.js";
 
-export const REPO = "AWM-Development/QuestLog";
+export { REPO };
 
 /** The jobs CI runs on a PR. A test keeps this equal to the workflow files. */
 export const EXPECTED_CHECKS = [
@@ -204,14 +205,6 @@ export async function mergePr(
 		: refused(["GitHub did not report the PR as merged."]);
 }
 
-function git(cwd: string, args: string[]): void {
-	const { status, stderr } = spawnSync("git", args, {
-		cwd,
-		encoding: "utf-8",
-	});
-	if (status !== 0) throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
-}
-
 /** `workDir/develop` is the clean checkout; `workDir/target` is made here. */
 function realDeps(number: string, sha: string, workDir: string): MergeDeps {
 	const develop = join(workDir, "develop");
@@ -232,40 +225,16 @@ function realDeps(number: string, sha: string, workDir: string): MergeDeps {
 			return reviewGap({ sha }, me(), comments(Number(number)));
 		},
 		humanListGuard: (pr) => {
-			const target = join(workDir, "target");
-			git(develop, ["fetch", "-q", "origin", `refs/pull/${number}/head`]);
-			// The guard reads git objects only, so the PR's files stay unwritten.
-			git(develop, [
-				"worktree",
-				"add",
-				"-q",
-				"--detach",
-				"--no-checkout",
-				target,
+			const run = runPrGuard(develop, join(workDir, "target"), {
+				number,
 				sha,
-			]);
-			const run = spawnSync(
-				"bash",
-				[join(develop, "scripts/ci-run.sh"), "human-list"],
-				{
-					encoding: "utf-8",
-					env: {
-						...process.env,
-						GUARD_REPO_ROOT: target,
-						BASE_BRANCH: "develop",
-						PR_LABELS: JSON.stringify(pr.labels.map((l) => l.name)),
-						PR_NUMBER: number,
-						HEAD_SHA: sha,
-						HEAD_REF: pr.head.ref,
-						HEAD_REPO: pr.head.repo?.full_name ?? "",
-						GITHUB_REPOSITORY: REPO,
-					},
-				},
-			);
-			const output = `${run.stdout}${run.stderr}`.trim();
+				ref: pr.head.ref,
+				repo: pr.head.repo?.full_name ?? "",
+				labels: pr.labels.map((l) => l.name),
+			});
 			return {
-				ok: run.status === 0 && output.includes(GUARD_PASSED),
-				output,
+				ok: run.status === 0 && run.output.includes(GUARD_PASSED),
+				output: run.output,
 			};
 		},
 		merge: (head) =>

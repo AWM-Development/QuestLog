@@ -10,9 +10,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readiness } from "./pr-readiness.js";
-import type { PullDetails } from "./pulls.js";
-import { checkRuns, verdict } from "./test-helpers.js";
 
 const root = resolve(__dirname, "../../..");
 const SCRIPT = "scripts/ci-human-list-status.sh";
@@ -164,17 +161,4 @@ describe("the status step", () => {
 		expect(unset.args).toEqual([]);
 	});
 
-	it("posts the status that readiness reads as held, then as clear", () => {
-		const judged = (outcome: string) => {
-			const { context = "", state = "" } = fields(run(outcome).args);
-			return readiness({ number: 7, sha: SHA } as PullDetails, "alex", {
-				me: () => "alex",
-				comments: () => [verdict(SHA)],
-				checks: () => checkRuns(),
-				statuses: () => [{ context, state, creator: "github-actions[bot]" }],
-			});
-		};
-		expect(judged("waiting")).toEqual({ ready: true, held: true });
-		expect(judged("passed")).toEqual({ ready: true, held: false });
-	});
 });

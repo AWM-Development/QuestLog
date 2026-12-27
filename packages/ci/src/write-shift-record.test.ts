@@ -19,6 +19,7 @@ import {
 } from "../../core/src/usage-capture/shift-record.js";
 import type { ListedIssue } from "./issues.js";
 import { realDeps as factsDeps, gatherFacts } from "./morning-facts.js";
+import type { GuardVerdict } from "./pr-guard.js";
 import { type PullDetails, commandLines } from "./pulls.js";
 import { checkRuns, pull, verdict } from "./test-helpers.js";
 import { realDeps, runWriteShiftRecord } from "./write-shift-record.js";
@@ -102,9 +103,12 @@ function transcripts() {
 	);
 }
 
-const mustApprove = (state: string) => [
-	{ context: "Must-approve list", state, creator: "github-actions[bot]" },
-];
+type Check = (pr: PullDetails) => GuardVerdict;
+
+/** A guard that holds the PRs named. */
+const holds =
+	(...numbers: number[]): Check =>
+	(pr) => ({ outcome: numbers.includes(pr.number) ? "waiting" : "passed" });
 
 function run(
 	argv: string[] = [],
@@ -114,7 +118,7 @@ function run(
 		fails = false,
 		comments = (n: number) => [verdict(`sha${n}`)],
 		checks = (_sha: string) => checkRuns(),
-		statuses = (_sha: string) => mustApprove("success"),
+		check = holds() as Check,
 		develop = new Map<string, string>(),
 		ownIssues = (): ListedIssue[] | null => null,
 	} = {},
@@ -133,7 +137,7 @@ function run(
 			me: () => "alex",
 			comments,
 			checks,
-			statuses,
+			guard: { check, close: () => {} },
 			developTickets: () => develop,
 			ownIssues,
 			retryWaitMs: 0,
@@ -258,7 +262,7 @@ describe("write-shift-record", () => {
 
 		run([], {
 			pulls: trialPulls.slice(0, 2),
-			statuses: (sha) => mustApprove(sha === "sha11" ? "pending" : "success"),
+			check: holds(11),
 		});
 
 		expect(read().record.mergeOrder).toEqual([9, 11]);
@@ -267,22 +271,22 @@ describe("write-shift-record", () => {
 		);
 	});
 
-	it("offers no PR whose must-approve status it can't read", () => {
+	it("is still written when the guard can't run for a PR, saying why", () => {
 		shiftFile(["T-001"]);
 
-		run([], {
+		const code = run([], {
 			pulls: trialPulls.slice(0, 2),
-			statuses: (sha) => {
-				if (sha === "sha11") throw new Error("HTTP 502");
-				return mustApprove("success");
-			},
+			check: (pr) =>
+				pr.number === 11
+					? { outcome: null, why: "no network" }
+					: { outcome: "passed" },
 		});
 
+		expect(code).toBe(0);
 		expect(read().record.mergeOrder).toEqual([9]);
 		expect(section("Unfinished and next command")).toContain(
-			"pull/11 (review or checks unknown)",
+			"pull/11 (must-approve guard couldn't run: no network)",
 		);
-		expect(lines.join("\n")).toContain("HTTP 502");
 	});
 
 	it("offers nothing while the plans PR isn't ready", () => {
@@ -567,7 +571,7 @@ describe("write-shift-record, For Alex", () => {
 	it("asks only for what the must-approve list holds, and what was asked", () => {
 		run(["--ask", "Decide whether trials have passed"], {
 			pulls,
-			statuses: (sha) => mustApprove(sha === "sha12" ? "pending" : "success"),
+			check: holds(12),
 		});
 
 		expect(forAlex()).toBe(
@@ -1045,7 +1049,7 @@ describe("write-shift-record, the real dependencies", () => {
 				me: () => "alex",
 				comments: () => [],
 				checks: () => checkRuns(),
-				statuses: () => [],
+				guard: { check: holds(), close: () => {} },
 				developFiles: () => [],
 				addedTickets: () => [],
 				shiftBranches: () => [],
