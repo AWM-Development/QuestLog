@@ -14,8 +14,17 @@ import {
 dotenv.config({ path: "../../.env" });
 
 function inferReportType(content: string): ReportType {
-	if (/^\*\*Outcome:\*\*\s*blocked/m.test(content)) return "blocked";
-	if (/^\*\*Outcome:\*\*\s*wont_fix/m.test(content)) return "wont_fix";
+	// BLOCKED_TEMPLATE.md has no Outcome line: only its title says so.
+	const title = content.split("\n", 1)[0] ?? "";
+	if (
+		/^# T-.*— BLOCKED\s*$/.test(title) ||
+		/^\*\*Outcome:\*\*\s*blocked/m.test(content)
+	) {
+		return "blocked";
+	}
+	if (/^\*\*Outcome:\*\*\s*(won['’]t-fix|wont_fix)/m.test(content)) {
+		return "wont_fix";
+	}
 	return "shipped";
 }
 
