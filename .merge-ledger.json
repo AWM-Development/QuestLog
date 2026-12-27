@@ -654,6 +654,12 @@
     "mergedAt": "2026-12-25T01:10:17Z"
   },
   {
+    "ticketId": "T-231",
+    "prNumber": 747,
+    "branch": "fix/m-bug/t-231-confirm-token-tool-check",
+    "mergedAt": "2026-12-27T06:55:24Z"
+  },
+  {
     "ticketId": "T-237",
     "prNumber": 408,
     "branch": "feat/m-remote/t-237-help-reports-version",
