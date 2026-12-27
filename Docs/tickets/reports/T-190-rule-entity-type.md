@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-bug/t-190-rule-entity-type
-**Diff:** 7 source and test files, plus the changelog fragment and this report
+**Diff:** 7 source and test files, plus the changelog fragment, implementation note and this report
 **Complexity tier:** S
 **Strategy-gate flag:** no
 
