@@ -2,13 +2,13 @@
 
 **Outcome:** shipped
 **Branch:** chore/m-mcp/t-255-shared-live-chunk-filter
-**Diff:** code, tests and the T-097 note: 6 files changed, plus the changelog and this report
+**Diff:** code, tests and the T-097 note: 5 files changed, plus the changelog and this report
 **Complexity tier:** S
 **Strategy-gate flag:** no
 
 ## What shipped
 
-`continuity.service.ts` and `source.service.ts` use `liveCampaignChunks`, so no hand-written copy of the filter is left in either. A test now fails if the `hnsw.iterative_scan` setting is applied after the query. The `query_lore` end-to-end test cleans up with `deleteCampaignTree`.
+`continuity.service.ts` and `source.service.ts` use `liveCampaignChunks`, so no hand-written copy of the filter is left in either. A test now fails if the `hnsw.iterative_scan` setting is applied after the query.
 
 ## Test evidence
 
@@ -29,12 +29,6 @@ With it back: `pnpm lint` and `pnpm typecheck` each 9 of 9 tasks, and `pnpm --fi
 
 `source.service.ts` was reformatted after that run; lint and the search and source service tests (32 passed) were rerun. Other packages' tests are left to CI.
 
-`pnpm --filter @questlog/mcp-stdio test:e2e`, limited to `query-lore.e2e.test.ts`:
-
-```
-      Tests  1 skipped (1)
-```
-
 ## Exit condition check
 
 - Tests, typecheck, lint: above.
@@ -53,4 +47,4 @@ Short run, nothing unexpected.
 
 ## Anything Alex must decide
 
-None. Not verified: the `query_lore` end-to-end test needs `VOYAGE_API_KEY`, which this session lacks, so its new clean-up has not run.
+None. Scope item 4 (the `query_lore` end-to-end test's clean-up) moved to T-752, as it needs a `knip.jsonc` change.
