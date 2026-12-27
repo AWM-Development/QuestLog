@@ -18,6 +18,7 @@ export const ENTITY_TYPES = [
 	"arc",
 	"pc",
 	"monster",
+	"rule",
 ] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 

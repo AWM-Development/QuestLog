@@ -1,4 +1,8 @@
-import { EntityCreateInput, EntityUpdateInput } from "@questlog/shared";
+import {
+	EntityCreateInput,
+	type EntityType,
+	EntityUpdateInput,
+} from "@questlog/shared";
 import { eq, sql } from "drizzle-orm";
 import {
 	afterAll,
@@ -1775,6 +1779,36 @@ describe("entityService.detectCandidates", () => {
 			},
 		]);
 		expect(llmService.callClaudeStructured).toHaveBeenCalledTimes(1);
+	});
+
+	it("names every entity type in the extraction prompt's prose list (T-190)", async () => {
+		// A Record, so a new entity type fails typecheck until it is named here.
+		const proseNames: Record<EntityType, string> = {
+			npc: "NPC",
+			location: "location",
+			faction: "faction",
+			item: "item",
+			arc: "story arc",
+			pc: "player character",
+			monster: "monster",
+			rule: "campaign rule",
+		};
+		const llmService = createMockLlmService([]);
+
+		await entityService.detectCandidates(db, {
+			campaignId,
+			text: "The caldera shimmers.",
+			llmService,
+		});
+
+		const sent = JSON.stringify(
+			vi.mocked(llmService.callClaudeStructured).mock.calls[0],
+		);
+		// The parenthesised list only: the prompt also interpolates ENTITY_TYPES.
+		const prose = sent.match(/new named entity \(([^)]*)\)/)?.[1] ?? "";
+		for (const name of Object.values(proseNames)) {
+			expect(prose).toContain(name);
+		}
 	});
 
 	it("falls back to entityType 'unclassified' when the client returns a type outside ENTITY_TYPES", async () => {
