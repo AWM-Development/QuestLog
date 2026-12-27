@@ -9,6 +9,7 @@ export {
 	entities,
 	entityRelationships,
 	inventoryItems,
+	itemTemplates,
 	mcpOauthClients,
 	mcpOauthCodes,
 	mcpOauthTokens,
