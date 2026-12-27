@@ -187,13 +187,9 @@ const NO_INPUT_LIST_RE =
 const MCP_SOURCE_RE = /^packages\/mcp\/src\/(?!.*\.test\.ts$).*\.ts$/;
 const REGISTER_TOOL_RE = /\bregisterTool\(\s*(["'`])([^"'`]+)\1/g;
 
-const withoutComments = (code: string) =>
-	code.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
-
 function toolNames(content: string | null): string[] {
-	return [...withoutComments(content ?? "").matchAll(REGISTER_TOOL_RE)].map(
-		(m) => m[2] as string,
-	);
+	const code = (content ?? "").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+	return [...code.matchAll(REGISTER_TOOL_RE)].map((m) => m[2] as string);
 }
 
 function migrationMatches(
@@ -300,22 +296,10 @@ function mcpMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 const CONTRACT_SNAPSHOT = "packages/mcp/src/contract/tools.snapshot.json";
 
 /**
- * Whether a tool is registered with a description and nothing else. The snapshot
- * can't tell: a `.refine()` schema publishes no properties either.
+ * Whether the contract test only gains new tools that publish no input. That
+ * they take none is checked by that test, which this keeps from changing.
  */
-function registersNoInput(name: string, sources: string[]): boolean {
-	const code = sources.map(withoutComments).join("\n");
-	const registration = new RegExp(
-		`\\bregisterTool\\(\\s*"${name}",\\s*\\{\\s*description: [A-Z_]+,?\\s*\\},`,
-	);
-	return registration.test(code) && code.split(`"${name}"`).length === 2;
-}
-
-/** Whether the contract test only gains new tools that take no input. */
-function onlyListsNewTools(
-	changed: ChangedFile[],
-	{ readFile, readBaseFile }: HumanListDeps,
-): boolean {
+function onlyListsNewTools({ readFile, readBaseFile }: HumanListDeps): boolean {
 	const parse = (content: string | null) => {
 		const list = content?.match(NO_INPUT_LIST_RE)?.[2];
 		return list === undefined
@@ -338,16 +322,12 @@ function onlyListsNewTools(
 			);
 		const old = tools(readBaseFile(CONTRACT_SNAPSHOT));
 		const now = tools(readFile(CONTRACT_SNAPSHOT));
-		const sources = changed
-			.filter((f) => MCP_SOURCE_RE.test(f.path))
-			.map((f) => readFile(f.path) ?? "");
 		return gained.every((name) => {
 			const schema = now.get(name)?.inputSchema as
 				| { properties?: object }
 				| undefined;
 			return (
 				!old.has(name) &&
-				registersNoInput(name, sources) &&
 				schema !== undefined &&
 				Object.keys(schema.properties ?? {}).length === 0
 			);
@@ -370,7 +350,7 @@ function factoryMatches(
 		changed.filter(
 			(f) =>
 				!isUnusedScript(f) &&
-				!(f.path === CONTRACT_TEST && onlyListsNewTools(changed, deps)),
+				!(f.path === CONTRACT_TEST && onlyListsNewTools(deps)),
 		),
 		"factory-controls",
 		FACTORY_PATHS,

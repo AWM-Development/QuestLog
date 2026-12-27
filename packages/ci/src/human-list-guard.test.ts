@@ -436,21 +436,11 @@ describe("the contract test's list of tools without input", () => {
 		[PATH]: source(["help"]),
 		[SNAPSHOT]: snapshot({ help: EMPTY, old: EMPTY }),
 	};
-	const TOOLS = "packages/mcp/src/tools/new.ts";
-	const register = (name: string, config = "") =>
-		`server.registerTool(\n\t"${name}",\n\t{\n\t\tdescription: A_B,\n${config}\t},\n\tasync () => {},\n);\n`;
-	const judge = (
-		head: string | null,
-		tools: Record<string, object>,
-		code = Object.keys(tools)
-			.map((name) => register(name))
-			.join(""),
-	) =>
+	const judge = (head: string | null, tools: Record<string, object>) =>
 		rules(
 			deps(
-				[modified(PATH), modified(SNAPSHOT), added(TOOLS)],
+				[modified(PATH), modified(SNAPSHOT)],
 				{
-					[TOOLS]: code,
 					...(head === null ? {} : { [PATH]: head }),
 					[SNAPSHOT]: snapshot({ help: EMPTY, old: EMPTY, ...tools }),
 				},
@@ -465,21 +455,6 @@ describe("the contract test's list of tools without input", () => {
 				list_b: EMPTY,
 			}),
 		).toEqual([]);
-	});
-
-	it.each([
-		["a refined schema", register("list_a", "\t\tinputSchema: Refined,\n")],
-		["a spread config", register("list_a", "\t\t...config,\n")],
-		["a registration only in a comment", `/* ${register("list_a")} */`],
-		[
-			"a second mention of the name",
-			`${register("list_a")}const name = "list_a";`,
-		],
-		["no registration", ""],
-	])("matches %s, though the snapshot shows no properties", (_label, code) => {
-		expect(judge(source(["help", "list_a"]), { list_a: EMPTY }, code)).toEqual([
-			"factory-controls",
-		]);
 	});
 
 	it.each<[string, string | null, Record<string, object>]>([

@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { createMcpServer } from "../server.js";
 import { connectedClient, createMockFetch } from "../test-helpers.js";
 import {
 	REGENERATE_HINT,
@@ -40,6 +41,23 @@ describe("MCP contract snapshot", () => {
 			.sort();
 
 		expect(empty).toEqual(TOOLS_WITHOUT_INPUT);
+	});
+
+	// The must-approve guard lets a PR add to the list on the strength of this
+	// test. A published schema can't show it, so ask the server itself.
+	it("lists only tools that really take no input", () => {
+		const server = createMcpServer(
+			{} as Parameters<typeof createMcpServer>[0],
+		) as unknown as {
+			_registeredTools: Record<string, { inputSchema?: unknown }>;
+		};
+
+		const withSchema = TOOLS_WITHOUT_INPUT.filter((name) => {
+			const tool = server._registeredTools[name];
+			return tool === undefined || tool.inputSchema !== undefined;
+		});
+
+		expect(withSchema).toEqual([]);
 	});
 });
 
