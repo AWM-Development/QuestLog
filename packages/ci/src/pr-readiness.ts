@@ -129,9 +129,7 @@ export function readiness(
 }
 
 /** All but the guard, which the merge script runs its own way. */
-export function reviewSources(
-	repoRoot: string,
-): Omit<ReviewSources, "guard"> {
+export function reviewSources(repoRoot: string): Omit<ReviewSources, "guard"> {
 	let login: string | undefined;
 	return {
 		me: () => {

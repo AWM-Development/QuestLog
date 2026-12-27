@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import type { GuardVerdict } from "./pr-guard.js";
 import {
 	type ReviewSources,
 	readiness,
 	reviewGap,
 	reviewNotes,
 } from "./pr-readiness.js";
-import type { GuardVerdict } from "./pr-guard.js";
 import type { PullDetails } from "./pulls.js";
 import { checkRuns } from "./test-helpers.js";
 

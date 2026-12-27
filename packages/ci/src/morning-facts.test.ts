@@ -220,9 +220,9 @@ describe("gatherFacts", () => {
 		const facts = JSON.parse(lines[0] ?? "");
 
 		expect(code).toBe(0);
-		expect(facts.needsYou.pullRequests.map((p: PullDetails) => p.number)).toEqual(
-			[9, 14],
-		);
+		expect(
+			facts.needsYou.pullRequests.map((p: PullDetails) => p.number),
+		).toEqual([9, 14]);
 		expect(facts.unfinished).toContainEqual(
 			expect.objectContaining({
 				number: 11,

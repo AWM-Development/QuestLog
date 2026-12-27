@@ -160,5 +160,4 @@ describe("the status step", () => {
 		expect(unset.stderr).toContain("GUARD_BASE_DIR");
 		expect(unset.args).toEqual([]);
 	});
-
 });

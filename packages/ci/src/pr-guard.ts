@@ -40,10 +40,12 @@ function git(cwd: string, args: string[]): void {
 	});
 	if (status !== 0) {
 		// The extra fields are what `failureReason` reads.
-		throw Object.assign(
-			new Error(`git ${args.join(" ")} failed: ${stderr}`),
-			{ status, signal, stderr, code: (error as { code?: string })?.code },
-		);
+		throw Object.assign(new Error(`git ${args.join(" ")} failed: ${stderr}`), {
+			status,
+			signal,
+			stderr,
+			code: (error as { code?: string })?.code,
+		});
 	}
 }
 

@@ -116,8 +116,9 @@ describe("prChecker", () => {
 			);
 		}
 		// One install for both.
-		expect(calls().match(/^pnpm install .*--filter @questlog\/ci\.\.\.$/gm))
-			.toHaveLength(1);
+		expect(
+			calls().match(/^pnpm install .*--filter @questlog\/ci\.\.\.$/gm),
+		).toHaveLength(1);
 		// `ls` of a target printed nothing: the PR's files are never written out.
 		expect(calls()).not.toMatch(/^scripts$/m);
 
@@ -155,22 +156,29 @@ describe("prChecker", () => {
 	});
 
 	it.each([
-		["the fetch", "git", (root: string) => rmSync(join(root, "../origin"), { recursive: true })],
+		[
+			"the fetch",
+			"origin",
+			(root: string) => rmSync(join(root, "../origin"), { recursive: true }),
+		],
 		["the install", "exit status 1", () => vi.stubEnv("PNPM_EXIT", "1")],
-	])("tries once when %s fails, and leaves nothing behind", (_n, why, break_) => {
-		const { root, temp, pr, calls, worktrees } = fixture();
-		break_(root);
-		const guard = prChecker(root);
+	])(
+		"tries once when %s fails, and leaves nothing behind",
+		(_n, why, break_) => {
+			const { root, temp, pr, calls, worktrees } = fixture();
+			break_(root);
+			const guard = prChecker(root);
 
-		const first = guard.check(pr(7));
-		expect(first).toHaveProperty("why", expect.stringContaining(why === "git" ? "origin" : why));
-		expect(guard.check(pr(8))).toEqual(first);
-		expect(calls().match(/^pnpm /gm)?.length ?? 0).toBeLessThan(2);
+			const first = guard.check(pr(7));
+			expect(first).toHaveProperty("why", expect.stringContaining(why));
+			expect(guard.check(pr(8))).toEqual(first);
+			expect(calls().match(/^pnpm /gm)?.length ?? 0).toBeLessThan(2);
 
-		guard.close();
-		expect(readdirSync(temp)).toEqual([]);
-		expect(worktrees()).toBe(1);
-	});
+			guard.close();
+			expect(readdirSync(temp)).toEqual([]);
+			expect(worktrees()).toBe(1);
+		},
+	);
 
 	it("does nothing until asked", () => {
 		const { root, temp, calls } = fixture();

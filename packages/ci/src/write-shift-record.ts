@@ -50,13 +50,13 @@ import {
 	ownIssuesAt,
 	ticketConfigAt,
 } from "./issues.js";
+import { prChecker } from "./pr-guard.js";
 import {
 	type ReviewSources,
 	readiness,
 	reviewNotes,
 	reviewSources,
 } from "./pr-readiness.js";
-import { prChecker } from "./pr-guard.js";
 import {
 	NO_REASON,
 	type PullDetails,
