@@ -131,5 +131,11 @@ export const LIST_STAT_BLOCK_TEMPLATES_DESCRIPTION =
 export const SET_CAMPAIGN_STAT_BLOCK_TEMPLATE_DESCRIPTION =
 	"Choose which stat-block template a campaign uses, with a templateId from list_stat_block_templates, or pass templateId: null to clear the choice. Direct write — no preview/confirm, no audit trail. Returns the updated campaign.";
 
+export const CREATE_ITEM_TEMPLATE_DESCRIPTION =
+	'Save an item template to the library shared by all campaigns: a name and a category (free text, e.g. "weapon", "armor", "consumable", "treasure" or "other"), with optional rarity, baseValue, weight, description (flavor text), and properties (an object of any further effects). Direct write — only ever inserts a new template, no preview/confirm needed. It does not add an item to any campaign\'s inventory. Returns the whole template.';
+
+export const LIST_ITEM_TEMPLATES_DESCRIPTION =
+	"List the item templates in the library shared by all campaigns, newest first. Returns each template in full, including its properties.";
+
 export const HELP_DESCRIPTION =
 	"Call this if you're unsure where to start. Returns a summary of QuestLog's workflow: uploading campaign documents, tracking sessions, and querying lore.";

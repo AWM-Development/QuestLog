@@ -67,6 +67,28 @@ export const statBlockTemplates = pgTable("stat_block_templates", {
 		.$onUpdate(() => new Date()),
 });
 
+// Global library with no campaignId: templates are shared by all campaigns.
+export const itemTemplates = pgTable("item_templates", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	name: text("name").notNull(),
+	category: text("category").notNull(),
+	rarity: text("rarity"),
+	baseValue: integer("base_value"),
+	weight: integer("weight"),
+	description: text("description"),
+	properties: jsonb("properties")
+		.$type<Record<string, unknown>>()
+		.notNull()
+		.default({}),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.defaultNow()
+		.notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.defaultNow()
+		.notNull()
+		.$onUpdate(() => new Date()),
+});
+
 export const campaigns = pgTable("campaigns", {
 	id: uuid("id").defaultRandom().primaryKey(),
 	name: text("name").notNull(),
