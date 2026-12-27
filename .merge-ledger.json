@@ -822,6 +822,12 @@
     "mergedAt": "2026-12-26T15:49:11Z"
   },
   {
+    "ticketId": "T-729",
+    "prNumber": 765,
+    "branch": "fix/m-bug/t-729-stale-session-save",
+    "mergedAt": "2026-12-27T21:32:52Z"
+  },
+  {
     "ticketId": "T-735",
     "prNumber": 744,
     "branch": "feat/m-autopilot/t-735-report-runs-the-guard",
