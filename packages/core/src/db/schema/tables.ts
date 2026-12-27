@@ -67,7 +67,7 @@ export const statBlockTemplates = pgTable("stat_block_templates", {
 		.$onUpdate(() => new Date()),
 });
 
-// Global library with no campaignId: an item is a snapshot of a template.
+// Global library with no campaignId: templates are shared by all campaigns.
 export const itemTemplates = pgTable("item_templates", {
 	id: uuid("id").defaultRandom().primaryKey(),
 	name: text("name").notNull(),
