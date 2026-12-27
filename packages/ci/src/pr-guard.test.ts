@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { REPO, prChecker } from "./pr-guard.js";
+import { LIMITS_MS, REPO, prChecker, runPrGuard } from "./pr-guard.js";
 import { pull } from "./test-helpers.js";
 
 const dirs: string[] = [];
@@ -38,6 +38,8 @@ case "$PR_LABELS" in
     printf '/x/guard.ts:1\\n  throw\\n\\nError: gh: Bad credentials (HTTP 401)\\n' >&2
     exit 1 ;;
   *silent*) echo "No projects matched" ;;
+  *late*) echo "outcome=passed" >> "$GITHUB_OUTPUT"; exit 1 ;;
+  *hang*) echo "outcome=passed" >> "$GITHUB_OUTPUT"; exec sleep 20 ;;
   *) echo "outcome=passed" >> "$GITHUB_OUTPUT" ;;
 esac
 `;
@@ -73,7 +75,14 @@ function fixture() {
 	writeFileSync(calls, "");
 	write(
 		join(dir, "bin/pnpm"),
-		`#!/bin/sh\necho "pnpm $*" >> "${calls}"\nexit "\${PNPM_EXIT:-0}"\n`,
+		`#!/bin/sh\necho "pnpm $*" >> "${calls}"\n[ -z "$PNPM_HANG" ] || exec sleep 20\nexit "\${PNPM_EXIT:-0}"\n`,
+	);
+	const realGit = execFileSync("sh", ["-c", "command -v git"], {
+		encoding: "utf-8",
+	}).trim();
+	write(
+		join(dir, "bin/git"),
+		`#!/bin/sh\nif [ "$1" = fetch ] && [ -n "$GIT_HANG" ]; then exec sleep 20; fi\nexec ${realGit} "$@"\n`,
 	);
 	const temp = join(dir, "temp");
 	mkdirSync(temp);
@@ -130,6 +139,7 @@ describe("prChecker", () => {
 	it.each([
 		["broken", "Error: gh: Bad credentials (HTTP 401)"],
 		["silent", "No projects matched"],
+		["late", "exit status 1"],
 	])("has no answer when the guard is %s, and says why", (label, why) => {
 		const { root, temp, pr, worktrees } = fixture();
 		const guard = prChecker(root);
@@ -140,6 +150,43 @@ describe("prChecker", () => {
 		guard.close();
 		expect(readdirSync(temp)).toEqual([]);
 		expect(worktrees()).toBe(1);
+	});
+
+	it.each([
+		["guard", "hang", undefined, "no answer in 1.5 seconds"],
+		["git", "other", "GIT_HANG", "no answer in 1.5 seconds"],
+		["install", "other", "PNPM_HANG", "no answer in 1.5 seconds"],
+	] as const)("stops a %s call that hangs", (call, label, hang, why) => {
+		const { root, pr } = fixture();
+		if (hang) vi.stubEnv(hang, "1");
+		const guard = prChecker(root, { ...LIMITS_MS, [call]: 1500 });
+
+		const verdict = guard.check(pr(7, label));
+		expect(verdict).toMatchObject({ outcome: null });
+		expect(verdict).toHaveProperty("why", expect.stringContaining(why));
+		guard.close();
+	});
+
+	it("says in the output why a guard with no exit status has no answer", () => {
+		const { root, temp, shas } = fixture();
+
+		const run = runPrGuard(
+			root,
+			join(temp, "target"),
+			{
+				number: 7,
+				sha: shas[0] as string,
+				ref: "feat/7",
+				repo: REPO,
+				labels: ["hang"],
+			},
+			{ ...LIMITS_MS, guard: 1500 },
+		);
+
+		expect(run).toMatchObject({ status: null, outcome: null });
+		expect(run.output).toContain(
+			"The guard did not finish: no answer in 1.5 seconds",
+		);
 	});
 
 	it("says why for a head it can't check out, and goes on", () => {

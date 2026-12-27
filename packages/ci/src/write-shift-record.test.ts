@@ -119,6 +119,7 @@ function run(
 		comments = (n: number) => [verdict(`sha${n}`)],
 		checks = (_sha: string) => checkRuns(),
 		check = holds() as Check,
+		close = () => {},
 		develop = new Map<string, string>(),
 		ownIssues = (): ListedIssue[] | null => null,
 	} = {},
@@ -137,7 +138,7 @@ function run(
 			me: () => "alex",
 			comments,
 			checks,
-			guard: { check, close: () => {} },
+			guard: { check, close },
 			developTickets: () => develop,
 			ownIssues,
 			retryWaitMs: 0,
@@ -269,6 +270,15 @@ describe("write-shift-record", () => {
 		expect(forAlex()).toContain(
 			"merge (it waits for your alex-approved label): https://github.com/o/r/pull/11",
 		);
+	});
+
+	it("removes the guard's checkout when it is done", () => {
+		shiftFile(["T-001"]);
+		const close = vi.fn();
+
+		run([], { close });
+
+		expect(close).toHaveBeenCalledOnce();
 	});
 
 	it("is still written when the guard can't run for a PR, saying why", () => {
