@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,8 +13,16 @@ import { testDbUrl } from "@questlog/core/db/test-db-url.js";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runIngestCli } from "./cli.js";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { ingestUsageArtifact, runIngestCli } from "./cli.js";
 import * as schema from "./schema/tables.js";
 
 const fixturesDir = fileURLToPath(new URL("./__fixtures__", import.meta.url));
@@ -153,5 +167,97 @@ describe("ingest script — repo-root .env (T-182)", () => {
 			"Observability ingestion skipped — OBSERVABILITY_DATABASE_URL environment variable is required",
 		);
 		expect(result.status).toBe(0);
+	});
+});
+
+// Built from the templates on disk, so changing one fails here.
+describe("ingestUsageArtifact — report type (T-222)", () => {
+	const ticketId = "T-999-report-type";
+	const client = postgres(testDbUrl("questlog_test_observability"), { max: 1 });
+	const db = drizzle(client, { schema });
+	let dir: string;
+
+	function template(name: string) {
+		const path = new URL(`../../../Docs/tickets/${name}`, import.meta.url);
+		const block = readFileSync(path, "utf-8").match(
+			/^```markdown\n([\s\S]*?)^```$/m,
+		)?.[1];
+		if (!block) throw new Error(`no markdown block in ${name}`);
+		return block;
+	}
+
+	function reportWithOutcome(line: string) {
+		const block = template("REPORT_TEMPLATE.md");
+		const report = block.replace(/^\*\*Outcome:\*\*.*$/m, line);
+		if (report === block) throw new Error("no Outcome line to replace");
+		return report;
+	}
+
+	async function storedType(content: string) {
+		const usagePath = join(dir, "usage.json");
+		const reportPath = join(dir, "report.md");
+		const fixture = JSON.parse(
+			readFileSync(`${fixturesDir}/T-999.usage.json`, "utf-8"),
+		);
+		writeFileSync(
+			usagePath,
+			JSON.stringify({ ...fixture, ticket_id: ticketId }),
+		);
+		writeFileSync(reportPath, content);
+
+		await ingestUsageArtifact(db, usagePath, reportPath);
+
+		const [row] = await db
+			.select()
+			.from(schema.ticketReports)
+			.where(eq(schema.ticketReports.ticketId, ticketId));
+		return row?.reportType;
+	}
+
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), "questlog-cli-report-"));
+	});
+
+	afterEach(async () => {
+		await db
+			.delete(schema.ticketReports)
+			.where(eq(schema.ticketReports.ticketId, ticketId));
+		await db
+			.delete(schema.ticketRuns)
+			.where(eq(schema.ticketRuns.ticketId, ticketId));
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	afterAll(async () => {
+		await client.end();
+	});
+
+	it.each([
+		["the blocked template", () => template("BLOCKED_TEMPLATE.md"), "blocked"],
+		[
+			"a blocked Outcome line",
+			() => reportWithOutcome("**Outcome:** blocked"),
+			"blocked",
+		],
+		[
+			"won't-fix",
+			() => reportWithOutcome("**Outcome:** won't-fix"),
+			"wont_fix",
+		],
+		[
+			"won’t-fix with a curly apostrophe",
+			() => reportWithOutcome("**Outcome:** won’t-fix"),
+			"wont_fix",
+		],
+		["wont_fix", () => reportWithOutcome("**Outcome:** wont_fix"), "wont_fix"],
+		["shipped", () => reportWithOutcome("**Outcome:** shipped"), "shipped"],
+		[
+			"a shipped report that mentions BLOCKED",
+			() =>
+				`${reportWithOutcome("**Outcome:** shipped")}\nAn earlier run was — BLOCKED\n`,
+			"shipped",
+		],
+	])("stores the right type for %s", async (_name, build, expected) => {
+		expect(await storedType(build())).toBe(expected);
 	});
 });
