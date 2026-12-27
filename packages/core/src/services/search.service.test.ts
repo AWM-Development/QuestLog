@@ -138,7 +138,7 @@ describe("searchService", () => {
 		expect(await readSetting(db)).not.toBe("relaxed_order");
 	});
 
-	it("returns rows in score order when the index scan yields them out of order", async () => {
+	it("sets the scan option before selecting, and returns rows in score order", async () => {
 		const rows = [0.5, 0.1, 0.3].map((distance) => ({
 			chunkId: `chunk-${distance}`,
 			distance,
@@ -148,7 +148,10 @@ describe("searchService", () => {
 			leftJoin: () => query,
 			where: () => query,
 			orderBy: () => query,
-			limit: async () => rows,
+			limit: async () => {
+				expect(tx.execute).toHaveBeenCalled();
+				return rows;
+			},
 		};
 		const tx = { execute: vi.fn(), select: () => query };
 		const unorderedDb = {

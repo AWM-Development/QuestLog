@@ -13,6 +13,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
 	createAccessToken,
 	createTestDb,
+	deleteCampaignTree,
 } from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
 import { sourceService } from "@questlog/core/services/source.service.js";
@@ -24,7 +25,6 @@ import { createMcpServer } from "@questlog/mcp/server.js";
 // need for db/mcp/services too, now scoped to just this one remaining case.
 import { buildApp } from "@questlog/server/server.js";
 import dotenv from "dotenv";
-import { sql } from "drizzle-orm";
 import FormData from "form-data";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -64,7 +64,6 @@ describe.skipIf(!process.env.VOYAGE_API_KEY)(
 		});
 
 		beforeEach(async () => {
-			await db.execute(sql`BEGIN`);
 			const campaign = await campaignService.create(db, {
 				name: "Ashfall Primer Test Campaign",
 				theme: "fantasy",
@@ -73,7 +72,7 @@ describe.skipIf(!process.env.VOYAGE_API_KEY)(
 		});
 
 		afterEach(async () => {
-			await db.execute(sql`ROLLBACK`);
+			await deleteCampaignTree(db, campaignId);
 		});
 
 		it("returns content containing Duskwood for a query targeting the warden", async () => {

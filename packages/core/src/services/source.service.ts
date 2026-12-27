@@ -1,9 +1,10 @@
 import type { SourceStatus } from "@questlog/shared";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { chunks, sources } from "../db/schema/index.js";
 import { NotFoundError, ValidationError } from "../lib/errors.js";
 import { first } from "../lib/utils.js";
+import { liveCampaignChunks } from "./search.service.js";
 
 export interface CreateSourceInput {
 	campaignId: string;
@@ -139,11 +140,7 @@ export const sourceService = {
 			.select({ id: chunks.id })
 			.from(chunks)
 			.where(
-				and(
-					eq(chunks.sourceId, sourceId),
-					eq(chunks.campaignId, campaignId),
-					ne(chunks.status, "superseded"),
-				),
+				and(eq(chunks.sourceId, sourceId), liveCampaignChunks(campaignId)),
 			);
 		return rows.map((row) => row.id);
 	},
