@@ -358,15 +358,30 @@ function ciEntries(content: string | null) {
 	return { entries: new Set(entries), rest: config };
 }
 
-/** Whether knip.jsonc only gains entries for these new packages/ci scripts. */
+/**
+ * Whether knip.jsonc only gains entries for these new packages/ci scripts. knip
+ * has its own parser, so the text is compared too: without the scripts' names,
+ * only commas and spacing may differ.
+ */
 function onlyListsScripts(
 	scripts: ChangedFile[],
 	{ readFile, readBaseFile }: HumanListDeps,
 ): boolean {
 	const added = scripts.map((f) => `${f.path.replace(/^packages\/ci\//, "")}!`);
+	const names = scripts.map((f) => f.path.match(/([^/]+)\.ts$/)?.[1]).join("|");
+	const spelled = new RegExp(
+		`"src/(?:${names})\\.ts!"|(?<![\\w-])(?:${names})(?![\\w-])`,
+		"g",
+	);
+	const bare = (text: string) => text.replace(/[ \t\n,]/g, "");
 	try {
-		const before = ciEntries(readBaseFile(KNIP_CONFIG));
-		const after = ciEntries(readFile(KNIP_CONFIG));
+		const base = readBaseFile(KNIP_CONFIG);
+		const head = readFile(KNIP_CONFIG);
+		if (bare(base ?? "") !== bare((head ?? "").replace(spelled, ""))) {
+			return false;
+		}
+		const before = ciEntries(base);
+		const after = ciEntries(head);
 		const gained = [...after.entries].filter((e) => !before.entries.has(e));
 		return (
 			gained.length > 0 &&

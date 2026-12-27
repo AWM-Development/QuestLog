@@ -456,6 +456,28 @@ describe("a new script's entry in knip.jsonc", () => {
 			config([...BASE, "src/measure.ts!"], { ignore: ["a/**", "b/**"] }),
 		],
 		["no new entry", config(BASE)],
+		[
+			"a brace group of one, which knip takes literally",
+			config([
+				"src/{gate,scope}-guard.ts!",
+				"src/{merge}.ts!",
+				"src/{watch}.ts!",
+				"src/measure.ts!",
+			]),
+		],
+		// knip ends a comment only at \n, so each hides something from one of us.
+		...["\r", "\u2028", "\u2029"].map((end): [string, string] => [
+			`a comment ended by ${JSON.stringify(end)}`,
+			`// x${end}${config([...BASE, "src/measure.ts!"])}`,
+		]),
+		[
+			"a __proto__ key",
+			config([...BASE, "src/measure.ts!"]).replace(
+				'{"ignore"',
+				'{"__proto__":{"a":1},"ignore"',
+			),
+		],
+		["a changed comment", `// B.\n${config([...BASE, "src/measure.ts!"])}`],
 		["a file that can't be read", "{ nope"],
 		["the file deleted", null],
 	])("matches %s", (_label, head) => {
