@@ -104,10 +104,15 @@ const TEST_SUPPORT = [
 	"packages/core/src/db/global-setup.ts",
 ];
 
-/** knip.jsonc as the second pass reads it. */
-export function productionConfig(jsonc: string): string {
+export function parseKnipConfig(jsonc: string) {
 	const { config, error } = ts.parseConfigFileTextToJson(CONFIG_FILE, jsonc);
 	if (error) throw new Error(`could not parse ${CONFIG_FILE}`);
+	return config;
+}
+
+/** knip.jsonc as the second pass reads it. */
+export function productionConfig(jsonc: string): string {
+	const config = parseKnipConfig(jsonc);
 	return JSON.stringify({
 		...config,
 		// An export its own file uses isn't test-only.
