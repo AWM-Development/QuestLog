@@ -9,7 +9,7 @@ type Entity = typeof entities.$inferSelect;
 // Templates are DM-authored in a single-user app (G-036), so their bodies are
 // not sanitised; Handlebars escapes the placeholder values.
 const handlebars = Handlebars.create();
-// `log` writes to stdout, which carries the stdio MCP protocol.
+// Stdio MCP: see Docs/implementation-notes.d/T-177.md.
 handlebars.registerHelper("log", () => "");
 
 const FRACTIONS: Record<number, string> = {
@@ -32,6 +32,8 @@ const BLOCK_EDGE = "\uE001";
 const BULLET = "\uE002";
 const OPEN = "\uE003";
 const CLOSE = "\uE004";
+const ITEM_END = "\uE005";
+const LINE_BREAK = "\uE006";
 
 const BLOCK_TAGS =
 	/^(address|article|aside|blockquote|body|caption|dd|div|dl|dt|figure|footer|header|html|li|main|nav|ol|p|pre|section|table|tbody|tfoot|thead|tr|ul)$/;
@@ -46,11 +48,11 @@ function markFor(closing: boolean, tag: string) {
 	if (heading && !closing) {
 		return `${BLOCK_EDGE}${"#".repeat(Number(heading[1]))} `;
 	}
-	if (tag === "li" && !closing) return `${BLOCK_EDGE}${BULLET}`;
+	if (tag === "li") return closing ? ITEM_END : `${BLOCK_EDGE}${BULLET}`;
 	return heading || BLOCK_TAGS.test(tag) ? BLOCK_EDGE : "";
 }
 
-// `&lt;` and `&gt;` are absent on purpose: a value's markup stays escaped.
+// No `&lt;` or `&gt;`: see Docs/implementation-notes.d/T-177.md.
 const ENTITIES: Record<string, string> = {
 	amp: "&",
 	quot: '"',
@@ -63,21 +65,45 @@ const ENTITIES: Record<string, string> = {
 	"#160": " ",
 };
 
+/** Marks the breaks inside a value, which would otherwise collapse with the template's. */
+function markLineBreaks(value: unknown): unknown {
+	if (typeof value === "string") {
+		// Trimmed: a break at either end would split emphasis or a bullet from its text.
+		return value.trim().replace(/\r\n|\r|\n/g, LINE_BREAK);
+	}
+	if (Array.isArray(value)) return value.map(markLineBreaks);
+	if (value === null || typeof value !== "object") return value;
+	return Object.fromEntries(
+		Object.entries(value).map(([key, item]) => [key, markLineBreaks(item)]),
+	);
+}
+
 function htmlToText(html: string) {
-	return (
-		html
-			.replace(/<!--[\s\S]*?-->/g, "")
-			.replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, "")
-			.replace(/<![^>]*>/g, "")
-			// As in HTML, source layout is only a space.
-			.replace(/[ \t\r\n\f]+/g, " ")
-			.replace(
-				/<(\/?)([a-z][a-z0-9-]*)(?:"[^"]*"|'[^']*'|[^'">])*>/gi,
-				(_match, slash: string, tag: string) =>
-					markFor(slash === "/", tag.toLowerCase()),
-			)
+	let text = html
+		.replace(/<!--[\s\S]*?-->/g, "")
+		.replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, "")
+		.replace(/<![^>]*>/g, "")
+		// As in HTML, source layout is only a space.
+		.replace(/[ \t\r\n\f]+/g, " ")
+		.replaceAll(LINE_BREAK, "\n")
+		.replace(
+			/<(\/?)([a-z][a-z0-9-]*)(?:"[^"]*"|'[^']*'|[^'">])*>/gi,
+			(_match, slash: string, tag: string) =>
+				markFor(slash === "/", tag.toLowerCase()),
+		);
+	// Dropping one empty pair or item can leave the one around it empty.
+	let previous: string;
+	do {
+		previous = text;
+		text = text
 			// Emphasis around nothing (an unset field) leaves no asterisks.
 			.replace(/\uE003(\*+) *\uE004\1/g, "")
+			// An item with nothing in it would take the next block's text.
+			.replace(/\uE002[ \uE001]*\uE005/g, BLOCK_EDGE);
+	} while (text !== previous);
+	return (
+		text
+			.replaceAll(ITEM_END, BLOCK_EDGE)
 			// Spaces inside emphasis would stop it being markdown.
 			.replace(/(\uE003\*+) +/g, " $1")
 			.replace(/ +(\uE004\*+)/g, "$1 ")
@@ -96,7 +122,7 @@ function htmlToText(html: string) {
 }
 
 export const statBlockRenderService = {
-	/** What a template can interpolate. Fields are picked one by one so that `dmNotes` never reaches text that may be read to players. */
+	/** What a template can interpolate. Picked field by field: see Docs/implementation-notes.d/T-177.md. */
 	buildRenderContext(entity: Entity) {
 		const { challengeRating } = entity;
 		return {
@@ -132,9 +158,8 @@ export const statBlockRenderService = {
 	/** Throws Handlebars' error when the template can't compile or run. */
 	renderMarkdown(templateHtml: string, entity: Entity) {
 		const template = handlebars.compile(templateHtml);
-		return htmlToText(
-			template(statBlockRenderService.buildRenderContext(entity)),
-		);
+		const context = statBlockRenderService.buildRenderContext(entity);
+		return htmlToText(template(markLineBreaks(context)));
 	},
 
 	/** Null when there is no stat block to show; a broken template is reported in `text` so the lookup still succeeds. */

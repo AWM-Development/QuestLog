@@ -171,6 +171,80 @@ describe("statBlockRenderService", () => {
 			).toBe("A\nB");
 		});
 
+		it.each([
+			"<strong><em>{{summary}}</em></strong>x",
+			"<em><strong> <em>{{summary}}</em> </strong></em>x",
+		])("leaves no asterisks from nested empty emphasis: %s", async (html) => {
+			const entity = { ...(await monster()), summary: null };
+
+			expect(statBlockRenderService.renderMarkdown(html, entity)).toBe("x");
+		});
+
+		it.each([
+			["<ul><li></li></ul><p>after</p>", "after"],
+			["<ul><li> {{description}} </li></ul><p>after</p>", "after"],
+			[
+				"<ul><li><strong><em>{{description}}</em></strong></li></ul><p>after</p>",
+				"after",
+			],
+			["<ul><li><p>{{description}}</p></li></ul><p>after</p>", "after"],
+			["<ul><li><ul><li></li></ul></li></ul><p>after</p>", "after"],
+			["<ul><li><p>text</p></li></ul>", "- text"],
+			["<ul><li>a<li><p>b</p></ul><p>after</p>", "- a\n- b\nafter"],
+		])("drops an empty list item: %s", async (html, text) => {
+			const entity = await monster({ description: undefined });
+
+			expect(statBlockRenderService.renderMarkdown(html, entity)).toBe(text);
+		});
+
+		const PARAGRAPHS = "First.\n\n- one\r\n- two\rLast.";
+		const KEPT = "First.\n\n- one\n- two\nLast.";
+
+		it.each([
+			["a description", "<p>{{description}}</p>"],
+			["a raw description", "<p>{{{description}}}</p>"],
+			[
+				"a trait's description",
+				"{{#each traits}}<p>{{description}}</p>{{/each}}",
+			],
+		])("keeps the line breaks in %s", async (_label, html) => {
+			const entity = await monster({
+				description: PARAGRAPHS,
+				traits: [{ name: "Ember Hide", description: PARAGRAPHS }],
+			});
+
+			expect(statBlockRenderService.renderMarkdown(html, entity)).toBe(KEPT);
+		});
+
+		it("still reads a line break in the template as a space", async () => {
+			const entity = await monster({ description: "a\nb" });
+
+			expect(
+				statBlockRenderService.renderMarkdown(
+					"<p>one\r\ntwo\n{{description}}</p>",
+					entity,
+				),
+			).toBe("one two a\nb");
+		});
+
+		it.each([
+			["<p>x <em>{{description}}</em> y</p>", "\r\ntext\n\n", "x *text* y"],
+			[
+				"<ul><li><b>{{description}}</b></li></ul>",
+				" \n text \n ",
+				"- **text**",
+			],
+			["<h2>{{description}}</h2>", "\ntext", "## text"],
+			["<p><em>{{description}}</em>x</p>", "\n\n", "x"],
+		])(
+			"drops the line breaks around a value: %s",
+			async (html, description, text) => {
+				const entity = await monster({ description });
+
+				expect(statBlockRenderService.renderMarkdown(html, entity)).toBe(text);
+			},
+		);
+
 		it("renders nothing for the log helper, which would write to stdout", async () => {
 			const entity = await monster();
 			const info = vi.spyOn(console, "info");
