@@ -106,6 +106,8 @@ const pull = (
 	createdAt: "2026-01-03T10:00:00Z",
 	sha: "abc",
 	url: "https://example.invalid/pr",
+	labels: [],
+	headRepo: null,
 	...over,
 });
 

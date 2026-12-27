@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { type CheckRun, EXPECTED_CHECKS } from "./merge-pr.js";
+import { type CheckRun, EXPECTED_CHECKS, REPO } from "./merge-pr.js";
 import type { PullDetails } from "./pulls.js";
 
 /** A throwaway repo. `commit` writes the files (null deletes one) and returns the commit's sha. */
@@ -50,6 +50,8 @@ export function pull(
 		createdAt: "2026-12-24T09:05:00Z",
 		sha: `sha${fields.number}`,
 		url: `https://github.com/o/r/pull/${fields.number}`,
+		labels: [],
+		headRepo: REPO,
 		...fields,
 	};
 }

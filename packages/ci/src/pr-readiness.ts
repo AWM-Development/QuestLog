@@ -1,33 +1,24 @@
 // Whether a PR may be offered to Alex for merging: the reviewer passed its head
-// commit, every check on it is green, and the must-approve status says whether
-// it still waits for him.
+// commit, every check on it is green, and develop's must-approve guard says
+// whether it still waits for him.
 
 import { type CheckRun, checkState } from "./merge-pr.js";
+import type { PrChecker } from "./pr-guard.js";
 import { type PullDetails, ReadError, ghList } from "./pulls.js";
-
-/** Set by scripts/ci-human-list-status.sh: pending while a PR waits for Alex. */
-const STATUS_CONTEXT = "Must-approve list";
-/** Who the workflow posts as. Anyone with push access can post a status. */
-const STATUS_AUTHOR = "github-actions[bot]";
-
-export interface CommitStatus {
-	context: string;
-	state: string;
-	creator: string | null;
-}
 
 export interface ReviewSources {
 	/** The login this runs as, whose comments hold the reviewer's verdicts. */
 	me: () => string;
 	comments: (pr: number) => { author: string; body: string }[];
 	checks: (sha: string) => CheckRun[];
-	/** Newest first, as GitHub lists them. */
-	statuses: (sha: string) => CommitStatus[];
+	guard: PrChecker;
 }
 
 export type Readiness =
 	/** `held`: only the must-approve list stands in the way. */
-	{ ready: true; held: boolean } | { ready: false; reason: string };
+	| { ready: true; held: boolean }
+	/** `unchecked`: nothing else was wrong, but the guard gave no answer. */
+	| { ready: false; reason: string; unchecked?: true };
 
 /** What a cloud session puts under every comment it posts. */
 const CLOUD_FOOTER_RE =
@@ -113,12 +104,6 @@ export function reviewNotes(
 	};
 }
 
-/** The job's latest word on a commit; undefined if it has none we can trust. */
-function mustApproveState(statuses: CommitStatus[]): string | undefined {
-	const latest = statuses.find((s) => s.context === STATUS_CONTEXT);
-	return latest?.creator === STATUS_AUTHOR ? latest.state : undefined;
-}
-
 export function readiness(
 	pr: PullDetails,
 	me: string,
@@ -126,26 +111,25 @@ export function readiness(
 ): Readiness {
 	const review = reviewGap(pr, me, sources.comments(pr.number));
 	const { missing, pending, failed } = checkState(sources.checks(pr.sha));
-	const status = mustApproveState(sources.statuses(pr.sha));
 	const reasons = [
 		...(review ? [review] : []),
 		...failed.map((name) => `check failed: ${name}`),
 		...missing.map((name) => `check missing: ${name}`),
 		...pending.map((name) => `check still running: ${name}`),
-		...(status === "pending" || status === "success"
-			? []
-			: [
-					status
-						? `"${STATUS_CONTEXT}" status: ${status}`
-						: `no "${STATUS_CONTEXT}" status`,
-				]),
 	];
-	return reasons.length
-		? { ready: false, reason: reasons.join("; ") }
-		: { ready: true, held: status === "pending" };
+	if (reasons.length) return { ready: false, reason: reasons.join("; ") };
+	const verdict = sources.guard.check(pr);
+	return verdict.outcome === null
+		? {
+				ready: false,
+				reason: `must-approve guard couldn't run: ${verdict.why}`,
+				unchecked: true,
+			}
+		: { ready: true, held: verdict.outcome === "waiting" };
 }
 
-export function reviewSources(repoRoot: string): ReviewSources {
+/** All but the guard, which the merge script runs its own way. */
+export function reviewSources(repoRoot: string): Omit<ReviewSources, "guard"> {
 	let login: string | undefined;
 	return {
 		me: () => {
@@ -164,12 +148,6 @@ export function reviewSources(repoRoot: string): ReviewSources {
 				repoRoot,
 				`repos/{owner}/{repo}/commits/${sha}/check-runs?per_page=100&filter=latest`,
 				".check_runs[]",
-			),
-		statuses: (sha) =>
-			ghList(
-				repoRoot,
-				`repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100`,
-				".[] | {context,state,creator:.creator.login}",
 			),
 	};
 }
