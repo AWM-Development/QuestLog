@@ -894,6 +894,12 @@
     "mergedAt": "2026-12-27T21:52:57Z"
   },
   {
+    "ticketId": "T-759",
+    "prNumber": 796,
+    "branch": "feat/m-autopilot/t-759-ui-tests-in-agent-instructions",
+    "mergedAt": "2026-12-28T16:30:26Z"
+  },
+  {
     "ticketId": "T-771",
     "prNumber": 777,
     "branch": "feat/m-statblock/t-771-mcp-apps-test-card",
