@@ -1,13 +1,22 @@
-import { writeRequests } from "@questlog/core/db/schema/index.js";
+import {
+	itemTemplates,
+	writeRequests,
+} from "@questlog/core/db/schema/index.js";
 import {
 	basisVector,
 	deleteCampaignTree,
 } from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
+import { itemTemplateService } from "@questlog/core/services/item-template.service.js";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectedClient, createMockFetch, db } from "../test-helpers.js";
+import {
+	connectedClient,
+	createMockFetch,
+	db,
+	parse,
+} from "../test-helpers.js";
 
 describe("add_item / transfer_item / adjust_wealth / list_inventory tools", () => {
 	// transfer_item and adjust_wealth each open their own db.transaction()
@@ -42,6 +51,40 @@ describe("add_item / transfer_item / adjust_wealth / list_inventory tools", () =
 		const payload = JSON.parse(content[0]?.text ?? "{}");
 		expect(payload.name).toBe("Torch");
 		expect(payload.ownerEntityId).toBeNull();
+	});
+
+	it("add_item makes an item from a template", async () => {
+		const template = await itemTemplateService.create(db, {
+			name: "Healing Draught",
+			category: "consumable",
+			baseValue: 50,
+		});
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+
+		const result = await client.callTool({
+			name: "add_item",
+			arguments: { campaignId, templateId: template.id },
+		});
+		await db.delete(itemTemplates).where(eq(itemTemplates.id, template.id));
+
+		expect(result.isError).toBeFalsy();
+		expect(parse(result)).toMatchObject({
+			name: "Healing Draught",
+			value: 50,
+			metadata: { templateId: template.id, category: "consumable" },
+		});
+	});
+
+	it("add_item returns a validation error with neither a name nor a templateId", async () => {
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+
+		const result = await client.callTool({
+			name: "add_item",
+			arguments: { campaignId },
+		});
+
+		expect(result.isError).toBe(true);
+		expect(parse(result).error.code).toBe("VALIDATION_ERROR");
 	});
 
 	it("add_item returns a well-formed not-found error for a bogus ownerEntityId", async () => {
