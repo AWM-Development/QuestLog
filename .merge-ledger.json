@@ -330,6 +330,12 @@
     "mergedAt": "2026-08-16T23:15:53Z"
   },
   {
+    "ticketId": "T-150",
+    "prNumber": 784,
+    "branch": "feat/m-mcp/t-150-partyid-fk-on-campaigns",
+    "mergedAt": "2026-12-28T06:51:26Z"
+  },
+  {
     "ticketId": "T-152",
     "prNumber": 288,
     "branch": "feat/m-polish/t-152-superseded-lore-history-tool",
