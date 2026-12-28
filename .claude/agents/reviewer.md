@@ -29,29 +29,23 @@ The closing bookkeeping (milestone checkbox, changelog, notes, report, the move 
 4. **UI.** On a UI PR (one that changes `apps/web` or `packages/ui`), run the head under review in a worktree of its own, never by switching the primary checkout, and never a fork's. `<n>` is the PR number, or the ticket's before a PR exists; `<head-sha>` is the full SHA; write `<scratchpad>` out as its literal path. From the primary checkout, in one call:
 
    ```bash
+   rm -rf <scratchpad>/review-<n> &&
    bash scripts/reap-worktree.sh review-<n> &&
    git worktree add --detach tmp/worktrees/review-<n> <head-sha> &&
    cd tmp/worktrees/review-<n> &&
    test "$(git rev-parse HEAD)" = <head-sha> &&
    pnpm install --frozen-lockfile --prefer-offline &&
-   bash scripts/provision-lane-db.sh &&
-   pnpm --filter @questlog/web test:ui &&
-   shots=$(mktemp -d -p <scratchpad>) &&
-   cp apps/web/screenshots/*.png "$shots" && ls "$shots"/*.png
-   ```
-
-   If the reap refuses, stop and report it. Open the copies with Read (a cloud session can't download CI's). Never open a file inside the review worktree with Read, Grep or Glob: for the head's source, use `git show <head-sha>:<path>` and `git grep <pattern> <head-sha>` from the primary checkout.
-
-   Exercise the changed behaviour in the running app. A script of your own is fine: write an uncommitted `tmp/worktrees/review-<n>/apps/web/e2e/<name>.e2e.ts` through Bash (`Docs/DEVELOPMENT_GUIDE.md` § "UI tests (Playwright)"), with screenshots going to `apps/web/screenshots/`. Run it and copy them in one call, which copies even if the script fails, then open the copies:
-
-   ```bash
-   cd tmp/worktrees/review-<n> && {
-     pnpm --filter @questlog/web exec playwright test <name>; rc=$?
+   bash scripts/provision-lane-db.sh && {
+     pnpm --filter @questlog/web test:ui; rc=$?
      mkdir -p <scratchpad>/review-<n> &&
-     cp apps/web/screenshots/*.png <scratchpad>/review-<n> && ls <scratchpad>/review-<n>/*.png
-     (exit $rc)
+     cp apps/web/screenshots/*.png <scratchpad>/review-<n> &&
+     ls <scratchpad>/review-<n>/*.png && (exit $rc)
    }
    ```
+
+   If the reap refuses, stop and report it. Open the copies with Read, after a failed run too (a cloud session can't download CI's). Never open a file inside the review worktree with Read, Grep or Glob: for the head's source, use `git show <head-sha>:<path>` and `git grep <pattern> <head-sha>` from the primary checkout.
+
+   Exercise the changed behaviour in the running app. A script of your own is fine: write an uncommitted `tmp/worktrees/review-<n>/apps/web/e2e/<name>.e2e.ts` through Bash (`Docs/DEVELOPMENT_GUIDE.md` § "UI tests (Playwright)"), with screenshots going to `apps/web/screenshots/`. To run it, call `cd tmp/worktrees/review-<n> &&` followed by the `{ … }` block above with `exec playwright test <name>` in place of `test:ui`, then open the copies.
 
    The shell keeps no directory between calls, so start every command in the worktree with that `cd`. When done, delete your script and, from the primary checkout, `bash scripts/reap-worktree.sh review-<n>`. Say in the verdict what you ran and saw. If `test:ui` can't run, say so; never report it as passed.
 
