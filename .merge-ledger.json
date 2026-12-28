@@ -834,6 +834,12 @@
     "mergedAt": "2026-12-27T14:23:07Z"
   },
   {
+    "ticketId": "T-682",
+    "prNumber": 781,
+    "branch": "feat/m-autopilot/t-682-quality-audit-command",
+    "mergedAt": "2026-12-28T14:13:44Z"
+  },
+  {
     "ticketId": "T-691",
     "prNumber": 711,
     "branch": "fix/m-bug/t-691-session-autosave-retries",
