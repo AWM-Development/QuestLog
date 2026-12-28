@@ -336,6 +336,12 @@
     "mergedAt": "2026-12-28T06:51:26Z"
   },
   {
+    "ticketId": "T-151",
+    "prNumber": 785,
+    "branch": "feat/m-mcp/t-151-sourceid-scoped-query-lore-filter",
+    "mergedAt": "2026-12-28T06:53:14Z"
+  },
+  {
     "ticketId": "T-152",
     "prNumber": 288,
     "branch": "feat/m-polish/t-152-superseded-lore-history-tool",
