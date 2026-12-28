@@ -17,6 +17,10 @@ Red, before the code: `inventory.service.test.ts` 5 failed, 12 passed; `add-item
 `pnpm lint` (9 tasks), `pnpm typecheck` (9 tasks) and `pnpm build` (4 tasks) succeeded. `pnpm turbo test --continue`:
 
 ```
+core:  ✓ |core| src/services/inventory.service.test.ts (17 tests) 1216ms
+mcp:   ✓ src/tools/add-item.test.ts (10 tests) 4002ms
+mcp:   ✓ src/contract/contract.test.ts (4 tests) 38ms
+mcp:   ✓ src/tools/campaign-scoping.test.ts (3 tests) 4ms
 mcp-stdio               Tests  5 passed (5)
 observability-dashboard Tests  77 passed (77)
 observability           Tests  64 passed (64)
