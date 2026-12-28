@@ -33,7 +33,13 @@
 			"entry": ["src/{main,process-imports}.ts!", "scripts/{*.ts,build.mjs}!"],
 			// Not imported here, but esbuild leaves them external, so they must be
 			// runtime dependencies: scripts/build.externals.mjs.
-			"ignoreDependencies": ["@anthropic-ai/sdk", "mammoth", "pdf-parse"]
+			"ignoreDependencies": [
+				"@anthropic-ai/sdk",
+				"mammoth",
+				"pdf-parse",
+				// Read by name at run time: Docs/implementation-notes.d/T-771.md.
+				"@modelcontextprotocol/ext-apps"
+			]
 		},
 		"apps/web": {
 			"entry": ["src/main.tsx!", "e2e/seed.ts!"]
@@ -50,6 +56,10 @@
 				"src/db/migrate.ts!",
 				"src/usage-capture/{budget-guard,capture-usage,shift-limits,start-shift}.ts!"
 			]
+		},
+		"packages/mcp": {
+			// Read by name at run time: Docs/implementation-notes.d/T-771.md.
+			"ignoreDependencies": ["@modelcontextprotocol/ext-apps"]
 		},
 		"packages/observability": {
 			"entry": ["src/{cli,diff-stat-sync}.ts!", "src/db/migrate.ts!"]

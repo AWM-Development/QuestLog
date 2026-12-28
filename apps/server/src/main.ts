@@ -26,6 +26,7 @@ const app = buildApp({
 	observabilityDb,
 	autoProcessUploads: true,
 	webRoot: existsSync(builtSite) ? builtSite : undefined,
+	testCard: process.env.MCP_TEST_CARD === "true",
 });
 
 const start = async () => {

@@ -16,8 +16,11 @@ const REGISTER_TOOL_NAME_PATTERN = /registerTool\(\s*"([a-z_]+)"/g;
  * assertion below would only pass by coincidence, via "help" matching as a
  * substring of the prose's opening "QuestLog helps you manage...", not by
  * any deliberate documentation of the `help` tool itself.
+ *
+ * `show_test_card` is exempt because only servers with the test card on have it,
+ * and these instructions go to every server.
  */
-const EXEMPT_TOOL_NAMES = new Set(["help"]);
+const EXEMPT_TOOL_NAMES = new Set(["help", "show_test_card"]);
 
 /**
  * Derives the live registered-tool-name list straight from each `tools/*.ts`
