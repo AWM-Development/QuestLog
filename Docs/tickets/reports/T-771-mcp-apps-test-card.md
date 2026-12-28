@@ -19,6 +19,11 @@ pnpm build       Tasks: 4 successful, 4 total
 dead-code:check  Dead-code guard passed — no new findings
 @questlog/server Test Files 22 passed (22)   Tests 360 passed (360)
 @questlog/mcp    Test Files 2 failed | 35 passed (37)   Tests 2 failed | 245 passed (247)
+
+   × global-setup DB truncation wiring (T-052) > truncates questlog_test_mcp (this package's own DB), not questlog_test, on a fresh run 23972ms
+ ✓ src/tools/show-test-card.test.ts (7 tests) 53ms
+ ✓ src/contract/contract.test.ts (4 tests) 38ms
+   × ONBOARDING_INSTRUCTIONS drift (T-140) > mentions every currently-registered tool name 8ms
 ```
 
 The two failures are `onboarding-instructions.test.ts` (`show_test_card` is not in the onboarding text) and `server.test.ts`, which re-runs the same suite. With `show_test_card` added to that test's exempt names, applied and then reverted, the result was 37 files and 247 tests passed.
