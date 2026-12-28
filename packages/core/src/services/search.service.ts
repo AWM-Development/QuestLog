@@ -14,6 +14,8 @@ export interface SearchInput {
 	campaignId: string;
 	query: string;
 	limit?: number;
+	/** Restrict results to one source's chunks. */
+	sourceId?: string;
 	/** Override fetch for testing. */
 	fetchFn?: FetchFn;
 }
@@ -38,11 +40,12 @@ export const searchResultColumns = {
 	createdAt: chunks.createdAt,
 };
 
-/** A campaign's chunks that haven't been superseded. */
-export function liveCampaignChunks(campaignId: string) {
+/** A campaign's chunks that haven't been superseded, optionally from one source. */
+export function liveCampaignChunks(campaignId: string, sourceId?: string) {
 	return and(
 		eq(chunks.campaignId, campaignId),
 		ne(chunks.status, "superseded"),
+		sourceId ? eq(chunks.sourceId, sourceId) : undefined,
 	);
 }
 
@@ -71,7 +74,7 @@ export const searchService = {
 	 * Returns results ordered by cosine similarity (highest first).
 	 */
 	async search(db: Database, input: SearchInput): Promise<SearchResult[]> {
-		const { campaignId, query, limit = DEFAULT_LIMIT } = input;
+		const { campaignId, query, sourceId, limit = DEFAULT_LIMIT } = input;
 		const fetchFn = input.fetchFn ?? globalThis.fetch;
 
 		const queryEmbedding = await embedQuery(query, fetchFn);
@@ -92,7 +95,7 @@ export const searchService = {
 				})
 				.from(chunks)
 				.leftJoin(sources, eq(chunks.sourceId, sources.id))
-				.where(liveCampaignChunks(campaignId))
+				.where(liveCampaignChunks(campaignId, sourceId))
 				.orderBy(sql`${chunks.embedding} <=> ${vectorLiteral}::vector`)
 				.limit(limit);
 		});

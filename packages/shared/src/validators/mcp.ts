@@ -6,6 +6,7 @@ export const QueryLoreInput = z.object({
 	campaignId: z.string().uuid(),
 	query: z.string().min(1).max(2000),
 	limit: z.number().int().min(1).max(50).optional(),
+	sourceId: z.string().uuid().optional(),
 });
 export type QueryLoreInput = z.infer<typeof QueryLoreInput>;
 

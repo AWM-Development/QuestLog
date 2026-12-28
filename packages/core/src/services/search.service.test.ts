@@ -318,6 +318,39 @@ describe("searchService", () => {
 		expect(results[0]?.content).toBe("Dragon in campaign A");
 	});
 
+	it("returns only the chosen source's chunks when sourceId is given", async () => {
+		const [second] = await db
+			.insert(sources)
+			.values({ campaignId, name: "second.txt", type: "file", status: "done" })
+			.returning();
+		const secondId = second?.id ?? "";
+		await db.insert(chunks).values(
+			[sourceId, secondId].map((id) => ({
+				campaignId,
+				sourceId: id,
+				content: "About dragons",
+				embedding: basisVector(0),
+				metadata: { position: 0 },
+			})),
+		);
+		const input = {
+			campaignId,
+			query: "dragons",
+			fetchFn: createMockQueryFetch(basisVector(0)),
+		};
+
+		const scoped = await searchService.search(db, {
+			...input,
+			sourceId: secondId,
+		});
+		const unscoped = await searchService.search(db, input);
+
+		expect(scoped.map((r) => r.sourceId)).toEqual([secondId]);
+		expect(unscoped.map((r) => r.sourceId).sort()).toEqual(
+			[sourceId, secondId].sort(),
+		);
+	});
+
 	it("calls Voyage API with input_type query", async () => {
 		await db.insert(chunks).values({
 			campaignId,

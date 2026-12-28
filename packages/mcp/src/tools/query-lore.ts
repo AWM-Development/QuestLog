@@ -18,10 +18,11 @@ export function registerQueryLore(
 			description: QUERY_LORE_DESCRIPTION,
 			inputSchema: QueryLoreInput,
 		},
-		withToolErrors(async ({ campaignId, query, limit }) => {
+		withToolErrors(async ({ campaignId, query, limit, sourceId }) => {
 			const assembled = await contextService.assemble(db, {
 				campaignId,
 				query,
+				sourceId,
 				searchLimit: limit ?? CONTEXT_CONFIG.defaultSearchLimit,
 				fetchFn,
 			});

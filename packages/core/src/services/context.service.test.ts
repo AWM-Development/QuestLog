@@ -20,7 +20,11 @@ import {
 	deleteCampaignTree,
 } from "../db/test-helpers.js";
 import { campaignService } from "./campaign.service.js";
-import { contextService, mergeSearchResults } from "./context.service.js";
+import {
+	contextService,
+	keywordSearch,
+	mergeSearchResults,
+} from "./context.service.js";
 import type { SearchResult } from "./search.service.js";
 
 const { db, close } = createTestDb();
@@ -584,6 +588,39 @@ describe("contextService", () => {
 		const sourceIds = results.map((r) => r.sourceId);
 		expect(sourceIds).toContain(sourceId);
 		expect(sourceIds).toContain(otherSourceId);
+	});
+
+	it("keywordSearch and assemble keep to one source when sourceId is given", async () => {
+		const [second] = await db
+			.insert(sources)
+			.values({ campaignId, name: "notes.txt", type: "file", status: "done" })
+			.returning();
+		const secondId = second?.id ?? "";
+		await db.insert(chunks).values(
+			[sourceId, secondId].map((id) => ({
+				campaignId,
+				sourceId: id,
+				content: "The Amber Temple holds ancient dark secrets.",
+				embedding: basisVector(0),
+				metadata: { position: 0 },
+			})),
+		);
+		const query = "Amber Temple dark secrets";
+		const sourceIdsOf = (rows: Array<{ sourceId: string | null }>) =>
+			rows.map((r) => r.sourceId).sort();
+
+		const scoped = await keywordSearch(db, campaignId, query, 10, secondId);
+		const unscoped = await keywordSearch(db, campaignId, query, 10);
+		const assembled = await contextService.assemble(db, {
+			campaignId,
+			query,
+			sourceId: secondId,
+			fetchFn: createMockFetch(basisVector(0)),
+		});
+
+		expect(sourceIdsOf(scoped)).toEqual([secondId]);
+		expect(sourceIdsOf(unscoped)).toEqual([sourceId, secondId].sort());
+		expect(sourceIdsOf(assembled.citations)).toEqual([secondId]);
 	});
 
 	// -----------------------------------------------------------------------

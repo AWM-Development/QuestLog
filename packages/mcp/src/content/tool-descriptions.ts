@@ -1,5 +1,6 @@
 export const QUERY_LORE_DESCRIPTION =
 	"Query campaign lore via hybrid vector + keyword search. " +
+	"Optionally pass a sourceId from list_sources to limit the lore passages to that source; the Campaign Entities section still covers the whole campaign. " +
 	'The Campaign Entities section in the assembled text tags each line "[PARTY] ..." (party-safe, safe to read aloud or paraphrase) or "[DM] ..." (that entity\'s DM-only dmNotes — never read aloud or paraphrased to players). ' +
 	"Returns assembled context with source citations and a confidence score.";
 

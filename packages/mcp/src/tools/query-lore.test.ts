@@ -65,6 +65,64 @@ describe("query_lore tool", () => {
 		expect(payload.confidence).toBeGreaterThan(0);
 	});
 
+	async function seedSource(ofCampaignId: string) {
+		const [source] = await db
+			.insert(sources)
+			.values({
+				campaignId: ofCampaignId,
+				name: "notes.md",
+				type: "file",
+				status: "done",
+			})
+			.returning();
+		const id = source?.id ?? "";
+		await db.insert(chunks).values({
+			campaignId: ofCampaignId,
+			sourceId: id,
+			content: "Mira Duskwood patrols the Old Road near Ashfall Peak.",
+			embedding: basisVector(0),
+			metadata: { position: 0 },
+		});
+		return id;
+	}
+
+	async function citedSourceIds(args: Record<string, string>) {
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+		const result = await client.callTool({
+			name: "query_lore",
+			arguments: { campaignId, query: "Who patrols the road?", ...args },
+		});
+		expect(result.isError).toBeFalsy();
+		const content = result.content as Array<{ type: string; text: string }>;
+		const { citations } = JSON.parse(content[0]?.text ?? "{}");
+		return (citations as Array<{ sourceId: string }>)
+			.map((c) => c.sourceId)
+			.sort();
+	}
+
+	it("cites only the chosen source when sourceId is given", async () => {
+		const first = await seedSource(campaignId);
+		const second = await seedSource(campaignId);
+
+		expect(await citedSourceIds({ sourceId: second })).toEqual([second]);
+		expect(await citedSourceIds({})).toEqual([first, second].sort());
+	});
+
+	it("returns no lore for a source from another campaign", async () => {
+		const other = await campaignService.create(db, {
+			name: "Other Campaign",
+			theme: "fantasy",
+		});
+		try {
+			await seedSource(campaignId);
+			const foreign = await seedSource(other.id);
+
+			expect(await citedSourceIds({ sourceId: foreign })).toEqual([]);
+		} finally {
+			await deleteCampaignTree(db, other.id);
+		}
+	});
+
 	it("returns isError for an unknown campaignId instead of throwing", async () => {
 		const client = await connectedClient(createMockFetch(basisVector(0)));
 		const unknownCampaignId = "00000000-0000-0000-0000-000000000000";
