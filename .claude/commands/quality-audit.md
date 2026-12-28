@@ -30,7 +30,7 @@ A **security finding** goes only in your last message to Alex: never in an issue
 3. The start is `--since`, or else `Last audit SHA:` in `Docs/tickets/DRIFT_AUDIT_STATE.md` at the end commit. With neither, say so and stop. Read the report the state file names: a check it lists as owed a range starts where that range does, and runs even if nothing has merged since the start.
 4. If `<audit>` is left from an earlier run, `cd <checkout> && bash scripts/reap-worktree.sh quality-audit`. Then make it, locked so that no other run removes it:
    ```bash
-   git -C <checkout> worktree add --detach --lock --reason "quality-audit running" <audit> <end>
+   git -C <checkout> worktree add --detach --lock --reason "quality-audit running" <audit> <end> &&
    cd <audit> && pnpm install --frozen-lockfile --prefer-offline && bash scripts/provision-lane-db.sh
    ```
 
@@ -81,7 +81,11 @@ cd <audit> && bash scripts/measure-performance.sh --tests-from tmp/flaky-tests.j
 ## 6. File findings
 
 - Check each one against the code at the end commit before believing it.
-- Skip what an open ticket or gate already covers: search them by the file and the problem, not the title alone. On a dry run, drafts already in `<out>/issues/` count as open tickets.
+- Skip what an open ticket or gate already covers: search them by the file and the problem, not the title alone. Only issues opened by `ticketAuthor` (`Docs/tickets/budget.json`) count as tickets or gates, here and in the next bullet (`Docs/tickets/TICKET_SPEC.md` § "Tickets as GitHub issues"): search with `creator=<author>`, as `Docs/tickets/COMMANDS.md` § "GitHub calls" does. On a dry run, drafts already in `<out>/issues/` count as open tickets.
+- Skip also what matches a ticket closed as not planned (`state_reason` is `not_planned`), matched the same way, by the file and the problem: Alex already turned it down. A ticket closed as completed doesn't count, as the problem may have come back. Search them over REST, with `<author>` being `ticketAuthor`, leaving out pull requests; only that author's count:
+  ```bash
+  gh api --paginate 'repos/{owner}/{repo}/issues?state=closed&creator=<author>&per_page=100' --jq '.[] | select(.pull_request|not) | select(.state_reason=="not_planned") | {number,title,body}'
+  ```
 - Skip the files `Docs/PATTERNS.md` § Known drift lists. The same drift in any other file is a finding.
 - Group what one PR would fix.
 - A finding that needs a new pattern becomes a gate (`Docs/tickets/GATE_SPEC.md`), not a ticket.
@@ -96,7 +100,7 @@ Write `<out>/quality-audit-<YYYY-MM-DD>.md`, with `-2` and so on if that name is
 
 - the range (both commits) and whether it was a dry run;
 - findings by check, each with its ticket or draft, ranked by value;
-- what was skipped and why;
+- what was skipped and why, and for each finding skipped because it matches a ticket closed as not planned, that ticket's number and title;
 - each check that didn't finish, and the range it still owes, an earlier debt included.
 
 The timings go beside it as `.json` under the same name. A dry run stops there and leaves the state file alone.
