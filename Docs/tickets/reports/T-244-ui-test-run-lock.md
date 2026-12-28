@@ -52,6 +52,31 @@ locks: []; left running: 0
   8 passed (20.8s)
 ```
 
+After the PR review (a lost lock connection, `DATABASE_URL` in the workers, repeated comments), on the changed code:
+
+```
+worker sees, before: DATABASE_URL=postgresql://questlog:questlog@localhost:5433/questlog
+worker sees, after:  DATABASE_URL=(unset)
+== lock backend terminated during tests
+exit=1 after 0s; left running: 0      (2 interrupted, 10 did not run, 4 passed)
+== lock backend terminated during migrate
+exit=1 after 1s; left running: 0      (Playwright never started)
+== child that ignores SIGINT (fake psql), lock terminated
+exit=1 after 30s; left running: 0
+== normal run, and a second started at once
+B exit=1 after 1.981648180s
+A exit=0   16 passed (50.7s)
+B DROP lines: 0
+== failing UI test, -- --trace off
+exit=1   1 failed
+== Ctrl-C during tests
+locks: []; left running: 0            (2 interrupted, 10 did not run, 4 passed)
+== Ctrl-C during migrate
+locks: []; left running: 0            (Playwright never started)
+```
+
+The stand-in `docker` run was repeated on this code. The `kill -9` case and the 30s lock reading above are from before the review and were not rerun.
+
 Web package:
 
 ```
@@ -78,6 +103,8 @@ Pending: reviewed on the PR
 ## Efficiency notes
 
 The plan's steps worked as written, except that a blocking child process was not enough for the Playwright step: on Ctrl-C `tsx` killed the busy seed process, which freed the lock early and left both web servers running. Making the step asynchronous then exposed the pnpm wrapper's `SIGTERM`. A leftover API from a debugging run also spoiled one full pass of the checks, which was rerun.
+
+After the review, every step under the lock runs through one asynchronous `step` function, which replaced `playwrightTest`.
 
 **Retry log:** 2 retries, both `genuine_bug_caught_by_test` (the Ctrl-C check), 1 `environment_setup` (leftover API).
 

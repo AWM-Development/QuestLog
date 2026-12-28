@@ -68,17 +68,57 @@ export async function seed() {
 	}
 }
 
-// Runs `run` while holding a lock that refuses a second test run here. Postgres
-// frees it if this process dies, so a crash leaves nothing behind.
-// Why: Docs/implementation-notes.d/T-230.md
-async function withRunLock(dbName: string, run: () => Promise<void>) {
-	// The server's own database: the test one is dropped during the run.
+// Why, for the lock and the steps under it: Docs/implementation-notes.d/T-230.md
+const STOP_GRACE_MS = 30_000;
+const PLAYWRIGHT = "./node_modules/.bin/playwright";
+
+// Runs one command and resolves to its exit code. Aborting `stop` interrupts it.
+function step(
+	stop: AbortSignal,
+	cwd: string,
+	env: NodeJS.ProcessEnv,
+	command: string,
+	args: string[],
+) {
+	stop.throwIfAborted();
+	const child = spawn(command, args, { cwd, env, stdio: "inherit" });
+	let kill: NodeJS.Timeout | undefined;
+	const interrupt = () => {
+		child.kill("SIGINT");
+		kill = setTimeout(() => child.kill("SIGKILL"), STOP_GRACE_MS);
+	};
+	stop.addEventListener("abort", interrupt, { once: true });
+	return new Promise<number>((done, fail) => {
+		child.on("error", fail).on("exit", (code) => done(code ?? 1));
+	}).finally(() => {
+		clearTimeout(kill);
+		stop.removeEventListener("abort", interrupt);
+	});
+}
+
+// A connection to the server's own database: the test one is dropped mid-run.
+function lockConnection() {
+	const previous = process.env.DATABASE_URL;
 	process.env.DATABASE_URL = new URL("/questlog", databaseUrl).href;
-	const { client, close } = createTestDb();
+	const connection = createTestDb();
+	if (previous === undefined) {
+		Reflect.deleteProperty(process.env, "DATABASE_URL");
+	} else process.env.DATABASE_URL = previous;
+	return connection;
+}
+
+// `stop` aborts on Ctrl-C, on SIGTERM and when the lock is lost.
+async function withRunLock(
+	dbName: string,
+	run: (stop: AbortSignal) => Promise<void>,
+) {
+	const stop = new AbortController();
+	const abort = () => stop.abort();
+	process.on("SIGINT", abort).on("SIGTERM", abort);
+	const { client, close } = lockConnection();
+	let running: Promise<void> | undefined;
 	try {
-		// A transaction, so the client's idle timeout can't close the connection.
 		await client.begin(async (sql) => {
-			// Keyed by name, so worktrees sharing a cloud Postgres don't block each other.
 			const [lock] = await sql.unsafe(
 				"select pg_try_advisory_xact_lock(hashtext($1)) as held",
 				[dbName],
@@ -90,27 +130,18 @@ async function withRunLock(dbName: string, run: () => Promise<void>) {
 				process.exitCode = 1;
 				return;
 			}
-			await run();
+			running = run(stop.signal);
+			await running;
 		});
+	} catch (error) {
+		// `begin` rejects as soon as its connection drops, with a step still going.
+		abort();
+		await running?.catch(() => {});
+		throw error;
 	} finally {
+		process.off("SIGINT", abort).off("SIGTERM", abort);
 		await close();
 	}
-}
-
-// Not execFileSync: tsx kills a process that is too busy to answer Ctrl-C, which
-// would free the lock while Playwright was still stopping its servers.
-function playwrightTest(cwd: string, args: string[]) {
-	const child = spawn("./node_modules/.bin/playwright", ["test", ...args], {
-		cwd,
-		stdio: "inherit",
-	});
-	// Always SIGINT: the pnpm above sends SIGTERM as it exits, which Playwright
-	// dies of at once. It ignores a repeated SIGINT for a second.
-	const stop = () => child.kill("SIGINT");
-	process.on("SIGINT", stop).on("SIGTERM", stop);
-	return new Promise<number>((done, fail) => {
-		child.on("error", fail).on("exit", (code) => done(code ?? 1));
-	}).finally(() => process.off("SIGINT", stop).off("SIGTERM", stop));
 }
 
 async function runUiTests(testArgs: string[]) {
@@ -123,8 +154,8 @@ async function runUiTests(testArgs: string[]) {
 			COMPOSE_PROJECT_NAME: `questlog-${basename(REPO_ROOT).toLowerCase()}`,
 		}),
 	};
-	const run = (command: string, args: string[], cwd = REPO_ROOT) =>
-		execFileSync(command, args, { cwd, env, stdio: "inherit" });
+	const run = (command: string, args: string[]) =>
+		execFileSync(command, args, { cwd: REPO_ROOT, env, stdio: "inherit" });
 	const inPostgres = (...args: string[]) =>
 		run("docker", ["compose", "exec", "-T", "postgres", ...args]);
 
@@ -141,26 +172,37 @@ async function runUiTests(testArgs: string[]) {
 	}
 	// The URL's name, which in a cloud worktree carries the lane's suffix.
 	const dbName = new URL(databaseUrl).pathname.slice(1);
-	await withRunLock(dbName, async () => {
+	await withRunLock(dbName, async (stop) => {
+		const must = async (cwd: string, command: string, args: string[]) => {
+			const code = await step(stop, cwd, env, command, args);
+			if (code !== 0) {
+				throw new Error(`${command} ${args.join(" ")} exited ${code}`);
+			}
+		};
 		for (const statement of [
-			// No WITH (FORCE): an API left over from a killed run holds connections,
-			// so this stops instead of dropping the database under it.
+			// No WITH (FORCE), see the note.
 			`DROP DATABASE IF EXISTS ${dbName}`,
 			`CREATE DATABASE ${dbName}`,
 		]) {
 			const args = ["-U", "questlog", "-d", "questlog", "-c", statement];
 			if (isCloud) {
 				env.PGPASSWORD = "questlog";
-				run("psql", ["-h", "localhost", "-p", String(dbPort), ...args]);
+				const server = ["-h", "localhost", "-p", String(dbPort)];
+				await must(REPO_ROOT, "psql", [...server, ...args]);
 			} else {
-				inPostgres("psql", ...args);
+				const exec = ["compose", "exec", "-T", "postgres", "psql"];
+				await must(REPO_ROOT, "docker", [...exec, ...args]);
 			}
 		}
-		run("pnpm", ["--filter", "@questlog/server", "db:migrate"]);
+		const migrate = ["--filter", "@questlog/server", "db:migrate"];
+		await must(REPO_ROOT, "pnpm", migrate);
 
 		const webDir = resolve(REPO_ROOT, "apps/web");
-		run("pnpm", ["exec", "playwright", "install", "chromium"], webDir);
-		process.exitCode = await playwrightTest(webDir, testArgs);
+		await must(webDir, PLAYWRIGHT, ["install", "chromium"]);
+		process.exitCode = await step(stop, webDir, process.env, PLAYWRIGHT, [
+			"test",
+			...testArgs,
+		]);
 	});
 }
 
