@@ -1,5 +1,5 @@
+import { Chip } from "@questlog/ui/buttons/Chip.js";
 import { type CSSProperties, useEffect, useState } from "react";
-import { Chip } from "../../../../components/buttons/Chip.js";
 import { IconButton } from "../../../../components/buttons/IconButton.js";
 import { chatHeaderBar } from "../../styles.js";
 import { ConversationTags } from "./ConversationTags.js";

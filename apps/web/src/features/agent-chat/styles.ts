@@ -1,5 +1,5 @@
+import { panelHeaderBase } from "@questlog/ui/styles.js";
 import type { CSSProperties } from "react";
-import { panelHeaderBase } from "../../components/styles.js";
 
 export const chatHeaderBar: CSSProperties = {
 	display: "flex",

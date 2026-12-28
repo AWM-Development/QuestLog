@@ -1,10 +1,10 @@
+import { Button } from "@questlog/ui/buttons/Button.js";
+import { Modal } from "@questlog/ui/overlays/Modal.js";
 import { useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, useState } from "react";
 import { NavLink, useNavigate } from "react-router";
-import { Button } from "../components/buttons/Button.js";
 import { IconButton } from "../components/buttons/IconButton.js";
 import { Alert } from "../components/feedback/Alert.js";
-import { Modal } from "../components/overlays/Modal.js";
 import { signOut } from "../features/auth/index.js";
 import { trpc } from "../lib/trpc.js";
 

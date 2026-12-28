@@ -1,5 +1,5 @@
+import { Button } from "@questlog/ui/buttons/Button.js";
 import { type CSSProperties, useState } from "react";
-import { Button } from "../../../../components/buttons/Button.js";
 import { FormField, Input } from "../../../../components/inputs/index.js";
 
 interface FinalizeFormProps {

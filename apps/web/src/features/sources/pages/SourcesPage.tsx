@@ -1,6 +1,6 @@
 import { Alert } from "@/components/feedback/Alert.js";
-import { PageContainer, PageHeader } from "@/components/layout/PageScaffold.js";
 import { trpc } from "@/lib/trpc.js";
+import { PageContainer, PageHeader } from "@questlog/ui/layout/PageScaffold.js";
 import { useState } from "react";
 import { useParams } from "react-router";
 import {

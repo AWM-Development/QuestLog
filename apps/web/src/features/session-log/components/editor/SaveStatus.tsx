@@ -1,5 +1,5 @@
+import { saveStatusText } from "@questlog/ui/styles.js";
 import { type CSSProperties, useEffect, useState } from "react";
-import { saveStatusText } from "../../../../components/styles.js";
 import type { SaveState } from "../../hooks/useSessionAutoSave.js";
 
 function formatRelative(when: Date): string {

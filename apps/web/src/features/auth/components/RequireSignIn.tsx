@@ -1,6 +1,6 @@
 import { Alert } from "@/components/feedback/Alert.js";
-import { Modal } from "@/components/overlays/Modal.js";
 import { notifySignedIn, onSignedOut } from "@/lib/api-fetch.js";
+import { Modal } from "@questlog/ui/overlays/Modal.js";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router";

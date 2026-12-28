@@ -1,8 +1,5 @@
+import { sessionOverline, sessionTitleInput } from "@questlog/ui/styles.js";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import {
-	sessionOverline,
-	sessionTitleInput,
-} from "../../../../components/styles.js";
 
 export type SessionStatus = "draft" | "finalized";
 

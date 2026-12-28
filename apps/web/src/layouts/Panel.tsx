@@ -1,6 +1,6 @@
+import { Button } from "@questlog/ui/buttons/Button.js";
+import { panelHeaderBase } from "@questlog/ui/styles.js";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
-import { Button } from "../components/buttons/Button.js";
-import { panelHeaderBase } from "../components/styles.js";
 import type { PanelTab } from "./CampaignChromeContext.js";
 
 const panelShell: CSSProperties = {

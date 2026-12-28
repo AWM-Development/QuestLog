@@ -1,6 +1,6 @@
+import { Button } from "@questlog/ui/buttons/Button.js";
 import { type CSSProperties, useCallback, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Button } from "../../../components/buttons/Button.js";
 import { IconButton } from "../../../components/buttons/IconButton.js";
 import { useCampaignChrome } from "../../../layouts/CampaignChromeContext.js";
 import { trpc } from "../../../lib/trpc.js";

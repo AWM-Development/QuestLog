@@ -1,9 +1,6 @@
+import { panelSection, panelSectionTitle } from "@questlog/ui/styles.js";
 import type { CSSProperties } from "react";
 import { IconButton } from "../../../../components/buttons/IconButton.js";
-import {
-	panelSection,
-	panelSectionTitle,
-} from "../../../../components/styles.js";
 import {
 	EntityAvatar,
 	type EntityType,

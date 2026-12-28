@@ -1,6 +1,6 @@
-import { Button } from "@/components/buttons/Button.js";
 import { FormField } from "@/components/inputs/FormField.js";
 import { Input } from "@/components/inputs/Input.js";
+import { Button } from "@questlog/ui/buttons/Button.js";
 import { type SubmitEvent, useState } from "react";
 import { signIn } from "../api.js";
 

@@ -1,10 +1,10 @@
+import { inputField, inputFieldFocus } from "@questlog/ui/styles.js";
 import {
 	type CSSProperties,
 	type InputHTMLAttributes,
 	forwardRef,
 	useState,
 } from "react";
-import { inputField, inputFieldFocus } from "../styles.js";
 
 interface InputProps
 	extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
