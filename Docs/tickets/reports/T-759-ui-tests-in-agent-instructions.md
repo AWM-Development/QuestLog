@@ -36,6 +36,15 @@ The implementer and reviewer instructions now ask for `test:ui` on a UI PR, and 
  Tasks:    9 successful, 9 total
 ```
 
+From the reviewer-steps run:
+
+```
+  ✓  16 e2e/sources.e2e.ts:62:1 › production bundle holds no passphrase or access token (4.1s)
+  16 passed (47.8s)
+  ✓  1 e2e/review-tmp.e2e.ts:5:1 › temporary reviewer check (1.1s)
+  1 passed (5.1s)
+```
+
 The reviewer's new steps, run once in a cloud session in a detached worktree `tmp/worktrees/review-796`: install, `provision-lane-db.sh`, `test:ui` (`16 passed (47.8s)`), a temporary `e2e/review-tmp.e2e.ts` (`1 passed (5.1s)`), delete it, `reap-worktree.sh review-796` (worktree removed, its databases dropped). A screenshot was opened with Read, from a second `test:ui` run in the ticket's own worktree (`16 passed (47.4s)`). The steps were not run on a local machine with Docker.
 
 ## Exit condition check
