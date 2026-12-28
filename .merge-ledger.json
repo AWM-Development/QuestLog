@@ -874,5 +874,11 @@
     "prNumber": 766,
     "branch": "fix/m-statblock/t-742-stat-block-text-fixes",
     "mergedAt": "2026-12-27T21:52:57Z"
+  },
+  {
+    "ticketId": "T-771",
+    "prNumber": 777,
+    "branch": "feat/m-statblock/t-771-mcp-apps-test-card",
+    "mergedAt": "2026-12-28T14:13:15Z"
   }
 ]
