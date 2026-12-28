@@ -35,7 +35,7 @@ The closing bookkeeping (milestone checkbox, changelog, notes, report, the move 
    pnpm --filter @questlog/web test:ui
    ```
 
-   Open the screenshots in `apps/web/screenshots/` with Read, and exercise the changed behaviour in the running app: an uncommitted `apps/web/e2e/*.e2e.ts` script, run with `pnpm --filter @questlog/web exec playwright test <name>`, is fine (`Docs/DEVELOPMENT_GUIDE.md` § "UI tests (Playwright)"). Then delete your script and, from the primary checkout, `bash scripts/reap-worktree.sh review-<n>`. Say in the verdict what you ran and saw. If `test:ui` can't run, say so; never report it as passed.
+   Open the screenshots your run wrote to `apps/web/screenshots/` with Read (a cloud session can't download CI's), and exercise the changed behaviour in the running app: an uncommitted `apps/web/e2e/*.e2e.ts` script, run with `pnpm --filter @questlog/web exec playwright test <name>`, is fine (`Docs/DEVELOPMENT_GUIDE.md` § "UI tests (Playwright)"). Then delete your script and, from the primary checkout, `bash scripts/reap-worktree.sh review-<n>`. Say in the verdict what you ran and saw. If `test:ui` can't run, say so; never report it as passed.
 
 ## Output
 
