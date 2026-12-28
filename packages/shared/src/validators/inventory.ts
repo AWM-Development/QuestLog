@@ -2,7 +2,10 @@ import { z } from "zod";
 
 export const AddItemInput = z.object({
 	campaignId: z.string().uuid(),
-	name: z.string().min(1).max(200),
+	// Optional only because templateId can supply it; the service requires one of
+	// the two. A .refine() here would drop the tool's published input schema.
+	name: z.string().min(1).max(200).optional(),
+	templateId: z.string().uuid().optional(),
 	description: z.string().max(2000).optional(),
 	quantity: z.number().int().min(1).optional(),
 	value: z.number().int().min(0).optional(),

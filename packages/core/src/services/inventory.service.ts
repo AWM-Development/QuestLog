@@ -7,6 +7,7 @@ import {
 } from "../db/schema/index.js";
 import { NotFoundError, ValidationError } from "../lib/errors.js";
 import { first } from "../lib/utils.js";
+import { itemTemplateService } from "./item-template.service.js";
 
 const DEFAULT_DENOMINATION = "wealth";
 
@@ -30,7 +31,8 @@ export const inventoryService = {
 		db: Database,
 		input: {
 			campaignId: string;
-			name: string;
+			name?: string;
+			templateId?: string;
 			description?: string;
 			quantity?: number;
 			value?: number;
@@ -40,15 +42,31 @@ export const inventoryService = {
 		if (input.ownerEntityId) {
 			await assertOwnerExists(db, input.campaignId, input.ownerEntityId);
 		}
+		const template = input.templateId
+			? await itemTemplateService.getById(db, input.templateId)
+			: undefined;
+		const name = input.name ?? template?.name;
+		if (name === undefined) {
+			throw new ValidationError("name is required without a templateId");
+		}
 		const rows = await db
 			.insert(inventoryItems)
 			.values({
 				campaignId: input.campaignId,
-				name: input.name,
-				description: input.description ?? null,
+				name,
+				description: input.description ?? template?.description ?? null,
 				quantity: input.quantity ?? 1,
-				value: input.value ?? null,
+				value: input.value ?? template?.baseValue ?? null,
 				ownerEntityId: input.ownerEntityId ?? null,
+				// A snapshot, never re-read from the template (G-042). undefined keeps
+				// the column default.
+				metadata: template && {
+					templateId: template.id,
+					category: template.category,
+					rarity: template.rarity,
+					weight: template.weight,
+					properties: template.properties,
+				},
 			})
 			.returning();
 		return first(rows);

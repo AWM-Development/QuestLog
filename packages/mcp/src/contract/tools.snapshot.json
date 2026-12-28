@@ -1,7 +1,7 @@
 [
 	{
 		"name": "add_item",
-		"description": "Add a new inventory item to a campaign. Direct write — no audit trail; built for fast in-session use. Optionally assign it to an owning entity (pc, npc, location, etc) via ownerEntityId — omit it to place the item in the unassigned/shared party pool. Returns the created item.",
+		"description": "Add a new inventory item to a campaign. Direct write — no audit trail; built for fast in-session use. Pass a templateId from list_item_templates to fill in the name, description and value from that template — anything you pass explicitly wins, and later template changes don't reach the item. name is required without a templateId. Optionally assign it to an owning entity (pc, npc, location, etc) via ownerEntityId — omit it to place the item in the unassigned/shared party pool. Returns the created item.",
 		"inputSchema": {
 			"$schema": "http://json-schema.org/draft-07/schema#",
 			"additionalProperties": false,
@@ -27,14 +27,17 @@
 					"minimum": 1,
 					"type": "integer"
 				},
+				"templateId": {
+					"format": "uuid",
+					"type": "string"
+				},
 				"value": {
 					"minimum": 0,
 					"type": "integer"
 				}
 			},
 			"required": [
-				"campaignId",
-				"name"
+				"campaignId"
 			],
 			"type": "object"
 		}
