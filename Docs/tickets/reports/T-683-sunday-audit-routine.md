@@ -46,7 +46,8 @@ AUTOPILOT_MANDATE.md:71:### The Sunday audit      (new in this PR)
 ```
 
 - `/quality-audit` is the command file above; `/simplify` is built into Claude Code and listed in this session's skills.
-- The open-record-PR query in step 2 ran and exited 0 with no rows.
+- The open-record-PR query in step 2 ran and exited 0 with no rows. Adapted to closed shift PRs (state, branch prefix and title), it returned #789, #778, #774, #756 and #736, all opened by the session's account, and nothing for another login.
+- Step 1's history check, in a throwaway shallow clone (depth 1, since removed): fetching the start commit by sha left `merge-base --is-ancestor` failing (exit 1, range of 1 commit); after `git fetch --unshallow` it passed (494 commits), and the snippet as written exited 0.
 - `git diff --name-only origin/develop...HEAD` lists only `.md` files.
 - Deferred: the first scheduled run is the real test. It can only happen after this merges and the schedule exists. After it, check that the record PR was opened and merged, at most four directories got `/simplify`, and the rest are listed with their start commits.
 
@@ -63,4 +64,4 @@ Short run. Extra reading beyond the Context files: `reviewer.md`, `merge-pr.ts` 
 ## Anything Alex must decide
 
 - `QUALITY_ROUTINE.md` is not on the must-approve list, so a later PR could change what the Sunday run does without your approval. `MORNING_REPORT.md` is the same. Adding it is a guard change, outside this ticket.
-- One addition to the plan: the routine also fixes the record PR's title (`chore: quality audit <date>`) and finds an open one by title too, in case the git proxy rejects the `chore/` branch name.
+- Additions to the plan: the record PR has a fixed title (`chore: quality audit <date>`), matched on a `claude/*` branch in case the git proxy rejects the `chore/` name, and it is matched by author too; setup checks the history the audit needs; owed flaky tests and performance run first.
