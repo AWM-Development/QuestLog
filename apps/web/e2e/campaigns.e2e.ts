@@ -25,7 +25,7 @@ for (const width of WIDTHS) {
 		await signIn(page);
 		await page.goto("/campaigns");
 		// Every test file seeds a campaign of this name.
-		await expect(page.getByText("UI test campaign").first()).toBeVisible({
+		await expect(page.getByText("A campaign nobody seeded").first()).toBeVisible({
 			timeout: 20_000,
 		});
 
