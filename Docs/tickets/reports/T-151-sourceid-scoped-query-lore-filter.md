@@ -32,6 +32,15 @@ mcp  (query-lore.test.ts):                              Tests  2 failed | 2 pass
 @questlog/core                    Tests  917 passed (917)
 ```
 
+The new tests, green:
+
+```
+ ✓ |core| src/services/search.service.test.ts > searchService > returns only the chosen source's chunks when sourceId is given 75ms
+ ✓ |core| src/services/context.service.test.ts > contextService > keywordSearch and assemble keep to one source when sourceId is given 88ms
+ ✓ src/tools/query-lore.test.ts > query_lore tool > cites only the chosen source when sourceId is given 58ms
+ ✓ src/tools/query-lore.test.ts > query_lore tool > returns no lore for a source from another campaign 50ms
+```
+
 ## Exit condition check
 
 - Vector leg returns only the chosen source, and both without `sourceId`: `search.service.test.ts`, "returns only the chosen source's chunks".
