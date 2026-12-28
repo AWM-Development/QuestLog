@@ -29,6 +29,11 @@ jobs:
       - name: UI tests
         run: pnpm --filter @questlog/web test:ui
 
+      # The upload step logs only a count, so name the files in this log too.
+      - name: List screenshots
+        if: ${{ !cancelled() }}
+        run: find apps/web/screenshots -type f | sort
+
       # The screenshots a UI PR needs (Docs/DEVELOPMENT_GUIDE.md).
       - name: Upload screenshots
         if: ${{ !cancelled() }}
