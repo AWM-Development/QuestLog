@@ -27,6 +27,7 @@
 		"@fastify/formbody": "^8.0.2",
 		"@fastify/multipart": "^9.0.0",
 		"@fastify/static": "^11.0.0",
+		"@modelcontextprotocol/ext-apps": "^1.7.5",
 		"@modelcontextprotocol/sdk": "^1.29.0",
 		"@questlog/core": "workspace:*",
 		"@questlog/mcp": "workspace:*",

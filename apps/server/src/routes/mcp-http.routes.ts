@@ -65,12 +65,14 @@ function requireSession(
 export interface McpHttpRouteOptions {
 	db: Database;
 	storage: StorageProvider;
+	/** See `CreateMcpServerOptions.testCard`. */
+	testCard?: boolean;
 }
 
 /** Mounts the protected `/mcp` Streamable HTTP transport, gated by T-029's bearer-token validation. */
 export function registerMcpHttpRoutes(
 	app: FastifyInstance,
-	{ db, storage }: McpHttpRouteOptions,
+	{ db, storage, testCard }: McpHttpRouteOptions,
 ) {
 	app.get("/.well-known/oauth-protected-resource", async (request) => {
 		return {
@@ -130,7 +132,7 @@ export function registerMcpHttpRoutes(
 				};
 				transport = created;
 
-				const server = createMcpServer({ db, storage });
+				const server = createMcpServer({ db, storage, testCard });
 				await server.connect(transport);
 			}
 

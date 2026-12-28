@@ -31,6 +31,8 @@ primary_region = 'iad'
 
 [env]
   PORT = '3000'
+  # The temporary MCP Apps test card (T-771): dev only, never in fly.prod.toml.
+  MCP_TEST_CARD = 'true'
   # DATABASE_URL, ANTHROPIC_API_KEY, VOYAGE_API_KEY, CORS_ORIGIN are secrets/
   # per-environment values — set via `fly secrets set`, never committed here.
   # See deploy/env.dev.example for the full list this app needs.

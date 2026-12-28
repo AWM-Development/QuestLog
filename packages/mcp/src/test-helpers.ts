@@ -103,8 +103,10 @@ export async function connectedClient(
 		LlmService,
 		"callClaudeStructured"
 	> = createFixtureLlmService(),
+	{ testCard }: { testCard?: boolean } = {},
 ) {
 	const server = createMcpServer({
+		testCard,
 		db,
 		fetchFn,
 		storage: createMemoryStorage(),

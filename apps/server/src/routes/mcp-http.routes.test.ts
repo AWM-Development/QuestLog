@@ -57,6 +57,62 @@ function toolsListRequestBody() {
 	return { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} };
 }
 
+/** Signs in, completes the handshake against `target` and returns what `tools/list` serves. */
+async function listTools(target: typeof app) {
+	const accessToken = await createAccessToken(db);
+
+	const initResponse = await target.inject({
+		method: "POST",
+		url: "/mcp",
+		headers: {
+			"content-type": "application/json",
+			accept: "application/json, text/event-stream",
+			authorization: `Bearer ${accessToken}`,
+		},
+		payload: initializeRequestBody(),
+	});
+
+	expect(initResponse.statusCode).toBe(200);
+	const sessionId = initResponse.headers["mcp-session-id"] as string;
+	expect(sessionId).toBeTruthy();
+
+	await target.inject({
+		method: "POST",
+		url: "/mcp",
+		headers: {
+			"content-type": "application/json",
+			accept: "application/json, text/event-stream",
+			authorization: `Bearer ${accessToken}`,
+			"mcp-session-id": sessionId,
+		},
+		payload: { jsonrpc: "2.0", method: "notifications/initialized" },
+	});
+
+	const toolsResponse = await target.inject({
+		method: "POST",
+		url: "/mcp",
+		headers: {
+			"content-type": "application/json",
+			accept: "application/json, text/event-stream",
+			authorization: `Bearer ${accessToken}`,
+			"mcp-session-id": sessionId,
+		},
+		payload: toolsListRequestBody(),
+	});
+
+	expect(toolsResponse.statusCode).toBe(200);
+	const contentType = toolsResponse.headers["content-type"] as string;
+	const body = contentType.includes("text/event-stream")
+		? JSON.parse(
+				toolsResponse.body
+					.split("\n")
+					.find((line) => line.startsWith("data: "))
+					?.slice("data: ".length) ?? "{}",
+			)
+		: toolsResponse.json();
+	return body.result.tools;
+}
+
 describe("mcp-http routes", () => {
 	describe("GET /.well-known/oauth-protected-resource", () => {
 		it("advertises this server's own URL as the resource and names this same host as the authorization server", async () => {
@@ -113,61 +169,22 @@ describe("mcp-http routes", () => {
 
 	describe("POST /mcp — with a valid bearer token", () => {
 		it("completes the initialize handshake and tools/list serves the committed contract", async () => {
-			const accessToken = await createAccessToken(db);
+			const tools = await listTools(app);
 
-			const initResponse = await app.inject({
-				method: "POST",
-				url: "/mcp",
-				headers: {
-					"content-type": "application/json",
-					accept: "application/json, text/event-stream",
-					authorization: `Bearer ${accessToken}`,
-				},
-				payload: initializeRequestBody(),
-			});
-
-			expect(initResponse.statusCode).toBe(200);
-			const sessionId = initResponse.headers["mcp-session-id"] as string;
-			expect(sessionId).toBeTruthy();
-
-			await app.inject({
-				method: "POST",
-				url: "/mcp",
-				headers: {
-					"content-type": "application/json",
-					accept: "application/json, text/event-stream",
-					authorization: `Bearer ${accessToken}`,
-					"mcp-session-id": sessionId,
-				},
-				payload: { jsonrpc: "2.0", method: "notifications/initialized" },
-			});
-
-			const toolsResponse = await app.inject({
-				method: "POST",
-				url: "/mcp",
-				headers: {
-					"content-type": "application/json",
-					accept: "application/json, text/event-stream",
-					authorization: `Bearer ${accessToken}`,
-					"mcp-session-id": sessionId,
-				},
-				payload: toolsListRequestBody(),
-			});
-
-			expect(toolsResponse.statusCode).toBe(200);
-			const contentType = toolsResponse.headers["content-type"] as string;
-			const body = contentType.includes("text/event-stream")
-				? JSON.parse(
-						toolsResponse.body
-							.split("\n")
-							.find((line) => line.startsWith("data: "))
-							?.slice("data: ".length) ?? "{}",
-					)
-				: toolsResponse.json();
-
-			expect(serializeContract(body.result.tools), REGENERATE_HINT).toBe(
-				readSnapshot(),
-			);
+			expect(serializeContract(tools), REGENERATE_HINT).toBe(readSnapshot());
 		});
+	});
+
+	it("serves the test card tool when the app is built with the option on", async () => {
+		const withCard = buildApp({ db, testCard: true });
+		try {
+			await withCard.ready();
+			const names = (await listTools(withCard)).map(
+				(tool: { name: string }) => tool.name,
+			);
+			expect(names).toContain("show_test_card");
+		} finally {
+			await withCard.close();
+		}
 	});
 });

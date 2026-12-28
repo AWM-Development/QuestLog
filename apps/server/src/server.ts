@@ -82,6 +82,8 @@ export interface BuildAppOptions {
 	signInClock?: () => number;
 	/** Folder holding the built website. Without it the app serves the API only. */
 	webRoot?: string;
+	/** Adds the temporary MCP Apps test card to `/mcp`. */
+	testCard?: boolean;
 }
 
 /** Addresses that never fall back to the site (Docs/implementation-notes.d/T-224.md). */
@@ -151,6 +153,7 @@ export function buildApp({
 	accessPassphrase: accessPassphraseOption,
 	signInClock,
 	webRoot,
+	testCard,
 }: BuildAppOptions) {
 	const storage =
 		storageOption ??
@@ -184,7 +187,7 @@ export function buildApp({
 	const signInLimiter = createAttemptLimiter({ now: signInClock });
 	registerMcpOauthRoutes(app, { db, accessPassphrase, signInLimiter });
 	registerWebAuthRoutes(app, { db, accessPassphrase, signInLimiter });
-	registerMcpHttpRoutes(app, { db, storage });
+	registerMcpHttpRoutes(app, { db, storage, testCard });
 
 	// BUILD_COMMIT is replaced with a literal by scripts/build.mjs.
 	app.get("/health", async () => {

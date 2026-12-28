@@ -38,13 +38,17 @@ import { registerPrepBrief } from "./tools/prep-brief.js";
 import { registerQueryLore } from "./tools/query-lore.js";
 import { registerSaveEncounter } from "./tools/save-encounter.js";
 import { registerSetCampaignStatBlockTemplate } from "./tools/set-campaign-stat-block-template.js";
+import { registerShowTestCard } from "./tools/show-test-card.js";
 import { registerTransferItem } from "./tools/transfer-item.js";
 import type { ToolDeps } from "./tools/types.js";
 import { registerUnarchiveEntity } from "./tools/unarchive-entity.js";
 import { registerUpdateEntity } from "./tools/update-entity.js";
 import { QUESTLOG_VERSION } from "./version.js";
 
-export type CreateMcpServerOptions = ToolDeps;
+export type CreateMcpServerOptions = ToolDeps & {
+	/** Adds the temporary MCP Apps test card (dev server only). */
+	testCard?: boolean;
+};
 
 export function createMcpServer(deps: CreateMcpServerOptions): McpServer {
 	const server = new McpServer(
@@ -93,6 +97,7 @@ export function createMcpServer(deps: CreateMcpServerOptions): McpServer {
 	registerListItemTemplates(server, deps);
 	registerEncounter(server);
 	registerHelp(server);
+	if (deps.testCard) registerShowTestCard(server);
 
 	return server;
 }
