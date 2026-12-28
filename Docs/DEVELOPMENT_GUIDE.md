@@ -228,7 +228,8 @@ pnpm --filter @questlog/web test:ui
 
 Needs `pnpm install` and Docker, no `.env`. It starts this worktree's Postgres, recreates a `questlog_test_web` database, installs Chromium if missing, boots the API and Vite on ports derived from the worktree, and checks the sources page at 375, 768 and 1280 px (seeded titles, no load error, axe), then that a production build holds no access token. No paid API is called.
 
-- Screenshots, to attach to UI PRs: `apps/web/screenshots/sources-<width>.png`. Web fonts are blocked, so they show fallback fonts.
+- Screenshots, to attach to UI PRs: `apps/web/screenshots/<page>-<width>.png`. Web fonts are blocked, so they show fallback fonts.
+- CI runs these tests on a PR into `develop` or `main` that changes `apps/web`, `packages/ui` or `.github/workflows/ui-tests.yml`. It keeps the screenshots, of a failed run too, for 14 days in the `ui-screenshots` artifact on the run's page (PR → Checks → UI Tests → Summary). That artifact meets the screenshot requirement for UI PRs; nothing needs to be attached by hand.
 - New serious or critical axe findings fail. Known ones are listed in `KNOWN_A11Y_VIOLATIONS` in `apps/web/e2e/sources.e2e.ts`; remove entries as they are fixed.
 - Files are `*.e2e.ts`, so no Vitest tier runs them. The script is not called `test:e2e` because `turbo test:e2e` calls real paid APIs in the release check.
 
