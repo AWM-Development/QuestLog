@@ -846,6 +846,12 @@
     "mergedAt": "2026-12-28T14:13:44Z"
   },
   {
+    "ticketId": "T-683",
+    "prNumber": 793,
+    "branch": "feat/m-autopilot/t-683-sunday-audit-routine",
+    "mergedAt": "2026-12-28T16:29:49Z"
+  },
+  {
     "ticketId": "T-691",
     "prNumber": 711,
     "branch": "fix/m-bug/t-691-session-autosave-retries",
