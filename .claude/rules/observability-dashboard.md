@@ -33,15 +33,10 @@ depths. There's no fixed file-count threshold for when to split; the
 signal is a flat listing no longer being scannable at a glance, the same
 reasoning `apps/web`'s own subfolder split exists for.
 
-## Styling: real CSS classes for anything the mockup already named
+## Styling: `@questlog/ui` and inline style objects, as `apps/web` does
 
-When porting a mockup screen (`Docs/mockups/observability-dashboard/`)
-into a component, carry its CSS class rules into `src/index.css` verbatim,
-not just its class *names* — a `className` with no matching rule in
-`index.css`, backed by an equivalent inline `style` object instead, is a
-bug, not a stylistic choice (found and swept across this feature
-2026-08-23; see `Docs/IMPLEMENTATION_NOTES.md` § T-057). Reach for an
-inline `style` object only for values a CSS class genuinely can't express
-— a per-instance dynamic color/value (e.g. a chart segment's fill color),
-or something with exactly one consumer that isn't worth naming as a
-reusable class.
+New UI uses the components in `@questlog/ui` and inline `style` objects
+referencing CSS custom properties (`.claude/rules/frontend.md`).
+`src/index.css` is only for what inline styles can't express: resets,
+keyframes and pseudo-elements. The existing CSS classes are converted by
+T-234 to T-236. Why: `Docs/tickets/gated/resolved/G-052-shared-ui-convention-methodology.md`.

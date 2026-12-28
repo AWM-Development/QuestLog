@@ -11,7 +11,7 @@
 - `Docs/STYLE_AUDIT.md` — Repeatable audit/refactor playbook for tokens vs shared vs feature styles
 - `packages/shared/src/styles/design-tokens.css` — Canonical base token implementation, shared by every app drawing from this system (currently `apps/web` and `apps/observability-dashboard`)
 - `apps/web/src/index.css` — apps/web-specific additions layered on the shared base (entity colors, campaign theming, mascot; to be updated)
-- `apps/web/src/components/styles.ts` — Shared style presets (to be updated)
+- `packages/ui/src/styles.ts` — Shared style presets (to be updated)
 
 ---
 
@@ -839,7 +839,7 @@ The current `apps/web/src/index.css` uses the old parchment/amber palette with `
 
 1. **`apps/web/src/index.css`** — Replace all `:root` custom properties with new token set. Add entity color tokens. Add theme class overrides.
 
-2. **`apps/web/src/components/styles.ts`** — Update `buttonAccent` and `buttonSecondary` to reference new token names. Add new shared presets: `entityLink`, `sourceChip`, `panelSection`, `hoverCard`.
+2. **`packages/ui/src/styles.ts`** — Update `buttonAccent` and `buttonSecondary` to reference new token names. Add new shared presets: `entityLink`, `sourceChip`, `panelSection`, `hoverCard`.
 
 3. **`apps/web/src/layouts/Sidebar.tsx`** — Replace with new `Rail.tsx` component using icon-only navigation pattern.
 
