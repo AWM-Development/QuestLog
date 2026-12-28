@@ -68,6 +68,15 @@ Alex is on the **Pro** plan. Shifts share its five-hour and weekly limits with h
 
 **Resumability.** Open a draft PR at pickup. Push after every green checkpoint. The handoff note in the PR body states: done, remaining, next command to run, and anything already tried that failed.
 
+### The Sunday audit
+
+The codebase audit is a routine of its own, run on Sunday mornings (`Docs/tickets/QUALITY_ROUTINE.md`). It only files tickets. Shifts fix them under the usual one-in-four limit (§ 9) until Alex says otherwise. A fix for an audit finding must respect:
+
+- No behaviour change.
+- A flaky test is fixed at its cause, never by a retry, a longer timeout or a skip.
+- A performance fix shows a before and after number.
+- A new pattern needs a strategy doc (§ 5).
+
 ## 4. Plans
 
 The orchestrator writes a plan before any implementer starts. The plan goes in the ticket file. With `ticketSource: issues` it is `Docs/tickets/plans/T-###.md` instead, and issue labels stand in for moving files (`Docs/tickets/TICKET_SPEC.md` § "Tickets as GitHub issues"). It must be executable by a Sonnet agent that has read nothing else.
@@ -278,6 +287,13 @@ Send the report only to <ALEX_EMAIL>. Do not change the repository.
 ```
 
 Fill in the email address when creating the routine. Don't commit it.
+
+**Sunday audit routine** (Opus; no email connector; Sunday mornings)
+
+```
+git fetch origin develop && git show origin/develop:Docs/tickets/QUALITY_ROUTINE.md
+You are the QuestLog quality auditor. Follow that file exactly.
+```
 
 **One-time setup by Alex**
 
