@@ -47,6 +47,8 @@ From the reviewer-steps run:
 
 The reviewer's new steps, run once in a cloud session in a detached worktree `tmp/worktrees/review-796`: install, `provision-lane-db.sh`, `test:ui` (`16 passed (47.8s)`), a temporary `e2e/review-tmp.e2e.ts` (`1 passed (5.1s)`), delete it, `reap-worktree.sh review-796` (worktree removed, its databases dropped). A screenshot was opened with Read, from a second `test:ui` run in the ticket's own worktree (`16 passed (47.4s)`). The steps were not run on a local machine with Docker.
 
+After review, the steps in `reviewer.md` were changed and run again as written, at `44276c69`: normally, over a leftover review worktree on an older commit (it was reaped and the right head tested), and over a leftover with an uncommitted file (the run stopped). The copies were opened.
+
 ## Exit condition check
 
 ```
