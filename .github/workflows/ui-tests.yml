@@ -1,0 +1,45 @@
+name: UI Tests
+
+# Its own workflow so that GitHub's path filter skips it, and the browser
+# install, on PRs that can't change a page.
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "apps/web/**"
+      - "packages/ui/**"
+      - ".github/workflows/ui-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  ui-tests:
+    name: UI tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # No postgres service: apps/web/e2e/seed.ts starts the repo's own container,
+    # and a service on the same port would clash with it.
+    steps:
+      # Bare checkout first so the runner can resolve the local action below.
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-repo
+
+      - name: UI tests
+        run: pnpm --filter @questlog/web test:ui
+
+      # The upload step logs only a count, so name the files in this log too.
+      - name: List screenshots
+        if: ${{ !cancelled() }}
+        run: find apps/web/screenshots -type f | sort
+
+      # The screenshots a UI PR needs (Docs/DEVELOPMENT_GUIDE.md).
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-screenshots
+          path: apps/web/screenshots/
+          if-no-files-found: error
+          retention-days: 14
