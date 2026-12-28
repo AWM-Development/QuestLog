@@ -1,6 +1,6 @@
+import { Button } from "@questlog/ui/buttons/Button.js";
+import { inlineAlertError, inlineAlertWarning } from "@questlog/ui/styles.js";
 import type { CSSProperties, ReactNode } from "react";
-import { Button } from "../buttons/Button.js";
-import { inlineAlertError, inlineAlertWarning } from "../styles.js";
 
 type AlertVariant = "error" | "warning";
 type AlertLayout = "centered" | "inline";

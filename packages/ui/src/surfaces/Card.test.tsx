@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { renderWithRouter } from "../../test-utils.js";
 import { Card } from "./Card.js";
 
 describe("Card", () => {
@@ -26,16 +26,13 @@ describe("Card", () => {
 	});
 
 	it("as=link renders a link element", () => {
-		renderWithRouter([
-			{
-				path: "/",
-				element: (
-					<Card as="link" href="/foo">
-						Go somewhere
-					</Card>
-				),
-			},
-		]);
+		render(
+			<MemoryRouter>
+				<Card as="link" href="/foo">
+					Go somewhere
+				</Card>
+			</MemoryRouter>,
+		);
 		expect(
 			screen.getByRole("link", { name: "Go somewhere" }),
 		).toBeInTheDocument();

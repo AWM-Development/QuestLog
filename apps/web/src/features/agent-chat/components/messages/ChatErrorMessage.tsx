@@ -1,9 +1,9 @@
-import { type CSSProperties, useEffect, useState } from "react";
 import {
 	chatMessageHeader,
 	chatMessageLabel,
 	chatStatusDot,
-} from "../../../../components/styles.js";
+} from "@questlog/ui/styles.js";
+import { type CSSProperties, useEffect, useState } from "react";
 
 interface ChatErrorMessageProps {
 	error: { data?: { code?: string }; message?: string };

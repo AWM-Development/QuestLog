@@ -1,10 +1,10 @@
+import { inputField, inputFieldFocus } from "@questlog/ui/styles.js";
 import {
 	type CSSProperties,
 	type SelectHTMLAttributes,
 	forwardRef,
 	useState,
 } from "react";
-import { inputField, inputFieldFocus } from "../styles.js";
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 	background?: string;

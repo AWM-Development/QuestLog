@@ -1,5 +1,5 @@
-import { Button } from "@/components/buttons/Button.js";
 import { Alert } from "@/components/feedback/Alert.js";
+import { Button } from "@questlog/ui/buttons/Button.js";
 import type { DuplicateResolutionAction, Source } from "../../types.js";
 
 interface DuplicatePromptProps {

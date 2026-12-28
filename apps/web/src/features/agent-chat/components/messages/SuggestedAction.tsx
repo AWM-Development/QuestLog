@@ -1,4 +1,4 @@
-import { Button } from "../../../../components/buttons/Button.js";
+import { Button } from "@questlog/ui/buttons/Button.js";
 
 interface SuggestedActionProps {
 	label: string;

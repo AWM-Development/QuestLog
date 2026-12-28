@@ -1,5 +1,5 @@
+import { iconButtonBase } from "@questlog/ui/styles.js";
 import { type ButtonHTMLAttributes, type CSSProperties, useState } from "react";
-import { iconButtonBase } from "../styles.js";
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 	label: string;

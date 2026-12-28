@@ -344,21 +344,21 @@ export function useSessionNotes(campaignId: string) {
 
 **The rule: always reach for a shared component before touching a raw HTML element.**
 
-After Milestone 4.5, `apps/web/src/components/` contains shared UI components organized by kind. Use them everywhere. Do not spread style presets onto raw elements at a feature callsite — that is the old pattern.
+Shared UI components are organized by kind, in `packages/ui/src/` (`@questlog/ui`, for any app) and `apps/web/src/components/` (website only). Use them everywhere. Do not spread style presets onto raw elements at a feature callsite — that is the old pattern.
 
 **Directory layout:**
 
-| Subdirectory | Contains | Add new components here when… |
-|---|---|---|
-| `buttons/` | Button, IconButton, Chip | Click target, toggle, tag-like affordance |
-| `inputs/` | FormField, Input, Select, Textarea | Form primitive, labelled input |
-| `surfaces/` | Card, EntityAvatar | Displayable container, entity representation |
-| `feedback/` | Alert | Status message, notification (future: Toast, Banner) |
-| `overlays/` | Modal | Portal, dialog, drawer over content |
-| `layout/` | PageScaffold | Route-level page shell |
-| `utilities/` | ErrorBoundary, PlaceholderPage | Non-visual behaviour wrapper |
+| Subdirectory | In `@questlog/ui` | In `apps/web/src/components/` | Add new components here when… |
+|---|---|---|---|
+| `buttons/` | Button, Chip | IconButton | Click target, toggle, tag-like affordance |
+| `inputs/` | Textarea | FormField, Input, Select | Form primitive, labelled input |
+| `surfaces/` | Card | EntityAvatar | Displayable container, entity representation |
+| `feedback/` | — | Alert | Status message, notification (future: Toast, Banner) |
+| `overlays/` | Modal | — | Portal, dialog, drawer over content |
+| `layout/` | PageScaffold | — | Route-level page shell |
+| `utilities/` | — | ErrorBoundary, PlaceholderPage | Non-visual behaviour wrapper |
 
-Import from the subdirectory path directly: `../../components/buttons/Button.js`. There is no root barrel — imports always name the subdirectory so the component's kind is visible at the callsite.
+Import from the file path directly: `@questlog/ui/buttons/Button.js` or `@/components/feedback/Alert.js`. There is no root barrel — imports always name the subdirectory so the component's kind is visible at the callsite.
 
 #### Available shared components
 
@@ -380,9 +380,9 @@ Import from the subdirectory path directly: `../../components/buttons/Button.js`
 
 #### When adding new UI
 
-1. Check `apps/web/src/components/` first. If a component exists, use it.
+1. Check `packages/ui/src/` and `apps/web/src/components/` first. If a component exists, use it.
 2. If you need a variant that doesn't exist, add it to the existing component via a prop.
-3. If genuinely new primitive territory, create a new component in the appropriate subdirectory (`buttons/`, `inputs/`, `surfaces/`, etc.). Write a test first.
+3. If genuinely new primitive territory, create a new component in the appropriate subdirectory (`buttons/`, `inputs/`, `surfaces/`, etc.) of `packages/ui/src/` if more than one app can use it, else of `apps/web/src/components/`. Write a test first.
 4. Feature-level style files (e.g. `features/agent-chat/styles.ts`) are for layout and feature-specific presets only — not for redefining buttons, inputs, or chips.
 
 #### Deferred components (add when first needed)
@@ -393,7 +393,7 @@ Import from the subdirectory path directly: `../../components/buttons/Button.js`
 | `SkeletonBlock` | M9.2 (performance polish) |
 | `Toast` / `useToast` | M10.4 (feedback collection) |
 
-#### Style presets in `styles.ts` are internal
+#### Style presets in `@questlog/ui/styles.js` are internal
 
 After M4.5, `buttonAccent`, `iconButtonBase`, `chipBase`, etc. are **implementation details** of their respective components. Feature files should not import them directly. The exception is layout presets (`panelSection`, `panelSectionTitle`, `editorSurface`, etc.) which have no component wrapper and are still valid to use.
 
@@ -401,7 +401,7 @@ After M4.5, `buttonAccent`, `iconButtonBase`, `chipBase`, etc. are **implementat
 
 - **Packages:** `@tiptap/react`, `@tiptap/react/menus` (`BubbleMenu`, `FloatingMenu`), `@tiptap/starter-kit`, `@tiptap/extension-placeholder`, `@tiptap/core` (types). Keep versions aligned (same minor as other `@tiptap/*` packages).
 - **Storage:** Persist `sessions.content` as a JSON string of `editor.getJSON()` (not HTML). On load, pass `JSON.parse` into `useEditor({ content })` or parse failure → wrap plain text in a paragraph node.
-- **Styles:** Shared presets live in `apps/web/src/components/styles.ts` (`editorSurface`, `floatingMenu`, `floatingMenuDropdown`); ProseMirror defaults in `apps/web/src/index.css` under `.session-editor-root`.
+- **Styles:** Shared presets live in `packages/ui/src/styles.ts` (`editorSurface`, `floatingMenu`, `floatingMenuDropdown`); ProseMirror defaults in `apps/web/src/index.css` under `.session-editor-root`.
 - **Slash menu:** Implemented with `FloatingMenu` + `shouldShow` when the current line is exactly `/`; choosing an item deletes the slash and runs the appropriate `editor.chain()` command.
 
 ### 5.6 Error Handling Pattern
@@ -492,7 +492,7 @@ Run through this before merging **every** feature branch. This is your self-revi
 - [ ] No layout shifts during data fetching (skeletons or placeholders)
 - [ ] Accessible: semantic HTML, keyboard navigable, sufficient contrast
 - [ ] Responsive: tested at desktop (1200px+) and tablet (768px) widths
-- [ ] Used shared components from `apps/web/src/components/` (Button, IconButton, Input, FormField, Chip, Card, Alert, Modal, EntityAvatar) — no raw HTML elements with spread style presets at feature callsites (see §5.5)
+- [ ] Used shared components from `@questlog/ui` and `apps/web/src/components/` (Button, IconButton, Input, FormField, Chip, Card, Alert, Modal, EntityAvatar) — no raw HTML elements with spread style presets at feature callsites (see §5.5)
 
 ### Before Merge
 - [ ] `git diff main` — review every changed line yourself

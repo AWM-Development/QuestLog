@@ -1,4 +1,4 @@
-import { Card } from "@/components/surfaces/Card.js";
+import { Card } from "@questlog/ui/surfaces/Card.js";
 import { useNavigate, useSearchParams } from "react-router";
 import { SignInForm } from "../components/SignInForm.js";
 import { safeReturnPath } from "../return-path.js";

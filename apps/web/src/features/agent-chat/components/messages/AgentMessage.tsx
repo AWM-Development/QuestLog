@@ -1,9 +1,9 @@
-import type { CSSProperties, ReactNode } from "react";
 import {
 	chatMessageHeader,
 	chatMessageLabel,
 	chatStatusDot,
-} from "../../../../components/styles.js";
+} from "@questlog/ui/styles.js";
+import type { CSSProperties, ReactNode } from "react";
 import type { MessageSource } from "../../types.js";
 import { SourceChip } from "../context/SourceChip.js";
 import { StreamingCursor } from "./StreamingCursor.js";

@@ -1,10 +1,7 @@
+import { Button } from "@questlog/ui/buttons/Button.js";
+import { PageContainer, PageHeader } from "@questlog/ui/layout/PageScaffold.js";
+import { Card } from "@questlog/ui/surfaces/Card.js";
 import { useNavigate, useParams } from "react-router";
-import { Button } from "../../../components/buttons/Button.js";
-import {
-	PageContainer,
-	PageHeader,
-} from "../../../components/layout/PageScaffold.js";
-import { Card } from "../../../components/surfaces/Card.js";
 import { trpc } from "../../../lib/trpc.js";
 
 export function SessionListPage() {

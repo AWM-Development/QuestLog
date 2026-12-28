@@ -1,3 +1,9 @@
+import {
+	editorSurface,
+	floatingMenu,
+	floatingMenuDropdown,
+	floatingMenuOption,
+} from "@questlog/ui/styles.js";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { getMarkRange } from "@tiptap/core";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -13,12 +19,6 @@ import {
 	useState,
 } from "react";
 import { IconButton } from "../../../../components/buttons/IconButton.js";
-import {
-	editorSurface,
-	floatingMenu,
-	floatingMenuDropdown,
-	floatingMenuOption,
-} from "../../../../components/styles.js";
 import { EntityHighlight } from "../../extensions/EntityHighlight.js";
 import { useEntityDetection } from "../../hooks/useEntityDetection.js";
 import type { EntitySpan, EntityType } from "../../types.js";

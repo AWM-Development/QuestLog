@@ -89,41 +89,6 @@ export const cardSurface: CSSProperties = {
 	borderRadius: "var(--r-md)",
 };
 
-// ── Entity links ──
-
-/** Base inline entity link style. Apply entity-specific color via additional props. */
-export const entityLink: CSSProperties = {
-	cursor: "pointer",
-	textDecoration: "none",
-	transition: "all 0.2s",
-	borderBottomWidth: "1px",
-	borderBottomStyle: "dotted",
-};
-
-/** Entity type color sets for inline use */
-export const entityColors = {
-	npc: {
-		color: "var(--ent-npc)",
-		borderBottomColor: "rgba(96, 184, 255, 0.3)",
-	},
-	faction: {
-		color: "var(--ent-faction)",
-		borderBottomColor: "rgba(64, 216, 160, 0.3)",
-	},
-	location: {
-		color: "var(--ent-location)",
-		borderBottomColor: "rgba(160, 184, 255, 0.3)",
-	},
-	item: {
-		color: "var(--ent-item)",
-		borderBottomColor: "rgba(128, 216, 216, 0.3)",
-	},
-	arc: {
-		color: "var(--ent-arc)",
-		borderBottomColor: "rgba(192, 160, 255, 0.3)",
-	},
-} as const;
-
 /** Entity avatar background/text color sets */
 export const entityAvatarColors = {
 	npc: {
@@ -203,14 +168,6 @@ export const panelHeaderBase: CSSProperties = {
 	borderBottom: "0.5px solid var(--border-subtle)",
 };
 
-export const overlineLabel: CSSProperties = {
-	fontSize: "0.625rem",
-	letterSpacing: "0.06em",
-	textTransform: "uppercase" as const,
-	color: "var(--text-secondary)",
-	fontWeight: 500,
-};
-
 // ── Chat message chrome ──
 
 export const chatMessageHeader: CSSProperties = {
@@ -256,24 +213,6 @@ export const pageTitle: CSSProperties = {
 export const pageSubtitle: CSSProperties = {
 	fontSize: "0.875rem",
 	color: "var(--text-secondary)",
-};
-
-// ── Cards ──
-
-export const hoverCard: CSSProperties = {
-	position: "fixed",
-	width: "300px",
-	borderRadius: "var(--r-md)",
-	overflow: "hidden",
-	zIndex: 100,
-	transition: "opacity 0.2s ease, transform 0.2s ease",
-};
-
-export const elevatedCard: CSSProperties = {
-	backgroundColor: "var(--bg-elevated)",
-	border: "0.5px solid var(--border)",
-	borderRadius: "var(--r-md)",
-	overflow: "hidden",
 };
 
 // ── Form elements ──
