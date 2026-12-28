@@ -1,9 +1,12 @@
+import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { itemTemplates } from "../db/schema/index.js";
 import { createTestDb, deleteCampaignTree } from "../db/test-helpers.js";
 import { NotFoundError, ValidationError } from "../lib/errors.js";
 import { campaignService } from "./campaign.service.js";
 import { entityService } from "./entity.service.js";
 import { inventoryService } from "./inventory.service.js";
+import { itemTemplateService } from "./item-template.service.js";
 
 const { db, close } = createTestDb();
 
@@ -72,6 +75,86 @@ describe("inventoryService", () => {
 					ownerEntityId: unknownEntityId,
 				}),
 			).rejects.toThrow(NotFoundError);
+		});
+	});
+
+	describe("addItem from a template", () => {
+		let templateId: string;
+
+		beforeEach(async () => {
+			const template = await itemTemplateService.create(db, {
+				name: "Flame Tongue",
+				category: "weapon",
+				rarity: "rare",
+				baseValue: 5000,
+				weight: 3,
+				description: "A sword wreathed in fire.",
+				properties: { damage: "2d6 fire" },
+			});
+			templateId = template.id;
+		});
+
+		afterEach(async () => {
+			await db.delete(itemTemplates).where(eq(itemTemplates.id, templateId));
+		});
+
+		it("copies the template's fields onto the item", async () => {
+			const item = await inventoryService.addItem(db, {
+				campaignId,
+				templateId,
+			});
+
+			expect(item).toMatchObject({
+				name: "Flame Tongue",
+				description: "A sword wreathed in fire.",
+				value: 5000,
+				quantity: 1,
+			});
+			expect(item.metadata).toEqual({
+				templateId,
+				category: "weapon",
+				rarity: "rare",
+				weight: 3,
+				properties: { damage: "2d6 fire" },
+			});
+		});
+
+		it("lets the caller's name win over the template's", async () => {
+			const item = await inventoryService.addItem(db, {
+				campaignId,
+				templateId,
+				name: "Emberbrand",
+			});
+
+			expect(item.name).toBe("Emberbrand");
+			expect(item.value).toBe(5000);
+		});
+
+		it("lets a zero value and an empty description win", async () => {
+			const item = await inventoryService.addItem(db, {
+				campaignId,
+				templateId,
+				value: 0,
+				description: "",
+				quantity: 3,
+			});
+
+			expect(item).toMatchObject({ value: 0, description: "", quantity: 3 });
+		});
+
+		it("throws NotFoundError for a templateId that doesn't exist", async () => {
+			await expect(
+				inventoryService.addItem(db, {
+					campaignId,
+					templateId: "00000000-0000-4000-8000-000000000000",
+				}),
+			).rejects.toThrow(NotFoundError);
+		});
+
+		it("throws ValidationError with neither a name nor a template", async () => {
+			await expect(
+				inventoryService.addItem(db, { campaignId }),
+			).rejects.toThrow(ValidationError);
 		});
 	});
 

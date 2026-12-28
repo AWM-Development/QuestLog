@@ -83,7 +83,7 @@ export const GET_CHUNK_HISTORY_DESCRIPTION =
 	"Look up what a chunk of lore used to say before a correction superseded it, given a chunkId from a prior query_lore/correct_lore call. Audit-only — call this when the user explicitly asks what changed or what used to be true, not proactively. Returns any correction event(s) that superseded this chunk (the replacement text, the new chunk ids it produced, and when), or an empty list if this chunk has never been superseded.";
 
 export const ADD_ITEM_DESCRIPTION =
-	"Add a new inventory item to a campaign. Direct write — no audit trail; built for fast in-session use. Optionally assign it to an owning entity (pc, npc, location, etc) via ownerEntityId — omit it to place the item in the unassigned/shared party pool. Returns the created item.";
+	"Add a new inventory item to a campaign. Direct write — no audit trail; built for fast in-session use. Pass a templateId from list_item_templates to fill in the name, description and value from that template — anything you pass explicitly wins, and later template changes don't reach the item. name is required without a templateId. Optionally assign it to an owning entity (pc, npc, location, etc) via ownerEntityId — omit it to place the item in the unassigned/shared party pool. Returns the created item.";
 
 export const TRANSFER_ITEM_DESCRIPTION =
 	"Reassign an existing inventory item to a different owning entity. Direct write — no audit trail; built for fast in-session use. Pass ownerEntityId: null instead to move it to the unassigned/shared party pool. Returns the updated item.";
