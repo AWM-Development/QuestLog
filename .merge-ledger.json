@@ -492,6 +492,12 @@
     "mergedAt": "2026-12-27T14:23:41Z"
   },
   {
+    "ticketId": "T-186",
+    "prNumber": 776,
+    "branch": "feat/m-itemtemplate/t-186-add-item-template-instantiation",
+    "mergedAt": "2026-12-28T06:23:11Z"
+  },
+  {
     "ticketId": "T-188",
     "prNumber": 403,
     "branch": "feat/m-bug/t-188-get-entity-match-quality",
