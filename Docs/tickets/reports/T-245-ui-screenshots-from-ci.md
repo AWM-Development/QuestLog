@@ -17,6 +17,7 @@ No test tier covers a workflow, so the proof is its runs on PR #792. This sessio
 Passing run, commit `861fac1a`, https://github.com/AWM-Development/QuestLog/actions/runs/52329242242 (artifact 18063457704, 506241 bytes, expires 2027-01-11):
 
 ```
+✓ e2e/sources.e2e.ts:28:2 › sources page at 375px
 16 passed (43.2s)
 With the provided path, there will be 18 files uploaded
 ```
@@ -35,6 +36,7 @@ sources-load-failure-1280.png      sources-load-failure-375.png      sources-loa
 Failing run, commit `9d8e9aef` (an assertion in `apps/web/e2e/campaigns.e2e.ts` broken on purpose, reverted by `861fac1a`), https://github.com/AWM-Development/QuestLog/actions/runs/52328805017:
 
 ```
+✘ e2e/campaigns.e2e.ts:23:2 › campaign list at 375px (21.4s)
 3 failed
 13 passed (1.2m)
 With the provided path, there will be 15 files uploaded
