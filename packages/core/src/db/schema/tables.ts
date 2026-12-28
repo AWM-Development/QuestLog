@@ -99,6 +99,8 @@ export const campaigns = pgTable("campaigns", {
 	statBlockTemplateId: uuid("stat_block_template_id").references(
 		() => statBlockTemplates.id,
 	),
+	// No .references(): there is no parties table, only a shared value (G-024).
+	partyId: uuid("party_id"),
 	createdAt: timestamp("created_at", { withTimezone: true })
 		.defaultNow()
 		.notNull(),

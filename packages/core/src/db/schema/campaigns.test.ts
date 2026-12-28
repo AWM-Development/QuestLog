@@ -115,4 +115,31 @@ describe("campaigns table", () => {
 		expect(updated.name).toBe("Updated Name");
 		expect(updated.status).toBe("archived");
 	});
+
+	it("defaults partyId to null", async () => {
+		const [inserted] = await db
+			.insert(campaigns)
+			.values({ name: "No Party", theme: "fantasy" })
+			.returning();
+
+		expect(inserted?.partyId).toBeNull();
+	});
+
+	it("lets two campaigns share a partyId that matches no other row", async () => {
+		const partyId = "7b0f4c1e-2d3a-4e5f-8a9b-0c1d2e3f4a5b";
+		await db.insert(campaigns).values([
+			{ name: "First Arc", theme: "fantasy", partyId },
+			{ name: "Second Arc", theme: "horror", partyId },
+		]);
+
+		const found = await db
+			.select()
+			.from(campaigns)
+			.where(eq(campaigns.partyId, partyId));
+
+		expect(found.map((c) => c.name).sort()).toEqual([
+			"First Arc",
+			"Second Arc",
+		]);
+	});
 });
