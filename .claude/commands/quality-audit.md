@@ -34,6 +34,7 @@ With nothing merged in the range, skip checks 2 and 3 and still run 4 and 5.
 For each directory under `apps/` and `packages/` that the range changed, then `scripts/`, one at a time, in the worktree:
 
 ```bash
+mkdir -p <session checkout>/tmp/quality-audit
 git restore --source=<start> --staged --worktree -- <dir>
 git commit -qm audit-base
 git restore --source=<end> --staged --worktree -- <dir>   # staged: this directory's changes, alone
@@ -51,7 +52,7 @@ Compare the range with `Docs/PATTERNS.md` and `.claude/rules/`. Report both dire
 - code that drifts from a pattern or a rule;
 - a rule or pattern that no longer matches the code, including every file or symbol they name that no longer exists. An old `IMPLEMENTATION_NOTES.md` citation is not stale (`AGENTS.md`, pointer map).
 
-Then cover the areas of `Docs/tickets/reports/T-132-bootstrap-drift-audit.md` that CI doesn't check: consistency across services and tools, rules accuracy, notes and wiki accuracy, ticket-pipeline health (now the issues), test hygiene, and schema against migrations. CI's dead-code guard covers dead code.
+Then cover, for what the range touched, the areas of `Docs/tickets/reports/T-132-bootstrap-drift-audit.md` that CI doesn't check: consistency across services and tools, rules accuracy, notes and wiki accuracy, ticket-pipeline health (now the issues), test hygiene, and schema against migrations. CI's dead-code guard covers dead code.
 
 ## 4. Flaky tests
 
@@ -98,6 +99,6 @@ Otherwise, on a branch `chore/quality-audit-<date>` cut from `origin/develop` in
 
 ## 8. Clean up
 
-Even after a failure: in the throwaway worktree, `git reset -q --hard && git clean -qfd`, then from the primary checkout `bash scripts/reap-worktree.sh quality-audit`. Check that `git status --porcelain` in your checkout reads as it did in § 1, and report any difference rather than undoing it.
+Even after a failure: in the throwaway worktree, `git reset -q --hard && git clean -qfd`, then from the primary checkout `bash scripts/reap-worktree.sh quality-audit`. Check that `git status --porcelain` in your checkout reads as it did in § 1, files under `tmp/` aside, and report any difference rather than undoing it.
 
 Finish with the report's path, what was filed, what didn't finish, and any security finding.
