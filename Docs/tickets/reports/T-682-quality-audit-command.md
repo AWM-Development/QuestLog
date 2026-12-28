@@ -202,6 +202,95 @@ Not exercised by the trial: a real run (opening issues, the record PR, moving `D
 
 Changed in the command after the trial: it creates `tmp/quality-audit/` before saving a diff, leaves `tmp/` out of the unchanged-checkout check, and limits the T-132 areas to what the range touched.
 
+## After review
+
+The review of `06beace6` found 3 blocking problems and 6 notes; all 9 are fixed in the command. The trial above ran the text before these changes and was not repeated. The changed git lines were run in a throwaway repository under `tmp/`, mostly by filling the command file's own lines in: the shell starts in another checkout with uncommitted work, a stand-in for `/simplify` adds a file, and a second run and a dirty leftover meet the worktree.
+
+```
+$ git status --porcelain   (checkout, before)
+ M packages/core/a.ts
+?? untracked.txt
+
+== setup
+$ mkdir -p scratch-other/tmp/quality-audit/issues && echo '*' > scratch-other/tmp/quality-audit/.gitignore
+$ git -C scratch-other worktree add --detach --lock --reason "quality-audit running" scratch/tmp/worktrees/quality-audit accfdff
+Preparing worktree (detached HEAD accfdff)
+HEAD is now at accfdff end
+
+== packages/core
+$ git -C scratch/tmp/worktrees/quality-audit restore --source=acc8653 --staged --worktree -- packages/core
+$ git -C scratch/tmp/worktrees/quality-audit commit -qm audit-base
+$ git -C scratch/tmp/worktrees/quality-audit restore --source=accfdff --staged --worktree -- packages/core
+M	packages/core/a.ts
+   (stand-in for /simplify: edits a.ts, adds helper.ts)
+$ git -C scratch/tmp/worktrees/quality-audit add -N . && git -C scratch/tmp/worktrees/quality-audit diff accfdff > scratch-other/tmp/quality-audit/simplify-packages-core.diff
+diff --git a/packages/core/a.ts b/packages/core/a.ts
+-a = 1
+-b = 2
++import { h } from "./helper";
++b = h
+diff --git a/packages/core/helper.ts b/packages/core/helper.ts
++h = 2
+$ git -C scratch/tmp/worktrees/quality-audit reset -q --hard accfdff && git -C scratch/tmp/worktrees/quality-audit clean -qfd
+
+== packages/new
+$ git -C scratch/tmp/worktrees/quality-audit restore --source=acc8653 --staged --worktree -- packages/new
+$ git -C scratch/tmp/worktrees/quality-audit commit -qm audit-base
+$ git -C scratch/tmp/worktrees/quality-audit restore --source=accfdff --staged --worktree -- packages/new
+A	packages/new/n.ts
+$ git -C scratch/tmp/worktrees/quality-audit add -N . && git -C scratch/tmp/worktrees/quality-audit diff accfdff > scratch-other/tmp/quality-audit/simplify-packages-new.diff
+   (empty diff)
+$ git -C scratch/tmp/worktrees/quality-audit reset -q --hard accfdff && git -C scratch/tmp/worktrees/quality-audit clean -qfd
+
+== packages/gone
+$ git -C scratch/tmp/worktrees/quality-audit restore --source=acc8653 --staged --worktree -- packages/gone
+$ git -C scratch/tmp/worktrees/quality-audit commit -qm audit-base
+$ git -C scratch/tmp/worktrees/quality-audit restore --source=accfdff --staged --worktree -- packages/gone
+D	packages/gone/g.ts
+$ git -C scratch/tmp/worktrees/quality-audit add -N . && git -C scratch/tmp/worktrees/quality-audit diff accfdff > scratch-other/tmp/quality-audit/simplify-packages-gone.diff
+   (empty diff)
+$ git -C scratch/tmp/worktrees/quality-audit reset -q --hard accfdff && git -C scratch/tmp/worktrees/quality-audit clean -qfd
+
+== a second run while this one holds the worktree (clean)
+reap-worktree: 'scratch/tmp/worktrees/quality-audit' is locked: quality-audit running, nothing removed
+
+== a leftover with uncommitted changes
+reap-worktree: 'scratch/tmp/worktrees/quality-audit' has uncommitted changes — refusing (pass --force to override)
+$ worktree add, again
+Preparing worktree (detached HEAD accfdff)
+fatal: 'scratch/tmp/worktrees/quality-audit' already exists
+left.txt still there: work
+
+== section 8
+$ git -C scratch/tmp/worktrees/quality-audit reset -q --hard && git -C scratch/tmp/worktrees/quality-audit clean -qfd
+$ git -C scratch-other worktree unlock scratch/tmp/worktrees/quality-audit
+reap-worktree: removed 'scratch/tmp/worktrees/quality-audit'
+$ git status --porcelain   (checkout, after)
+ M packages/core/a.ts
+?? untracked.txt
+same as before
+$ git add -A --dry-run
+add 'packages/core/a.ts'
+add 'untracked.txt'
+$ ls -A <out>
+.gitignore
+issues
+simplify-packages-core.diff
+simplify-packages-gone.diff
+simplify-packages-new.diff
+
+== the record worktree
+$ git -C scratch-other worktree add --no-track -b chore/quality-audit-2026-12-28-0649 scratch/tmp/worktrees/quality-audit-record origin/develop
+Preparing worktree (new branch 'chore/quality-audit-2026-12-28-0649')
+HEAD is now at accfdff end
+$ git -C scratch/tmp/worktrees/quality-audit-record push origin HEAD:refs/heads/chore/quality-audit-2026-12-28-0649
+To scratch/origin.git
+ * [new branch]      HEAD -> chore/quality-audit-2026-12-28-0649
+reap-worktree: removed 'scratch/tmp/worktrees/quality-audit-record'
+remote:   chore/quality-audit-2026-12-28-0649
+remote:   develop
+```
+
 ## Reviewer verdict
 
 Pending: reviewed on the PR
