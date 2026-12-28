@@ -702,6 +702,12 @@
     "mergedAt": "2026-12-25T16:28:37Z"
   },
   {
+    "ticketId": "T-239",
+    "prNumber": 786,
+    "branch": "fix/m-bug/t-239-diff-stat-sync-dotenv",
+    "mergedAt": "2026-12-28T06:55:48Z"
+  },
+  {
     "ticketId": "T-240",
     "prNumber": 728,
     "branch": "fix/m-bug/t-240-tools-publish-empty-input-schema",
