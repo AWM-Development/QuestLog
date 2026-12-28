@@ -1,11 +1,4 @@
-import { spawnSync } from "node:child_process";
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +17,7 @@ import {
 } from "vitest";
 import { ingestUsageArtifact, runIngestCli } from "./cli.js";
 import * as schema from "./schema/tables.js";
+import { runScriptInTempRepo } from "./test-helpers.js";
 
 const fixturesDir = fileURLToPath(new URL("./__fixtures__", import.meta.url));
 
@@ -113,40 +107,18 @@ describe("runIngestCli — graceful degradation (T-095)", () => {
 
 // A child process, because the .env load is a side effect of running cli.ts.
 describe("ingest script — repo-root .env (T-182)", () => {
-	const tsx = fileURLToPath(
-		new URL("../node_modules/.bin/tsx", import.meta.url),
-	);
-	const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 	const databaseUrl = testDbUrl("questlog_test_observability");
-	let root: string;
-	let cwd: string;
 
-	beforeEach(() => {
-		root = mkdtempSync(join(tmpdir(), "questlog-cli-dotenv-"));
-		cwd = join(root, "packages", "observability");
-		mkdirSync(cwd, { recursive: true });
-	});
-
-	afterEach(() => {
-		rmSync(root, { recursive: true, force: true });
-	});
-
-	function runScript() {
-		const { OBSERVABILITY_DATABASE_URL: _, ...env } = process.env;
-		return spawnSync(tsx, [cli, `${fixturesDir}/T-999.usage.json`], {
-			cwd,
-			env,
-			encoding: "utf-8",
-		});
+	function runScript(dotenvFile?: string) {
+		return runScriptInTempRepo(
+			"./cli.ts",
+			[`${fixturesDir}/T-999.usage.json`],
+			dotenvFile,
+		);
 	}
 
 	it("ingests when OBSERVABILITY_DATABASE_URL is set only in .env", async () => {
-		writeFileSync(
-			join(root, ".env"),
-			`OBSERVABILITY_DATABASE_URL=${databaseUrl}\n`,
-		);
-
-		const result = runScript();
+		const result = runScript(`OBSERVABILITY_DATABASE_URL=${databaseUrl}\n`);
 
 		const client = postgres(databaseUrl, { max: 1 });
 		const deleted = await drizzle(client, { schema })
