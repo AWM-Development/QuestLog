@@ -10,7 +10,7 @@ import {
 	upsertTicketRun,
 } from "./ingest.js";
 
-/** Loads repo-root `.env` for local dev; no-op if absent (e.g. CI, which sets DATABASE_URL directly). */
+/** Loads repo-root `.env` for local dev; no-op if absent (e.g. CI, which sets OBSERVABILITY_DATABASE_URL directly). */
 dotenv.config({ path: "../../.env" });
 
 function inferReportType(content: string): ReportType {

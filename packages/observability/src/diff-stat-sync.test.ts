@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mapPrViewToDiffStats, ticketBranchPattern } from "./diff-stat-sync.js";
+import { runScriptInTempRepo } from "./test-helpers.js";
 
 describe("ticketBranchPattern", () => {
 	it("matches this repo's feat/<milestone-group>/t-###-<slug> convention for the given ticket id", () => {
@@ -52,5 +53,33 @@ describe("mapPrViewToDiffStats", () => {
 		expect(
 			mapPrViewToDiffStats({ additions: 0, deletions: 0, changed_files: 0 }),
 		).toEqual({ filesChanged: 0, linesAdded: 0, linesRemoved: 0 });
+	});
+});
+
+// A child process, because the .env load is a side effect of running the script.
+// The long limit allows for a slow tsx start on a busy machine.
+describe("sync-diff-stats script — repo-root .env", { timeout: 60_000 }, () => {
+	function runScript(dotenvFile?: string) {
+		return runScriptInTempRepo("./diff-stat-sync.ts", ["all"], dotenvFile);
+	}
+
+	it("connects to the database when OBSERVABILITY_DATABASE_URL is set only in .env", () => {
+		// Refused at once, so the script stops before it could call GitHub.
+		const result = runScript(
+			"OBSERVABILITY_DATABASE_URL=postgres://user:pass@127.0.0.1:1/db\n",
+		);
+
+		expect(result.stderr).not.toContain("environment variable is required");
+		expect(result.stderr).toContain("ECONNREFUSED 127.0.0.1:1");
+		expect(result.status).toBe(1);
+	});
+
+	it("still stops when neither the shell nor .env sets it", () => {
+		const result = runScript();
+
+		expect(result.stderr).toContain(
+			"OBSERVABILITY_DATABASE_URL environment variable is required",
+		);
+		expect(result.status).toBe(1);
 	});
 });

@@ -1,8 +1,12 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import dotenv from "dotenv";
 import { eq, isNull } from "drizzle-orm";
 import type { Database } from "./db/index.js";
 import { ticketRuns } from "./schema/tables.js";
+
+/** Loads repo-root `.env` for local dev; no-op if absent (e.g. CI, which sets OBSERVABILITY_DATABASE_URL directly). */
+dotenv.config({ path: "../../.env" });
 
 const execFileAsync = promisify(execFile);
 
