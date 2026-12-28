@@ -696,6 +696,12 @@
     "mergedAt": "2026-12-27T06:55:24Z"
   },
   {
+    "ticketId": "T-233",
+    "prNumber": 775,
+    "branch": "feat/m-obs/t-233-shared-ui-package",
+    "mergedAt": "2026-12-28T14:12:26Z"
+  },
+  {
     "ticketId": "T-237",
     "prNumber": 408,
     "branch": "feat/m-remote/t-237-help-reports-version",
