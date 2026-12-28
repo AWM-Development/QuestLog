@@ -22,18 +22,40 @@ Error: Failed to resolve import "./Button.js" from "src/buttons/Button.test.tsx"
 
 `apps/web` before the move: `Test Files 53 passed (53)`, `Tests 365 passed (365)`. After: web 48 files / 321 tests, ui 5 files / 44 tests (53 / 365 together).
 
-`pnpm lint` 10/10 tasks, `pnpm typecheck` 10/10, `pnpm build` 4/4. `turbo test --concurrency=2`, 9/9 tasks:
+`pnpm lint` 10/10 tasks, `pnpm typecheck` 10/10, `pnpm build` 4/4.
+
+`pnpm --filter @questlog/ui test`:
 
 ```
-ui                        5 files    44 tests passed
-observability            11 files    64 tests passed
-observability-dashboard  15 files    77 tests passed
-server                   22 files   359 tests passed
-ci                       36 files  1428 tests passed
-mcp-stdio                 2 files     5 tests passed
-web                      48 files   321 tests passed
-mcp                      36 files   240 tests passed
-core                     47 files   910 tests passed
+ ✓ src/buttons/Chip.test.tsx (7 tests) 202ms
+ ✓ src/inputs/Textarea.test.tsx (5 tests) 222ms
+ ✓ src/buttons/Button.test.tsx (12 tests) 336ms
+ ✓ src/surfaces/Card.test.tsx (7 tests) 125ms
+ ✓ src/overlays/Modal.test.tsx (13 tests) 237ms
+```
+
+`turbo test --concurrency=2`:
+
+```
+@questlog/ui:test:  Test Files  5 passed (5)
+@questlog/ui:test:       Tests  44 passed (44)
+@questlog/observability:test:  Test Files  11 passed (11)
+@questlog/observability:test:       Tests  64 passed (64)
+@questlog/observability-dashboard:test:  Test Files  15 passed (15)
+@questlog/observability-dashboard:test:       Tests  77 passed (77)
+@questlog/server:test:  Test Files  22 passed (22)
+@questlog/server:test:       Tests  359 passed (359)
+@questlog/ci:test:  Test Files  36 passed (36)
+@questlog/ci:test:       Tests  1428 passed (1428)
+@questlog/mcp-stdio:test:  Test Files  2 passed (2)
+@questlog/mcp-stdio:test:       Tests  5 passed (5)
+@questlog/web:test:  Test Files  48 passed (48)
+@questlog/web:test:       Tests  321 passed (321)
+@questlog/mcp:test:  Test Files  36 passed (36)
+@questlog/mcp:test:       Tests  240 passed (240)
+@questlog/core:test:  Test Files  47 passed (47)
+@questlog/core:test:       Tests  910 passed (910)
+ Tasks:    9 successful, 9 total
 ```
 
 `pnpm --filter @questlog/web test:ui`: `16 passed (1.0m)`.
