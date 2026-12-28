@@ -898,5 +898,11 @@
     "prNumber": 777,
     "branch": "feat/m-statblock/t-771-mcp-apps-test-card",
     "mergedAt": "2026-12-28T14:13:15Z"
+  },
+  {
+    "ticketId": "T-788",
+    "prNumber": 794,
+    "branch": "fix/m-autopilot/t-788-audit-worktree-chain",
+    "mergedAt": "2026-12-28T16:30:01Z"
   }
 ]
