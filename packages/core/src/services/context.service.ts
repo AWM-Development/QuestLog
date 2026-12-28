@@ -100,6 +100,8 @@ export interface ContextInput {
 	tokenBudget?: number;
 	/** Number of candidate chunks to retrieve before budget trimming. Default: 40. */
 	searchLimit?: number;
+	/** Restrict the lore chunks (not the entities) to one source. */
+	sourceId?: string;
 	/** Override fetch for testing (passed through to search service). */
 	fetchFn?: FetchFn;
 }
@@ -109,6 +111,8 @@ export interface SearchChunksInput {
 	query: string;
 	/** Number of candidate chunks to retrieve per search leg. Default: 40. */
 	limit?: number;
+	/** Restrict both search legs to one source's chunks. */
+	sourceId?: string;
 	/** Override fetch for testing (passed through to search service). */
 	fetchFn?: FetchFn;
 }
@@ -176,6 +180,7 @@ export async function keywordSearch(
 	campaignId: string,
 	query: string,
 	limit: number,
+	sourceId?: string,
 ): Promise<SearchResult[]> {
 	// The `%` operator is the indexable form of pg_trgm similarity matching
 	// (chunks_content_trgm_idx) — the equivalent similarity(...) > threshold
@@ -207,7 +212,7 @@ export async function keywordSearch(
 			.leftJoin(sources, eq(chunks.sourceId, sources.id))
 			.where(
 				and(
-					liveCampaignChunks(campaignId),
+					liveCampaignChunks(campaignId, sourceId),
 					sql`${chunks.content} % ${query}`,
 					sql`similarity(${chunks.content}, ${query}) > ${CONTEXT_CONFIG.keywordSearchThreshold}`,
 				),
@@ -312,13 +317,20 @@ export const contextService = {
 		const {
 			campaignId,
 			query,
+			sourceId,
 			limit = CONTEXT_CONFIG.defaultSearchLimit,
 		} = input;
 		const fetchFn = input.fetchFn ?? globalThis.fetch;
 
 		const [vectorResults, kwResults] = await Promise.all([
-			searchService.search(db, { campaignId, query, limit, fetchFn }),
-			keywordSearch(db, campaignId, query, limit),
+			searchService.search(db, {
+				campaignId,
+				query,
+				limit,
+				sourceId,
+				fetchFn,
+			}),
+			keywordSearch(db, campaignId, query, limit, sourceId),
 		]);
 
 		const rawResults = mergeSearchResults(vectorResults, kwResults);
@@ -336,6 +348,7 @@ export const contextService = {
 			query,
 			campaignId,
 			conversationId,
+			sourceId,
 			tokenBudget = CONTEXT_CONFIG.defaultTokenBudget,
 			searchLimit = CONTEXT_CONFIG.defaultSearchLimit,
 		} = input;
@@ -361,6 +374,7 @@ export const contextService = {
 			campaignId,
 			query,
 			limit: searchLimit,
+			sourceId,
 			fetchFn,
 		});
 
