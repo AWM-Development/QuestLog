@@ -726,6 +726,12 @@
     "mergedAt": "2026-12-25T06:49:19Z"
   },
   {
+    "ticketId": "T-245",
+    "prNumber": 792,
+    "branch": "feat/m-web/t-245-ui-screenshots-from-ci",
+    "mergedAt": "2026-12-28T16:29:36Z"
+  },
+  {
     "ticketId": "T-246",
     "prNumber": 392,
     "branch": "feat/m-autopilot/t-246-issue-reads",
