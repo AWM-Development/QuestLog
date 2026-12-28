@@ -7,6 +7,7 @@ Every finding is **blocking** or a **note**, with a `file:line`. Without one, fi
 - The change doesn't do what the ticket and plan ask. A missing part put down to a 🧠 gate needs a `Docs/tickets/gated/G-###` file on the branch naming it, or with `ticketSource: issues` an open gate issue naming it (`Docs/tickets/GATE_SPEC.md`).
 - A correctness bug, lost or corrupted campaign data, or a security weakness.
 - A test that would still pass if the behaviour it names were broken.
+- A UI PR (one that changes `apps/web` or `packages/ui`) whose changed behaviour no UI test or reviewer run exercised. For the pages the UI tests cover, the `ui-screenshots` artifact of the `UI tests (Playwright)` check (T-245) meets the screenshot requirement; a change to another page needs a UI test that captures it, or the reviewer's own run.
 - Duplicated logic, a second way to do something the codebase already does, an abstraction or dependency the plan doesn't list, or an edit outside the plan's files or in its ticket's Out of scope.
 - A break with a `.claude/rules/*.md` rule for the paths touched.
 - A `Docs/wiki/` page the change makes wrong and leaves so (`AGENTS.md` § "Wrap-up files").

@@ -26,10 +26,10 @@ With `ticketSource: issues` (`Docs/tickets/budget.json`), your ticket is the bod
 
 ## Finish
 
-1. Lint, typecheck, build and the affected test suites pass.
+1. Lint, typecheck, build and the affected test suites pass. On a UI PR (one that changes `apps/web` or `packages/ui`), also add or update a `*.e2e.ts` check for the changed behaviour and run `pnpm --filter @questlog/web test:ui` (`Docs/DEVELOPMENT_GUIDE.md` § "UI tests (Playwright)"). If it can't run, say so; never report it as passed.
 2. Write `Docs/changelog.d/T-###.md`, a report in `Docs/tickets/reports/` per `REPORT_TEMPLATE.md` (reviewer verdict: `Pending: reviewed on the PR`), and the `Docs/wiki/` page or `Docs/implementation-notes.d/T-###.md` that `AGENTS.md` § "Wrap-up files" asks for. Ticket files and milestone boxes are the orchestrator's: leave them.
 3. Commit, then run the guards `scripts/ci-run.sh` lists (all but `red-check` and `human-list`) as it calls them, and fix what they report. Check `git diff --name-only origin/develop...HEAD` against `Files in scope` yourself: CI reads the plan from `develop`, and it may not be there yet. A new import-boundary exception can't ride in your PR: stop and report it.
-4. Push `HEAD:refs/heads/<branch>` only, never with force. Set the PR body: what changed, how it was tested, the searches.
+4. Push `HEAD:refs/heads/<branch>` only, never with force. Set the PR body: what changed, how it was tested, the searches, and on a UI PR the `test:ui` result and the screenshot file names.
 5. Mark it ready: `gh pr ready <n>`. Cloud sessions reject that; there, close the draft (`gh api -X PATCH 'repos/{owner}/{repo}/pulls/<n>' -f state=closed`) and open a PR from the same branch that isn't a draft.
 6. Stop your database container.
 

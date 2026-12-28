@@ -26,6 +26,21 @@ The closing bookkeeping (milestone checkbox, changelog, notes, report, the move 
 1. **Scope.** Walk Scope and Exit condition item by item and name the code that delivers each. Passing tests on a partial implementation is the usual miss.
 2. **Reuse.** Run your own search for each new function, component, type and helper, whatever the implementer listed (`Docs/PATTERNS.md` is the starting point). A duplication finding cites both places: the new code and the existing code it should have used. Look across the diff's own files too.
 3. **Test quality.** Read the test bodies, not their names. Do the assertions match what the Exit condition requires? Could a database test pass on an empty result?
+4. **UI.** On a UI PR (one that changes `apps/web` or `packages/ui`), run the head under review in a worktree of its own, never by switching the primary checkout, and never a fork's. `<n>` is the PR number, or the ticket's before a PR exists; `<head-sha>` is the full SHA. From the primary checkout, in one call:
+
+   ```bash
+   bash scripts/reap-worktree.sh review-<n> &&
+   git worktree add --detach tmp/worktrees/review-<n> <head-sha> &&
+   cd tmp/worktrees/review-<n> &&
+   test "$(git rev-parse HEAD)" = <head-sha> &&
+   pnpm install --frozen-lockfile --prefer-offline &&
+   bash scripts/provision-lane-db.sh &&
+   pnpm --filter @questlog/web test:ui &&
+   shots=$(mktemp -d -p <scratchpad>) &&
+   cp apps/web/screenshots/*.png "$shots" && ls "$shots"/*.png
+   ```
+
+   If the reap refuses, stop and report it. Open the copies with Read (a cloud session can't download CI's), and exercise the changed behaviour in the running app: an uncommitted `tmp/worktrees/review-<n>/apps/web/e2e/<name>.e2e.ts` script is fine (`Docs/DEVELOPMENT_GUIDE.md` § "UI tests (Playwright)"). The shell keeps no directory between calls, so run it as `cd tmp/worktrees/review-<n> && pnpm --filter @questlog/web exec playwright test <name>`, and start every other command there the same way. Then delete your script and, from the primary checkout, `bash scripts/reap-worktree.sh review-<n>`. Say in the verdict what you ran and saw. If `test:ui` can't run, say so; never report it as passed.
 
 ## Output
 
