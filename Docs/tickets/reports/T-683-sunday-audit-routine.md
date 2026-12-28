@@ -17,6 +17,9 @@ Markdown only, so no new test. `pnpm lint`, `pnpm typecheck` and `pnpm --filter 
 ```
  Tasks:    10 successful, 10 total    (lint)
  Tasks:    10 successful, 10 total    (typecheck)
+ ✓ src/write-obligation.test.ts (8 tests) 238ms
+ ✓ src/plan-scope.test.ts (28 tests) 8ms
+ ✓ src/boundary-guard.test.ts (24 tests) 3148ms
  Test Files  36 passed (36)
       Tests  1428 passed (1428)
 ```
