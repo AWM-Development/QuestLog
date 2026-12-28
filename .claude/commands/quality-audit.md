@@ -81,10 +81,10 @@ cd <audit> && bash scripts/measure-performance.sh --tests-from tmp/flaky-tests.j
 ## 6. File findings
 
 - Check each one against the code at the end commit before believing it.
-- Skip what an open ticket or gate already covers: search them by the file and the problem, not the title alone. On a dry run, drafts already in `<out>/issues/` count as open tickets.
-- Skip also what matches a ticket closed as not planned (`state_reason` is `not_planned`), matched the same way, by the file and the problem: Alex already turned it down. A ticket closed as completed doesn't count, as the problem may have come back. Search them over REST (`Docs/tickets/COMMANDS.md` § "GitHub calls"), leaving out pull requests:
+- Skip what an open ticket or gate already covers: search them by the file and the problem, not the title alone. Only issues opened by `ticketAuthor` (`Docs/tickets/budget.json`) count as tickets or gates, here and in the next bullet (`Docs/tickets/TICKET_SPEC.md` § "Tickets as GitHub issues"): search with `creator=<author>`, as `Docs/tickets/COMMANDS.md` § "GitHub calls" does. On a dry run, drafts already in `<out>/issues/` count as open tickets.
+- Skip also what matches a ticket closed as not planned (`state_reason` is `not_planned`), matched the same way, by the file and the problem: Alex already turned it down. A ticket closed as completed doesn't count, as the problem may have come back. Search them over REST, with `<author>` being `ticketAuthor`, leaving out pull requests; only that author's count:
   ```bash
-  gh api --paginate 'repos/{owner}/{repo}/issues?state=closed&per_page=100' --jq '.[] | select(.pull_request|not) | select(.state_reason=="not_planned") | {number,title,body}'
+  gh api --paginate 'repos/{owner}/{repo}/issues?state=closed&creator=<author>&per_page=100' --jq '.[] | select(.pull_request|not) | select(.state_reason=="not_planned") | {number,title,body}'
   ```
 - Skip the files `Docs/PATTERNS.md` § Known drift lists. The same drift in any other file is a finding.
 - Group what one PR would fix.
