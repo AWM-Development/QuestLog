@@ -32,6 +32,9 @@ build=0
 `pnpm --filter @questlog/ci test`:
 
 ```
+ ✓ src/red-check-guard.test.ts (13 tests) 17ms
+ ✓ src/pr-readiness.test.ts (47 tests) 16ms
+ ✓ src/report-guard.test.ts (24 tests) 7ms
  Test Files  36 passed (36)
       Tests  1428 passed (1428)
 ```
