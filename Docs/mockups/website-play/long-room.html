@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Play: a long room</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600&amp;family=DM+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="ql" tabindex="-1">
+  <header class="top">
+  
+    <div class="campw">
+      <button type="button" class="camp" aria-expanded="false" aria-label="Campaign menu"><span class="cn">The Ashen Crown</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m6 9 6 6 6-6"></path></svg></button>
+    </div>
+  
+    <nav class="nav" aria-label="Main">
+    
+      <button type="button" aria-current="page">Play</button>
+    
+      <button type="button">Prep</button>
+    
+      <button type="button">World</button>
+  
+    </nav>
+  
+    <div class="find">
+    
+      <div class="fbox">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m21 21-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0"></path></svg>
+      
+        <input type="text" role="combobox" aria-label="Find or ask anything" aria-expanded="false" aria-controls="find-list" placeholder="Find or ask anything">
+      <span class="kbd" aria-hidden="true">Ctrl K</span>
+    
+      </div>
+    
+  
+    </div>
+  
+    <button type="button" class="btn">End session</button>
+  
+  </header>
+  <main class="stage">
+  
+    <section class="pane place" aria-label="Current room">
+  
+      <div class="col">
+    
+        <div class="crumb">
+          <button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"></path></svg>All 30 rooms</button><span>Ash Keep, upper floor</span>
+        </div>
+    
+        <h1 class="title" tabindex="-1"><span class="num">14</span> The Collapsed Observatory of the Ember Magister</h1>
+    
+        <button type="button" class="heat"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path></svg><span><u>Exposed</u>: DC 12 Con save every 10 minutes</span></button>
+    
+        <div class="sec">
+      
+          <h2 class="lab">Read aloud</h2>
+      
+          <p class="read">Half the dome is gone. Through the gap you see the caldera, breathing. A brass telescope the length of a wagon points straight down into it, and its eyepiece is wet with something that isn’t water.</p>
+      
+    
+        </div>
+    
+        <div class="sec">
+      
+          <h2 class="lab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2zM7 11V7a5 5 0 0 1 10 0v4"></path></svg>Only you</h2>
+      
+          <p class="dm"><span>Anyone who looks through the telescope sees </span><a class="ent t-location" href="#look-up">the throne</a><span> in Room 30 and takes 1d6 psychic damage. They also learn how many are kneeling before it.
+
+The floor is safe along the north wall only. Elsewhere it holds one person at a time. A second person on the same section makes a DC 14 Dexterity save or falls to Room 2 for 3d6.
+
+The Magister’s last note is in the star chart cabinet. It says the wards in the cathedral are failing from the inside, which confirms what </span><a class="ent t-npc" href="#look-up">Lyra</a><span> told them. It also names </span><a class="ent t-npc" href="#look-up">Doran</a><span> as the man who paid for the telescope.
+
+If they stay longer than ten minutes, the </span><a class="ent t-monster" href="#look-up">cinder wight</a><span> from Room 17 comes to see who is touching the lens. It talks first. It wants to be told the date.</span></p>
+      
+    
+        </div>
+    
+    
+        <div class="sec">
+      
+          <h2 class="lab">Here</h2>
+      
+          <div class="here">
+            <button type="button" class="tag t-monster"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg>Cinder wight</button>
+            <button type="button" class="tag t-rule"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"></path></svg>Caldera heat</button>
+            <button type="button" class="tag t-npc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg>Lyra Thornfield</button>
+            <button type="button" class="tag t-npc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg>Captain Doran Vale</button>
+      
+            <button type="button" class="btn main"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m13 19 6-6M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5M0 0m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586M0 0m16 16 4 4M0 0m19 21 2-2M0 0m5 14 4 4M0 0m5 21-2-2M7.5 16.5 4 20"></path></svg>Start fight</button>
+          </div>
+    
+        </div>
+    
+    
+        <div class="sec">
+      
+          <h2 class="lab">Ways out</h2>
+      
+          <div class="exits">
+            <button type="button" class="exit been"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 21H2M10 3H7a2 2 0 0 0-2 2v16M14 12h.01M19 21V5a2 2 0 0 0-1.675-1.974l-6.163-1.013A1 1 0 0 0 10 3v18a1 1 0 0 0 1.124.992zM22 21h-3"></path></svg><span><b>12 Upper landing</b><span>Doorway, visited</span></span></button>
+            <button type="button" class="exit"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M0 0m2 2 20 20"></path></svg><span><b>17 Magister’s study</b><span>Hidden. Star chart cabinet, DC 16</span></span></button>
+          </div>
+    
+        </div>
+  
+      </div>
+  
+    </section>
+  
+    <section class="notes" aria-label="Notes">
+    
+      <div class="nhead">
+        <h2>Session notes</h2><span role="status">Saved</span>
+      </div>
+    
+    
+      <div class="nlist">
+        <div class="nwrap">
+          <p class="nroom">1 Entrance hall</p>
+          <textarea class="nt" rows="1" aria-label="Notes for room 1 Entrance hall" placeholder="">Party forced the front doors. Kael went first, shield up.
+Elara heard scratching behind the east pillar.</textarea>
+        </div>
+        <div class="nwrap">
+          <p class="nroom">12 Upper landing</p>
+          <textarea class="nt" rows="1" aria-label="Notes for room 12 Upper landing" placeholder="">Oriel recognized the last portrait. It is Doran, and it is old.</textarea>
+        </div>
+        <div class="nwrap now">
+          <p class="nroom">14 The Collapsed Observatory of the Ember Magister</p>
+          <textarea class="nt" rows="1" aria-label="Notes for room 14 The Collapsed Observatory of the Ember Magister" placeholder="What just happened?"></textarea>
+        </div>
+      </div>
+    
+  
+    </section>
+  </main>
+  <footer class="party" aria-label="Party">
+  
+    <button type="button" class="pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Kael<em></em></b><span class="l2"><span class="hp">34 / 45 HP</span><span class="opt2">AC 17</span><span class="opt3">Perception 12</span></span></button>
+    <button type="button" class="pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Elara<em></em></b><span class="l2"><span class="hp">28 / 28 HP</span><span class="opt2">AC 13</span><span class="opt3">Perception 14</span></span></button>
+    <button type="button" class="pc hurt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Bram<em>bloodied</em></b><span class="l2"><span class="hp">19 / 40 HP</span><span class="opt2">AC 15</span><span class="opt3">Perception 16</span></span></button>
+    <button type="button" class="pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Oriel-Anne<em></em></b><span class="l2"><span class="hp">38 / 38 HP</span><span class="opt2">AC 18</span><span class="opt3">Perception 15</span></span></button>
+  
+    <div class="pc" style="cursor: default;"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.744 17.736a6 6 0 1 1-7.48-7.48M15 6h1v4M0 0m6.134 14.768.866-.5 2 3.464M10 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0"></path></svg><b>212 gold</b><span class="l2">Shared</span></div>
+  </footer>
+</div>
+</body>
+</html>

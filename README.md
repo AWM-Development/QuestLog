@@ -1,10 +1,10 @@
 # QuestLog
 
-A single-user AI campaign manager for tabletop RPG dungeon masters, built as an **MCP server**. Connect it to Claude — locally via Claude Desktop, or remotely as a Claude.ai Custom Connector, no local checkout required — and manage a campaign entirely from chat: ingest campaign material (pasted text or attached documents), query it as lore, log sessions, and author NPCs/locations/factions/items/arcs directly, all backed by a Postgres + `pgvector` knowledge base.
+A single-user AI campaign manager for tabletop RPG dungeon masters, built as an **MCP server**. Connect it to Claude — locally via Claude Desktop, or remotely as a Claude.ai Custom Connector, no local checkout required — and manage a campaign entirely from chat: ingest campaign material (pasted text or attached documents), query it as lore, log sessions, author NPCs/locations/factions/items/arcs, run encounters and track inventory, all backed by a Postgres + `pgvector` knowledge base.
 
 QuestLog is live: `questlog-dev`/`questlog-prod` run on Fly.io against Neon Postgres, and either is reachable as a remote MCP endpoint once connected. See [Connecting to QuestLog](#connecting-to-questlog) below.
 
-> **Status:** Active development. Solo project, but the repo is structured so anyone reading along can see how it's built and how I work with AI agents on it.
+> **Status:** Active development. A solo project, built largely by AI agents working from written tickets. The repo shows both the product and [how it gets built](#how-i-build-this).
 
 ---
 
@@ -15,20 +15,26 @@ QuestLog is a TypeScript monorepo managed with **pnpm workspaces** + **Turborepo
 ```
 questlog/
 ├── apps/
-│   ├── web/         → React + Vite frontend — SourcesPage (document library/upload) is
-│   │                   the only actively maintained surface; the rest (chat, session
-│   │                   editor, campaign list UI) predates the MCP pivot and is v2-deferred
-│   ├── server/      → Fastify + tRPC backend; also mounts the remote MCP transport
-│   │                   (OAuth 2.1 shim + Streamable HTTP `/mcp` endpoint)
-│   └── mcp-stdio/   → MCP server, stdio transport — for a local Claude Desktop connection
+│   ├── server/                  → Fastify + tRPC backend; also mounts the remote MCP
+│   │                              transport (OAuth 2.1 shim + Streamable HTTP `/mcp`)
+│   ├── mcp-stdio/               → MCP server over stdio, for a local Claude Desktop
+│   ├── web/                     → React + Vite frontend. SourcesPage (document
+│   │                              library/upload) is the only actively maintained
+│   │                              feature; chat, session editor and campaign list
+│   │                              predate the MCP pivot and wait for v2. Playwright
+│   │                              tests are in e2e/
+│   └── observability-dashboard/ → What the agent runs cost and how they went
 ├── packages/
-│   ├── core/        → Domain layer: DB, services, shared backend lib
-│   ├── mcp/         → MCP tool definitions (query_lore, ingest_text, create_entity, etc.),
-│   │                   shared by both the stdio and remote HTTP transports
-│   └── shared/      → Shared types, Zod validators, tRPC contracts
-├── e2e/             → Playwright end-to-end tests
-└── Docs/            → PRD, milestones, design system, implementation notes
+│   ├── core/                    → Domain layer: DB, services, shared backend lib
+│   ├── mcp/                     → MCP tool definitions, shared by both transports
+│   ├── shared/                  → Shared types and Zod validators
+│   ├── ui/                      → React components shared by the web apps
+│   ├── observability/           → Store for agent usage and cost records
+│   └── ci/                      → CI guards, merge and shift scripts
+└── Docs/                        → PRD, milestones, design system, wiki
 ```
+
+More on where things live, and where new code goes: [`Docs/ARCHITECTURE.md`](Docs/ARCHITECTURE.md).
 
 **Stack at a glance**
 
@@ -54,7 +60,7 @@ questlog/
 3. Services query/write Postgres directly, including hybrid vector (`pgvector`) + keyword (`pg_trgm`) search over campaign content embedded via Voyage.
 4. A structured result (text + citations, a preview/confirm token, or a created record) returns to the client, which the agent uses to respond in the conversation.
 
-The legacy web app's SourcesPage still offers document upload as an alternative ingestion path into the same Postgres backend, but everything else in `apps/web` (chat UI, session editor) is not the primary v1 surface — see `CLAUDE.md`.
+The web app's SourcesPage is a second way to upload documents into the same backend.
 
 ---
 
@@ -144,28 +150,37 @@ pnpm --filter @questlog/server exec tsx scripts/verify-mcp-remote.ts <base-url> 
 
 ---
 
-## How I Build This: Spec-Anchored AI Development (SAAD)
+## How I Build This
 
-QuestLog is also an experiment in working *with* an AI coding agent (Claude Code) on a non-trivial codebase without losing the plot. The methodology I use here is **Spec-Anchored AI Development** — the idea being that the AI is a fast, capable executor, but it needs durable specifications to anchor it across sessions or it will drift, re-litigate decisions, and invent inconsistent patterns.
+QuestLog is also an experiment in having AI agents build a non-trivial codebase without losing the plot. The approach is **Spec-Anchored AI Development** (SAAD): an agent is a fast, capable executor, but it needs durable written specifications or it will drift, re-litigate decisions and invent inconsistent patterns.
 
-### The five pillars
+### The five rules
 
-1. **Docs before code.** Every feature starts in `Docs/PRD.md`. Milestones are pre-broken-down in `Docs/milestones/MILESTONES_V1_MCP.md` / `MILESTONES_V1_1_MCP.md` / `MILESTONES_V1_2_MCP.md` / `MILESTONES_V1_3_MCP.md` with branch names and acceptance criteria. The agent doesn't choose what to build — it executes a defined scope.
-2. **AI as a guided executor.** `CLAUDE.md` is the entry point for the agent every session. It enforces a startup sequence: read implementation notes → development guide → milestones → relevant PRD section → design system. This prevents context loss between sessions.
-3. **Human gates on ambiguity.** Tasks are tagged 🎨 *Visual spec required* or 🧠 *Strategy discussion required*. When the agent hits one of these, it **stops and asks** instead of guessing. Ambiguity is the failure mode I'm guarding against.
-4. **Automated enforcement.** TDD is non-negotiable (Red → Green → Refactor). CI runs typecheck, lint, and tests. A code-review protocol (`Docs/DEVELOPMENT_GUIDE.md §10`) runs after every task with a fixed prompt, organized by severity, with known false positives explicitly listed so the agent doesn't re-flag them.
-5. **Closed feedback loop.** Every session ends with mandatory doc updates: check off the milestone, add an implementation note for non-obvious decisions and a changelog file (`Docs/changelog.d/`), and update the PRD if implementation diverged. **The spec must always match reality.**
+1. **Docs before code.** Features start in [`Docs/PRD.md`](Docs/PRD.md) and are broken into [milestones](Docs/milestones/), then into tickets with a stated scope and a machine-checkable exit condition. Tickets are [GitHub issues](https://github.com/AWM-Development/QuestLog/issues).
+2. **The agent executes a defined scope.** A plan names the files it may touch and the existing code to reuse.
+3. **Humans decide the ambiguous things.** An open design or strategy question becomes a gate. Agents skip gated work until I've made the call.
+4. **Enforcement is code, not good intentions.** Tests come first (red, green, refactor). CI runs typecheck, lint, tests and custom guards, and hooks stop agents from doing what they shouldn't.
+5. **The loop gets closed.** A change ships with its changelog entry and updates any wiki page it makes wrong.
+
+### The night shift
+
+Unattended shifts work through the ticket queue:
+
+1. An **orchestrator** finishes unfinished work first, then picks tickets that don't share files and writes their plans.
+2. **Implementers** work in parallel, each in its own git worktree, and open pull requests.
+3. A **reviewer** that never saw the implementation judges each PR against [`REVIEW.md`](REVIEW.md) and merges it into `develop`, which deploys to the dev environment.
+4. A **morning report** tells me what happened and what needs me.
+
+Shifts have hard time, spend and ticket limits. Some changes always wait for my approval, including destructive migrations, auth and deploy config, breaking MCP changes and the pipeline's own controls. Only I release to `main`, which deploys to production. The full rules are in [`Docs/AUTOPILOT_MANDATE.md`](Docs/AUTOPILOT_MANDATE.md).
 
 ### Where to look
 
-- **`CLAUDE.md`** — the standing instructions the agent reads at the top of every session. The single encoding of SAAD for this project.
-- **`Docs/PRD.md`** — the product spec.
-- **`Docs/milestones/MILESTONES_V1_MCP.md` / `MILESTONES_V1_1_MCP.md` / `MILESTONES_V1_2_MCP.md` / `MILESTONES_V1_3_MCP.md`** — the ordered task list with branches and gates. `Docs/milestones/MILESTONES_V2.md` holds v2 detail, deferred until Alex opens v2 planning.
-- **`Docs/DEVELOPMENT_GUIDE.md`** — coding conventions, TDD discipline, the §10 review protocol, and the full SAAD writeup in §11.
-- **`Docs/DESIGN_SYSTEM.md`** — visual tokens and component patterns; supersedes the PRD on visual details.
-- **`Docs/IMPLEMENTATION_NOTES.md`** and **`Docs/implementation-notes.d/`** — the running log of non-obvious decisions, so future sessions don't re-litigate them.
-
-If you want to see the methodology in practice, read `CLAUDE.md` first — it's the most concentrated expression of how this repo expects to be worked on.
+- **[`AGENTS.md`](AGENTS.md)**: the standing instructions every agent session reads. Start here.
+- **[The wiki](https://github.com/AWM-Development/QuestLog/wiki)**: how the pipeline works and why. Pages for the rest of the codebase are still being written.
+- **[`Docs/PRD.md`](Docs/PRD.md)**: the product spec.
+- **[`Docs/milestones/`](Docs/milestones/)**: the roadmap, one file per version.
+- **[`Docs/DEVELOPMENT_GUIDE.md`](Docs/DEVELOPMENT_GUIDE.md)**: coding conventions and testing discipline.
+- **[`Docs/DESIGN_SYSTEM.md`](Docs/DESIGN_SYSTEM.md)**: visual tokens and component patterns.
 
 ---
 

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Play: starting a fight</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600&amp;family=DM+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="ql" tabindex="-1">
+  <header class="top">
+  
+    <div class="campw">
+      <button type="button" class="camp" aria-expanded="false" aria-label="Campaign menu"><span class="cn">The Ashen Crown</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m6 9 6 6 6-6"></path></svg></button>
+    </div>
+  
+    <nav class="nav" aria-label="Main">
+    
+      <button type="button" aria-current="page">Play</button>
+    
+      <button type="button">Prep</button>
+    
+      <button type="button">World</button>
+  
+    </nav>
+  
+    <div class="find">
+    
+      <div class="fbox">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m21 21-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0"></path></svg>
+      
+        <input type="text" role="combobox" aria-label="Find or ask anything" aria-expanded="false" aria-controls="find-list" placeholder="Find or ask anything">
+      <span class="kbd" aria-hidden="true">Ctrl K</span>
+    
+      </div>
+    
+  
+    </div>
+  
+    <button type="button" class="btn">End session</button>
+  
+  </header>
+  <main class="stage">
+  
+    <section class="pane place" aria-label="Start a fight">
+  
+      <div class="col">
+    
+        <h1 class="title" tabindex="-1">Ghast ambush</h1>
+    
+        <p class="none" style="margin-top: 8px;">Type what the players rolled. Monsters have rolled already. A blank goes last.</p>
+    
+        <div class="setup">
+      
+          <label><span class="who t-pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Kael</b></span>
+            <input class="init" type="text" inputmode="numeric" placeholder="Roll">
+          </label>
+          <label><span class="who t-pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Elara</b></span>
+            <input class="init" type="text" inputmode="numeric" placeholder="Roll">
+          </label>
+          <label><span class="who t-pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Bram</b></span>
+            <input class="init" type="text" inputmode="numeric" placeholder="Roll">
+          </label>
+          <label><span class="who t-pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Oriel-Anne</b></span>
+            <input class="init" type="text" inputmode="numeric" placeholder="Roll">
+          </label>
+      
+          <div class="rolled"><span class="who t-monster"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg><b>Ash ghast 1</b></span><span>20</span></div>
+          <div class="rolled"><span class="who t-monster"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg><b>Ash ghast 2</b></span><span>12</span></div>
+    
+        </div>
+    
+        <div class="acts">
+          <button type="button" class="btn main">Begin round 1</button>
+          <button type="button" class="btn quiet">Not yet</button>
+        </div>
+  
+      </div>
+  
+    </section>
+  
+    <section class="notes" aria-label="Notes">
+    
+      <div class="nhead">
+        <h2>Session notes</h2><span role="status">Saved</span>
+      </div>
+    
+    
+      <div class="nlist">
+        <div class="nwrap now">
+          <p class="nroom">1 Entrance hall</p>
+          <textarea class="nt" rows="1" aria-label="Notes for room 1 Entrance hall" placeholder="What just happened?">Party forced the front doors. Kael went first, shield up.
+Elara heard scratching behind the east pillar.</textarea>
+        </div>
+      </div>
+    
+  
+    </section>
+  </main>
+  <footer class="party" aria-label="Party">
+  
+    <button type="button" class="pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Kael<em></em></b><span class="l2"><span class="hp">34 / 45 HP</span><span class="opt2">AC 17</span><span class="opt3">Perception 12</span></span></button>
+    <button type="button" class="pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Elara<em></em></b><span class="l2"><span class="hp">28 / 28 HP</span><span class="opt2">AC 13</span><span class="opt3">Perception 14</span></span></button>
+    <button type="button" class="pc hurt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Bram<em>bloodied</em></b><span class="l2"><span class="hp">19 / 40 HP</span><span class="opt2">AC 15</span><span class="opt3">Perception 16</span></span></button>
+    <button type="button" class="pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><b>Oriel-Anne<em></em></b><span class="l2"><span class="hp">38 / 38 HP</span><span class="opt2">AC 18</span><span class="opt3">Perception 15</span></span></button>
+  
+    <div class="pc" style="cursor: default;"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.744 17.736a6 6 0 1 1-7.48-7.48M15 6h1v4M0 0m6.134 14.768.866-.5 2 3.464M10 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0"></path></svg><b>212 gold</b><span class="l2">Shared</span></div>
+  </footer>
+</div>
+</body>
+</html>

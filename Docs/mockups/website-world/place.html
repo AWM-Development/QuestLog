@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>World: a place and its rooms</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600&amp;family=DM+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="ql" tabindex="-1">
+  <header class="top">
+  
+    <div class="campw">
+      <button type="button" class="camp" aria-expanded="false" aria-label="Campaign menu"><span class="cn">The Ashen Crown</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m6 9 6 6 6-6"></path></svg></button>
+    </div>
+  
+    <nav class="nav" aria-label="Main">
+    
+      <button type="button">Play</button>
+    
+      <button type="button">Prep</button>
+    
+      <button type="button" aria-current="page">World</button>
+  
+    </nav>
+  
+    <div class="find">
+    
+      <div class="fbox">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m21 21-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0"></path></svg>
+      
+        <input type="text" role="combobox" aria-label="Find or ask anything" aria-expanded="false" aria-controls="find-list" placeholder="Find or ask anything">
+      <span class="kbd" aria-hidden="true">Ctrl K</span>
+    
+      </div>
+    
+  
+    </div>
+  
+  
+    <button type="button" class="btn">Back to play</button>
+  </header>
+  <main class="stage world has-sel">
+    <nav class="wnav" aria-label="World">
+      <h1 class="sr" tabindex="-1">World</h1>
+      <button type="button" class="cat t-session"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"></path></svg>Everything</button>
+      <button type="button" class="cat t-npc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg>People</button>
+      <button type="button" class="cat t-location" aria-current="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"></path></svg>Places</button>
+      <button type="button" class="cat t-monster"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg>Monsters</button>
+      <button type="button" class="cat t-faction"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"></path></svg>Factions</button>
+      <button type="button" class="cat t-item"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3 8 9l4 13 4-13-2.5-6M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3zM2 9h20"></path></svg>Items</button>
+      <button type="button" class="cat t-arc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15M15 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M3 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"></path></svg>Story arcs</button>
+      <button type="button" class="cat t-rule"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"></path></svg>Rules</button>
+      <button type="button" class="cat t-session gap"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"></path></svg>Sessions</button>
+      <button type="button" class="cat t-session"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8"></path></svg>Sources</button>
+    </nav>
+    <section class="wlist" aria-label="Places">
+      <div class="wtop">
+        <h2 class="wt">Places</h2>
+        <button type="button" class="btn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg>New</button>
+      </div>
+      <div class="fbox slim"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m21 21-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0"></path></svg>
+        <input type="text" aria-label="Filter places" placeholder="Filter places">
+      </div>
+      <div class="wrows">
+        <button type="button" class="row t-location" aria-current="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"></path></svg><span><b>Ash Keep</b><small>Ruined fortress, 30 rooms</small></span></button>
+        <button type="button" class="row t-location"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"></path></svg><span><b>Greywater</b><small>Harbor town</small></span></button>
+      </div>
+    </section>
+    <section class="pane wpage" aria-label="Page">
+      <div class="col">
+        <div class="backrow">
+          <button type="button" class="btn quiet tolist">Back to list</button>
+        </div>
+        <div class="hrow"><span class="kind t-location"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"></path></svg>Place</span>
+          <button type="button" class="btn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM0 0m15 5 4 4"></path></svg>Edit</button>
+        </div>
+        <h2 class="title" tabindex="-1">Ash Keep</h2>
+        <p class="none">Ruined fortress, 30 rooms</p>
+        <div class="sec">
+          <h3 class="lab">Safe to share</h3>
+          <p class="dm"><span>A burned fortress on the lip of the caldera. Nobody local will guide you closer than the last milestone.</span></p>
+        </div>
+        <div class="sec">
+          <h3 class="lab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2zM7 11V7a5 5 0 0 1 10 0v4"></path></svg>Only you</h3>
+          <p class="dm"><span>Everything below the cellars is older than the keep. </span><a class="ent t-arc" href="#look-up">The Hollow King</a><span> was buried here first.</span></p>
+        </div>
+        <div class="sec">
+          <h3 class="lab">Connected to</h3>
+          <dl class="rel">
+            <dt>Ruled by</dt>
+            <dd><a class="ent t-npc" href="#look-up">The Ember Magister</a></dd>
+            <dt>Guarded by</dt>
+            <dd><a class="ent t-faction" href="#look-up">The Iron Pact</a></dd>
+          </dl>
+        </div>
+        <div class="sec">
+          <h3 class="lab">Rooms</h3>
+          <div class="lvl">
+            <h3 class="lab">Ground floor</h3>
+            <div class="rooms">
+              <button type="button" class="rm" aria-current="true"><i>1</i><span>Entrance hall</span><small>You’re here</small></button>
+              <button type="button" class="rm"><i>2</i><span>Main hall</span><small></small></button>
+              <button type="button" class="rm"><i>3</i><span>Guard room</span><small></small></button>
+              <button type="button" class="rm"><i>4</i><span>Kitchens</span><small></small></button>
+              <button type="button" class="rm"><i>5</i><span>Chapel of Cinders</span><small></small></button>
+              <button type="button" class="rm"><i>6</i><span>Armory</span><small></small></button>
+              <button type="button" class="rm"><i>7</i><span>Larder</span><small></small></button>
+              <button type="button" class="rm"><i>8</i><span>Servants’ passage</span><small></small></button>
+              <button type="button" class="rm"><i>9</i><span>Vestry</span><small></small></button>
+              <button type="button" class="rm"><i>10</i><span>Cloister garden</span><small></small></button>
+              <button type="button" class="rm"><i>11</i><span>Stables</span><small></small></button>
+            </div>
+          </div>
+          <div class="lvl">
+            <h3 class="lab">Upper floor</h3>
+            <div class="rooms">
+              <button type="button" class="rm"><i>12</i><span>Upper landing</span><small></small></button>
+              <button type="button" class="rm"><i>13</i><span>Linen store</span><small></small></button>
+              <button type="button" class="rm"><i>14</i><span>The Collapsed Observatory of the Ember Magister</span><small></small></button>
+              <button type="button" class="rm"><i>15</i><span>Long gallery</span><small></small></button>
+              <button type="button" class="rm"><i>16</i><span>Library of Burnt Names</span><small></small></button>
+              <button type="button" class="rm"><i>17</i><span>Magister’s study</span><small></small></button>
+              <button type="button" class="rm"><i>18</i><span>Guest chambers</span><small></small></button>
+              <button type="button" class="rm"><i>19</i><span>Captain’s quarters</span><small></small></button>
+              <button type="button" class="rm"><i>20</i><span>Balcony over the caldera</span><small></small></button>
+            </div>
+          </div>
+          <div class="lvl">
+            <h3 class="lab">Cellars</h3>
+            <div class="rooms">
+              <button type="button" class="rm"><i>21</i><span>Cellar stair foot</span><small></small></button>
+              <button type="button" class="rm"><i>22</i><span>Flooded cistern</span><small></small></button>
+              <button type="button" class="rm"><i>23</i><span>Wine cellar</span><small></small></button>
+              <button type="button" class="rm"><i>24</i><span>Drain tunnel</span><small></small></button>
+              <button type="button" class="rm"><i>25</i><span>Cells</span><small></small></button>
+            </div>
+          </div>
+          <div class="lvl">
+            <h3 class="lab">The deep</h3>
+            <div class="rooms">
+              <button type="button" class="rm"><i>26</i><span>Magma lift</span><small></small></button>
+              <button type="button" class="rm"><i>27</i><span>Forge of the first king</span><small></small></button>
+              <button type="button" class="rm"><i>28</i><span>Ember vault</span><small></small></button>
+              <button type="button" class="rm"><i>29</i><span>Ossuary</span><small></small></button>
+              <button type="button" class="rm"><i>30</i><span>Throne beneath the ash</span><small></small></button>
+            </div>
+          </div>
+        </div>
+        <div class="acts">
+          <button type="button" class="btn quiet">Archive</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

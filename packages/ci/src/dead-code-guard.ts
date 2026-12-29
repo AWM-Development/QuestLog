@@ -10,7 +10,7 @@ import { join } from "node:path";
 import ts from "typescript";
 import { isEntryPoint, resolveRepoRoot } from "./guard-utils.js";
 
-export const BASELINE_FILE = "knip-baseline.json";
+const BASELINE_FILE = "knip-baseline.json";
 const CONFIG_FILE = "knip.jsonc";
 const UPDATE_COMMAND = "pnpm dead-code:check --update";
 
@@ -90,11 +90,6 @@ export function parseKnipReport(json: string): Finding[] {
 	return sortUnique(findings);
 }
 
-/** The identities a baseline lists. Throws if it isn't a list of entries. */
-export function baselineKeys(content: string): Set<string> {
-	return new Set((JSON.parse(content) as Finding[]).map(key));
-}
-
 // Test support is only reached from tests, which the second pass leaves out.
 const TEST_SUPPORT = [
 	"**/test-helpers.ts",
@@ -104,7 +99,7 @@ const TEST_SUPPORT = [
 	"packages/core/src/db/global-setup.ts",
 ];
 
-export function parseKnipConfig(jsonc: string) {
+function parseKnipConfig(jsonc: string) {
 	const { config, error } = ts.parseConfigFileTextToJson(CONFIG_FILE, jsonc);
 	if (error) throw new Error(`could not parse ${CONFIG_FILE}`);
 	return config;

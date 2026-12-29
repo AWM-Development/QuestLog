@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>World: a monster</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600&amp;family=DM+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="ql" tabindex="-1">
+  <header class="top">
+  
+    <div class="campw">
+      <button type="button" class="camp" aria-expanded="false" aria-label="Campaign menu"><span class="cn">The Ashen Crown</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m6 9 6 6 6-6"></path></svg></button>
+    </div>
+  
+    <nav class="nav" aria-label="Main">
+    
+      <button type="button">Play</button>
+    
+      <button type="button">Prep</button>
+    
+      <button type="button" aria-current="page">World</button>
+  
+    </nav>
+  
+    <div class="find">
+    
+      <div class="fbox">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m21 21-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0"></path></svg>
+      
+        <input type="text" role="combobox" aria-label="Find or ask anything" aria-expanded="false" aria-controls="find-list" placeholder="Find or ask anything">
+      <span class="kbd" aria-hidden="true">Ctrl K</span>
+    
+      </div>
+    
+  
+    </div>
+  
+  
+    <button type="button" class="btn">Back to play</button>
+  </header>
+  <main class="stage world has-sel">
+    <nav class="wnav" aria-label="World">
+      <h1 class="sr" tabindex="-1">World</h1>
+      <button type="button" class="cat t-session"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"></path></svg>Everything</button>
+      <button type="button" class="cat t-npc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg>People</button>
+      <button type="button" class="cat t-location"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"></path></svg>Places</button>
+      <button type="button" class="cat t-monster" aria-current="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg>Monsters</button>
+      <button type="button" class="cat t-faction"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"></path></svg>Factions</button>
+      <button type="button" class="cat t-item"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3 8 9l4 13 4-13-2.5-6M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3zM2 9h20"></path></svg>Items</button>
+      <button type="button" class="cat t-arc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15M15 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M3 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"></path></svg>Story arcs</button>
+      <button type="button" class="cat t-rule"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"></path></svg>Rules</button>
+      <button type="button" class="cat t-session gap"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"></path></svg>Sessions</button>
+      <button type="button" class="cat t-session"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8"></path></svg>Sources</button>
+    </nav>
+    <section class="wlist" aria-label="Monsters">
+      <div class="wtop">
+        <h2 class="wt">Monsters</h2>
+        <button type="button" class="btn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg>New</button>
+      </div>
+      <div class="fbox slim"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m21 21-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0"></path></svg>
+        <input type="text" aria-label="Filter monsters" placeholder="Filter monsters">
+      </div>
+      <div class="wrows">
+        <button type="button" class="row t-monster"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg><span><b>Ash ghast</b><small>Medium undead, challenge 2</small></span></button>
+        <button type="button" class="row t-monster" aria-current="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg><span><b>Cinder wight</b><small>Medium undead, challenge 4</small></span></button>
+        <button type="button" class="row t-monster"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg><span><b>Magma hound</b><small>Medium elemental, challenge 1</small></span></button>
+      </div>
+    </section>
+    <section class="pane wpage" aria-label="Page">
+      <div class="col">
+        <div class="backrow">
+          <button type="button" class="btn quiet tolist">Back to list</button>
+        </div>
+        <div class="hrow"><span class="kind t-monster"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg>Monster</span>
+          <button type="button" class="btn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM0 0m15 5 4 4"></path></svg>Edit</button>
+        </div>
+        <h2 class="title" tabindex="-1">Cinder wight</h2>
+        <p class="none">Medium undead, challenge 4</p>
+        <div class="sec">
+          <div class="stats">
+            <div><span>Armor class</span><b>15</b></div>
+            <div><span>Hit points</span><b>58</b></div>
+            <div><span>Speed</span><b>30 ft</b></div>
+          </div>
+          <div class="abil">
+            <div><span>Str</span><b>+2</b></div>
+            <div><span>Dex</span><b>+2</b></div>
+            <div><span>Con</span><b>+3</b></div>
+            <div><span>Int</span><b>+1</b></div>
+            <div><span>Wis</span><b>+2</b></div>
+            <div><span>Cha</span><b>+2</b></div>
+          </div>
+          <p class="act"><b>Unfinished work.</b> Can’t be surprised while holding a pen or a blade.</p>
+          <p class="act"><b>Ember blade, twice.</b> +5 to hit, 7 slashing plus 4 fire.</p>
+          <p class="act"><b>Drain warmth.</b> +5 to hit, 8 necrotic. Hit point maximum drops by the same amount.</p>
+          <p class="act" style="color: var(--text-secondary);">Resists fire and necrotic</p>
+        </div>
+        <div class="acts">
+          <button type="button" class="btn quiet">Archive</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
