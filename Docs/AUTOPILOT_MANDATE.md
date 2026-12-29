@@ -155,7 +155,7 @@ Alex clears one with the `alex-approved` label. Agents never add it.
 
 Everything else merges without Alex. If the list holds back more than about one PR in five, propose narrowing it.
 
-**Releases.** `develop` deploys to dev automatically. `main` deploys to prod, which holds Alex's live campaign. The orchestrator may prepare a `develop` to `main` release PR with a plain summary when dev is healthy. Only Alex merges it.
+**Releases.** `develop` deploys to dev automatically. `main` deploys to prod, which holds Alex's live campaign. The orchestrator may prepare a `develop` to `main` release PR with a plain summary when dev is healthy. It offers one only with a passing run of `E2E Release Check` on the exact commit the PR would release, linked in the PR (`gh workflow run e2e-release-check.yml --ref develop`). The PR's squash message must hold no `[skip ci]` or other skip marker, or nothing runs on `main`. Only Alex merges it.
 
 **Security findings.** The repo is public, so never describe an unfixed vulnerability here: not in an issue, comment, PR, commit or doc. File it at once, with a priority (only Alex sets P0), as an issue in the private repo `AWM-Development/questlog-security`, following its README; a session without that repo attaches it with `add_repo`. If it can't be reached, tell Alex and say so. It is built as `TICKET_SPEC.md` § "Tickets as GitHub issues" says, and written up here only after the fix is live.
 

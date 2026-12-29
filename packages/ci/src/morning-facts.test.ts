@@ -1222,13 +1222,20 @@ describe("gatherFacts, the checks on main", () => {
 			expect(facts.problems.mainChecks).toEqual({
 				unknown: "gh: Not Found (HTTP 404)",
 			});
-			expect(facts.errors).toContain(
-				"checks on main: gh: Not Found (HTTP 404)",
-			);
+			// Told once, under Problems.
+			expect(facts.errors).toEqual([]);
 			// Problems, not something Alex is asked for.
 			expect(facts.needsYou.unknown).toEqual([]);
 		},
 	);
+
+	it("says unknown where nothing reads main's head", () => {
+		const { mainChecks } = found([], { mainHead: undefined }).problems;
+
+		expect(mainChecks).toEqual({
+			unknown: "main's head commit wasn't read",
+		});
+	});
 
 	it("looks for the name the workflow gives its job", () => {
 		const workflow = readFileSync(
@@ -1259,9 +1266,9 @@ describe("the real mainHead", () => {
 		git("commit", "-qm", "c", "--allow-empty");
 		git("remote", "add", "origin", dir);
 
-		expect(() => realDeps(dir).mainHead()).toThrow("origin has no main");
+		expect(() => realDeps(dir).mainHead?.()).toThrow("origin has no main");
 		git("update-ref", "refs/heads/main", "HEAD");
-		expect(realDeps(dir).mainHead()).toBe(git("rev-parse", "HEAD"));
+		expect(realDeps(dir).mainHead?.()).toBe(git("rev-parse", "HEAD"));
 	});
 });
 
