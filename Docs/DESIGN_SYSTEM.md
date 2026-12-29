@@ -575,6 +575,8 @@ Hover: `color: var(--text-primary); background: rgba(208,228,240,0.03)`
 
 **Status tags:** Same as entity tags but using status color tokens.
 
+**Status chips:** `Chip` variants `success`, `error`, `warning` and `info` (`packages/ui`): the pill shape in the status color, on `--status-success-muted`, `--status-error-muted`, `--status-warning-muted` and `--accent-muted`. These tokens are in `design-tokens.css`, shared by both apps.
+
 ### 7.9 Entity Inline Cards
 
 Appear within agent responses when the agent references multiple entities. A flat card (`--bg-elevated`, `0.5px solid var(--border)`, `border-radius: var(--r-md)`) containing a vertical list of entity rows. Each row has an avatar, name, and type.
@@ -596,6 +598,8 @@ Every component must handle all applicable states. This section defines the stan
 ### 8.2 Empty States
 
 Empty states should feel inviting, not barren. Use the mascot as the visual anchor.
+
+**Without a mascot** (the observability dashboard): `StateMessage` (`packages/ui`), a centred display-font headline with optional detail text, for empty, loading and error. An error one has `role="alert"`.
 
 **No conversations yet:**
 ```
