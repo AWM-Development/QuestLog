@@ -97,7 +97,7 @@ describe.skipIf(!process.env.VOYAGE_API_KEY)(
 					authorization: `Bearer ${accessToken}`,
 				},
 			});
-			expect(uploadResponse.statusCode).toBe(200);
+			expect(uploadResponse.statusCode, uploadResponse.body).toBe(200);
 			const { source } = uploadResponse.json();
 
 			const finalStatus = await waitForStatus(source.id, "done");
