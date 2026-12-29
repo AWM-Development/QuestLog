@@ -8,9 +8,12 @@ import { build } from "esbuild";
 // bundling is what makes `dist/main.js` a real standalone artifact a
 // stdio-spawning MCP client can run directly. Real npm dependencies stay
 // external (already in node_modules at run time, no need to inline them).
+// The entry-point test builds into a temporary folder of its own.
+const outdir = process.argv[2] ?? "dist";
+
 await build({
 	entryPoints: ["src/main.ts"],
-	outfile: "dist/main.js",
+	outfile: `${outdir}/main.js`,
 	bundle: true,
 	platform: "node",
 	format: "esm",
