@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-generate/t-191-update-delete-saved-encounter
-**Diff:** 17 files: the plan's 15, this report and the changelog fragment
+**Diff:** 18 files: the plan's 15, this report, the changelog fragment and the implementation note
 **Complexity tier:** M
 **Strategy-gate flag:** no
 

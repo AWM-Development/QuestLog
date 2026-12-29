@@ -7,6 +7,17 @@ import { UPDATE_ENCOUNTER_DESCRIPTION } from "../content/tool-descriptions.js";
 import { parseToolInput, withToolErrors } from "./errors.js";
 import type { ToolDeps } from "./types.js";
 
+/** A roster as the edit and delete previews show it. */
+export function rosterPreview(
+	members: { entityId: string; name: string; count: number }[],
+) {
+	return members.map(({ entityId, name, count }) => ({
+		entityId,
+		name,
+		count,
+	}));
+}
+
 export function registerUpdateEncounter(server: McpServer, { db }: ToolDeps) {
 	server.registerTool(
 		"update_encounter",
@@ -36,11 +47,7 @@ export function registerUpdateEncounter(server: McpServer, { db }: ToolDeps) {
 				after.notes = notes;
 			}
 			if (members !== undefined) {
-				before.members = existing.members.map(({ entityId, name, count }) => ({
-					entityId,
-					name,
-					count,
-				}));
+				before.members = rosterPreview(existing.members);
 				after.members = await Promise.all(
 					members.map(async ({ entityId, count = 1 }) => {
 						const entity = await entityService.getById(

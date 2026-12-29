@@ -5,6 +5,7 @@ import { DeleteEncounterInput } from "@questlog/shared";
 import { DELETE_ENCOUNTER_DESCRIPTION } from "../content/tool-descriptions.js";
 import { withToolErrors } from "./errors.js";
 import type { ToolDeps } from "./types.js";
+import { rosterPreview } from "./update-encounter.js";
 
 export function registerDeleteEncounter(server: McpServer, { db }: ToolDeps) {
 	server.registerTool(
@@ -25,11 +26,7 @@ export function registerDeleteEncounter(server: McpServer, { db }: ToolDeps) {
 				encounterId,
 				name: existing.name,
 				notes: existing.notes,
-				members: existing.members.map(({ entityId, name, count }) => ({
-					entityId,
-					name,
-					count,
-				})),
+				members: rosterPreview(existing.members),
 			};
 			const { token } = await writeRequestService.createPreview(db, {
 				campaignId,

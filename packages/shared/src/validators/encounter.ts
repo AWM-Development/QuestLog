@@ -46,8 +46,7 @@ export const GetEncounterInput = z.object({
 });
 export type GetEncounterInput = z.infer<typeof GetEncounterInput>;
 
-// `*Fields` is what the MCP tool publishes, the refined `*Input` what its
-// handler enforces (T-240).
+// See Docs/implementation-notes.d/T-240.md.
 export const UpdateEncounterFields = z.object({
 	campaignId: z.string().uuid(),
 	encounterId: z.string().uuid(),
