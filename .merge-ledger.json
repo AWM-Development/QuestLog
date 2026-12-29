@@ -528,6 +528,12 @@
     "mergedAt": "2026-12-27T21:36:52Z"
   },
   {
+    "ticketId": "T-191",
+    "prNumber": 810,
+    "branch": "feat/m-generate/t-191-update-delete-saved-encounter",
+    "mergedAt": "2026-12-29T06:44:11Z"
+  },
+  {
     "ticketId": "T-192",
     "prNumber": 335,
     "branch": "feat/m-autopilot/t-192-cloud-executor-env-preflight",
