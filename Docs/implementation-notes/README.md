@@ -3,6 +3,7 @@
 Non-obvious decisions and gotchas that aren't derivable from reading the code, by area. They are excerpted into ticket bodies as needed; read them in full only for audit or maintenance sessions.
 
 - New notes go in [`../implementation-notes.d/`](../implementation-notes.d/README.md), one file per ticket. These topic files hold the older entries; edit a note where it already is.
+- Fragments whose content moved to a `Docs/wiki/` page are kept unchanged in [`../archive/implementation-notes/`](../archive/implementation-notes/).
 - Retired entries: [`../IMPLEMENTATION_NOTES_ARCHIVE.md`](../IMPLEMENTATION_NOTES_ARCHIVE.md).
 - An old `IMPLEMENTATION_NOTES.md § T-###` citation resolves through the index below, until T-181 rewrites them. An id that isn't listed may be in `implementation-notes.d/` or the archive.
 

@@ -1,0 +1,35 @@
+# Tickets and gates
+
+Open tickets and gates are GitHub issues; plans are files in the repository. The fields, labels and steps are in the [ticket spec](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/TICKET_SPEC.md) § "Tickets as GitHub issues" and the [gate spec](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/GATE_SPEC.md).
+
+## Why
+
+Decided in [G-059](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-059-github-as-ticket-source.md): hand-claimed numbers collided and finished work was invisible on GitHub. Plans stay in the repository because CI holds a PR to its plan, and an agent acting as Alex's GitHub user could otherwise widen its own file list with no review. Built in `T-246` to `T-253`.
+
+The import script that made the issues from the old files is spent (`T-247`). Never run it again: it lets the old files win, rewriting, closing and reopening issues to match them (`T-253`).
+
+## Whose text counts
+
+The repository is public, so anyone can open an issue.
+
+- Only the ticket author's issues are tickets, and only their text is passed on to reports, records and the ticket board (`T-248`, `T-250`, `T-251`). Reports and records put titles on one line, because the report is emailed.
+- An open blocker holds a ticket whoever opened it, but another login's is named by its issue number, never by the id in its title (`T-251`).
+
+## How an issue reads
+
+- Labels are `<kind>:<value>`. A missing label reads as unset. Two of one kind are an error that fails the whole listing (`T-246`).
+- The picker reads a ticket as a heading with its id and title, a model line from the label, the issue body up to any `## Plan`, then the committed plan (`T-248`).
+- A gate issue is skipped as a gate. A title without a `T-###` gets `T-<issue number>` as its id; issue numbers were already past the last ticket number, so none collides (`T-253`).
+- A blocked ticket's report goes in `Docs/tickets/reports/` and the `status:blocked` label carries the state. It doesn't go on a `feat/` branch, where CI would check it against the shipped-ticket report's headings (`T-252`).
+
+## The ticket board
+
+The board reads issues too (`T-251`). It asks for blockers only of `status:ready` issues, one call each, and moves one with an open blocker to the backlog column with "blocked on" set. Issues of other statuses show none. It repeats the id and label rules of `packages/ci`, which product code may not import.
+
+The budget config parser is in its own file, `packages/core/src/usage-capture/budget-config.ts`, so the server can import it. `budget-guard.ts`, `capture-usage.ts`, `start-shift.ts` and `shift-limits.ts` beside it end in a run-as-script check that is true inside the server's single-file bundle, so importing one makes the built server exit at startup. Source-run tests don't show this: start the built `dist/main.js`.
+
+## When GitHub can't be read
+
+The shift record is still written (`T-250`): issues are tried twice, then every unmerged ticket's outcome is unknown and a "Blocked tickets unknown" line appears under Problems.
+
+A record or email quotes little of a failure, because an error message can repeat issue text (`T-258`, `T-261`): the first line of a failed `gh` or `git` command's error output, with tokens and URL credentials removed, a message the code itself wrote to be shown, or a fixed phrase. A call that timed out names the limit that applied. A must-approve guard that couldn't run is quoted by the first line of its error output that looks like an error (`T-735`).
