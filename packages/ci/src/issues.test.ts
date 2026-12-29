@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	SECURITY_REPO,
 	listBlockers,
 	listIssueTickets,
 	ownIssuesAt,
@@ -171,6 +172,60 @@ describe("listIssueTickets", () => {
 			issue(405, { labels: labels("priority:P0", "priority:P1") }),
 		]);
 		expect(() => listIssueTickets(dir)).toThrow(/#405.*priority/);
+	});
+});
+
+describe("the private security repo", () => {
+	const PRIVATE_LIST = LIST.replace("{owner}/{repo}", SECURITY_REPO);
+
+	it("names every ticket S-<issue number>, whatever its title says", () => {
+		respond(PRIVATE_LIST, [
+			issue(900, { title: "S-4 — placeholder" }),
+			issue(901, { title: "T-003: placeholder" }),
+		]);
+		expect(
+			listIssueTickets(dir, undefined, SECURITY_REPO).map((t) => t.id),
+		).toEqual(["S-900", "S-901"]);
+	});
+
+	it("never makes a public issue's title an S- id", () => {
+		respond(LIST, [issue(402, { title: "S-900: placeholder" })]);
+		expect(listIssueTickets(dir)[0]?.id).toBe("T-402");
+	});
+
+	it.each([
+		["the ticket author's", "Alex"],
+		["another login's", "someone"],
+	])("gives %s private blocker of a public issue its S- id", (_, login) => {
+		respond(blockedBy(408), [
+			{
+				number: 900,
+				title: "T-003: placeholder",
+				user: { login },
+				repository_url: `https://api.github.com/repos/${SECURITY_REPO}`,
+			},
+		]);
+		expect(listBlockers(dir, 408, "alex")).toEqual(["S-900"]);
+		expect(listBlockers(dir, 408)).toEqual(["S-900"]);
+	});
+
+	it("names its blockers there, and a public one by T-", () => {
+		respond(blockedBy(900).replace("{owner}/{repo}", SECURITY_REPO), [
+			{
+				number: 901,
+				title: "S-901 — placeholder",
+				repository_url: `https://api.github.com/repos/${SECURITY_REPO}`,
+			},
+			{
+				number: 12,
+				title: "T-003: first",
+				repository_url: "https://api.github.com/repos/o/r",
+			},
+		]);
+		expect(listBlockers(dir, 900, undefined, SECURITY_REPO)).toEqual([
+			"S-901",
+			"T-003",
+		]);
 	});
 });
 

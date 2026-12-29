@@ -22,6 +22,15 @@ The repository is public, so anyone can open an issue.
 - A gate issue is skipped as a gate. A title without a `T-###` gets `T-<issue number>` as its id; issue numbers were already past the last ticket number, so none collides (`T-253`).
 - A blocked ticket's report goes in `Docs/tickets/reports/` and the `status:blocked` label carries the state. It doesn't go on a `feat/` branch, where CI would check it against the shipped-ticket report's headings (`T-252`).
 
+## Security tickets
+
+The repository is public, so a finding's ticket lives in a private one and only its number is named here (`T-824`; the rule is in the mandate § 6).
+
+- The id comes from the issue number, never the title, and a public title starting `S-` never makes one.
+- The picker prints only id, priority, model and whether there is a plan. A path shared with a private ticket isn't named, and a plan that can't be parsed is skipped without the parser's message, which quotes it.
+- An `awaiting-release` issue counts as finished for the picker and the tickets blocked on it, but stays open, so the morning report counts it.
+- A private repo that can't be read reads as unknown, never none: the picker still picks this repo's tickets and the record is still written.
+
 ## The ticket board
 
 The board reads issues too (`T-251`). It asks for blockers only of `status:ready` issues, one call each, and moves one with an open blocker to the backlog column with "blocked on" set. Issues of other statuses show none. It repeats the id and label rules of `packages/ci`, which product code may not import.

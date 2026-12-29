@@ -17,7 +17,7 @@ import {
 	plansBranch,
 	recordBranch,
 } from "../../core/src/usage-capture/shift-record.js";
-import type { ListedIssue } from "./issues.js";
+import { type ListedIssue, SECURITY_REPO } from "./issues.js";
 import { realDeps as factsDeps, gatherFacts } from "./morning-facts.js";
 import type { GuardVerdict } from "./pr-guard.js";
 import { type PullDetails, commandLines } from "./pulls.js";
@@ -122,6 +122,10 @@ function run(
 		close = () => {},
 		develop = new Map<string, string>(),
 		ownIssues = (): ListedIssue[] | null => null,
+		securityTickets = (): ListedIssue[] | null => [
+			issue(900, { id: "S-900" }),
+			issue(901, { id: "S-901" }),
+		],
 	} = {},
 ) {
 	return runWriteShiftRecord(
@@ -141,6 +145,7 @@ function run(
 			guard: { check, close },
 			developTickets: () => develop,
 			ownIssues,
+			securityTickets,
 			retryWaitMs: 0,
 		},
 		(line) => lines.push(line),
@@ -206,7 +211,7 @@ describe("write-shift-record", () => {
 			],
 			mergeOrder: [9, 11],
 			reverts: [12],
-			securityFinding: false,
+			securityFinding: 0,
 			stopReason: "nothing left to pick",
 			needs: expect.any(Array),
 			asks: [],
@@ -403,11 +408,11 @@ describe("write-shift-record", () => {
 		const prose = () => read().body.replace(forAlex(), "");
 		const once = prose();
 
-		run(["--security-finding", "--stop", "out of time"]);
+		run(["--security-finding", "900", "--stop", "out of time"]);
 
 		expect(prose()).toBe(once);
 		expect(read().record).toMatchObject({
-			securityFinding: true,
+			securityFinding: 1,
 			stopReason: "out of time",
 		});
 	});
@@ -599,11 +604,112 @@ describe("write-shift-record, For Alex", () => {
 		expect(read().record.mergeOrder).toEqual([]);
 	});
 
-	it("asks about a security finding", () => {
-		run(["--security-finding"], { pulls: [] });
+	it("asks about the security tickets a shift flagged", () => {
+		run(["--security-finding", "900"], { pulls: [] });
 
 		expect(forAlex()).toContain("1 thing needs you.");
+		expect(forAlex()).toContain("1 security ticket");
+	});
+});
+
+describe("write-shift-record, security findings", () => {
+	beforeEach(() => shiftFile([]));
+	const text = () => readFileSync(join(root, WORKTREE, RECORD), "utf-8");
+
+	it("holds a count of the private tickets, never their numbers", () => {
+		run([
+			"--security-finding",
+			"900",
+			"--security-finding",
+			"901",
+			"--security-finding",
+			"900",
+		]);
+
+		expect(read().record.securityFinding).toBe(2);
+		expect(text()).not.toMatch(/90[01]\b|S-9/);
+	});
+
+	it("keeps the count when run again without the flag", () => {
+		run(["--security-finding", "900"]);
+		run([]);
+
+		expect(read().record.securityFinding).toBe(1);
+	});
+
+	it.each([
+		["no number", ["--security-finding"]],
+		["no number before another flag", ["--security-finding", "--stop", "x"]],
+		["a number that is no ticket there", ["--security-finding", "950"]],
+	])("refuses %s before the deadline", (_name, argv) => {
+		expect(run(argv)).toBe(1);
+		expect(lines.join("\n")).toContain("RECORD_FAILED: --security-finding");
+		expect(existsSync(join(root, WORKTREE, RECORD))).toBe(false);
+	});
+
+	it("writes after the deadline anyway, as unknown and under Problems", () => {
+		expect(
+			run(["--security-finding"], { now: "2026-12-24T11:30:00.000Z" }),
+		).toBe(0);
+
+		expect(read().record.securityFinding).toBeNull();
+		expect(section("Problems")).toContain("- Security findings:");
 		expect(forAlex()).toContain("security finding");
+	});
+
+	it("writes unknown, and still the record, when the repo can't be read", () => {
+		const securityTickets = (): ListedIssue[] => {
+			throw new Error("gh is down");
+		};
+
+		expect(run(["--security-finding", "900"], { securityTickets })).toBe(0);
+		expect(read().record.securityFinding).toBeNull();
+		expect(section("Problems")).toContain("- Security tickets unknown:");
+	});
+
+	it("says so under Problems even with nothing flagged", () => {
+		run([], {
+			securityTickets: () => {
+				throw new Error("gh is down");
+			},
+		});
+
+		expect(section("Problems")).toContain("- Security tickets unknown:");
+	});
+
+	it("records a private ticket's PR and blocked label", () => {
+		shiftFile(["S-900", "S-901"]);
+
+		run([], {
+			pulls: [pull({ number: 11, head: "fix/m-security/s-900-x" })],
+			securityTickets: () => [
+				issue(900, { id: "S-900" }),
+				issue(901, { id: "S-901", status: "blocked" }),
+			],
+		});
+
+		expect(read().record.tickets).toMatchObject([
+			{ id: "S-900", outcome: "ready", prs: [11] },
+			{ id: "S-901", outcome: "blocked" },
+		]);
+	});
+
+	it("never suggests re-running the scope check for a private ticket's PR", () => {
+		shiftFile(["S-900"]);
+
+		run([], {
+			pulls: [
+				pull({ number: 9, head: "chore/shift-1" }),
+				pull({
+					number: 11,
+					head: "fix/m-security/s-900-x",
+					title: "S-900: placeholder",
+				}),
+			],
+		});
+
+		expect(forAlex()).toContain("placeholder (S-900): merge");
+		expect(forAlex()).not.toContain("re-run");
 	});
 });
 
@@ -730,6 +836,7 @@ describe("the routine", () => {
 const issue = (issueNumber: number, fields: Partial<ListedIssue> = {}) =>
 	({
 		id: `T-${issueNumber}`,
+		issueNumber,
 		title: `Issue ${issueNumber}`,
 		state: "open",
 		createdAt: "2026-12-24T09:30:00Z",
@@ -1035,6 +1142,26 @@ describe("write-shift-record, the real dependencies", () => {
 		).toEqual(["T-1"]);
 	});
 
+	it("reads the private tickets from the private repo", () => {
+		commit("issues");
+		put(
+			join(root, "bin/gh"),
+			`#!/bin/sh\necho "$3" > "${root}/asked"\necho '{"number":900,"title":"placeholder","author":"alex","labels":[],"state":"open","pullRequest":false}'\n`,
+		);
+		chmodSync(join(root, "bin/gh"), 0o755);
+		vi.stubEnv("PATH", `${join(root, "bin")}:${process.env.PATH}`);
+
+		for (const read of [
+			realDeps(root).securityTickets,
+			factsDeps(root).securityTickets,
+		]) {
+			expect(read?.()?.map((t) => t.id)).toEqual(["S-900"]);
+			expect(readFileSync(join(root, "asked"), "utf-8")).toContain(
+				`repos/${SECURITY_REPO}/issues?`,
+			);
+		}
+	});
+
 	it("takes what gh said, twice over, to the morning facts' errors", () => {
 		commit("issues");
 		put(
@@ -1096,6 +1223,7 @@ describe("write-shift-record, the real dependencies", () => {
 				me: () => "alex",
 				shiftBranches: () => [],
 				ownIssues: read,
+				securityTickets: read,
 			},
 			24,
 		);

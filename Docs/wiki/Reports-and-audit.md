@@ -8,6 +8,8 @@ Each shift writes a record, and a separate routine emails Alex from it, so a cra
 - A PR is offered for merging only when a passing verdict names its head commit, its checks are green and the must-approve guard could be run on it (`T-221`, `T-735`).
 - The record can't close before the deadline while a review finding has no ticket. One `--filed` entry covers one finding, so a ticket covering two takes a second entry with a reason. A review with notes and no `Open findings:` line needs at least one, so a missing count can't read as zero.
 - The record's title goes through a file, `tmp/shift-title`, which `git commit -F` and `gh api -F title=@…` read with no command substitution.
+- The record holds only how many private tickets `--security-finding` named (null when that can't be checked; older records hold a boolean), and never their numbers (`T-824`).
+- The morning report asks for a release while an open private ticket's merged PR has no `develop` to `main` PR merged after it, labelled `awaiting-release` or not; a labelled one whose PR can't be found keeps being asked about.
 - All the strategy docs waiting for a decision count as one item, or the email would rarely say "Nothing needs you".
 
 ## Sunday audit

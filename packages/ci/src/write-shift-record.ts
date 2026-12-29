@@ -2,10 +2,11 @@
 // guard's figures and GitHub. Run by `scripts/shift-record.sh`. A source that
 // can't be read is recorded as unknown: the record still gets written. It also
 // writes the PR's title to tmp/shift-title.
-//   [--stop <why>] [--security-finding] [--filed <pr>=...]... [--ask <line>]...
+//   [--stop <why>] [--security-finding <n>]... [--filed <pr>=...]... [--ask <line>]...
 //   --not-started <the SHIFT_NOT_STARTED line> [--id <shiftId>]
 //   --title plans|report   only the title
-// It refuses, until the deadline, while a review finding has no ticket.
+// It refuses, until the deadline, while a review finding has no ticket, or a
+// --security-finding names no private ticket. It records only their count.
 
 import { randomBytes } from "node:crypto";
 import {
@@ -46,6 +47,7 @@ import {
 import {
 	BLOCKED_UNKNOWN,
 	type ListedIssue,
+	SECURITY_REPO,
 	isGate,
 	ownIssuesAt,
 	ticketConfigAt,
@@ -62,6 +64,7 @@ import {
 	type PullDetails,
 	failureReason,
 	fullMessage,
+	isPrivateId,
 	listPulls,
 	ticketOf,
 } from "./pulls.js";
@@ -95,6 +98,8 @@ export interface WriteDeps extends ReviewSources {
 	developTickets: () => Map<string, string>;
 	/** The ticket author's issues; absent or null where tickets are files. */
 	ownIssues?: () => ListedIssue[] | null;
+	/** The private repo's tickets; absent or null as `ownIssues` is. */
+	securityTickets?: () => ListedIssue[] | null;
 	/** Before the one retry of a failed issue read. */
 	retryWaitMs: number;
 }
@@ -145,6 +150,62 @@ function readIssues(
 			throw error;
 		}
 	});
+}
+
+/** Starts the line for private tickets that couldn't be read. */
+const SECURITY_UNKNOWN = "- Security tickets unknown:";
+
+interface Security {
+	/** Null when unread; empty where tickets are files. */
+	tickets: ListedIssue[] | null;
+	problem: string[];
+}
+
+function readSecurity(
+	deps: WriteDeps,
+	print: (line: string) => void,
+): Security {
+	try {
+		return { tickets: deps.securityTickets?.() ?? [], problem: [] };
+	} catch (error) {
+		print(`RECORD_WARNING: security tickets unknown: ${fullMessage(error)}`);
+		return {
+			tickets: null,
+			problem: [`${SECURITY_UNKNOWN} ${recordReason(error)}`],
+		};
+	}
+}
+
+/** A bare flag, which `parseArgs` would reject, is kept as an empty value. */
+const bareFindings = (argv: string[]) =>
+	argv.map((arg, i) =>
+		arg === "--security-finding" && (argv[i + 1] ?? "--").startsWith("--")
+			? `${arg}=`
+			: arg,
+	);
+
+/** The count of private tickets named, or null, with why, when it can't be told. */
+function countFindings(
+	values: string[],
+	{ tickets }: Security,
+): { count: number | null; gap?: string } {
+	const numbers = values.map((v) => Number(v.match(/^(?:S-)?(\d+)$/)?.[1]));
+	if (numbers.some(Number.isNaN)) {
+		return {
+			count: null,
+			gap: "--security-finding needs the private ticket's number: file it first",
+		};
+	}
+	if (tickets === null) return { count: null };
+	const known = new Set(tickets.map((t) => t.issueNumber));
+	const missing = numbers.filter((n) => !known.has(n));
+	if (missing.length > 0) {
+		return {
+			count: null,
+			gap: `--security-finding ${missing.join(", ")}: no such ticket in the private repo`,
+		};
+	}
+	return { count: new Set(numbers).size };
 }
 
 const ticketIssues = (list: ListedIssue[]) =>
@@ -257,6 +318,19 @@ function blockedIds(dir: string, issues: Issues): Set<string> | null {
 	return new Set(names.flatMap((name) => name.match(/^T-\d+/) ?? []));
 }
 
+/** Null when the list that would say so is unread. */
+function blockedFor(
+	id: string,
+	blocked: Set<string> | null,
+	{ tickets }: Security,
+): Set<string> | null {
+	if (!isPrivateId(id)) return blocked;
+	return (
+		tickets &&
+		new Set(tickets.filter((t) => t.status === "blocked").map((t) => t.id))
+	);
+}
+
 function recordedTicket(
 	id: string,
 	pulls: PullDetails[] | null,
@@ -306,7 +380,7 @@ function neverStarted(
 		tickets: [],
 		mergeOrder: [],
 		reverts: [],
-		securityFinding: false,
+		securityFinding: 0,
 		stopReason: line,
 	};
 }
@@ -316,7 +390,8 @@ function ran(
 	dir: string,
 	pulls: PullDetails[] | null,
 	issues: Issues,
-	{ stop, securityFinding }: { stop?: string; securityFinding: boolean },
+	security: Security,
+	stop: string | undefined,
 	deps: WriteDeps,
 	print: (line: string) => void,
 ): Omit<ShiftRecord, "mergeOrder" | "needs"> {
@@ -336,7 +411,7 @@ function ran(
 		...(spend?.byTicket.keys() ?? []),
 	]);
 	const tickets = [...ids].map((id) => ({
-		...recordedTicket(id, pulls, blocked),
+		...recordedTicket(id, pulls, blockedFor(id, blocked, security)),
 		usd: spend?.unpricedTickets.has(id) ? null : cents(spend?.byTicket.get(id)),
 	}));
 
@@ -364,7 +439,8 @@ function ran(
 					Date.parse(pr.createdAt) >= Date.parse(shift.startedAt),
 			)
 			.map((pr) => pr.number),
-		securityFinding,
+		// Counted by the caller, which has the earlier record.
+		securityFinding: 0,
 		stopReason:
 			stop ??
 			(now.getTime() > deadline
@@ -427,12 +503,12 @@ export function runWriteShiftRecord(
 ): number {
 	try {
 		const { values } = parseArgs({
-			args: argv,
+			args: bareFindings(argv),
 			options: {
 				stop: { type: "string" },
 				"not-started": { type: "string" },
 				id: { type: "string" },
-				"security-finding": { type: "boolean", default: false },
+				"security-finding": { type: "string", multiple: true },
 				filed: { type: "string", multiple: true },
 				ask: { type: "string", multiple: true },
 				title: { type: "string" },
@@ -466,6 +542,11 @@ export function runWriteShiftRecord(
 
 		const readProblems: string[] = [];
 		const issues = readIssues(deps, print, (line) => readProblems.push(line));
+		const flagged = values["security-finding"];
+		const security: Security =
+			shift !== null || flagged
+				? readSecurity(deps, print)
+				: { tickets: [], problem: [] };
 		let pulls: PullDetails[] | null = null;
 		let machine: Omit<ShiftRecord, "mergeOrder" | "needs">;
 		if (shift === null) {
@@ -485,10 +566,8 @@ export function runWriteShiftRecord(
 				inWorktree(shift.shiftId),
 				pulls,
 				issues,
-				{
-					stop: values.stop,
-					securityFinding: values["security-finding"] === true,
-				},
+				security,
+				values.stop,
 				deps,
 				print,
 			);
@@ -503,6 +582,14 @@ export function runWriteShiftRecord(
 			...parseFiled(values.filed ?? []),
 		};
 		const asks = values.ask ?? earlier?.record.asks ?? [];
+		const inTime = shift && deps.now.getTime() < Date.parse(shift.deadline);
+		const findings: {
+			count: ShiftRecord["securityFinding"];
+			gap?: string;
+		} = flagged
+			? countFindings(flagged, security)
+			: { count: earlier ? earlier.record.securityFinding : 0 };
+		if (findings.gap && inTime) throw new Error(findings.gap);
 
 		const problems: string[] = [];
 		if (machine.started) {
@@ -538,7 +625,6 @@ export function runWriteShiftRecord(
 					new Set(ids),
 					Boolean(issues?.list),
 				);
-				const inTime = shift && deps.now.getTime() < Date.parse(shift.deadline);
 				if (gaps.length > 0 && inTime) {
 					throw new Error(
 						`${gaps.join("; ")}. File the tickets, then pass --filed <pr>=T-###[,T-###] or <pr>=none:"<reason>".`,
@@ -563,10 +649,11 @@ export function runWriteShiftRecord(
 		const needs = needsOfAlex(found, {
 			trial,
 			asks,
-			securityFinding: machine.securityFinding,
+			securityFinding: findings.count,
 		});
 		const record: ShiftRecord = {
 			...machine,
+			securityFinding: findings.count,
 			mergeOrder: trial ? mergeable(found).map((pr) => pr.number) : [],
 			needs,
 			asks,
@@ -583,9 +670,17 @@ export function runWriteShiftRecord(
 		body = withLines(
 			body,
 			"Problems",
-			["- Review findings: ", BLOCKED_UNKNOWN, SECOND_TRY],
+			[
+				"- Review findings: ",
+				"- Security findings: ",
+				SECURITY_UNKNOWN,
+				BLOCKED_UNKNOWN,
+				SECOND_TRY,
+			],
 			[
 				...readProblems,
+				...security.problem,
+				...(findings.gap ? [`- Security findings: ${findings.gap}`] : []),
 				...problems.map((problem) => `- Review findings: ${problem}`),
 			],
 		);
@@ -614,7 +709,7 @@ export function runWriteShiftRecord(
 }
 
 /** The ticket author's issues as develop's budget.json has it. */
-function developIssues(root: string): ListedIssue[] | null {
+function developIssues(root: string, repo?: string): ListedIssue[] | null {
 	try {
 		ticketConfigAt(root, "origin/develop");
 	} catch (error) {
@@ -623,7 +718,7 @@ function developIssues(root: string): ListedIssue[] | null {
 		if (parseBudgetConfig(local).ticketSource === "files") return null;
 		throw error;
 	}
-	return ownIssuesAt(root, "origin/develop");
+	return ownIssuesAt(root, "origin/develop", repo);
 }
 
 export function realDeps(root: string): WriteDeps {
@@ -636,6 +731,7 @@ export function realDeps(root: string): WriteDeps {
 		...reviewSources(root),
 		guard: prChecker(root),
 		ownIssues: () => developIssues(root),
+		securityTickets: () => developIssues(root, SECURITY_REPO),
 		retryWaitMs: 5000,
 		developTickets: () =>
 			readFilesAtRef(root, "origin/develop", (p) =>

@@ -79,6 +79,16 @@ describe("the record file", () => {
 		expect(parseRecord(content, "r.md").record.stopReason).toBe("a --> b");
 	});
 
+	it.each([true, false, 2, null])(
+		"parses a securityFinding of %s",
+		(securityFinding) => {
+			const content = formatRecord({ ...record, securityFinding }, "");
+			expect(parseRecord(content, "r.md").record.securityFinding).toBe(
+				securityFinding,
+			);
+		},
+	);
+
 	it.each([
 		["no front part", "# Shift\n"],
 		["broken JSON", "<!-- shift-record\n{nope\n-->\n"],

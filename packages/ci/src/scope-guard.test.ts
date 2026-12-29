@@ -457,6 +457,7 @@ describe("runScopeGuard branch names", () => {
 		"feat/m-x/t-900-y",
 		"feat/m-obs/t-057a-tier-taxonomy",
 		"feat/m-x/no-ticket",
+		"fix/m-security/s-900-x",
 		"chore/bump-t3-stack",
 		"chore/env-fixes-t152-followup",
 		"tickets/t900",

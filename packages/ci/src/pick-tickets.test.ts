@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { SECURITY_REPO } from "./issues.js";
 import {
 	type PickInput,
 	type TicketDoc,
@@ -106,6 +107,76 @@ describe("order", () => {
 			ticket(100),
 		]);
 		expect(picked(result)).toEqual(["T-5", "T-20", "T-100", "T-30"]);
+	});
+});
+
+describe("private tickets", () => {
+	const secret = (n: number, priority = "P1"): TicketDoc => ({
+		...ticket(n, { priority }),
+		id: `S-${n}`,
+		priority,
+		private: true,
+	});
+
+	it("come after any P0 and before this repo's P1s", () => {
+		const result = pick([
+			ticket(1),
+			secret(901, "P2"),
+			secret(900),
+			ticket(2, { priority: "P0" }),
+		]);
+		expect(picked(result)).toEqual(["T-2", "S-900", "S-901", "T-1"]);
+	});
+
+	const migration = "packages/core/src/db/migrations/0001.sql";
+	const other = "packages/core/src/db/migrations/0002.sql";
+	const secretOn = (file: string): TicketDoc => ({
+		...secret(900),
+		content: secret(900).content.replace("src/f900.ts", file),
+	});
+
+	it.each([
+		["file", "src/hidden.ts", "src/hidden.ts"],
+		["migration", migration, other],
+	])("give only what is waited on for a shared %s", (_, secretFile, file) => {
+		const open = ticket(1, { files: [file] });
+		const behind = pick([open, secretOn(secretFile)]);
+		expect(reason(behind, "T-1")).toBe("waits on S-900");
+
+		const ahead = pick([secretOn(secretFile), open], {
+			started: ["T-1"],
+		});
+		expect(reason(ahead, "S-900")).toBe("waits on T-1");
+	});
+
+	it("waits on a PR by its number when no ticket names it", () => {
+		const result = pick([secretOn("src/hidden.ts")], {
+			prs: [pr(4, "chore/other")],
+			prFiles: () => ["src/hidden.ts"],
+		});
+		expect(reason(result, "S-900")).toBe("waits on PR #4");
+	});
+
+	it("take their branch from their id, not from their text", () => {
+		const named = secret(900);
+		named.content = named.content.replace(/^Branch:.*$/m, "Branch: develop");
+		const result = pick([named], { branches: ["develop"] });
+		expect(picked(result)).toEqual(["S-900"]);
+	});
+
+	it("is found by a PR that only its title names", () => {
+		const result = pick([secret(900)], {
+			prs: [
+				pr(4, "claude/abc", {
+					title: "S-900: placeholder",
+					state: "closed",
+					mergedAt: "2026",
+				}),
+			],
+		});
+		expect(picked(result)).toEqual([]);
+		expect(result.toRelease).toEqual(["S-900 (PR #4)"]);
+		expect(result.toClose).toEqual([]);
 	});
 });
 
@@ -575,7 +646,10 @@ describe("the CLI", () => {
 				blockers = {},
 				config = budget,
 				branches = {},
+				security = [],
 			}: {
+				/** The private repo's issues; null when it can't be read. */
+				security?: ReturnType<typeof issue>[] | null;
 				plans?: Record<string, string>;
 				blockers?: Record<
 					number,
@@ -605,6 +679,18 @@ exec jq -c "$5" "$file"`);
 			}
 			for (const [n, list] of Object.entries(blockers)) {
 				writeFileSync(file(blockedBy(Number(n))), JSON.stringify(list));
+			}
+			if (security) {
+				writeFileSync(
+					file(LIST.replace("{owner}/{repo}", SECURITY_REPO)),
+					JSON.stringify(security),
+				);
+				for (const { number } of security) {
+					writeFileSync(
+						file(blockedBy(number).replace("{owner}/{repo}", SECURITY_REPO)),
+						"[]",
+					);
+				}
 			}
 			// Only issues the test expects to be asked about get an answer.
 			for (const { number, user, labels, state } of issues ?? []) {
@@ -807,6 +893,78 @@ exec jq -c "$5" "$file"`);
 				},
 			});
 			expect(out).toContain("skip  T-10  blocked on T-99");
+		});
+
+		describe("from the private repo", () => {
+			const body = `secret-finding text
+
+## Plan
+
+**Files in scope:**
+  - src/secret-path.ts
+`;
+			const secret = (number: number, options: IssueOptions = {}) =>
+				issue(number, { title: "secret-title", body, ...options });
+
+			it("picks them, printing only id, priority, model and whether there is a plan", () => {
+				const { code, out } = pickIssues([issue(7)], {
+					plans: { "T-7": planFile(["src/a.ts"]) },
+					security: [
+						secret(900, { labels: [ready, "model:opus"] }),
+						secret(901, { body: "Model:\n\nsecretword\n" }),
+					],
+				});
+				expect(code, out).toBe(0);
+				expect(out).toContain(
+					"pick  S-900  P1  opus  plan: in the private issue",
+				);
+				expect(out).toContain("pick  S-901  P1  sonnet  plan: none yet");
+				expect(out.indexOf("pick  S-900")).toBeLessThan(
+					out.indexOf("pick  T-7"),
+				);
+				expect(out).not.toMatch(/secret/);
+			});
+
+			it("says when one has no plan yet", () => {
+				const { out } = pickIssues([], {
+					security: [secret(900, { body: "secret-finding text" })],
+				});
+				expect(out).toContain("pick  S-900  P1  sonnet  plan: none yet");
+				expect(out).not.toMatch(/secret/);
+			});
+
+			it("quotes nothing from a plan it can't read", () => {
+				const { code, out } = pickIssues([], {
+					security: [
+						secret(900, {
+							body: "## Plan\n\n**Files in scope:** secret-path\n",
+						}),
+					],
+				});
+				expect(code, out).toBe(0);
+				expect(out).toContain("skip  S-900  its plan can't be read");
+				expect(out).not.toMatch(/secret/);
+			});
+
+			it("takes no stranger's, and none awaiting a release", () => {
+				const { out } = pickIssues([], {
+					security: [
+						secret(900, { login: "stranger" }),
+						secret(901, { labels: [ready, "awaiting-release"] }),
+					],
+				});
+				expect(out).toContain("no ticket to pick");
+				expect(out).not.toContain("S-90");
+			});
+
+			it("says unknown when the repo can't be read, and picks from this one", () => {
+				const { code, out } = pickIssues([issue(7)], { security: null });
+				expect(code, out).toBe(0);
+				expect(out).toContain(
+					"security tickets: unknown: gh: Not Found (HTTP 404)",
+				);
+				expect(out).toContain("pick  T-7");
+			});
 		});
 
 		it.each([

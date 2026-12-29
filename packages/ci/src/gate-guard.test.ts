@@ -317,6 +317,16 @@ describe("runGateGuard with tickets on GitHub", () => {
 		expect(result.ok).toBe(true);
 	});
 
+	it("passes a private ticket's branch, without a lookup", () => {
+		const result = run([], [], {
+			headBranch: "fix/m-security/s-900-x",
+			listIssues: () => {
+				throw new Error("looked up");
+			},
+		});
+		expect(result.ok).toBe(true);
+	});
+
 	it("fails when it isn't told the head branch", () => {
 		expect(messages(run([issue()], [], { headBranch: "" }))).toMatch(
 			/head branch/,
