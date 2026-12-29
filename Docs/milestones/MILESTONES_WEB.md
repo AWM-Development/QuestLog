@@ -27,7 +27,7 @@ D3, D4 and D5 each become one strategy issue. D1 and D2 belong with gates that a
 
 ### D1. What undo does when something changed since
 
-**Overlaps open gate [G-057](https://github.com/AWM-Development/QuestLog/issues/667)** (version history). Settle them together, so there is one history and not two.
+**Settled with [G-057](https://github.com/AWM-Development/QuestLog/issues/667)** on 2026-12-29: the website and chat share one history, and this rule applies to both.
 
 **Question:** You edit Doran, then the agent edits Doran, then you press Undo on your first edit. What happens?
 
