@@ -12,7 +12,7 @@ alwaysApply: false
 
 All layout and component styling uses CSS custom property tokens (`Docs/DESIGN_SYSTEM.md` is canonical), applied via inline `style` objects so token references stay auditable. This is the foundation for per-campaign theming (deferred v2 milestone) — a Tailwind color class bypasses it. Tailwind v4 is present for utility classes with no color semantics (spacing, flex, etc.) only; there is no `tailwind.config.js` in v4, don't create one.
 
-There is no single `--accent`. Each entity type has its own hue; `--accent` aliases `--ent-npc`. Four background depth planes only: `--bg-void` → `--bg-surface` → `--bg-elevated` → `--bg-focal` — don't invent a fifth.
+There is no single `--accent`. Each entity type has its own hue. `--accent` aliases `--ent-npc` only until `Docs/milestones/MILESTONES_WEB.md` ticket 1.2 makes it a neutral control color; don't add new uses that rely on it being the NPC color. Four background depth planes only: `--bg-void` → `--bg-surface` → `--bg-elevated` → `--bg-focal` — don't invent a fifth.
 
 ## Component-first — reach for a shared component before a raw element
 
@@ -22,6 +22,6 @@ Check `packages/ui/src/` (`@questlog/ui`) and `apps/web/src/components/` before 
 
 Each feature under `src/features/<name>/` owns its `components/`, `pages/`, `hooks/`, and `api.ts` (tRPC hook wrappers). Don't scatter feature-specific code into shared directories.
 
-## v2-deferred surfaces stay as-is
+## Chat and session screens change only through website tickets
 
-`features/agent-chat/` and `features/session-log/` (chat UI, TipTap editor, entity linking UI) are shipped but deferred to v2 per `Docs/milestones/MILESTONES_V1_MCP.md`. Keep their tests green if you touch shared code they depend on; do not add features to them.
+`features/agent-chat/` and `features/session-log/` (chat UI, TipTap editor, entity linking UI) are replaced step by step by the tickets in `Docs/milestones/MILESTONES_WEB.md`. Change them only when a ticket from that plan, or a bug ticket, says so. Otherwise add no features, and keep their tests green if you touch shared code they depend on.
