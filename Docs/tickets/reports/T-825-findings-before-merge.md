@@ -1,6 +1,6 @@
 # T-825 — Every PR accounts for its open findings before it merges
 
-**Outcome:** shipped
+**Outcome:** blocked
 **Branch:** feat/m-autopilot/t-825-findings-before-merge
 **Diff:** 18 files changed
 **Complexity tier:** S
@@ -12,37 +12,30 @@ A merge, and the "ready" the morning report and shift record give a PR, now need
 
 ## Test evidence
 
-`pnpm lint`, `pnpm typecheck` and `pnpm build` exit 0. `pnpm exec turbo test --continue --concurrency=2`:
+After the review fixes, `pnpm lint` and `pnpm typecheck` exit 0, and the full `packages/ci` run gave:
 
 ```
-@questlog/core:test:       Tests  978 passed (978)
-@questlog/server:test:       Tests  360 passed (360)
-@questlog/web:test:       Tests  321 passed (321)
-@questlog/mcp:test:       Tests  263 passed (263)
-@questlog/observability-dashboard:test:       Tests  79 passed (79)
-@questlog/observability:test:       Tests  66 passed (66)
-@questlog/ui:test:       Tests  50 passed (50)
-@questlog/mcp-stdio:test:       Tests  7 passed (7)
-@questlog/ci:test:       Tests  3 failed | 1646 passed (1649)
- Tasks:    8 successful, 9 total
-@questlog/ci:test:  FAIL  src/human-list-guard.test.ts > the code the merge and approval guards load > is all on the must-approve list
-@questlog/ci:test: AssertionError: expected [ 'packages/ci/src/issues.ts' ] to deeply equal []
-@questlog/ci:test:  FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that tmp/worktrees/t-900 uses
-@questlog/ci:test:  FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that .claude/worktrees/t-900 uses
+ FAIL  src/executor-env-preflight.test.ts > scripts/executor-env-preflight.sh > with no `timeout` on PATH > gives up on a hung git after the limit
+ FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that tmp/worktrees/t-900 uses
+ FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that .claude/worktrees/t-900 uses
+ FAIL  src/morning-facts.test.ts > gatherFacts > starts a trial's list with the record's merge order, open PRs only
+ FAIL  src/morning-facts.test.ts > gatherFacts > says what each open PR waits for
+ FAIL  src/morning-facts.test.ts > gatherFacts > leaves a PR the guard can't check unfinished, and reports the rest
+ Test Files  3 failed | 34 passed (37)
+      Tests  6 failed | 1660 passed (1666)
 ```
 
-The three failures:
+- `morning-facts.test.ts`: a fixture passes a PR with a ready marker and no verdict comment, which no longer counts. The file is outside this change until that is settled.
+- `lane-databases.test.ts`: fail on `develop` too on this machine (T-848).
+- `executor-env-preflight.test.ts`: a timing limit, missed under load; it passes run alone.
 
-- `human-list-guard.test.ts` "is all on the must-approve list": expected `packages/ci/src/issues.ts` to be listed. This is the blocker.
-- `lane-databases.test.ts`, the two "keeps a pruned worktree's stack" tests: fail on `develop` too on this machine (T-848).
-
-Red first: before the implementation, the three changed test files gave 31 failed, 192 passed.
+Other packages were left to CI. Red first: before the first implementation, 31 failed and 192 passed; before the review fixes, 14 failed and 227 passed.
 
 ## Exit condition check
 
 - Merge refused with an unfiled finding, allowed with a ticket or a reason, refused with an unknown ticket: `merge-pr.test.ts`, through `runCli` with a stub `gh`, which also covers a ticket by someone else, a gate, unreadable issues and a plain `PASS`.
 - A held PR with an unfiled finding is not ready: `pr-readiness.test.ts` and `write-shift-record.test.ts`.
-- All tests green: not met, see above. Typecheck and lint: clean.
+- All tests green: not met until the `morning-facts.test.ts` fixture is updated. Typecheck and lint: clean.
 
 ## Reviewer verdict
 
@@ -56,4 +49,4 @@ The plan's reuse of `ownIssuesAt` brings `issues.ts` into the merge script's imp
 
 ## Anything Alex must decide
 
-Whether to add `packages/ci/src/human-list-guard.ts` and `human-list-guard.test.ts` to the plan. The change puts `issues.ts` on the must-approve list, so later edits to it wait for Alex.
+None. One line in `packages/ci/src/morning-facts.test.ts`, outside the plan, needs the orchestrator's go-ahead.
