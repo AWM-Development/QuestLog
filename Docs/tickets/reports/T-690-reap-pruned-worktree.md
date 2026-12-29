@@ -8,7 +8,7 @@
 
 ## What shipped
 
-Reaping a name whose worktree was deleted and pruned now removes that name's compose project, unless a registered worktree uses it. A worktree with a relative `gitdir` is no longer refused as broken.
+Reaping a name whose worktree was deleted and pruned now removes that name's compose project, unless a registered worktree uses it or it was started from a folder other than the name's missing ones. A failed container listing exits 1. A worktree with a relative `gitdir` is no longer refused as broken.
 
 ## Test evidence
 
@@ -25,6 +25,14 @@ With the case exemption widened on purpose (the `[ -n "$path" ]` condition dropp
       Tests  1 failed | 44 passed (45)
 ```
 
+Review fixes (notes 1, 2, 3 and 5 on the PR), new tests against the script at the reviewed head:
+
+```
+      Tests  9 failed | 43 passed (52)
+```
+
+One of the nine, the cloud-session case, first failed for an unseeded database list in the test itself; the seed was added with the fix.
+
 Green, `pnpm --filter @questlog/ci test`:
 
 ```
@@ -37,7 +45,7 @@ Green, `pnpm --filter @questlog/ci test`:
    ✓ findFlakyTests > stops at the time limit and leaves no process running  10950ms
    ✓ findFlakyTests > stops the same way when interrupted  6980ms
  Test Files  36 passed (36)
-      Tests  1437 passed (1437)
+      Tests  1444 passed (1444)
 ```
 
 `pnpm lint && pnpm typecheck && pnpm build` exited 0:
@@ -54,7 +62,7 @@ Green, `pnpm --filter @questlog/ci test`:
 
 - Tests, typecheck, lint: above.
 - Pruned stack gets `down -v` for that project only: "tears down the stopped/running stack of a pruned worktree".
-- No stack, or a registered worktree sharing the project, means no `down`: "says nothing was removed ...", "keeps a pruned worktree's stack that ... uses", "leaves the stack of a namesake under the other layout".
+- No stack, or a registered worktree sharing the project, means no `down`: "says nothing was removed ...", "keeps a stack with ...", "keeps a pruned worktree's stack that ... uses", "leaves the stack of a namesake under the other layout".
 
 The relative-path test uses a `git` stand-in for `worktree list --porcelain` and `worktree remove`, because git 2.43 cannot handle those two for a relative worktree. No real newer git was run, and the script was not run against a real worktree or container.
 
@@ -69,3 +77,5 @@ The plan's relative-path test needed the stand-in described above. 0 retries.
 ## Anything Alex must decide
 
 This changes factory controls, so Alex merges the PR.
+
+A cloud session can have the `docker` client with no daemon (this one does), so a failed listing stays quiet there as well as where there is no `docker`. Review note 4 (volumes left with no container) is left: out of the ticket's scope.

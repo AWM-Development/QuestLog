@@ -6,8 +6,10 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -353,20 +355,46 @@ esac`,
 				.split("\n")
 				.filter((call) => call.includes(" down"));
 
+		// The project's containers, running and stopped, each started in one of
+		// `folders`; "" is a container without the label.
+		const listingFrom = (...folders: string[]) =>
+			`case "$*" in "ps -a --filter label=com.docker.compose.project=questlog-t-900 "*com.docker.compose.project.working_dir*) printf 'dir=%s\\n' ${folders.map((folder) => `"${folder}"`).join(" ")} ;; esac`;
+		const stackFrom = (...folders: string[]) =>
+			stubDocker(listingFrom(...folders));
+
+		it.each(["tmp/worktrees/T-900", ".claude/worktrees/T-900"])(
+			"tears down the stack started in the pruned %s",
+			(path) => {
+				stackFrom(pruned(path));
+
+				const result = reap("T-900", {});
+
+				expect(result.status).toBe(0);
+				expect(downs()).toEqual([DOWN.trimEnd()]);
+				expect(result.stdout).toContain(
+					"already reaped, dropped 0 leftover database(s), removed Postgres stack 'questlog-t-900'",
+				);
+			},
+		);
+
 		it.each([
-			["stopped", "ps -aq"],
-			["running", "ps"],
-		])("tears down the %s stack of a pruned worktree", (_, listed) => {
-			stubDocker(`case " $* " in *" ${listed} "*) echo abc123 ;; esac`);
-			pruned("tmp/worktrees/T-900");
+			["another clone's folder", ["/elsewhere/tmp/worktrees/T-900"]],
+			["a folder named questlog-t-900", ["/elsewhere/questlog-t-900"]],
+			["no folder label", [""]],
+			["another folder for one container", ["own", "/elsewhere"]],
+		])("keeps a stack with %s", (_, folders) => {
+			const dir = pruned("tmp/worktrees/T-900");
+			stackFrom(...folders.map((folder) => (folder === "own" ? dir : folder)));
 
 			const result = reap("T-900", {});
 
 			expect(result.status).toBe(0);
-			expect(downs()).toEqual([DOWN.trimEnd()]);
+			expect(downs()).toEqual([]);
 			expect(result.stdout).toContain(
-				"already reaped, dropped 0 leftover database(s), removed Postgres stack 'questlog-t-900'",
+				"keeping Postgres stack 'questlog-t-900'",
 			);
+			expect(result.stdout).toContain(folders.at(-1) || "label is missing");
+			expect(result.stdout).not.toContain("removed");
 		});
 
 		it("says nothing was removed for a pruned worktree with no stack", () => {
@@ -380,11 +408,55 @@ esac`,
 			expect(result.stdout).not.toContain("removed");
 		});
 
+		it("fails when a pruned worktree's stack cannot be checked", () => {
+			stubDocker("exit 1");
+			pruned("tmp/worktrees/T-900");
+
+			const result = reap("T-900", {});
+
+			expect(result.status).toBe(1);
+			expect(result.stdout).not.toContain("already reaped");
+			expect(result.stderr).toContain("couldn't check");
+			expect(downs()).toEqual([]);
+		});
+
+		it("stays quiet in a cloud session whose Docker does not answer", () => {
+			stubDocker("exit 1");
+			pruned("tmp/worktrees/T-900");
+			seed();
+
+			const result = reap("T-900");
+
+			expect(result.status).toBe(0);
+			expect(result.stderr).toBe("");
+		});
+
+		it("stays quiet where there is no docker", () => {
+			// Every system tool but docker.
+			const tools = join(fixture, "tools");
+			mkdirSync(tools);
+			for (const from of ["/usr/bin", "/bin"]) {
+				for (const tool of readdirSync(from)) {
+					const link = join(tools, tool);
+					if (tool !== "docker" && !existsSync(link)) {
+						symlinkSync(join(from, tool), link);
+					}
+				}
+			}
+			rmSync(join(stubs, "docker"));
+			pruned("tmp/worktrees/T-900");
+
+			const result = reap("T-900", { PATH: tools });
+
+			expect(result.status).toBe(0);
+			expect(result.stderr).toBe("");
+			expect(result.stdout).toContain("already reaped");
+		});
+
 		it.each(["tmp/worktrees/t-900", ".claude/worktrees/t-900"])(
 			"keeps a pruned worktree's stack that %s uses",
 			(path) => {
-				stoppedStack();
-				pruned("tmp/worktrees/T-900");
+				stackFrom(pruned("tmp/worktrees/T-900"));
 				const other = addWorktree(path);
 
 				const result = reap("T-900", {});
@@ -396,8 +468,9 @@ esac`,
 		);
 
 		it("leaves the stack of a namesake under the other layout", () => {
-			stoppedStack();
-			const gone = databasesOf(pruned("tmp/worktrees/T-900"));
+			const dir = pruned("tmp/worktrees/T-900");
+			stackFrom(dir);
+			const gone = databasesOf(dir);
 			const namesake = addWorktree(".claude/worktrees/T-900");
 			seed(...gone, ...databasesOf(namesake));
 
@@ -409,10 +482,10 @@ esac`,
 		});
 
 		it("fails when a pruned worktree's stack cannot be removed", () => {
+			const dir = pruned("tmp/worktrees/T-900");
 			stubDocker(
-				`case " $* " in *" ps -aq "*) echo abc123 ;; *" down "*) exit 1 ;; esac`,
+				`${listingFrom(dir)}\ncase " $* " in *" down "*) exit 1 ;; esac`,
 			);
-			pruned("tmp/worktrees/T-900");
 
 			const result = reap("T-900", {});
 
@@ -433,9 +506,7 @@ esac`,
 				join(admin, "gitdir"),
 				"../../../tmp/worktrees/T-900/.git\n",
 			);
-			// git older than `worktree.useRelativePaths` lists such a worktree under
-			// its relative path and cannot remove it. This answers those two calls
-			// for it as a newer git would, and hands everything else to the real one.
+			// Why a stand-in: Docs/implementation-notes.d/T-690.md.
 			stub(
 				"git",
 				`real() { PATH="\${PATH#*:}" command git "$@"; }
