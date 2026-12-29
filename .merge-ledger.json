@@ -966,6 +966,12 @@
     "mergedAt": "2026-12-28T16:30:01Z"
   },
   {
+    "ticketId": "T-821",
+    "prNumber": 949,
+    "branch": "chore/m-autopilot/t-821-docs-with-first-push",
+    "mergedAt": "2026-12-29T22:21:51Z"
+  },
+  {
     "ticketId": "T-824",
     "prNumber": 847,
     "branch": "feat/m-autopilot/t-824-private-security-tickets",
