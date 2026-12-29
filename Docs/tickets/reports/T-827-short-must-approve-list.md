@@ -8,7 +8,7 @@
 
 ## What shipped
 
-Alex is asked to approve only PRs that can lose data, open access, break an MCP tool or change the rules for merging. The list also holds the settings the merge and approval steps load, and every workflow and action. `Docs/tickets/QUALITY_ROUTINE.md` is now on the list (T-799). The new-script and `knip.jsonc` exceptions, the dead-code baseline rule, the general `package.json` scripts rule and the two plan rules are gone.
+Alex is asked to approve only PRs that can lose data, open access, break an MCP tool or change the rules for merging. The list also holds the settings the merge and approval steps load, every workflow and action, the agent definitions other than the implementer's, and `packages/ci/package.json`. `Docs/tickets/QUALITY_ROUTINE.md` is now on the list (T-799). The new-script and `knip.jsonc` exceptions, the dead-code baseline rule, the general `package.json` scripts rule and the two plan rules are gone.
 
 ## Test evidence
 
