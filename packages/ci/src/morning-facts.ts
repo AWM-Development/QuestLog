@@ -16,6 +16,7 @@ import {
 	readShiftRecords,
 	recordBranch,
 } from "../../core/src/usage-capture/shift-record.js";
+import { type AuditRecord, parseAuditRecord } from "./audit-record.js";
 import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
 import {
 	BLOCKED_UNKNOWN,
@@ -42,14 +43,22 @@ const BASE = "origin/develop";
 const BLOB_URL = "https://github.com/AWM-Development/QuestLog/blob/develop";
 const DOCS_SHOWN = 3;
 const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+const REPORTS_DIR = "Docs/tickets/reports";
+const AUDIT_REPORT_RE = /^quality-audit-(\d{4}-\d\d-\d\d)(-\d+)?\.md$/;
+/** Noon Pacific, by when a Sunday morning's audit is over. */
+const AUDIT_DUE_UTC_HOUR = 20;
 const SHIFT_BRANCH_RE = /^chore\/(shift-(\d{8})T(\d{6})Z-[0-9a-f]+)/;
 
 export interface FactsDeps extends ReviewSources {
 	now: Date;
 	records: (warn?: (message: string) => void) => StoredRecord[];
 	pulls: () => PullDetails[];
-	/** The files directly in a folder on develop. */
-	developFiles: (dir: string) => { path: string; content: string }[];
+	/** The files directly in a folder on develop, those `wanted` by name. */
+	developFiles: (
+		dir: string,
+		wanted?: (name: string) => boolean,
+	) => { path: string; content: string }[];
 	/** Contents of the ticket files added to develop since then. */
 	addedTickets: (since: Date) => string[];
 	shiftBranches: () => string[];
@@ -116,6 +125,75 @@ function strategyDocs(found: Doc[]) {
 	return {
 		top: docs.slice(0, DOCS_SHOWN),
 		more: Math.max(0, docs.length - DOCS_SHOWN),
+	};
+}
+
+type CodeHealth =
+	| { unknown: string }
+	| (Pick<AuditRecord, "flaky" | "slower" | "unfinished"> & {
+			found: number;
+			/** Over all audits; null when the issues couldn't be listed. */
+			fixed: number | null;
+			open: number | null;
+			url: string;
+	  });
+
+/** Whether a Sunday's audit was due inside the window. */
+function auditDue(since: Date, now: Date): boolean {
+	const due = new Date(now);
+	due.setUTCHours(AUDIT_DUE_UTC_HOUR, 0, 0, 0);
+	due.setUTCDate(due.getUTCDate() - due.getUTCDay());
+	if (due > now) due.setUTCDate(due.getUTCDate() - 7);
+	return due >= since;
+}
+
+/** The newest audit in the window; null when there is none and none was due. */
+function codeHealthFact(
+	deps: FactsDeps,
+	since: Date,
+	/** Null when they can't be counted. */
+	issues: () => ListedIssue[] | null,
+): CodeHealth | null {
+	const day = (time: number) => new Date(time).toISOString().slice(0, 10);
+	const dateOf = (path: string) =>
+		path.split("/").pop()?.match(AUDIT_REPORT_RE)?.[1] ?? "";
+	// A day early, in case a report is named by the date west of UTC.
+	const earliest = day(since.getTime() - DAY_MS);
+	const audits: (AuditRecord & { path: string })[] = [];
+	for (const { path, content } of deps.developFiles(
+		REPORTS_DIR,
+		(name) => dateOf(name) >= earliest,
+	)) {
+		try {
+			audits.push({ ...parseAuditRecord(content, path), path });
+		} catch (error) {
+			console.error(fullMessage(error));
+			if (dateOf(path) >= day(since.getTime())) {
+				return { unknown: `${path.split("/").pop()} can't be parsed` };
+			}
+		}
+	}
+	const newest = audits
+		.filter((a) => Date.parse(a.finishedAt) >= since.getTime())
+		.sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt))[0];
+	if (!newest) {
+		return auditDue(since, deps.now)
+			? { unknown: "Sunday's audit left no report" }
+			: null;
+	}
+	const ours = issues()?.filter((issue) =>
+		/^Found by:\s*quality-audit\b/m.test(issue.body),
+	);
+	return {
+		found: newest.filed.length,
+		fixed:
+			ours?.filter((i) => i.state === "closed" && i.stateReason === "completed")
+				.length ?? null,
+		open: ours?.filter((i) => i.state === "open").length ?? null,
+		flaky: newest.flaky,
+		slower: newest.slower,
+		unfinished: newest.unfinished,
+		url: `${BLOB_URL}/${newest.path}`,
 	};
 }
 
@@ -338,6 +416,20 @@ export function gatherFacts(
 			.filter((issue) => !isGate(issue) && isRecent(issue.createdAt))
 			.map((issue) => issue.body);
 	};
+	const codeHealth = attempt<CodeHealth | null>(
+		"code health",
+		{ unknown: "the audit reports couldn't be read" },
+		() => {
+			const health = codeHealthFact(deps, since, () =>
+				attempt("audit tickets", null, ownIssues, { needed: false }),
+			);
+			if (health && "unknown" in health) {
+				errors.push(`code health: ${health.unknown}`);
+			}
+			return health;
+		},
+		{ needed: false },
+	);
 	const items = needsYouItems({
 		shifts: recent,
 		pulls: listed === null ? null : pulls,
@@ -440,6 +532,7 @@ export function gatherFacts(
 		merged: mergedPulls.filter(byShift).map(shipped),
 		mergedByDay: mergedPulls.filter((pr) => !byShift(pr)).map(shipped),
 		unfinished,
+		codeHealth,
 		problems: {
 			reverts,
 			// Null is unknown, never "none".
@@ -506,10 +599,11 @@ export function realDeps(repoRoot: string): FactsDeps {
 		pulls: () => listPulls(repoRoot),
 		...reviewSources(repoRoot),
 		guard: prChecker(repoRoot),
-		developFiles: (dir) =>
+		developFiles: (dir, wanted = () => true) =>
 			run("git", ["ls-tree", BASE, `${dir}/`])
 				.map((line) => line.match(/^\d+ blob \S+\t(.*)$/)?.[1])
 				.filter((path): path is string => Boolean(path))
+				.filter((path) => wanted(path.slice(path.lastIndexOf("/") + 1)))
 				.map((path) => ({ path, content: read(path) })),
 		addedTickets: (since) =>
 			run("git", [
