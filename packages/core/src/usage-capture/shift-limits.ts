@@ -89,10 +89,11 @@ const STATE_FILES =
 const STATE_DENIAL =
 	"that is the shift hook's own state, which can't be written during a shift. tmp/shift.json is the only shift file to change.";
 
+/** Launches of one plain agent: the ticket cap's exceptions apply to these only. */
+const AGENT_TOOLS = ["Agent", "Task"];
 /** Everything that starts agents. */
 const LAUNCH_TOOLS = [
-	"Agent",
-	"Task",
+	...AGENT_TOOLS,
 	"Workflow",
 	"RemoteTrigger",
 	"mcp__ccd_session__start_session",
@@ -284,8 +285,12 @@ function withLanes<T>(
 }
 
 /** The ticket this call launches an implementer for, or null. */
-function implementerTicket({ tool_input }: HookInput): string | null {
-	return tool_input?.subagent_type === IMPLEMENTER
+function implementerTicket({
+	tool_name,
+	tool_input,
+}: HookInput): string | null {
+	return AGENT_TOOLS.includes(tool_name ?? "") &&
+		tool_input?.subagent_type === IMPLEMENTER
 		? ticketOfPrompt(tool_input.prompt ?? "")
 		: null;
 }
@@ -439,11 +444,7 @@ function reserveLane(
 	});
 }
 
-/**
- * Whether this launches the implementer of a recorded ticket. Recording comes
- * first, so the last ticket's launch meets a full count. Only the first
- * `ticketCap` places count, however long the list is.
- */
+/** Whether this launches the implementer of a recorded ticket: see `Docs/implementation-notes.d/T-787.md`. */
 function launchesRecordedTicket(
 	input: HookInput,
 	shift: ShiftFile,
@@ -488,7 +489,9 @@ function agentDenial(
 				? new Date(Math.min(context.now.getTime(), Date.parse(shift.deadline)))
 				: context.now,
 		};
-		const why = budgetDenial(input, shift, messaging || reviewer, judged);
+		const underCap =
+			messaging || (reviewer && AGENT_TOOLS.includes(input.tool_name ?? ""));
+		const why = budgetDenial(input, shift, underCap, judged);
 		if (why === null) return reserveLane(input, shift, context, target);
 		// The one more thing the ticket cap alone allows: a recorded ticket's first implementer.
 		return launchesRecordedTicket(input, shift, context) &&

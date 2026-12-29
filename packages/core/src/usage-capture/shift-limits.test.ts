@@ -290,6 +290,34 @@ describe("the last ticket of a shift", () => {
 
 	it("still launches a reviewer", () => {
 		expect(launch("reviewer").status).toBe(0);
+		event("SubagentStart", "r1", "reviewer");
+		event("SubagentStop", "r1", "reviewer");
+		expect(tool("Task", { subagent_type: "reviewer" }).status).toBe(0);
+	});
+
+	it.each(["Workflow", "RemoteTrigger", "mcp__ccd_session__start_session"])(
+		"gives %s neither exception",
+		(tool_name) => {
+			refused(send({ ...call(last), tool_name }));
+			refused(tool(tool_name, { subagent_type: "reviewer" }));
+		},
+	);
+
+	it("keeps the lane limit", () => {
+		for (const id of ["r1", "r2"]) {
+			expect(launch("reviewer").status).toBe(0);
+			event("SubagentStart", id, "reviewer");
+		}
+		const denied = implement(last);
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("lanes full (2 of 2");
+	});
+
+	it("stops at minute 85", () => {
+		startShift(85, { ticketsStarted: recorded });
+		const denied = implement(last);
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("minute 85 passed");
 	});
 
 	it("can repeat a launch that never started", () => {

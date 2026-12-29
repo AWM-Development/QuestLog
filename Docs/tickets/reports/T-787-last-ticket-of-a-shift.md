@@ -35,6 +35,8 @@ pnpm build      Tasks: 4 successful, 4 total
 @questlog/ci    Test Files 36 passed (36), Tests 1428 passed (1428)
 ```
 
+After the review notes: the exceptions apply to agent launches only, the recording check uses membership, and tests hold the lane limit and minute 85. `src/usage-capture` 393 passed; `@questlog/ci` 1428 passed; lint and typecheck pass.
+
 ## Exit condition check
 
 - 8 of 8 recorded, the eighth launches once: `shift-limits.test.ts`, "the last ticket of a shift".
