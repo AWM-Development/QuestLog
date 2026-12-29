@@ -17,6 +17,9 @@ pnpm lint        Tasks: 10 successful, 10 total
 pnpm typecheck   Tasks: 10 successful, 10 total
 pnpm build       Tasks:  4 successful, 4 total
 
+ FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that tmp/worktrees/t-900 uses
+ FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that .claude/worktrees/t-900 uses
+ FAIL  src/measure-performance.test.ts > a search slowed on purpose > is reported
 packages/ci      Test Files  2 failed | 36 passed (38)
                  Tests       3 failed | 1731 passed (1734)
 
