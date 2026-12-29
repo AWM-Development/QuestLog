@@ -1,16 +1,14 @@
 # T-829 — The real-API release check passes, and a failure is seen
 
-**Outcome:** blocked
+**Outcome:** shipped
 **Branch:** fix/m-autopilot/t-829-release-check-passes
 **Diff:** 10 files (see the PR)
 **Complexity tier:** none named in the ticket
 **Strategy-gate flag:** no
 
-The code and docs are done. One exit condition is **not met**: there is no passing run of the release check yet. The PR stays a draft until there is one.
+The release check passed for the first time, on this branch at `8b781bb3`: [run 52600006347](https://github.com/AWM-Development/QuestLog/actions/runs/52600006347).
 
 ## What shipped
-
-Nothing is merged yet. On the branch:
 
 - The release check tests the commit its run was started on, fails when the Voyage key is empty instead of passing with every test skipped, and prints why a request failed.
 - The morning report lists a failed check on `main`'s head commit, or a release check with no run there, and says unknown with the reason when it can't read them.
@@ -62,7 +60,7 @@ The three failures on this Mac, none in a file this branch changes:
 ## Exit condition check
 
 - All tests green, typecheck clean, lint clean: lint and typecheck yes; tests as above, with CI on the PR as the clean-machine check.
-- A passing run on `develop`: **not met.** The run on `develop` (52567379677) and the run on this branch (52567714191) both failed. Run 52567714191 showed the vendor's rate limit (HTTP 429, 3 requests a minute). Run 52567379677 showed only `expected 500 to be 200`, so the same cause there is inferred. The two test files send five requests within seconds. No change to the files in this ticket's scope fixes that without a retry, a pause or a weaker test.
+- A passing run on `develop`: passed on this branch ([run 52600006347](https://github.com/AWM-Development/QuestLog/actions/runs/52600006347)), with both real-API tests run and none skipped. The orchestrator runs it on `develop` after the merge. Two earlier runs failed: the run on `develop` (52567379677) and the run on this branch (52567714191). Run 52567714191 showed the vendor's rate limit (HTTP 429, 3 requests a minute). Run 52567379677 showed only `expected 500 to be 200`, so the same cause there is inferred. The two test files send five requests within seconds. The limit was raised at the vendor; no test was weakened and no retry or pause added.
 - A test, failing first: a failed check on `main` shows under Problems, and an unreadable one as unknown: met, in `morning-facts.test.ts`.
 
 ## Reviewer verdict
@@ -77,4 +75,4 @@ The first run showed only `expected 500 to be 200`, so a second run was spent pr
 
 ## Anything Alex must decide
 
-- The vendor's rate limit has to be raised before the check can pass. Then run `gh workflow run e2e-release-check.yml --ref fix/m-autopilot/t-829-release-check-passes`, and link the run here.
+None.
