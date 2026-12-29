@@ -131,14 +131,25 @@ Confirmed by Alex on 2026-12-24. The orchestrator can escalate anything. It cann
 - Migrations that drop, rename, retype, delete or `UPDATE` data or `SET NOT NULL`, and any change to an existing migration
 - Auth, OAuth, secrets, access control or deploy config
 - Breaking changes to an MCP tool (see section 7)
-- The factory's own controls:
-  - CI, guards, the MCP contract tests, hooks, agent definitions and the rest of `.claude/` except `rules/`
-    - Not a new script directly in `packages/ci/src/`, or its own entry in `knip.jsonc`: it waits for Alex once a guard, hook or shift script uses it, or beside a change to an existing script
-    - Not a contract test change that only lists new tools without input
-  - merge, deploy-watch, shift, database-lane and worktree scripts; build and dead-code config; `package.json` `scripts`; dead-code baseline additions; `.gitattributes`, symlinks and submodules
-  - the budget, including the shift budget code (`packages/core/src/usage-capture/`)
-  - `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, this mandate, the executor routine and the ticket and gate specs
-- With `ticketSource: issues`: a ticket branch with no plan on `develop`, or a plan changed in a PR that changes anything besides `Docs/` Markdown
+- The rules for merging and approval:
+  - every workflow and action under `.github/`
+  - the hooks that deny merging and approval (`hooks/deny-*.sh` and `hooks/lib/`), the shift-limit hook
+  - the agent definitions: every file under `.claude/agents/`, in any folder, which includes the reviewer and the orchestrator. Not the root's `.claude/agents/implementer.md` while its frontmatter can be read and names it `implementer`, exactly once
+  - `scripts/merge-pr.sh`, `ci-run.sh`, `ci-human-list-guard.sh`, `ci-human-list-status.sh` and `start-shift.sh`
+  - `packages/ci/src/human-list-guard.ts`, `merge-pr.ts` and every file they import, and `packages/ci/package.json`, any change to it
+  - `REVIEW.md`, this mandate, the executor routine and the quality routine
+- Settings the merge and approval steps load:
+  - Claude Code's settings files (`.claude/settings*.json`), at the root or in any folder, and hooks in a nested `.claude/`
+  - `tsconfig.json`, `tsconfig.base.json` and `packages/ci/tsconfig.json`
+  - `.npmrc`, `.pnpmfile.*`, `pnpm-workspace.yaml`, `package.yaml`, `package.json5` and `binding.gyp`, in any folder
+  - `pnpm` and `packageManager` in the root's `package.json`
+- The shift budget and its limits: `Docs/tickets/budget.json` and `packages/core/src/usage-capture/`
+- What proves an MCP change isn't breaking: the contract tests and their two Vitest configs. Not a contract test change that only lists new tools without input
+- In the root's, an app's or a package's `package.json`: the `human-list-guard` script, and every script pnpm runs by itself (`install`, `prepare` and any name starting `pre`, `post` or `pnpm:`, except `preview`). Also a `package.json` the guard can't parse
+- Symlinks, submodules and `.gitattributes`, which can disguise a change to any of these
+- Any path with a character other than printable ASCII, or with a quote or a backslash
+
+Paths are compared without regard to case. An exception above applies only to a path written exactly as shown.
 
 Alex clears one with the `alex-approved` label. Agents never add it.
 

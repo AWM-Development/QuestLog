@@ -22,10 +22,10 @@ The morning facts and the shift record don't read that status. Like the merge sc
 
 ## What the list holds back
 
-Alex narrowed the list after two shifts in which it held far more than the target of about one PR in five.
+Alex is asked to approve only PRs that can lose data, open access, break an MCP tool or change the rules for merging (`T-827`). The list itself is in the mandate. Everything else merges on a passing review, including the other guards and scripts, commands, skills, the ticket and gate specs, and build and dead-code config.
 
-- A new script in `packages/ci/src/` controls nothing until something runs it. It is judged by what else changes: use from a guard, hook, workflow or existing `packages/ci` file holds the PR by itself, and a change to any existing file in `scripts/` keeps the new script on the list. Once merged, any later change to it is held.
-- Only plain `.ts` files directly in that folder qualify: a config file, a `.js` beside a `.ts`, or a folder with an index can take effect with no existing file changing.
-- A new test runs in CI at once, as one in any other package does, so it is not held.
-- `knip.jsonc` clears only for an entry naming a script the same PR adds. The guard compares both the parsed config and its text, because knip's own parser reads comments and braces differently. Such an entry hides an unused script from the dead-code check, so review has to catch that.
+- Paths are listed one by one, so a new file waits only if a pattern there names it. Patterns are written in lower case and match a path without regard to case. A test walks the imports of `human-list-guard.ts` and `merge-pr.ts` and fails when one of them isn't listed, so a new import is added to the list in the same PR.
+- Settings the merge and approval steps load are held too: Claude Code's, `tsx`'s and pnpm's.
+- `packages/ci/package.json` is held whole. In any other `package.json` only some scripts count: the guard's own, and those pnpm runs without being asked. In the root's, `pnpm` and `packageManager` count too. The other scripts, and dependencies, merge on their own.
+- The scope guard, not this list, holds a ticket branch to its committed plan.
 - The MCP contract test clears only when it gains new tools that publish no input. That they take none is checked by the test itself, by asking the running server.

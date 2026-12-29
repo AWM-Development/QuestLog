@@ -5,11 +5,6 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import {
-	BASELINE_FILE,
-	baselineKeys,
-	parseKnipConfig,
-} from "./dead-code-guard.js";
-import {
 	type ChangedFile,
 	gitChangedFiles,
 	gitLinkedPaths,
@@ -18,9 +13,7 @@ import {
 	readRepoFile,
 	resolveRepoRoot,
 } from "./guard-utils.js";
-import { planPath, ticketConfigAt } from "./issues.js";
 import { type ContractTool, breakingChanges } from "./mcp-contract.js";
-import { BRANCH_TICKET_RE } from "./scope-guard.js";
 
 export const APPROVAL_LABEL = "alex-approved";
 
@@ -66,12 +59,6 @@ export interface HumanListDeps {
 	approvalEvidence: () => ApprovalEvidence;
 	/** Breaking changes to the committed MCP contract snapshot. */
 	mcpContractBreakingChanges: () => RuleMatch[];
-	/** Where the base branch reads tickets from; files when not given. */
-	ticketSource?: () => "files" | "issues";
-	/** The PR's head branch name, which names its ticket. */
-	headBranch?: string;
-	/** Whether the base branch has this ticket's committed plan. */
-	hasBasePlan?: (id: string) => boolean;
 }
 
 export interface HumanListResult {
@@ -84,7 +71,13 @@ export interface HumanListResult {
 	approvalProblem?: string;
 }
 
-const MIGRATION_RE = /(^|\/)migrations\/.*\.sql$/i;
+// Path patterns are written in lower case and match this form of a path.
+const spelled = (path: string) => path.normalize("NFKC").toLowerCase();
+/** Exemptions apply only to a path written that way already. */
+const isSpelled = (path: string) => path === spelled(path);
+const UNUSUAL_PATH_RE = /[^\x20-\x7e]|["\\]/;
+
+const MIGRATION_RE = /(^|\/)migrations\/.*\.sql$/;
 
 const DESTRUCTIVE_SQL: [string, RegExp][] = [
 	["DROP", /\bDROP\b/i],
@@ -150,46 +143,62 @@ const AUTH_PATHS: RegExp[] = [
 const TEST_ONLY_RE =
 	/\.(test|spec)\.[tj]sx?$|(^|\/)(__tests__|__fixtures__|test-fixtures)\/|(^|\/)test-helpers\.ts$/;
 
+const isTestFile = (path: string) => isSpelled(path) && TEST_ONLY_RE.test(path);
+
 // These files hold too much else to list by path: only their access-control
 // lines count.
 const SERVER_WIRING_RE = /^apps\/server\/src\/(server|trpc)\.ts$/;
 const ACCESS_CONTROL_RE =
 	/requireBearerToken|preHandler|addHook|cors|origin|passphrase|trustProxy|signInLimiter/i;
 
+// The rules for merging and approval, the settings those steps load, the shift
+// budget, and what proves an MCP change isn't breaking.
 const FACTORY_PATHS: RegExp[] = [
-	/^\.github\//,
-	/^\.claude\/(?!rules\/)/,
-	/^packages\/ci\//,
-	// The shift budget code.
+	/^\.github\/(workflows|actions)\//,
+	/(^|\/)\.claude\/agents\//,
+	/^\.claude\/hooks\/(lib\/|(deny-[^/]*|shift-limits)\.sh$)/,
+	/^scripts\/(merge-pr|ci-run|ci-human-list-guard|ci-human-list-status|start-shift)\.sh$/,
+	// This guard, the merge script and every file they import, as a test checks.
+	/^packages\/ci\/src\/(human-list-guard|merge-pr|guard-utils|mcp-contract|pr-guard|pr-readiness|pulls)\.ts$/,
+	/^packages\/ci\/package\.json$/,
+	// The shift budget and its limits.
 	/^packages\/core\/src\/usage-capture\//,
-	// The MCP contract tests. The snapshot is left out: the contract check
-	// itself judges what changes in it.
-	/^packages\/mcp\/src\/contract\/(?!tools\.snapshot\.json$)/,
+	/^docs\/tickets\/budget\.json$/,
+	/(^|\/)(review|autopilot_mandate|executor_routine|quality_routine)\.md$/,
+	// The MCP contract tests.
+	/^packages\/mcp\/src\/contract\//,
 	/^apps\/mcp-stdio\/src\/contract\.test\.ts$/,
 	/^(packages\/mcp|apps\/mcp-stdio)\/vitest\.config\.ts$/,
+	// Settings that Claude Code, tsx and pnpm load by themselves.
+	/(^|\/)\.claude\/settings[^/]*\.json$/,
+	/\/\.claude\/hooks\//,
+	/^(tsconfig(\.base)?|packages\/ci\/tsconfig)\.json$/,
+	/(^|\/)(\.npmrc|\.pnpmfile\.[^/]*|pnpm-workspace\.yaml|package\.(yaml|json5)|binding\.gyp)$/,
 	// These change what git shows of a PR.
 	/(^|\/)\.git(attributes|modules)$/,
-	/^scripts\/(ci-|.*(shift|budget))/,
-	/^scripts\/(merge-pr|watch-dev)\.sh$/,
-	/^Docs\/tickets\/budget\.json$/,
-	/^scripts\/(db-readiness|test-db-names|hook-timing|provision-lane-db|reap-worktree)\.sh$/,
-	/^turbo\.json$/,
-	/^knip\.jsonc$/,
-	/^(Docs\/)?[^/]*budget[^/]*\.(json|ya?ml|toml|md)$/i,
-	/(^|\/)(AGENTS|CLAUDE|REVIEW|AUTOPILOT_MANDATE|EXECUTOR_ROUTINE|TICKET_SPEC|GATE_SPEC)\.md$/,
 ];
 
-// A new script controls nothing until something that runs uses it: a change to a
-// guard, hook or shift script is itself on the list, and one to any other script
-// keeps the new file on it. Only plain names directly in src/: a config file, a
-// .js or a folder can be picked up without any other file changing.
-const NEW_CI_SCRIPT_RE = /^packages\/ci\/src\/[a-z0-9-]+(\.test)?\.ts$/;
+// Left out of the contract tests: the contract check itself judges what changes
+// in it.
+const CONTRACT_SNAPSHOT = "packages/mcp/src/contract/tools.snapshot.json";
+
+const IMPLEMENTER = ".claude/agents/implementer.md";
+// One plain `key: value` a line, so every reader agrees on what it says.
+const PLAIN_FIELD_RE =
+	/^([A-Za-z][A-Za-z-]*): [A-Za-z0-9](?:(?!:(?: |$))[ -~])*$/;
+
+function isNamedImplementer(content: string | null): boolean {
+	const lines = content?.match(/^---\n([\s\S]*?)\n---(\n|$)/)?.[1]?.split("\n");
+	if (!lines?.includes("name: implementer")) return false;
+	const keys = lines.map((line) => line.match(PLAIN_FIELD_RE)?.[1]);
+	return !keys.includes(undefined) && new Set(keys).size === keys.length;
+}
 
 const CONTRACT_TEST = "packages/mcp/src/contract/contract.test.ts";
 const NO_INPUT_LIST_RE =
 	/(const TOOLS_WITHOUT_INPUT = \[\n)((?:\t"\w+",\n)*)\];/;
 
-const MCP_SOURCE_RE = /^packages\/mcp\/src\/(?!.*\.test\.ts$).*\.ts$/;
+const MCP_SOURCE_RE = /^packages\/mcp\/src\/.*\.ts$/;
 const REGISTER_TOOL_RE = /\bregisterTool\(\s*(["'`])([^"'`]+)\1/g;
 
 function toolNames(content: string | null): string[] {
@@ -202,12 +211,14 @@ function migrationMatches(
 	deps: HumanListDeps,
 ): RuleMatch[] {
 	return changed
-		.filter((f) => MIGRATION_RE.test(f.path))
+		.filter((f) => MIGRATION_RE.test(spelled(f.path)))
 		.flatMap((f) => {
-			const detail =
-				f.status === "added"
+			let detail: string | null = `existing migration ${f.status}`;
+			if (f.status === "added") {
+				detail = isSpelled(f.path)
 					? destructiveSql(deps.readFile(f.path) ?? "")
-					: `existing migration ${f.status}`;
+					: f.status;
+			}
 			return detail ? [{ rule: "migrations", file: f.path, detail }] : [];
 		}) as RuleMatch[];
 }
@@ -218,7 +229,7 @@ function pathMatches(
 	patterns: RegExp[],
 ): RuleMatch[] {
 	return changed
-		.filter((f) => patterns.some((re) => re.test(f.path)))
+		.filter((f) => patterns.some((re) => re.test(spelled(f.path))))
 		.map((f) => ({ rule, file: f.path, detail: f.status }));
 }
 
@@ -229,61 +240,80 @@ function wiringMatches(
 	return changed
 		.filter(
 			(f) =>
-				SERVER_WIRING_RE.test(f.path) &&
-				deps.changedLines(f.path).some((l) => ACCESS_CONTROL_RE.test(l)),
+				SERVER_WIRING_RE.test(spelled(f.path)) &&
+				(!isSpelled(f.path) ||
+					deps.changedLines(f.path).some((l) => ACCESS_CONTROL_RE.test(l))),
 		)
 		.map((f) => ({
 			rule: "auth-and-secrets",
 			file: f.path,
-			detail: "access-control line changed",
+			detail: isSpelled(f.path) ? "access-control line changed" : f.status,
 		}));
 }
 
-// Dependency edits in these package.json files merge on their own; scripts run CI.
-const SCRIPTS_PACKAGE_RE = /^((apps|packages)\/[^/]+\/)?package\.json$/;
+const MANIFEST_RE = /^((apps|packages)\/[^/]+\/)?package\.json$/;
+// `human-list-guard`, and the names pnpm runs by itself.
+const HELD_SCRIPT_RE =
+	/^(human-list-guard$|install$|prepare$|pre(?!view$)|post|pnpm:)/;
+
+/**
+ * The held parts of a manifest: scripts, and in the root's also what pnpm reads.
+ * Empty if there is no file, null if unreadable.
+ */
+function heldParts(path: string, content: string | null): object | null {
+	try {
+		const manifest = JSON.parse(content ?? "{}");
+		const scripts = Object.fromEntries(
+			Object.entries(manifest.scripts ?? {}).filter(([name]) =>
+				HELD_SCRIPT_RE.test(name),
+			),
+		);
+		const { pnpm, packageManager } = manifest;
+		return spelled(path) === "package.json"
+			? { scripts, pnpm, packageManager }
+			: { scripts };
+	} catch {
+		return null;
+	}
+}
 
 function scriptsMatches(
 	changed: ChangedFile[],
 	deps: HumanListDeps,
 ): RuleMatch[] {
-	const scripts = (content: string | null) => {
-		try {
-			return JSON.stringify(JSON.parse(content ?? "{}").scripts ?? {});
-		} catch {
-			return null;
-		}
-	};
 	return changed
-		.filter((f) => SCRIPTS_PACKAGE_RE.test(f.path))
+		.filter(
+			({ path }) =>
+				MANIFEST_RE.test(spelled(path)) &&
+				// Held whole, by path.
+				spelled(path) !== "packages/ci/package.json",
+		)
 		.flatMap(({ path: file }): RuleMatch[] => {
-			const head = scripts(deps.readFile(file));
-			if (head !== null && head === scripts(deps.readBaseFile(file))) return [];
-			return [{ rule: "factory-controls", file, detail: '"scripts" changed' }];
+			const head = heldParts(file, deps.readFile(file));
+			if (
+				isSpelled(file) &&
+				head !== null &&
+				isDeepStrictEqual(head, heldParts(file, deps.readBaseFile(file)))
+			) {
+				return [];
+			}
+			return [
+				{
+					rule: "factory-controls",
+					file,
+					detail: "held script or setting changed",
+				},
+			];
 		});
-}
-
-// Removing baseline entries merges on its own; adding one excuses dead code.
-function deadCodeMatches(
-	changed: ChangedFile[],
-	deps: HumanListDeps,
-): RuleMatch[] {
-	if (!changed.some((f) => f.path === BASELINE_FILE)) return [];
-	let detail: string;
-	try {
-		const base = baselineKeys(deps.readBaseFile(BASELINE_FILE) ?? "[]");
-		const head = baselineKeys(deps.readFile(BASELINE_FILE) ?? "[]");
-		const added = [...head].filter((k) => !base.has(k)).length;
-		if (added === 0) return [];
-		detail = `${added} dead-code baseline ${added === 1 ? "entry" : "entries"} added`;
-	} catch {
-		detail = "dead-code baseline could not be read";
-	}
-	return [{ rule: "factory-controls", file: BASELINE_FILE, detail }];
 }
 
 // Compared across all changed files, so moving a tool between files is fine.
 function mcpMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
-	const sources = changed.filter((f) => MCP_SOURCE_RE.test(f.path));
+	const sources = changed.filter(
+		(f) =>
+			MCP_SOURCE_RE.test(spelled(f.path)) &&
+			!(isSpelled(f.path) && f.path.endsWith(".test.ts")),
+	);
 	const headNames = new Set(
 		sources.flatMap((f) => toolNames(deps.readFile(f.path))),
 	);
@@ -297,8 +327,6 @@ function mcpMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
 			})),
 	);
 }
-
-const CONTRACT_SNAPSHOT = "packages/mcp/src/contract/tools.snapshot.json";
 
 /**
  * Whether the contract test only gains new tools that publish no input. That
@@ -342,75 +370,16 @@ function onlyListsNewTools({ readFile, readBaseFile }: HumanListDeps): boolean {
 	}
 }
 
-const KNIP_CONFIG = "knip.jsonc";
-
-/** The packages/ci entries of a knip config, one per file, and all the rest. */
-function ciEntries(content: string | null) {
-	const config = structuredClone(parseKnipConfig(content ?? ""));
-	const workspace = config.workspaces["packages/ci"];
-	const entries = (workspace.entry as string[]).flatMap((entry) => {
-		const [, before, names, after] = entry.match(/^(.*)\{(.*)\}(.*)$/) ?? [];
-		return names === undefined
-			? [entry]
-			: names.split(",").map((name) => `${before}${name}${after}`);
-	});
-	workspace.entry = [];
-	return { entries: new Set(entries), rest: config };
-}
-
-/**
- * Whether knip.jsonc only gains entries for these new packages/ci scripts. knip
- * has its own parser, so the text is compared too: without the scripts' names,
- * only commas and spacing may differ.
- */
-function onlyListsScripts(
-	scripts: ChangedFile[],
-	{ readFile, readBaseFile }: HumanListDeps,
-): boolean {
-	const added = scripts.map((f) => `${f.path.replace(/^packages\/ci\//, "")}!`);
-	const names = scripts.map((f) => f.path.match(/([^/]+)\.ts$/)?.[1]).join("|");
-	const spelled = new RegExp(
-		`"src/(?:${names})\\.ts!"|(?<![\\w-])(?:${names})(?![\\w-])`,
-		"g",
-	);
-	const bare = (text: string) => text.replace(/[ \t\n,]/g, "");
-	try {
-		const base = readBaseFile(KNIP_CONFIG);
-		const head = readFile(KNIP_CONFIG);
-		if (bare(base ?? "") !== bare((head ?? "").replace(spelled, ""))) {
-			return false;
-		}
-		const before = ciEntries(base);
-		const after = ciEntries(head);
-		const gained = [...after.entries].filter((e) => !before.entries.has(e));
-		return (
-			gained.length > 0 &&
-			gained.every((entry) => added.includes(entry)) &&
-			[...before.entries].every((entry) => after.entries.has(entry)) &&
-			isDeepStrictEqual(before.rest, after.rest)
-		);
-	} catch {
-		return false;
-	}
-}
-
 function factoryMatches(
 	changed: ChangedFile[],
 	deps: HumanListDeps,
 ): RuleMatch[] {
-	const changesAScript = changed.some(
-		(f) => f.status !== "added" && f.path.startsWith("scripts/"),
-	);
-	const isUnusedScript = (f: ChangedFile) =>
-		f.status === "added" && NEW_CI_SCRIPT_RE.test(f.path) && !changesAScript;
-	const unusedScripts = changed.filter(isUnusedScript);
+	const released = ({ path }: ChangedFile) =>
+		path === CONTRACT_SNAPSHOT ||
+		(path === CONTRACT_TEST && onlyListsNewTools(deps)) ||
+		(path === IMPLEMENTER && isNamedImplementer(deps.readFile(path)));
 	return pathMatches(
-		changed.filter(
-			(f) =>
-				!unusedScripts.includes(f) &&
-				!(f.path === KNIP_CONFIG && onlyListsScripts(unusedScripts, deps)) &&
-				!(f.path === CONTRACT_TEST && onlyListsNewTools(deps)),
-		),
+		changed.filter((f) => !released(f)),
 		"factory-controls",
 		FACTORY_PATHS,
 	);
@@ -491,33 +460,6 @@ function approvalProblem(deps: HumanListDeps): string | null {
 	}
 }
 
-const PLANS_DIR = "Docs/tickets/plans/";
-const DOC_RE = /^Docs\/.*\.md$/;
-
-// With tickets on GitHub, the committed plan is what holds a PR to its scope.
-function planMatches(changed: ChangedFile[], deps: HumanListDeps): RuleMatch[] {
-	if (deps.ticketSource?.() !== "issues") return [];
-	const match = (file: string, detail: string): RuleMatch => ({
-		rule: "factory-controls",
-		file,
-		detail,
-	});
-	// Thrown, so no label clears it: without the branch the ticket is unknown.
-	if (!deps.headBranch) throw new Error("HEAD_REF is not set");
-	const number = deps.headBranch.match(BRANCH_TICKET_RE)?.[1];
-	const id = number ? `T-${number}` : undefined;
-	const unplanned =
-		id && !deps.hasBasePlan?.(id)
-			? [match(planPath(id), "no plan on the base branch")]
-			: [];
-	const withCode = changed.some((f) => !DOC_RE.test(f.path))
-		? changed
-				.filter((f) => f.path.startsWith(PLANS_DIR))
-				.map((f) => match(f.path, "plan changed alongside code"))
-		: [];
-	return [...unplanned, ...withCode];
-}
-
 export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 	// PRs into main are releases, which only Alex merges.
 	if (deps.baseBranchName !== "develop") {
@@ -527,7 +469,7 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 	const matches = [
 		...migrationMatches(changed, deps),
 		...pathMatches(
-			changed.filter((f) => !TEST_ONLY_RE.test(f.path)),
+			changed.filter((f) => !isTestFile(f.path)),
 			"auth-and-secrets",
 			AUTH_PATHS,
 		),
@@ -536,8 +478,12 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 		...deps.mcpContractBreakingChanges(),
 		...factoryMatches(changed, deps),
 		...scriptsMatches(changed, deps),
-		...deadCodeMatches(changed, deps),
-		...planMatches(changed, deps),
+		...changed
+			.filter((f) => UNUSUAL_PATH_RE.test(f.path))
+			.map((f): RuleMatch => {
+				const detail = "unusual characters in the name";
+				return { rule: "factory-controls", file: f.path, detail };
+			}),
 		// A link can stand in for a path the rules above name.
 		...deps.linkedPaths().map((file): RuleMatch => {
 			return { rule: "factory-controls", file, detail: "symlink or submodule" };
@@ -644,11 +590,6 @@ function realDeps(
 		approvalEvidence: fetchApprovalEvidence,
 		mcpContractBreakingChanges: () =>
 			mcpContractMatches(readBaseFile, readFile),
-		ticketSource: () => ticketConfigAt(repoRoot, baseRef).ticketSource,
-		headBranch: process.env.HEAD_REF ?? "",
-		// The tip of the base, where the scope guard reads it.
-		hasBasePlan: (id) =>
-			readFileAtRef(repoRoot, baseRef, planPath(id)) !== null,
 	};
 }
 
