@@ -798,6 +798,12 @@
     "mergedAt": "2026-12-25T17:36:06Z"
   },
   {
+    "ticketId": "T-259",
+    "prNumber": 803,
+    "branch": "fix/m-bug/t-259-mcp-stdio-entry-check",
+    "mergedAt": "2026-12-29T06:13:22Z"
+  },
+  {
     "ticketId": "T-260",
     "prNumber": 698,
     "branch": "feat/m-autopilot/t-260-warn-branch-without-ticket",
