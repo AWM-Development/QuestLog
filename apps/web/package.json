@@ -8,7 +8,7 @@
 		"build": "tsc --noEmit && vite build",
 		"preview": "vite preview",
 		"test": "vitest run",
-		"test:ui": "pnpm --filter @questlog/server exec tsx ../web/e2e/seed.ts && playwright install chromium && playwright test",
+		"test:ui": "pnpm --filter @questlog/server exec tsx ../web/e2e/seed.ts",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check ."
 	},

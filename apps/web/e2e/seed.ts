@@ -1,6 +1,6 @@
-// The UI tests' local stack and data. `test:ui` runs this file first to set up
-// the database; the config and tests import the rest.
-import { execFileSync } from "node:child_process";
+// The UI tests' local stack and data. `test:ui` runs this file, which sets up
+// the database and then runs Playwright; the config and tests import the rest.
+import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,7 +34,7 @@ export const webPort = laneBase + 12_000;
 export const apiUrl = `http://localhost:${apiPort}`;
 export const webUrl = `http://localhost:${webPort}`;
 
-// Made up per run. The config sets it first and the test workers inherit it.
+// Made up per run. The first process to import this sets it; its children inherit it.
 process.env.QUESTLOG_UI_PASSPHRASE ??= randomUUID();
 export const passphrase = process.env.QUESTLOG_UI_PASSPHRASE;
 
@@ -68,7 +68,83 @@ export async function seed() {
 	}
 }
 
-function provision() {
+// Why, for the lock and the steps under it: Docs/implementation-notes.d/T-230.md
+const STOP_GRACE_MS = 30_000;
+const PLAYWRIGHT = "./node_modules/.bin/playwright";
+
+// Runs one command and resolves to its exit code. Aborting `stop` interrupts it.
+function step(
+	stop: AbortSignal,
+	cwd: string,
+	env: NodeJS.ProcessEnv,
+	command: string,
+	args: string[],
+) {
+	stop.throwIfAborted();
+	const child = spawn(command, args, { cwd, env, stdio: "inherit" });
+	let kill: NodeJS.Timeout | undefined;
+	const interrupt = () => {
+		child.kill("SIGINT");
+		kill = setTimeout(() => child.kill("SIGKILL"), STOP_GRACE_MS);
+	};
+	stop.addEventListener("abort", interrupt, { once: true });
+	return new Promise<number>((done, fail) => {
+		child.on("error", fail).on("exit", (code) => done(code ?? 1));
+	}).finally(() => {
+		clearTimeout(kill);
+		stop.removeEventListener("abort", interrupt);
+	});
+}
+
+// A connection to the server's own database: the test one is dropped mid-run.
+function lockConnection() {
+	const previous = process.env.DATABASE_URL;
+	process.env.DATABASE_URL = new URL("/questlog", databaseUrl).href;
+	const connection = createTestDb();
+	if (previous === undefined) {
+		Reflect.deleteProperty(process.env, "DATABASE_URL");
+	} else process.env.DATABASE_URL = previous;
+	return connection;
+}
+
+// `stop` aborts on Ctrl-C, on SIGTERM and when the lock is lost.
+async function withRunLock(
+	dbName: string,
+	run: (stop: AbortSignal) => Promise<void>,
+) {
+	const stop = new AbortController();
+	const abort = () => stop.abort();
+	process.on("SIGINT", abort).on("SIGTERM", abort);
+	const { client, close } = lockConnection();
+	let running: Promise<void> | undefined;
+	try {
+		await client.begin(async (sql) => {
+			const [lock] = await sql.unsafe(
+				"select pg_try_advisory_xact_lock(hashtext($1)) as held",
+				[dbName],
+			);
+			if (!lock?.held) {
+				console.error(
+					"A UI test run is already under way in this worktree. Wait for it to end, or stop it.",
+				);
+				process.exitCode = 1;
+				return;
+			}
+			running = run(stop.signal);
+			await running;
+		});
+	} catch (error) {
+		// `begin` rejects as soon as its connection drops, with a step still going.
+		abort();
+		await running?.catch(() => {});
+		throw error;
+	} finally {
+		process.off("SIGINT", abort).off("SIGTERM", abort);
+		await close();
+	}
+}
+
+async function runUiTests(testArgs: string[]) {
 	const env: NodeJS.ProcessEnv = {
 		...process.env,
 		DATABASE_URL: databaseUrl,
@@ -84,6 +160,7 @@ function provision() {
 		run("docker", ["compose", "exec", "-T", "postgres", ...args]);
 
 	// A cloud session has no Docker: its Postgres is already running natively.
+	// The lock needs the server up; a run already under way is unaffected.
 	if (!isCloud) {
 		run("docker", ["compose", "up", "-d"]);
 		// Over TCP: the image's first-boot server answers on the socket only.
@@ -95,21 +172,45 @@ function provision() {
 	}
 	// The URL's name, which in a cloud worktree carries the lane's suffix.
 	const dbName = new URL(databaseUrl).pathname.slice(1);
-	for (const statement of [
-		// No WITH (FORCE): a run already under way holds connections, so a second
-		// one stops here instead of dropping the first one's database.
-		`DROP DATABASE IF EXISTS ${dbName}`,
-		`CREATE DATABASE ${dbName}`,
-	]) {
-		const args = ["-U", "questlog", "-d", "questlog", "-c", statement];
-		if (isCloud) {
-			env.PGPASSWORD = "questlog";
-			run("psql", ["-h", "localhost", "-p", String(dbPort), ...args]);
-		} else {
-			inPostgres("psql", ...args);
+	await withRunLock(dbName, async (stop) => {
+		const must = async (cwd: string, command: string, args: string[]) => {
+			const code = await step(stop, cwd, env, command, args);
+			if (code !== 0) {
+				throw new Error(`${command} ${args.join(" ")} exited ${code}`);
+			}
+		};
+		for (const statement of [
+			// No WITH (FORCE), see the note.
+			`DROP DATABASE IF EXISTS ${dbName}`,
+			`CREATE DATABASE ${dbName}`,
+		]) {
+			const args = ["-U", "questlog", "-d", "questlog", "-c", statement];
+			if (isCloud) {
+				env.PGPASSWORD = "questlog";
+				const server = ["-h", "localhost", "-p", String(dbPort)];
+				await must(REPO_ROOT, "psql", [...server, ...args]);
+			} else {
+				const exec = ["compose", "exec", "-T", "postgres", "psql"];
+				await must(REPO_ROOT, "docker", [...exec, ...args]);
+			}
 		}
-	}
-	run("pnpm", ["--filter", "@questlog/server", "db:migrate"]);
+		const migrate = ["--filter", "@questlog/server", "db:migrate"];
+		await must(REPO_ROOT, "pnpm", migrate);
+
+		const webDir = resolve(REPO_ROOT, "apps/web");
+		await must(webDir, PLAYWRIGHT, ["install", "chromium"]);
+		process.exitCode = await step(stop, webDir, process.env, PLAYWRIGHT, [
+			"test",
+			...testArgs,
+		]);
+	});
 }
 
-if (process.argv[1]?.endsWith("seed.ts")) provision();
+if (process.argv[1]?.endsWith("seed.ts")) {
+	const args = process.argv.slice(2);
+	// pnpm passes on the `--` that separates a script's extra arguments.
+	runUiTests(args[0] === "--" ? args.slice(1) : args).catch((error) => {
+		console.error(error);
+		process.exit(1);
+	});
+}
