@@ -3,9 +3,10 @@
 # the git worktree itself, then, in a cloud session, drops its databases.
 # Uncommitted changes block removal (all steps) unless --force is passed — see
 # Docs/IMPLEMENTATION_NOTES.md § T-087. Safe to run twice on an already-reaped
-# name, and a rerun drops whatever databases a failed run left. A locked or
-# broken worktree is refused even with --force, and a stack that another
-# worktree also uses is kept.
+# name: a rerun drops whatever databases a failed run left, and removes the
+# stack of a worktree git has already forgotten, if it was started there. A
+# locked or broken worktree is refused even with --force, and a stack that
+# another worktree also uses is kept.
 set -uo pipefail
 
 WORKTREE_NAME="${1:-}"
@@ -91,6 +92,62 @@ drop_lane_databases() {
   fi
 }
 
+compose_project_name() {
+  printf 'questlog-%s' "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+}
+
+compose_project="$(compose_project_name "$WORKTREE_NAME")"
+
+# Succeeds if the project has containers and each was started in one of the
+# missing folders. Why: Docs/implementation-notes.d/T-690.md.
+forgotten_stack() {
+  local listed line folder
+  command -v docker >/dev/null || return 1
+  # One line per container, running or stopped, even with the label missing.
+  if ! listed="$(docker ps -a --filter "label=com.docker.compose.project=$compose_project" \
+    --format 'dir={{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null)"; then
+    # Why a cloud session stays quiet: the same note.
+    [ "${CLAUDE_CODE_REMOTE:-}" != "true" ] || return 1
+    echo "reap-worktree: couldn't check Postgres stack '$compose_project', listing its containers failed" >&2
+    exit 1
+  fi
+  [ -n "$listed" ] || return 1
+  while IFS= read -r line; do
+    folder="${line#dir=}"
+    if [ -z "$folder" ]; then
+      echo "reap-worktree: keeping Postgres stack '$compose_project', its folder label is missing, so it may be another checkout's"
+      return 1
+    fi
+    if ! printf '%s\n' "${gone[@]+"${gone[@]}"}" | grep -qxF -- "$folder"; then
+      echo "reap-worktree: keeping Postgres stack '$compose_project', it was started from '$folder'"
+      return 1
+    fi
+  done <<< "$listed"
+}
+
+# Removes this name's stack, if there is one and no registered worktree but the
+# primary and $1 uses it; with no $1, only if it is a forgotten_stack. Sets
+# `removed` if it did; fails if the removal did.
+teardown_stack() {
+  local other
+  removed=""
+  while IFS= read -r other; do
+    if [ "$other" != "$primary" ] && [ "$other" != "$1" ] &&
+      [ "$(compose_project_name "$(basename "$other")")" = "$compose_project" ]; then
+      echo "reap-worktree: keeping Postgres stack '$compose_project', '$other' uses it too"
+      return 0
+    fi
+  done <<< "$worktrees"
+  if [ -z "$1" ]; then
+    forgotten_stack || return 0
+  else
+    [ -n "$(docker compose -p "$compose_project" ps -aq 2>/dev/null)" ] || return 0
+  fi
+  echo "reap-worktree: tearing down Postgres stack '$compose_project'"
+  docker compose -p "$compose_project" down -v || return 1
+  removed="$compose_project"
+}
+
 # Finish an earlier reap first, and stop there: a live worktree of the same name
 # under the other layout is not what that rerun was for.
 finished=0
@@ -99,7 +156,12 @@ for candidate in "${gone[@]+"${gone[@]}"}"; do
   finished=$((finished + found))
 done
 if [ -z "$path" ] || [ "$finished" -gt 0 ]; then
-  echo "reap-worktree: '$WORKTREE_NAME' already reaped, dropped $finished leftover database(s)"
+  # `git worktree prune` forgets a hand-removed worktree but leaves its stack.
+  if ! teardown_stack ""; then
+    echo "reap-worktree: left behind, rerun to remove: Postgres stack '$compose_project'" >&2
+    exit 1
+  fi
+  echo "reap-worktree: '$WORKTREE_NAME' already reaped, dropped $finished leftover database(s)${removed:+, removed Postgres stack '$removed'}"
   [ -z "$path" ] || echo "reap-worktree: run again to reap '$path'"
   exit 0
 fi
@@ -121,7 +183,10 @@ if [ -e "$path" ]; then
   # `.git` must be a file naming an admin directory that names it back. Without
   # one, git run in the folder answers for the primary checkout.
   admin="$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null)"
-  { [ -f "$path/.git" ] && [ "$(cat "$admin/gitdir" 2>/dev/null)" -ef "$path/.git" ]; } ||
+  back="$(cat "$admin/gitdir" 2>/dev/null)"
+  # With `worktree.useRelativePaths` it is relative to the admin directory.
+  [[ "$back" = /* ]] || back="$admin/$back"
+  { [ -f "$path/.git" ] && [ "$back" -ef "$path/.git" ]; } ||
     refuse "has a broken .git file"
 
   if [ "$FORCE" != true ]; then
@@ -133,26 +198,7 @@ if [ -e "$path" ]; then
   fi
 fi
 
-compose_project_name() {
-  printf 'questlog-%s' "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
-}
-
-compose_project="$(compose_project_name "$WORKTREE_NAME")"
-sharer=""
-while IFS= read -r other; do
-  if [ "$other" != "$primary" ] && [ "$other" != "$path" ] &&
-    [ "$(compose_project_name "$(basename "$other")")" = "$compose_project" ]; then
-    sharer="$other"
-    break
-  fi
-done <<< "$worktrees"
-
-if [ -n "$sharer" ]; then
-  echo "reap-worktree: keeping Postgres stack '$compose_project', '$sharer' uses it too"
-elif [ -n "$(docker compose -p "$compose_project" ps -aq 2>/dev/null)" ]; then
-  echo "reap-worktree: tearing down Postgres stack '$compose_project'"
-  docker compose -p "$compose_project" down -v
-fi
+teardown_stack "$path"
 
 if [ "$FORCE" = true ]; then
   git worktree remove "$path" --force || exit 1
