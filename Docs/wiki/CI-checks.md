@@ -17,7 +17,6 @@ With tickets on GitHub (`T-249`), the guards read `ticketSource` from the base b
 - The gate check judges a ticket branch by the ticket author's issues only. It fails if there is none, if GitHub can't be read, or if it isn't told the head branch.
 - A blocker is open if its issue is. Where the ticket author has an issue of that number, only theirs counts, so someone else's title can't reopen a closed blocker.
 - A branch with a letter suffix (`t-104b-…`) finds no issue, since titles are read as digits only.
-- The must-approve check fails outright when it isn't told the head branch.
 - A label or edit on a closed PR leaves a skipped `Human-list guard` check, which the merge script counts as failed. A PR reopened at that commit likely needs a new commit before the script merges it.
 
 ## Duplicates

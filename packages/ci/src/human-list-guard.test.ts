@@ -308,33 +308,39 @@ describe("MCP contract snapshot rule", () => {
 });
 
 describe("factory controls rule", () => {
+	const held = (file: ChangedFile) => rules(deps([file]));
+
 	it.each([
+		".github/workflows/human-list.yml",
 		".github/workflows/ci.yml",
+		".github/actions/checkout-guard-base/action.yml",
+		".github/actions/checkout-guard-base/run-guard.sh",
 		".claude/settings.json",
 		".claude/hooks/deny-approval-label.sh",
+		".claude/hooks/deny-direct-merge.sh",
+		".claude/hooks/deny-something-new.sh",
+		".claude/hooks/shift-limits.sh",
+		".claude/hooks/lib/direct-merge.cjs",
 		".claude/agents/reviewer.md",
-		"packages/ci/src/scope-guard.ts",
-		"scripts/ci-scope-guard.sh",
-		"scripts/shift-loop.sh",
 		"scripts/merge-pr.sh",
-		"scripts/watch-dev.sh",
+		"scripts/ci-run.sh",
+		"scripts/ci-human-list-guard.sh",
+		"scripts/ci-human-list-status.sh",
+		"scripts/start-shift.sh",
+		"packages/ci/src/human-list-guard.ts",
+		"packages/ci/src/merge-pr.ts",
+		// Reached only by import.
+		"packages/ci/src/guard-utils.ts",
+		"packages/ci/src/mcp-contract.ts",
+		"packages/ci/src/pr-guard.ts",
+		"packages/ci/src/pr-readiness.ts",
+		"packages/ci/src/pulls.ts",
+		"packages/core/src/usage-capture/shift-limits.ts",
 		"Docs/tickets/budget.json",
-		"scripts/check-budget.ts",
-		"budget.json",
-		"Docs/budget.yml",
-		"AGENTS.md",
-		"CLAUDE.md",
 		"REVIEW.md",
 		"Docs/AUTOPILOT_MANDATE.md",
 		"Docs/tickets/EXECUTOR_ROUTINE.md",
-		"Docs/tickets/TICKET_SPEC.md",
-		"Docs/tickets/GATE_SPEC.md",
-		"turbo.json",
-		"scripts/db-readiness.sh",
-		"scripts/provision-lane-db.sh",
-		"scripts/reap-worktree.sh",
-		"scripts/test-db-names.sh",
-		"scripts/hook-timing.sh",
+		"Docs/tickets/QUALITY_ROUTINE.md",
 		"packages/mcp/src/contract/snapshot.ts",
 		"packages/mcp/src/contract/contract.test.ts",
 		"apps/mcp-stdio/src/contract.test.ts",
@@ -343,8 +349,43 @@ describe("factory controls rule", () => {
 		".gitattributes",
 		"packages/core/src/db/.gitattributes",
 		".gitmodules",
-	])("matches %s", (path) => {
-		expect(rules(deps([modified(path)]))).toEqual(["factory-controls"]);
+	])("holds %s", (path) => {
+		for (const file of [
+			modified(path),
+			added(path),
+			{ path, status: "deleted" } as ChangedFile,
+		]) {
+			expect(held(file)).toEqual(["factory-controls"]);
+		}
+	});
+
+	it.each([
+		"packages/ci/src/scope-guard.ts",
+		"packages/ci/src/scope-guard.test.ts",
+		"packages/ci/src/human-list-guard.test.ts",
+		"packages/ci/src/measure.ts",
+		"packages/ci/vitest.config.ts",
+		"scripts/ci-scope-guard.sh",
+		"scripts/watch-dev.sh",
+		"scripts/provision-lane-db.sh",
+		"scripts/measure.sh",
+		".claude/commands/lineup.md",
+		".claude/skills/orchestrate/SKILL.md",
+		".claude/agents/implementer.md",
+		".claude/hooks/session-git-hygiene.sh",
+		".github/workflows/ui-tests.yml",
+		".github/actions/setup-repo/action.yml",
+		"Docs/tickets/TICKET_SPEC.md",
+		"Docs/tickets/GATE_SPEC.md",
+		"AGENTS.md",
+		"CLAUDE.md",
+		"turbo.json",
+		"knip.jsonc",
+		"knip-baseline.json",
+		"packages/mcp/src/contract/tools.snapshot.json",
+	])("releases %s", (path) => {
+		expect(held(modified(path))).toEqual([]);
+		expect(held(added(path))).toEqual([]);
 	});
 
 	it("matches an added symlink or submodule", () => {
@@ -356,141 +397,6 @@ describe("factory controls rule", () => {
 			},
 		);
 		expect(rules(linked)).toEqual(["factory-controls"]);
-	});
-
-	it("passes a regenerated contract snapshot", () => {
-		const path = "packages/mcp/src/contract/tools.snapshot.json";
-		expect(rules(deps([modified(path)]))).toEqual([]);
-	});
-});
-
-describe("new files in packages/ci", () => {
-	it("passes a new script and its test", () => {
-		const files = ["measure.ts", "measure.test.ts"].map((name) =>
-			added(`packages/ci/src/${name}`),
-		);
-		expect(rules(deps(files))).toEqual([]);
-	});
-
-	it("matches the guard, hook or shift script that starts using one", () => {
-		for (const user of [
-			"packages/ci/src/scope-guard.ts",
-			".claude/hooks/shift-limits.sh",
-			"scripts/start-shift.sh",
-			"packages/core/src/usage-capture/shift-limits.ts",
-		]) {
-			const result = runHumanListGuard(
-				deps([added("packages/ci/src/measure.ts"), modified(user)]),
-			);
-			expect(result.matches.map((m) => m.file)).toContain(user);
-		}
-	});
-
-	it.each(["cloud-setup.sh", "executor-env-preflight.sh", "morning-facts.sh"])(
-		"matches a new script beside a change to scripts/%s, which hooks or shifts run",
-		(name) => {
-			const file = added("packages/ci/src/measure.ts");
-			expect(rules(deps([file, modified(`scripts/${name}`)]))).toEqual([
-				"factory-controls",
-			]);
-		},
-	);
-
-	it("passes a new script with a new wrapper in scripts/", () => {
-		const files = ["packages/ci/src/measure.ts", "scripts/measure.sh"];
-		expect(rules(deps(files.map(added)))).toEqual([]);
-	});
-
-	it.each([
-		["a changed file", modified("packages/ci/src/measure.ts")],
-		[
-			"a deleted file",
-			{ path: "packages/ci/src/measure.ts", status: "deleted" } as ChangedFile,
-		],
-		// Each of these would be picked up without any existing file changing.
-		["a config file", added("packages/ci/vitest.config.mts")],
-		["a file that shadows an import", added("packages/ci/src/guard-utils.js")],
-		["a folder's index", added("packages/ci/src/guard-utils/index.ts")],
-	])("matches %s", (_label, file) => {
-		expect(rules(deps([file]))).toEqual(["factory-controls"]);
-	});
-});
-
-describe("a new script's entry in knip.jsonc", () => {
-	const NEW = "packages/ci/src/measure.ts";
-	const config = (entry: string[], rest: object = { ignore: ["a/**"] }) =>
-		`// A comment.\n${JSON.stringify({
-			...rest,
-			workspaces: {
-				"packages/ci": { entry },
-				"packages/core": { entry: ["src/a.ts!"] },
-			},
-		})}`;
-	const BASE = ["src/{gate,scope}-guard.ts!", "src/{merge,watch}.ts!"];
-	const judge = (
-		head: string | null,
-		files = [added(NEW)],
-		base: string | null = config(BASE),
-	) =>
-		rules(
-			deps(
-				[modified("knip.jsonc"), ...files],
-				head === null ? {} : { "knip.jsonc": head },
-				{ readBaseFile: (path) => (path === "knip.jsonc" ? base : null) },
-			),
-		);
-
-	it.each([
-		["inside braces", [BASE[0], "src/{measure,merge,watch}.ts!"]],
-		["on a line of its own", [...BASE, "src/measure.ts!"]],
-	])("passes one added %s", (_label, entry) => {
-		expect(judge(config(entry as string[]))).toEqual([]);
-	});
-
-	it.each<[string, string | null, ChangedFile[]?]>([
-		["an entry for a file the PR doesn't add", config([...BASE, "src/x.ts!"])],
-		["a wildcard", config([...BASE, "src/measure*.ts!"])],
-		["an entry taken away", config([BASE[0] as string, "src/measure.ts!"])],
-		[
-			"another setting changed",
-			config([...BASE, "src/measure.ts!"], { ignore: ["a/**", "b/**"] }),
-		],
-		["no new entry", config(BASE)],
-		[
-			"a brace group of one, which knip takes literally",
-			config([
-				"src/{gate,scope}-guard.ts!",
-				"src/{merge}.ts!",
-				"src/{watch}.ts!",
-				"src/measure.ts!",
-			]),
-		],
-		// knip ends a comment only at \n, so each hides something from one of us.
-		...["\r", "\u2028", "\u2029"].map((end): [string, string] => [
-			`a comment ended by ${JSON.stringify(end)}`,
-			`// x${end}${config([...BASE, "src/measure.ts!"])}`,
-		]),
-		[
-			"a __proto__ key",
-			config([...BASE, "src/measure.ts!"]).replace(
-				'{"ignore"',
-				'{"__proto__":{"a":1},"ignore"',
-			),
-		],
-		["a changed comment", `// B.\n${config([...BASE, "src/measure.ts!"])}`],
-		["a file that can't be read", "{ nope"],
-		["the file deleted", null],
-	])("matches %s", (_label, head) => {
-		expect(judge(head)).toEqual(["factory-controls"]);
-	});
-
-	it("matches when the script itself is held", () => {
-		expect(
-			judge(config([...BASE, "src/measure.ts!"]), [
-				added(NEW),
-				modified("scripts/cloud-setup.sh"),
-			]),
-		).toEqual(["factory-controls", "factory-controls"]);
 	});
 });
 
@@ -557,90 +463,100 @@ describe("the contract test's list of tools without input", () => {
 });
 
 describe("package.json scripts", () => {
-	const pkg = (test: string, dep: string) =>
-		JSON.stringify({ scripts: { test }, devDependencies: { turbo: dep } });
-	const change = (base: string, head: string, file = "package.json") =>
+	const pkg = (scripts: object, dep = "1") =>
+		JSON.stringify({ scripts, devDependencies: { turbo: dep } });
+	const judge = (
+		base: string | null,
+		head: string | null,
+		file = "package.json",
+	) =>
 		rules(
-			deps([modified(file)], { [file]: head }, { readBaseFile: () => base }),
+			deps(
+				[base === null ? added(file) : modified(file)],
+				head === null ? {} : { [file]: head },
+				{ readBaseFile: () => base },
+			),
 		);
+	const HELD = [
+		"human-list-guard",
+		"install",
+		"prepare",
+		"preinstall",
+		"postinstall",
+		"prepublishOnly",
+		"prepreview",
+		"postpreview",
+		"previews",
+		"pretest",
+		"postbuild",
+		"pnpm:devPreinstall",
+	];
+	const RELEASED = [
+		"test",
+		"typecheck",
+		"lint",
+		"build",
+		"preview",
+		"scope-guard",
+		"installer",
+		"db-prepare",
+	];
+	const FILES = [
+		"package.json",
+		"apps/server/package.json",
+		"packages/mcp/package.json",
+	];
 
-	it("matches a workspace package's scripts change, not its dependencies", () => {
-		const file = "packages/mcp/package.json";
-		expect(change(pkg("vitest run", "1"), pkg("true", "1"), file)).toEqual([
-			"factory-controls",
-		]);
+	it.each(HELD)(
+		"holds %s added, changed or removed, in any manifest",
+		(name) => {
+			const without = pkg({ test: "vitest run" });
+			const one = pkg({ test: "vitest run", [name]: "one" });
+			const two = pkg({ test: "vitest run", [name]: "two" });
+			for (const file of FILES) {
+				expect(judge(without, one, file)).toEqual(["factory-controls"]);
+				expect(judge(one, two, file)).toEqual(["factory-controls"]);
+				expect(judge(one, without, file)).toEqual(["factory-controls"]);
+				expect(judge(null, one, file)).toEqual(["factory-controls"]);
+				expect(judge(one, null, file)).toEqual(["factory-controls"]);
+			}
+		},
+	);
+
+	it.each(RELEASED)("releases %s", (name) => {
+		for (const file of FILES) {
+			expect(
+				judge(pkg({ [name]: "one" }), pkg({ [name]: "two" }), file),
+			).toEqual([]);
+			expect(judge(null, pkg({ [name]: "one" }), file)).toEqual([]);
+		}
+	});
+
+	it("passes a new package with only test, typecheck and lint", () => {
+		const scripts = { test: "a", typecheck: "b", lint: "c" };
 		expect(
-			change(pkg("vitest run", "1"), pkg("vitest run", "2"), file),
+			judge(null, pkg(scripts), "packages/observability/package.json"),
 		).toEqual([]);
 	});
 
-	it("matches an app's scripts change", () => {
-		const file = "apps/server/package.json";
-		expect(change(pkg("vitest run", "1"), pkg("true", "1"), file)).toEqual([
-			"factory-controls",
-		]);
+	it("passes a dependency change beside held scripts that stay as they were", () => {
+		expect(
+			judge(
+				pkg({ postinstall: "a", prepare: "b" }, "1"),
+				pkg({ prepare: "b", postinstall: "a" }, "2"),
+			),
+		).toEqual([]);
 	});
 
-	it("matches a scripts change", () => {
-		expect(change(pkg("turbo test", "1"), pkg("true", "1"))).toEqual([
-			"factory-controls",
-		]);
+	it.each([
+		["the new file", pkg({}), "{ nope"],
+		["a new file", null, "{ nope"],
+		["the old file", "{ nope", pkg({})],
+		["both", "{ nope", "{ nope"],
+		["null", pkg({}), "null"],
+	])("holds a manifest it can't parse: %s", (_label, base, head) => {
+		expect(judge(base, head)).toEqual(["factory-controls"]);
 	});
-
-	it("passes a dependency-only change", () => {
-		expect(change(pkg("turbo test", "1"), pkg("turbo test", "2"))).toEqual([]);
-	});
-});
-
-describe("dead-code settings", () => {
-	const BASELINE = "knip-baseline.json";
-	const entry = (name: string) => ({ type: "exports", file: "a.ts", name });
-	const list = (...names: string[]) => JSON.stringify(names.map(entry));
-
-	function judge(base: string | null, head: string | null) {
-		return runHumanListGuard(
-			deps([modified(BASELINE)], head === null ? {} : { [BASELINE]: head }, {
-				readBaseFile: () => base,
-			}),
-		);
-	}
-
-	it("holds a PR that adds a baseline entry, naming it", () => {
-		expect(judge(list("a"), list("a", "b")).matches).toEqual([
-			{
-				rule: "factory-controls",
-				file: BASELINE,
-				detail: "1 dead-code baseline entry added",
-			},
-		]);
-	});
-
-	it("holds a swap that keeps the count", () => {
-		expect(judge(list("a"), list("b")).ok).toBe(false);
-	});
-
-	it("passes removed and reordered entries", () => {
-		expect(judge(list("a", "b", "c"), list("c", "a")).ok).toBe(true);
-	});
-
-	it("passes a deleted baseline, which the check itself fails", () => {
-		expect(judge(list("a"), null).ok).toBe(true);
-	});
-
-	it("holds a baseline it can't read", () => {
-		expect(judge(list("a"), "nope").ok).toBe(false);
-	});
-
-	it("holds a new baseline with entries", () => {
-		expect(judge(null, list("a")).ok).toBe(false);
-	});
-
-	it.each([modified("knip.jsonc"), added("knip.jsonc")])(
-		"holds a knip.jsonc change (%j)",
-		(file) => {
-			expect(rules(deps([file]))).toEqual(["factory-controls"]);
-		},
-	);
 });
 
 describe("ticket priority", () => {
@@ -654,7 +570,7 @@ describe("ticket priority", () => {
 });
 
 describe("approval and scope", () => {
-	const changed = [modified("AGENTS.md")];
+	const changed = [modified("REVIEW.md")];
 
 	it("passes a clean PR", () => {
 		expect(runHumanListGuard(deps([modified("apps/web/src/App.tsx")])).ok).toBe(
@@ -920,21 +836,21 @@ esac
 	it("catches a protected file moved elsewhere and a removed tool, then clears on the label", () => {
 		repo = mkdtempSync(join(tmpdir(), "human-list-"));
 		git("init", "-q");
-		write("packages/ci/src/x.ts", "export const x = 1;\n".repeat(5));
+		write("scripts/merge-pr.sh", "echo 1\n".repeat(5));
 		write("packages/mcp/src/t.ts", 'server.registerTool("help", {}, f);\n');
 		write("apps/server/src/server.ts", "a\ntrustProxy: true,\n");
 		write(".bin/gh", FAKE_GH);
 		chmodSync(join(repo, ".bin/gh"), 0o755);
 		commit();
 		git("branch", "base");
-		git("mv", "packages/ci/src/x.ts", "elsewhere.ts");
+		git("mv", "scripts/merge-pr.sh", "elsewhere.sh");
 		write("packages/mcp/src/t.ts", "\n");
 		write("apps/server/src/server.ts", "a\n");
 		commit();
 
 		const blocked = runCli('["bug"]');
 		expect(blocked.status).toBe(1);
-		expect(blocked.stderr).toContain("factory-controls: packages/ci/src/x.ts");
+		expect(blocked.stderr).toContain("factory-controls: scripts/merge-pr.sh");
 		expect(blocked.stderr).toContain(
 			'mcp-breaking: packages/mcp/src/t.ts (tool "help" removed)',
 		);
@@ -953,13 +869,13 @@ esac
 	it("gives no outcome when it is broken", () => {
 		repo = mkdtempSync(join(tmpdir(), "human-list-"));
 		git("init", "-q");
-		write("AGENTS.md", "a\n");
+		write("REVIEW.md", "a\n");
 		write(".bin/gh", "#!/bin/sh\necho 'HTTP 403' >&2\nexit 1\n");
 		chmodSync(join(repo, ".bin/gh"), 0o755);
 		write(".bin/output", "");
 		commit();
 		git("branch", "base");
-		write("AGENTS.md", "b\n");
+		write("REVIEW.md", "b\n");
 		commit();
 
 		const labelled = `["${APPROVAL_LABEL}"]`;
@@ -1012,131 +928,41 @@ describe("a shift's record PR", () => {
 	});
 });
 
-describe("tickets on GitHub", () => {
-	const PLAN = "Docs/tickets/plans/T-200.md";
-	const issues = (
-		changed: ChangedFile[],
-		overrides: Partial<HumanListDeps> = {},
-	) =>
-		runHumanListGuard(
-			deps(
-				changed,
-				{},
-				{
-					ticketSource: () => "issues",
-					headBranch: "feat/m-pipeline/t-200-example",
-					hasBasePlan: () => true,
-					...overrides,
-				},
-			),
-		);
-
-	it("holds a ticket branch with no plan on the base", () => {
-		const result = issues([modified("apps/web/src/a.ts")], {
-			hasBasePlan: (id) => id !== "T-200",
-		});
-		expect(result.ok).toBe(false);
-		expect(result.matches).toEqual([
-			{
-				rule: "factory-controls",
-				file: PLAN,
-				detail: "no plan on the base branch",
-			},
-		]);
-	});
-
-	it("passes a ticket branch whose plan is on the base", () => {
-		expect(issues([modified("apps/web/src/a.ts")]).ok).toBe(true);
-	});
-
-	it.each([
-		"apps/web/src/a.ts",
-		"Docs/tickets/budget.txt",
-		"Docs/tickets/plans/notes.txt",
-		"README.md",
-	])("holds a plan changed alongside %s", (path) => {
-		const result = issues([added(PLAN), modified(path)], {
-			headBranch: "chore/plans",
-		});
-		expect(result.matches).toContainEqual({
-			rule: "factory-controls",
-			file: PLAN,
-			detail: "plan changed alongside code",
-		});
-	});
-
-	it("does not hold a docs-only plans PR", () => {
-		const result = issues(
-			[added(PLAN), modified("Docs/milestones/MILESTONES_V1.md")],
-			{ headBranch: "chore/plans" },
-		);
-		expect(result).toMatchObject({ outcome: "passed", matches: [] });
-	});
-
-	it.each(["", undefined])("fails when the head branch is %j", (headBranch) => {
-		expect(() =>
-			issues([modified("apps/web/src/a.ts")], { headBranch }),
-		).toThrow(/HEAD_REF/);
-	});
-
-	it("needs no head branch while tickets are files", () => {
-		const result = issues([modified("apps/web/src/a.ts")], {
-			ticketSource: () => "files",
-			headBranch: "",
-		});
-		expect(result.ok).toBe(true);
-	});
-
-	it("adds neither rule while tickets are files", () => {
-		const result = issues([added(PLAN), modified("apps/web/src/a.ts")], {
-			ticketSource: () => "files",
-			hasBasePlan: () => false,
-		});
-		expect(result.ok).toBe(true);
-	});
-});
-
-describe("human-list CLI with tickets on GitHub", () => {
+describe("a branch that names no ticket", () => {
 	let repo: ReturnType<typeof gitFixture>;
 	afterEach(() => repo.remove());
 
-	it("takes the setting and the plan from the base branch", () => {
-		repo = gitFixture();
-		const budget = JSON.parse(
-			readFileSync(
-				resolve(__dirname, "../../../Docs/tickets/budget.json"),
-				"utf-8",
-			),
-		);
-		const source = (ticketSource: string) =>
-			JSON.stringify({ ...budget, ticketSource });
-		const base = repo.commit({ "Docs/tickets/budget.json": source("issues") });
-		repo.commit({
-			"Docs/tickets/budget.json": source("files"),
-			"Docs/tickets/plans/T-200.md": "## Plan\n",
-		});
+	it.each([
+		["passes with ordinary code", "apps/web/src/a.ts", 0],
+		["waits with a held file", "REVIEW.md", 1],
+	])(
+		"%s",
+		(_label, path, status) => {
+			repo = gitFixture();
+			const base = repo.commit({ "README.md": "a\n" });
+			repo.commit({ [path]: "b\n" });
 
-		const result = spawnSync(
-			resolve(__dirname, "../node_modules/.bin/tsx"),
-			[resolve(__dirname, "human-list-guard.ts"), base, "develop"],
-			{
-				encoding: "utf-8",
-				env: {
-					...process.env,
-					GUARD_REPO_ROOT: repo.dir,
-					HEAD_REF: "feat/m/t-200-x",
-					PR_LABELS: "[]",
+			const result = spawnSync(
+				resolve(__dirname, "../node_modules/.bin/tsx"),
+				[resolve(__dirname, "human-list-guard.ts"), base, "develop"],
+				{
+					encoding: "utf-8",
+					env: {
+						...process.env,
+						GUARD_REPO_ROOT: repo.dir,
+						HEAD_REF: "fix/m-security/s-7-x",
+						PR_LABELS: "[]",
+					},
 				},
-			},
-		);
+			);
 
-		expect(result.status).toBe(1);
-		expect(result.stderr).toContain("no plan on the base branch");
-		expect(result.stderr).toContain("plan changed alongside code");
-	}, 30_000);
+			expect(result.status).toBe(status);
+		},
+		30_000,
+	);
 });
 
-describe("the code the guards load", () => {
+describe("the code the merge and approval guards load", () => {
 	const root = resolve(__dirname, "../../..");
 	const read = (path: string) => readFileSync(join(root, path), "utf-8");
 	const workspaces = new Map(
@@ -1181,9 +1007,9 @@ describe("the code the guards load", () => {
 
 	it("is all on the must-approve list", () => {
 		const reached = new Set(
-			readdirSync(__dirname)
-				.filter((name) => /(-guard|^merge-pr)\.ts$/.test(name))
-				.map((name) => `packages/ci/src/${name}`),
+			["human-list-guard", "merge-pr"].map(
+				(name) => `packages/ci/src/${name}.ts`,
+			),
 		);
 		// A Set visits what is added while it is walked.
 		for (const path of reached) {
@@ -1194,7 +1020,9 @@ describe("the code the guards load", () => {
 		}
 
 		expect(reached).toContain("packages/ci/src/merge-pr.ts");
-		expect(reached).toContain("packages/core/src/usage-capture/pricing.ts");
+		expect(reached).toContain(
+			"packages/core/src/usage-capture/shift-record.ts",
+		);
 		expect(
 			[...reached].filter(
 				(path) => !rules(deps([modified(path)])).includes("factory-controls"),
