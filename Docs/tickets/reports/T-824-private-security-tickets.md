@@ -26,7 +26,7 @@ mcp             Tests 263 passed (263)
 server          Tests 360 passed (360)
 web             Tests 321 passed (321)
 core            Tests 978 passed (978)
-ci              Tests 2 failed | 1506 passed (1508)
+ci              Tests 2 failed | 1511 passed (1513)
 ```
 
 One targeted run, pasted:

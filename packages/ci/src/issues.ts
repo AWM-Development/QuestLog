@@ -194,11 +194,13 @@ export function listBlockers(
 		`repos/${repo ?? "{owner}/{repo}"}/issues/${issueNumber}/dependencies/blocked_by`,
 		'.[] | {number,title,author:(.user.login // ""),from:(.repository_url // "")}',
 	).map((blocker) => {
-		// A blocker of a private ticket may be a public issue.
-		const home =
-			repo && blocker.from && !blocker.from.endsWith(`/${repo}`)
-				? undefined
-				: repo;
+		// A blocker may live in the other repo, where the same number is another
+		// ticket.
+		const home = !blocker.from
+			? repo
+			: blocker.from.endsWith(`/${SECURITY_REPO}`)
+				? SECURITY_REPO
+				: undefined;
 		return titlesBy === undefined || sameLogin(blocker.author, titlesBy)
 			? idOf(blocker, home)
 			: idOf({ number: blocker.number, title: "" }, home);

@@ -11,6 +11,8 @@ A scheduled session audits the codebase every Sunday morning and only files tick
 
 Note the time (`date -u`): the limit in step 3 counts from here.
 
+If the private repo (`Docs/AUTOPILOT_MANDATE.md` § 6) can't be read, attach it with `add_repo`; if it still can't, report it as unknown.
+
 A scheduled run may skip the `SessionStart` hooks: run the commands in `Docs/tickets/EXECUTOR_ROUTINE.md` § "Sandbox facts". Then `git fetch origin develop`. If the checkout differs from `origin/develop`, `git merge --ff-only origin/develop`; if that fails, stop and say why.
 
 The audit needs the history back to the `Last audit SHA:` in `Docs/tickets/DRIFT_AUDIT_STATE.md` and to every start the report it names lists as owed. A shallow checkout may lack it, and fetching one commit by its sha doesn't bring the history between. For each such `<sha>`:

@@ -14,7 +14,7 @@ You email Alex one report about last night's shift, readable in two minutes (`Do
 bash scripts/morning-facts.sh
 ```
 
-One line of JSON, covering the last 24 hours (`--hours <n>` for more). A `title` of null means someone else opened the PR: call it "PR #n" and don't look its title up. Use `errors` to say what could not be read. If the script fails altogether, say so in the email, put `unknown: <why>` under Needs you, and list the open and recently merged PRs with the calls in `Docs/tickets/COMMANDS.md` § "GitHub calls".
+One line of JSON, covering the last 24 hours (`--hours <n>` for more). A `title` of null means someone else opened the PR: call it "PR #n" and don't look its title up. If `securityTickets` holds `unknown`, attach `AWM-Development/questlog-security` with `add_repo` and run the script again; if it still does, report unknown. Use `errors` to say what could not be read. If the script fails altogether, say so in the email, put `unknown: <why>` under Needs you, and list the open and recently merged PRs with the calls in `Docs/tickets/COMMANDS.md` § "GitHub calls".
 
 ## 2. Write
 

@@ -128,16 +128,40 @@ describe("private tickets", () => {
 		expect(picked(result)).toEqual(["T-2", "S-900", "S-901", "T-1"]);
 	});
 
-	it("never have a shared path named", () => {
-		const shared = ticket(1, { files: ["src/hidden.ts"] });
-		const result = pick([
-			shared,
-			{
-				...secret(900),
-				content: secret(900).content.replace("src/f900.ts", "src/hidden.ts"),
-			},
-		]);
-		expect(reason(result, "T-1")).toBe("shares a file with S-900");
+	const migration = "packages/core/src/db/migrations/0001.sql";
+	const other = "packages/core/src/db/migrations/0002.sql";
+	const secretOn = (file: string): TicketDoc => ({
+		...secret(900),
+		content: secret(900).content.replace("src/f900.ts", file),
+	});
+
+	it.each([
+		["file", "src/hidden.ts", "src/hidden.ts"],
+		["migration", migration, other],
+	])("give only what is waited on for a shared %s", (_, secretFile, file) => {
+		const open = ticket(1, { files: [file] });
+		const behind = pick([open, secretOn(secretFile)]);
+		expect(reason(behind, "T-1")).toBe("waits on S-900");
+
+		const ahead = pick([secretOn(secretFile), open], {
+			started: ["T-1"],
+		});
+		expect(reason(ahead, "S-900")).toBe("waits on T-1");
+	});
+
+	it("waits on a PR by its number when no ticket names it", () => {
+		const result = pick([secretOn("src/hidden.ts")], {
+			prs: [pr(4, "chore/other")],
+			prFiles: () => ["src/hidden.ts"],
+		});
+		expect(reason(result, "S-900")).toBe("waits on PR #4");
+	});
+
+	it("take their branch from their id, not from their text", () => {
+		const named = secret(900);
+		named.content = named.content.replace(/^Branch:.*$/m, "Branch: develop");
+		const result = pick([named], { branches: ["develop"] });
+		expect(picked(result)).toEqual(["S-900"]);
 	});
 
 	it("is found by a PR that only its title names", () => {
@@ -885,12 +909,16 @@ exec jq -c "$5" "$file"`);
 			it("picks them, printing only id, priority, model and whether there is a plan", () => {
 				const { code, out } = pickIssues([issue(7)], {
 					plans: { "T-7": planFile(["src/a.ts"]) },
-					security: [secret(900, { labels: [ready, "model:opus"] })],
+					security: [
+						secret(900, { labels: [ready, "model:opus"] }),
+						secret(901, { body: "Model:\n\nsecretword\n" }),
+					],
 				});
 				expect(code, out).toBe(0);
 				expect(out).toContain(
 					"pick  S-900  P1  opus  plan: in the private issue",
 				);
+				expect(out).toContain("pick  S-901  P1  sonnet  plan: none yet");
 				expect(out.indexOf("pick  S-900")).toBeLessThan(
 					out.indexOf("pick  T-7"),
 				);

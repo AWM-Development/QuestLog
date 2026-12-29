@@ -53,6 +53,8 @@ export interface TicketDoc {
 	skip?: string;
 	/** From the private repo: nothing of its text may be printed. */
 	private?: boolean;
+	/** A private ticket's, from its label: its text is never read for it. */
+	model?: string;
 }
 
 export interface PickInput {
@@ -154,7 +156,8 @@ function sharedFile(files: string[], others: string[]): string | undefined {
 
 interface InFlight {
 	name: string;
-	private: boolean;
+	/** The ticket, or the PR where none is named. */
+	id: string;
 	files: string[];
 	migration: boolean;
 }
@@ -163,7 +166,8 @@ export function pickTickets(input: PickInput): PickResult {
 	const { tickets, doneIds, named, only, started } = input;
 	const prs = input.prs.filter((pr) => pr.sameRepo && pr.base === "develop");
 	const byId = new Map(tickets.map((t) => [t.id, t]));
-	const branchOf = (t: TicketDoc) => t.content.match(/^Branch:\s*(\S+)/m)?.[1];
+	const branchOf = (t: TicketDoc) =>
+		t.private ? undefined : t.content.match(/^Branch:\s*(\S+)/m)?.[1];
 	const isFor = (branch: string, t: TicketDoc) =>
 		ticketInBranch(branch) === t.id || branch === branchOf(t);
 	// The title stands in where the branch can't name the ticket (a claude/* one).
@@ -189,7 +193,7 @@ export function pickTickets(input: PickInput): PickResult {
 		const content = byId.get(id ?? "")?.content ?? "";
 		return {
 			name,
-			private: isPrivateId(id ?? ""),
+			id: id ?? name,
 			files: [...diff, ...ticketFiles(content)],
 			migration: diff.some(isMigrationPath) || isMigrationTicket(content),
 		};
@@ -268,16 +272,19 @@ export function pickTickets(input: PickInput): PickResult {
 		} catch (error) {
 			return (error as Error).message;
 		}
+		// With a private ticket on either side, even the kind of clash says too much.
+		const held = (other: InFlight, why: string) =>
+			t.private || isPrivateId(other.id) ? `waits on ${other.id}` : why;
 		for (const other of inFlight) {
 			const path = sharedFile(files, other.files);
-			if (path) {
-				const shown = t.private || other.private ? "a file" : path;
-				return `shares ${shown} with ${other.name}`;
-			}
+			if (path) return held(other, `shares ${path} with ${other.name}`);
 		}
 		const migrating = inFlight.find((other) => other.migration);
 		if (migrating && isMigrationTicket(t.content)) {
-			return `has a migration, and ${migrating.name} already has one`;
+			return held(
+				migrating,
+				`has a migration, and ${migrating.name} already has one`,
+			);
 		}
 		if (isCleanup(t) && selfFiled >= selfFiledCap) {
 			return `self-filed cleanup is capped at ${selfFiledCap} a shift`;
@@ -308,7 +315,7 @@ export function pickTickets(input: PickInput): PickResult {
 		result.picks.push({
 			id: t.id,
 			priority: priority(t) as string,
-			model: field(t.content, "Model") ?? "sonnet",
+			model: (t.private ? t.model : field(t.content, "Model")) ?? "sonnet",
 			title: t.content.match(/^# T-\d+ — (.*)$/m)?.[1] ?? "",
 			files,
 			plan: plan(t.content),
@@ -317,7 +324,7 @@ export function pickTickets(input: PickInput): PickResult {
 		if (isCleanup(t)) selfFiled++;
 		inFlight.push({
 			name: t.id,
-			private: Boolean(t.private),
+			id: t.id,
 			files,
 			migration: isMigrationTicket(t.content),
 		});
@@ -391,10 +398,7 @@ function privateTicket(
 	issue: IssueTicket,
 	ticketAuthor: string,
 ): TicketDoc {
-	const header = [
-		`# ${issue.id} — `,
-		...(issue.model ? [`Model: ${issue.model}`] : []),
-	].join("\n");
+	const header = `# ${issue.id} — `;
 	let content = `${header}\n${issue.body.replace(/\r\n/g, "\n")}`;
 	let skip = issueSkip(issue);
 	try {
@@ -415,6 +419,7 @@ function privateTicket(
 				: [],
 		skip,
 		private: true,
+		model: issue.model,
 	};
 }
 
