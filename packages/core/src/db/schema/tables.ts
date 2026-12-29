@@ -2,7 +2,9 @@ import { sql } from "drizzle-orm";
 import {
 	type AnyPgColumn,
 	boolean,
+	check,
 	customType,
+	date,
 	index,
 	integer,
 	jsonb,
@@ -11,6 +13,7 @@ import {
 	text,
 	timestamp,
 	unique,
+	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
 
@@ -289,6 +292,43 @@ export const inventoryItems = pgTable(
 		index("inventory_items_owner_entity_id_idx").using(
 			"btree",
 			table.ownerEntityId,
+		),
+	],
+);
+
+// One row per continuous stint a `pc` spent in the party; both days inclusive,
+// left_on null while still a member (G-044).
+export const partyMemberships = pgTable(
+	"party_memberships",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		campaignId: uuid("campaign_id")
+			.references(() => campaigns.id)
+			.notNull(),
+		entityId: uuid("entity_id")
+			.references(() => entities.id)
+			.notNull(),
+		// Calendar days as YYYY-MM-DD strings. joined_on is null only for PCs
+		// that predate this table.
+		joinedOn: date("joined_on", { mode: "string" }),
+		leftOn: date("left_on", { mode: "string" }),
+		leftReason: text("left_reason"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.defaultNow()
+			.notNull()
+			.$onUpdate(() => new Date()),
+	},
+	(table) => [
+		index("party_memberships_campaign_id_idx").using("btree", table.campaignId),
+		uniqueIndex("party_memberships_open_entity_unique")
+			.on(table.entityId)
+			.where(sql`${table.leftOn} IS NULL`),
+		check(
+			"party_memberships_dates_check",
+			sql`${table.leftOn} >= ${table.joinedOn}`,
 		),
 	],
 );
