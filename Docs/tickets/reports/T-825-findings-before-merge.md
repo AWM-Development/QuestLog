@@ -12,24 +12,18 @@ A merge, and the "ready" the morning report and shift record give a PR, now need
 
 ## Test evidence
 
-After the review fixes, `pnpm lint` and `pnpm typecheck` exit 0, and the full `packages/ci` run gave:
+`pnpm lint` and `pnpm typecheck` exit 0, and the full `packages/ci` run gave:
 
 ```
- FAIL  src/executor-env-preflight.test.ts > scripts/executor-env-preflight.sh > with no `timeout` on PATH > gives up on a hung git after the limit
  FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that tmp/worktrees/t-900 uses
  FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that .claude/worktrees/t-900 uses
- FAIL  src/morning-facts.test.ts > gatherFacts > starts a trial's list with the record's merge order, open PRs only
- FAIL  src/morning-facts.test.ts > gatherFacts > says what each open PR waits for
- FAIL  src/morning-facts.test.ts > gatherFacts > leaves a PR the guard can't check unfinished, and reports the rest
- Test Files  3 failed | 34 passed (37)
-      Tests  6 failed | 1660 passed (1666)
+ Test Files  1 failed | 36 passed (37)
+      Tests  2 failed | 1681 passed (1683)
 ```
 
-- `morning-facts.test.ts`: a fixture passed a PR with a ready marker and no verdict comment, which no longer counts. The fixture now has the verdict too; the run below is with that.
-- `lane-databases.test.ts`: fail on `develop` too on this machine (T-848).
-- `executor-env-preflight.test.ts`: a timing limit, missed under load; it passes run alone.
+Both fail on `develop` too on this machine (T-848). Other packages were left to CI.
 
-Other packages were left to CI. Red first: before the first implementation, 31 failed and 192 passed; before the review fixes, 14 failed and 227 passed.
+Red first: before the first implementation, 31 failed and 192 passed; before the review fixes, 14 failed and 227 passed.
 
 ## Exit condition check
 
