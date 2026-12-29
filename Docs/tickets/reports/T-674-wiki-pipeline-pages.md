@@ -15,6 +15,8 @@ Five wiki pages say how the pipeline works today: Night-shift, Tickets-and-gates
 `pnpm lint`, `pnpm typecheck` and `pnpm build` succeeded, all replayed from the Turbo cache (a docs-only change has the same task hashes). `packages/ci`, which holds the wiki link check and the write-obligation test, ran in full:
 
 ```
+ ✓ src/publish-wiki.test.ts (20 tests)
+ ✓ src/write-obligation.test.ts (8 tests)
  Test Files  36 passed (36)
       Tests  1428 passed (1428)
 ```
@@ -63,7 +65,7 @@ T-680 and T-681 are test tooling and left for T-677.
 ### Drift found (nothing fixed in code)
 
 1. T-218 says dev doesn't say which commit it runs. `apps/server/src/server.ts:194`: `return { status: "ok", commit: process.env.BUILD_COMMIT || "unknown" };`.
-2. T-218 says a PR adding a CI job can't be merged by the script. `packages/ci/src/merge-pr.ts:142`, `missing: EXPECTED_CHECKS.filter(`, requires only listed names, so this holds for a rename, not an addition.
+2. T-218 says a PR adding a CI job can't be merged by the script. `packages/ci/src/merge-pr.ts:110`, `missing: EXPECTED_CHECKS.filter(`, requires only listed names, so this holds for a rename, not an addition.
 3. T-220 says limits between shifts see only usage artifacts. `packages/core/src/usage-capture/budget-guard.ts`, `earlierShifts`: `readShiftRecords(projectDir)`.
 4. T-221 says checks must be green apart from the must-approve guard. `packages/ci/src/pr-readiness.ts`, `readiness`, counts every check, and `.github/workflows/human-list.yml` marks the guard step `continue-on-error: true` (T-693).
 5. T-258 says two labels of one kind or a parse error give "no reason given". `packages/ci/src/pulls.ts`, `failureReason`: `if (error instanceof ReadError) return error.message;` and `if (error instanceof SyntaxError) return BAD_JSON;`.
