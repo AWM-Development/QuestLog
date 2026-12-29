@@ -98,6 +98,47 @@ describe("repairStatus", () => {
 		expect(out).toMatch(/^repair {2}T-1 {2}no change: /);
 	});
 
+	it.each([
+		["a bold Gated on", "**Gated on**: G-060"],
+		["a Gated on heading", "## Gated on\n\nG-060"],
+		["a wrapped Gated on", "This is gated\non G-060."],
+		["a Blocked on heading over a list", "## Blocked on\n\n- T-2"],
+		["a none that names a ticket", "Blocked on: none until T-2 ships"],
+		["a list wrapped after a comma", "Blocked on: T-2,\n  T-3"],
+		["a line wrapped before an and", "Blocked on: T-2\nand T-3"],
+		["a list under the line", "Blocked on: T-2\n- T-3"],
+		["a wrapped field name", "Blocked\non: T-2"],
+		["a condition in words", "Blocked on: T-2 or Alex's answer"],
+		["a table cell", "| Blocked on | T-2 |"],
+		["a second mention in prose", "Blocked on: T-2\n\nAlso blocked on T-3."],
+	])("leaves a complete ticket with %s unlabelled", (_, field) => {
+		const { writes, out } = repair([
+			issue(1, `${field}\n\n${COMPLETE}`),
+			issue(2, "x", { status: "ready" }),
+			issue(3, "x", { status: "ready" }),
+		]);
+		expect(writes).toEqual([]);
+		expect(out).toMatch(/^repair {2}T-1 {2}no change: /);
+	});
+
+	it.each([
+		["bold", "**Blocked on**: T-2"],
+		["a heading with its value", "## Blocked on: T-2."],
+		["a list item", "- **Blocked on:** `T-2` (PR #50)"],
+		["before another field", "Blocked on: T-2\nStrategy-gate flag: no"],
+	])("reads a Blocked on line that is %s", (_, field) => {
+		const { writes } = repair(
+			[issue(1, `${field}\n\n${COMPLETE}`), issue(2, "x", { status: "ready" })],
+			{ pulls: () => [pull({ number: 50, head: "feat/m/t-2-b" })] },
+		);
+		expect(writes).toEqual(["1 blocked by 2", "1 status:ready"]);
+	});
+
+	it("takes a plain none for no blocker", () => {
+		const { writes } = repair([issue(1, `Blocked on: none.\n\n${COMPLETE}`)]);
+		expect(writes).toEqual(["1 status:ready"]);
+	});
+
 	it("adds a dependency on each open ticket the line names, then ready", () => {
 		const { writes, out } = repair([
 			issue(1, "**Blocked on:** T-2 and T-3 (and T-4, shipped)\n"),

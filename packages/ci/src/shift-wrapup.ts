@@ -86,7 +86,7 @@ export function needsOfAlex(
 		securityFinding,
 	}: {
 		trial: boolean;
-		asks: Pick<Need, "ask" | "text">[];
+		asks: Pick<Need, "ask" | "text" | "unconfirmed">[];
 		securityFinding: ShiftRecord["securityFinding"];
 	},
 ): Need[] {

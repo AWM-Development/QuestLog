@@ -822,6 +822,28 @@ describe("gatherFacts, what only Alex can do", () => {
 		expect(texts(found)).toEqual(["Only you can do T-1: Issue 1"]);
 	});
 
+	it("shows an unconfirmed ask unless another line already lists it", () => {
+		const unconfirmed = (ask: string) => ({
+			...asked(ask, `${ask} (unconfirmed)`),
+			unconfirmed: true,
+		});
+		const found = facts(
+			[owner(1), issue(3, { status: "ready" }), owner(4, { state: "closed" })],
+			{},
+			{
+				needs: ["T-1", "T-3", "T-4", "T-99", "G-070"].map(unconfirmed),
+				mergeOrder: [],
+			},
+		);
+		expect(texts(found)).toEqual([
+			"T-3 (unconfirmed)",
+			"T-4 (unconfirmed)",
+			"T-99 (unconfirmed)",
+			"G-070 (unconfirmed)",
+			"Only you can do T-1: Issue 1",
+		]);
+	});
+
 	it("lists an asked gate once: as the decision, or else as the ask", () => {
 		const gates = [
 			gateIssue(401, "G-060 — first", "Rank: 1"),
@@ -871,7 +893,24 @@ describe("gatherFacts, what only Alex can do", () => {
 			},
 			{ needs: [asked("T-1", "Issue 1 (T-1)")], mergeOrder: [] },
 		);
-		expect(texts(found)).toEqual(["Issue 1 (T-1)"]);
+		expect(texts(found)).toEqual(["Issue 1 (T-1) (unconfirmed)"]);
+	});
+});
+
+describe("gatherFacts, a long record", () => {
+	const line = "- No status label: T-7, T-8";
+	const prose = (body: string) =>
+		gatherFacts(deps({ records: () => [{ path: "r.md", record, body }] }), 24)
+			.shifts[0]?.prose ?? "";
+
+	it("keeps the No status label line past the cut", () => {
+		const long = prose(`## Problems\n\n${"x".repeat(3000)}\n${line}\n`);
+		expect(long.endsWith(`\n${line}`)).toBe(true);
+		expect(long.length).toBeLessThan(3100);
+	});
+
+	it("doesn't repeat a line the cut left whole", () => {
+		expect(prose(`${line}\n`)).toBe(line);
 	});
 });
 

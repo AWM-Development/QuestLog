@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-autopilot/t-826-no-silent-stalls
-**Diff:** 26 files changed
+**Diff:** 28 files changed
 **Complexity tier:** not set in the ticket (risk: escalate)
 **Strategy-gate flag:** no
 
@@ -21,15 +21,14 @@ pnpm build       Tasks:  4 successful, 4 total
  FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that .claude/worktrees/t-900 uses
  FAIL  src/measure-performance.test.ts > a search slowed on purpose > is reported
 packages/ci      Test Files  2 failed | 36 passed (38)
-                 Tests       3 failed | 1731 passed (1734)
+                 Tests       3 failed | 1751 passed (1754)
 
 packages/core    src/usage-capture, without the database setup
-                 Test Files  1 failed | 8 passed (9)
-                 Tests       1 failed | 399 passed (400)
-                 after the fix, the failed test: 1 passed
+                 Test Files  9 passed (9)
+                 Tests       400 passed (400)
 ```
 
-The three `ci` failures: two "keeps a pruned worktree's stack" tests in `lane-databases.test.ts` (`T-848`, failing on `develop` too) and `measure-performance.test.ts` "a search slowed on purpose", which needs Postgres. This machine could not start the lane database (Docker had no free network address pool), so database-backed tests are left to CI. The `core` failure was this branch's: the hook read a `|` in the routine's new `--ask` placeholder as a pipe.
+The three `ci` failures: two "keeps a pruned worktree's stack" tests in `lane-databases.test.ts` (`T-848`, failing on `develop` too) and `measure-performance.test.ts` "a search slowed on purpose", which needs Postgres. This machine could not start the lane database (Docker had no free network address pool), so database-backed tests are left to CI. An earlier `core` run caught this branch's own fault: the hook read a `|` in the routine's `--ask` placeholder as a pipe.
 
 Red, then green:
 
@@ -40,6 +39,7 @@ Red, then green:
 | `pick-tickets.test.ts` | 3 failed, 88 passed | 91 passed |
 | `morning-facts.test.ts` | 8 failed, 83 passed | 91 passed |
 | `write-shift-record.test.ts` | 12 failed, 95 passed | 107 passed |
+| Review round: repair, morning facts, record | 20 failed, 220 passed | all passed (357 with picker and issues) |
 
 ## Exit condition check
 
@@ -53,7 +53,7 @@ skip  T-772  only Alex can do it
 skip  T-823  only Alex can do it
 ```
 
-The repair itself was run only against fakes.
+The repair never wrote to GitHub: it ran against fakes, and once over the real ticket bodies with statuses removed and every write faked (130 ready, 2 owner, 11 left alone).
 
 ## Reviewer verdict
 
@@ -67,6 +67,7 @@ The routine's size limit took several passes of trimming. **Retry log:** 3 retri
 
 - A gate passed to `--ask` that is not the top decision is listed as that day's ask, then only counted under "more waiting" once the record is a day old. An owner ticket stays listed daily.
 - "Those that block a P1 first" also puts a P0 first, and a blocked ticket with no priority label counts as P1, as the picker reads it.
-- The repair leaves a `Gated on:` ticket alone even when it has a `Blocked on:` line. The plan names that exclusion only for complete tickets.
+- The repair leaves alone any ticket that mentions `Gated on`, and any whose `Blocked on` is not a plain line of ids. A heading over a list, or a wrapped line, is reported rather than read.
+- Only directly blocked tickets are named and ranked in the owner list (review note 7, left out of this ticket).
 - After the deadline, when nothing can be filed, `--ask` keeps free text and notes it under Problems rather than losing the question.
 - The repair writes with `gh api` through `commandLines`, not `ghApi` in `merge-pr.ts`, so a failure keeps its reason and a hung call times out.

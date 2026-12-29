@@ -21,7 +21,9 @@ import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
 import {
 	BLOCKED_UNKNOWN,
 	type ListedIssue,
+	NO_STATUS,
 	SECURITY_REPO,
+	bareTitle,
 	isGate,
 	listBlocking,
 	ownIssuesAt,
@@ -112,7 +114,7 @@ export const gateIssues = (issues: ListedIssue[]): Doc[] =>
 		.map(({ issueNumber, title, body, url }) => ({
 			// Not `issue.id`, which gives a gate a ticket's id.
 			id: title.match(/^G-\d+\b/)?.[0] ?? `#${issueNumber}`,
-			title: title.replace(/^G-\d+\b[\s:—-]*/, ""),
+			title: bareTitle(title),
 			content: body.replaceAll("\r\n", "\n"),
 			url,
 		}));
@@ -282,6 +284,16 @@ function awaitingRelease(open: ListedIssue[], pulls: PullDetails[]): string[] {
 		.map((ticket) => ticket.id);
 }
 
+const PROSE_CHARS = 3000;
+
+/** A record's text, cut, with the line the report must not miss kept. */
+function proseOf(body: string): string {
+	const text = body.trim();
+	const cut = text.slice(0, PROSE_CHARS);
+	const line = text.split("\n").find((l) => l.startsWith(NO_STATUS));
+	return line && !cut.split("\n").includes(line) ? `${cut}\n${line}` : cut;
+}
+
 /** A P1 held up, or a P0, comes first; a ticket with no label is P1. */
 const urgency = ({ priority }: ListedIssue) =>
 	priority === "P0" ? 0 : (priority ?? "P1") === "P1" ? 1 : 2;
@@ -305,7 +317,7 @@ function ownerItems(
 					: held.length
 						? ` (holds up ${held.map((other) => other.id).join(", ")})`
 						: "";
-			const title = clip(issue.title.replace(/^T-\d+\b[\s:—-]*/, ""), 100);
+			const title = clip(bareTitle(issue.title), 100);
 			return {
 				rank: urls === null ? 2 : Math.min(3, ...held.map(urgency)),
 				text: `Only you can do ${issue.id}: ${title}${holds}`,
@@ -328,6 +340,7 @@ function needsYouItems({
 	unreleased,
 	owner,
 	answered,
+	unread,
 }: {
 	shifts: StoredRecord[];
 	/** Null when they couldn't be listed: nothing is struck off. */
@@ -344,8 +357,10 @@ function needsYouItems({
 	waitingDocs: number;
 	unreleased: string[];
 	owner: { text: string; url: string }[];
-	/** Whether an asked id is closed, or listed here under another line. */
-	answered: (ask: string) => boolean;
+	/** Whether an asked id is listed here already, or is known to be answered. */
+	answered: (ask: string, unconfirmed: boolean) => boolean;
+	/** The issues couldn't be read, so no ask could be checked. */
+	unread: boolean;
 }): { text: string; url: string | null }[] {
 	const items: { text: string; url: string | null }[] = [];
 	const listed = new Set<number>();
@@ -358,7 +373,7 @@ function needsYouItems({
 			record.needs ??
 			record.mergeOrder.map((pr) => ({ pr, text: `Merge PR #${pr}` }));
 		const blocked = blockedByPlans(record.shiftId);
-		for (const { pr, text, own, ask } of needs) {
+		for (const { pr, text, own, ask, unconfirmed = false } of needs) {
 			if (own) {
 				const mine = pulls?.find(
 					(p) => p.state === "open" && p.head === recordBranch(record.shiftId),
@@ -368,12 +383,15 @@ function needsYouItems({
 					items.push({ text, url: mine.url });
 				}
 			} else if (pr === null) {
-				const key = ask ?? (record.asks?.includes(text) ? text : undefined);
+				const isAsk = unconfirmed || record.asks?.includes(text);
+				const key = ask ?? (isAsk ? text : undefined);
 				if (key !== undefined) {
-					if (asked.has(key) || (ask !== undefined && answered(ask))) continue;
+					const drop = ask !== undefined && answered(ask, unconfirmed);
+					if (asked.has(key) || drop) continue;
 					asked.add(key);
 				}
-				items.push({ text, url: null });
+				const mark = unread && ask !== undefined && !unconfirmed;
+				items.push({ text: mark ? `${text} (unconfirmed)` : text, url: null });
 			} else {
 				listed.add(pr);
 				if (pulls === null || (ready.has(pr) && !blocked)) {
@@ -573,16 +591,21 @@ export function gatherFacts(
 			),
 		),
 	);
-	// Already in `errors` if unread; then every ask is kept.
-	const openGates = (): string[] | null => {
-		try {
-			const issues = ownIssues();
-			return issues && gateIssues(issues).map((gate) => gate.id);
-		} catch {
-			return null;
-		}
+	// Already in `errors` if unread; then every ask is kept, and marked.
+	let unread = false;
+	let askable: ListedIssue[] | null = null;
+	try {
+		askable = ownIssues();
+	} catch {
+		unread = true;
+	}
+	/** Ids another line lists, and the gates still open. */
+	const onLists = askable && {
+		owners: askable
+			.filter((i) => i.state === "open" && !isGate(i) && i.status === "owner")
+			.map((i) => i.id),
+		gates: gateIssues(askable).map((gate) => gate.id),
 	};
-	const gates = openGates();
 	let securityUnknown = "";
 	const securityOpen = attempt<ListedIssue[] | null>(
 		"security tickets",
@@ -607,10 +630,14 @@ export function gatherFacts(
 		waitingDocs: Math.max(0, docs.top.length + docs.more - 1),
 		unreleased: awaitingRelease(securityOpen ?? [], listed ?? []),
 		owner,
-		// A ticket asked about is on the owner list while it waits.
-		answered: (ask) =>
-			gates !== null &&
-			(ask.startsWith("T-") || ask === docs.top[0]?.id || !gates.includes(ask)),
+		unread,
+		answered: (ask, unconfirmed) =>
+			onLists !== null &&
+			(ask === docs.top[0]?.id ||
+				onLists.owners.includes(ask) ||
+				// Taken as open once: closed or relabelled since is an answer.
+				(!unconfirmed &&
+					(ask.startsWith("T-") || !onLists.gates.includes(ask)))),
 	});
 
 	const shipped = (pr: PullDetails) => {
@@ -641,7 +668,7 @@ export function gatherFacts(
 		minutes: Math.round(
 			(Date.parse(record.endedAt) - Date.parse(record.startedAt)) / 60_000,
 		),
-		prose: body.trim().slice(0, 3000),
+		prose: proseOf(body),
 	}));
 	const tickets = shifts.flatMap((s) => s.tickets);
 	const blocked = tickets

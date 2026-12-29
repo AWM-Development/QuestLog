@@ -10,7 +10,7 @@ Each shift writes a record, and a separate routine emails Alex from it, so a cra
 - The record's title goes through a file, `tmp/shift-title`, which `git commit -F` and `gh api -F title=@…` read with no command substitution.
 - The record holds only how many private tickets `--security-finding` named (null when that can't be checked; older records hold a boolean), and never their numbers (`T-824`).
 - The morning report asks for a release while an open private ticket's merged PR has no `develop` to `main` PR merged after it, labelled `awaiting-release` or not; a labelled one whose PR can't be found keeps being asked about.
-- A question for Alex stays until it is answered: `--ask` takes only the id of an open gate or `status:owner` ticket, and the report lists every open `status:owner` ticket daily, those holding up a P0 or P1 first. A gate is listed as the next decision, or as the ask while it isn't that one. After the deadline, when nothing can be filed, free text is kept and noted under Problems (`T-826`).
+- A question for Alex stays until it is answered: `--ask` takes only the id of an open gate or `status:owner` ticket, and the report lists every open `status:owner` ticket daily, those holding up a P0 or P1 first. An asked gate is listed as the next decision; while it isn't that one, it is listed as the ask only while its shift record is inside the report's window, and then counted under "more waiting". An ask that couldn't be confirmed is marked so and still listed. After the deadline, when nothing can be filed, free text is kept and noted under Problems (`T-826`).
 - All the strategy docs waiting for a decision count as one item, or the email would rarely say "Nothing needs you".
 
 ## Sunday audit

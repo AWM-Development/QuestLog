@@ -34,11 +34,46 @@ type Verdict =
 	| { status: "ready"; blockers: ListedIssue[] }
 	| { unsure: string };
 
-// Looser than the picker's parsers: a line it misses would make a ticket ready.
-const fieldLines = (body: string, name: string) => [
-	...body.matchAll(new RegExp(`^[ \\t>*_-]*${name}:[*_]*[ \\t]*(.*)$`, "gim")),
-];
+// The two fields are read more widely than the picker reads them, and trusted
+// only in a shape that can't mean anything else: a wrong `ready` runs a ticket.
+const GATED_RE = /\bgated[\s-]+on\b/i;
+const BLOCKED_RE = /\bblocked[\s-]+on\b/gi;
+const BLOCKED_LINE_RE =
+	/^[ \t]*(?:(?:>|#{1,6}|[-+]|\d+\.|\[[ x]\])[ \t]*)*blocked on[ \t]*:(.*)$/i;
+const VALUE_RE =
+	/^(?:\s|[,;&+/().]|\b(?:and|also|PR|merged|shipped)\b|\b[TSG]-\d+\b|#\d+\b)*$/i;
+const DANGLING_RE = /(?:[,;&+/]|\band)$/i;
+/** A line after it that can't be its continuation: blank, a heading, a field. */
+const NEW_BLOCK_RE = /^(?:\s*$|#|[A-Z][A-Za-z -]*(?:\([^)]*\))?:)/;
 const NAME_RE = /\b[TSG]-\d+\b|#\d+\b/g;
+
+/** A body without HTML tags, emphasis or code ticks. */
+const plainText = (body: string) =>
+	body.replace(/<\/?[a-z][^>]*>/gi, "").replace(/[*_`~]/g, "");
+
+/** What each `Blocked on:` line names, or null when a mention can't be read. */
+function blockedValues(plain: string): string[] | null {
+	const lines = plain.split("\n");
+	const values: string[] = [];
+	let read = 0;
+	for (const [i, line] of lines.entries()) {
+		const value = line.match(BLOCKED_LINE_RE)?.[1]?.trim();
+		if (value === undefined) continue;
+		if (!NEW_BLOCK_RE.test(lines[i + 1] ?? "")) return null;
+		read++;
+		if (/^none\.?$/i.test(value)) continue;
+		if (
+			!VALUE_RE.test(value) ||
+			DANGLING_RE.test(value) ||
+			!value.match(NAME_RE)
+		) {
+			return null;
+		}
+		values.push(value);
+	}
+	// A heading over a list, a table or a sentence is a mention no line accounts for.
+	return read === [...plain.matchAll(BLOCKED_RE)].length ? values : null;
+}
 
 /** The open tickets a `Blocked on:` line waits on, or null when it can't be told. */
 function waitsOn(
@@ -51,9 +86,7 @@ function waitsOn(
 	const byId = (id: string | undefined) => tickets.find((t) => t.id === id);
 	const found = new Map<number, ListedIssue>();
 	for (const line of lines) {
-		const names = line.match(NAME_RE);
-		if (!names) return null;
-		for (const name of names) {
+		for (const name of line.match(NAME_RE) ?? []) {
 			let target: ListedIssue | undefined;
 			if (name.startsWith("#")) {
 				const number = Number(name.slice(1));
@@ -82,17 +115,14 @@ function judge(
 	const banner = body.includes("NOT ELIGIBLE FOR AUTONOMOUS");
 	if (banner && body.includes("Only Alex")) return { status: "owner" };
 	if (banner) return { unsure: "not eligible for unattended runs" };
-	if (fieldLines(body, "Gated on").length > 0) {
-		return { unsure: "it has a Gated on line" };
-	}
-	const blockedOn = fieldLines(body, "Blocked on")
-		.map((match) => (match[1] ?? "").trim())
-		.filter((line) => !/^none\b/i.test(line));
+	const plain = plainText(body);
+	if (GATED_RE.test(plain)) return { unsure: "it mentions Gated on" };
+	const blockedOn = blockedValues(plain);
+	const unread = { unsure: "can't tell what its Blocked on names" };
+	if (blockedOn === null) return unread;
 	if (blockedOn.length > 0) {
 		const blockers = waitsOn(issue, blockedOn, issues, pulls);
-		return blockers
-			? { status: "ready", blockers }
-			: { unsure: "can't tell what its Blocked on line names" };
+		return blockers ? { status: "ready", blockers } : unread;
 	}
 	const complete =
 		/^Branch:/m.test(body) &&

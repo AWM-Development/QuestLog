@@ -42,6 +42,8 @@ export interface Need {
 	text: string;
 	/** The id of the gate or `status:owner` ticket it asks about. */
 	ask?: string;
+	/** An ask that was no open gate or owner ticket, or couldn't be checked. */
+	unconfirmed?: boolean;
 	/** About the record's own PR. */
 	own?: boolean;
 }

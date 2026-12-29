@@ -115,6 +115,13 @@ export const oneLine = (text: string) =>
 /** Starts the shift record's line for issues it couldn't list. */
 export const BLOCKED_UNKNOWN = "- Blocked tickets unknown:";
 
+/** A title without the `T-###` or `G-###` it opens with. */
+export const bareTitle = (title: string) =>
+	title.replace(/^[TG]-\d+\b[\s:—-]*/, "");
+
+/** Starts the shift record's line for tickets with no `status:` label. */
+export const NO_STATUS = "- No status label:";
+
 export const isGate = ({ gate, title }: IssueTicket) =>
 	gate !== undefined || /^G-\d+\b/.test(title);
 

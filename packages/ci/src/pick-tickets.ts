@@ -14,6 +14,7 @@ import {
 import {
 	type IssueTicket,
 	SECURITY_REPO,
+	bareTitle,
 	isGate,
 	listBlockers,
 	listIssueTickets,
@@ -488,7 +489,7 @@ function issueTickets(
 	const toTicket = (issue: IssueTicket): TicketDoc => {
 		const { id } = issue;
 		const skip = issueSkip(issue);
-		const title = oneLine(issue.title.replace(/^T-\d+\b[\s:—-]*/, ""));
+		const title = oneLine(bareTitle(issue.title));
 		const header = [
 			`# ${id} — ${title}`,
 			...(issue.model ? [`Model: ${issue.model}`] : []),

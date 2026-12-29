@@ -1226,7 +1226,7 @@ describe("write-shift-record, --ask and unlabelled tickets", () => {
 		expect(ask(["Decide on trials"], { now: "2026-12-24T11:30:00.000Z" })).toBe(
 			0,
 		);
-		expect(forAlex()).toContain("Decide on trials");
+		expect(forAlex()).toContain("Decide on trials (unconfirmed)");
 		expect(section("Problems")).toContain(
 			"- Asks: Decide on trials is no open gate or status:owner ticket",
 		);
@@ -1238,7 +1238,13 @@ describe("write-shift-record, --ask and unlabelled tickets", () => {
 		};
 		expect(ask(["Decide on trials"], { ownIssues: down })).toBe(1);
 		expect(ask(["T-1"], { ownIssues: down })).toBe(0);
-		expect(forAlex()).toContain("T-1 (title unknown)");
+		expect(forAlex()).toContain("T-1 (unconfirmed)");
+		expect(read().record.needs).toContainEqual({
+			pr: null,
+			ask: "T-1",
+			text: "T-1 (unconfirmed)",
+			unconfirmed: true,
+		});
 	});
 
 	it("still asks when run again, after the ticket has closed", () => {
@@ -1247,7 +1253,7 @@ describe("write-shift-record, --ask and unlabelled tickets", () => {
 		expect(read().record.needs).toContainEqual({
 			pr: null,
 			ask: "T-1",
-			text: "T-1 (title unknown)",
+			text: "renew the key (T-1)",
 		});
 	});
 

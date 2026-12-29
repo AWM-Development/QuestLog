@@ -49,7 +49,9 @@ import {
 import {
 	BLOCKED_UNKNOWN,
 	type ListedIssue,
+	NO_STATUS,
 	SECURITY_REPO,
+	bareTitle,
 	isGate,
 	ownIssuesAt,
 	ticketConfigAt,
@@ -242,10 +244,7 @@ function askable(issues: Issues, dir: string): Map<string, string> | null {
 	);
 	return new Map([
 		...gateIssues(issues.list).map((g): [string, string] => [g.id, g.title]),
-		...owned.map((i): [string, string] => [
-			i.id,
-			i.title.replace(/^T-\d+\b[\s:—-]*/, ""),
-		]),
+		...owned.map((i): [string, string] => [i.id, bareTitle(i.title)]),
 	]);
 }
 
@@ -257,15 +256,15 @@ const ASK_ID_RE = /^([TG]-|#)\d+$/;
  */
 function readAsks(
 	given: string[] | undefined,
-	earlier: string[],
+	earlier: Pick<ShiftRecord, "asks" | "needs"> | undefined,
 	open: Map<string, string> | null,
 	late: boolean,
 ): {
 	asks: string[];
-	needs: Pick<Need, "ask" | "text">[];
+	needs: Pick<Need, "ask" | "text" | "unconfirmed">[];
 	problems: string[];
 } {
-	const asks = given ?? earlier;
+	const asks = given ?? earlier?.asks ?? [];
 	const bad = (given ?? []).filter((value) =>
 		open ? !open.has(value) : !ASK_ID_RE.test(value),
 	);
@@ -281,9 +280,16 @@ function readAsks(
 			if (title !== undefined) {
 				return { ask: value, text: `${title} (${value})` };
 			}
-			return ASK_ID_RE.test(value)
-				? { ask: value, text: `${value} (title unknown)` }
-				: { text: value };
+			// Confirmed by an earlier run, so closing since doesn't unconfirm it.
+			const known = earlier?.needs?.find(
+				(n) => n.ask === value && !n.unconfirmed,
+			);
+			if (known) return { ask: value, text: known.text };
+			return {
+				...(ASK_ID_RE.test(value) && { ask: value }),
+				text: `${value} (unconfirmed)`,
+				unconfirmed: true,
+			};
 		}),
 		problems: bad.map(
 			(value) =>
@@ -297,7 +303,7 @@ function unlabelled(issues: Issues): string[] {
 	const ids = ticketIssues(issues?.list ?? [])
 		.filter((i) => i.state === "open" && i.status === undefined)
 		.map((i) => i.id);
-	return ids.length > 0 ? [`- No status label: ${ids.join(", ")}`] : [];
+	return ids.length > 0 ? [`${NO_STATUS} ${ids.join(", ")}`] : [];
 }
 
 /** The shift's open PRs, the plans first, each judged. */
@@ -682,7 +688,7 @@ export function runWriteShiftRecord(
 		if (findings.gap && inTime) throw new Error(findings.gap);
 		const asked = readAsks(
 			values.ask,
-			earlier?.record.asks ?? [],
+			earlier?.record,
 			askable(issues, dir),
 			shift !== null && !inTime,
 		);
@@ -766,7 +772,7 @@ export function runWriteShiftRecord(
 				SECURITY_UNKNOWN,
 				BLOCKED_UNKNOWN,
 				SECOND_TRY,
-				"- No status label: ",
+				NO_STATUS,
 				"- Asks: ",
 			],
 			[
