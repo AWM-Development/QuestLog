@@ -62,7 +62,7 @@ The three failures on this Mac, none in a file this branch changes:
 ## Exit condition check
 
 - All tests green, typecheck clean, lint clean: lint and typecheck yes; tests as above, with CI on the PR as the clean-machine check.
-- A passing run on `develop`: **not met.** The run on `develop` (52567379677) and the run on this branch (52567714191) both failed. The vendor's rate limit (HTTP 429, 3 requests a minute) was hit, and the two test files send five requests within seconds. No change to the files in this ticket's scope fixes that without a retry, a pause or a weaker test.
+- A passing run on `develop`: **not met.** The run on `develop` (52567379677) and the run on this branch (52567714191) both failed. Run 52567714191 showed the vendor's rate limit (HTTP 429, 3 requests a minute). Run 52567379677 showed only `expected 500 to be 200`, so the same cause there is inferred. The two test files send five requests within seconds. No change to the files in this ticket's scope fixes that without a retry, a pause or a weaker test.
 - A test, failing first: a failed check on `main` shows under Problems, and an unreadable one as unknown: met, in `morning-facts.test.ts`.
 
 ## Reviewer verdict

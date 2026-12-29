@@ -42,8 +42,8 @@ A new exception to the boundary check merges in its own PR before the import tha
 
 `E2E Release Check` runs the `*.e2e.test.ts` tests against the real vendor APIs, on a push to `main` and by hand. It calls paid APIs, so it runs on no PR. A release PR is offered only with a passing run on the commit it would release (`T-829`; [the mandate](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/AUTOPILOT_MANDATE.md) § 6).
 
-- With no `ref` input a run tests the commit it was started on. A `ref` input tests something else, while the result is still recorded on the starting commit, so don't give one when the result should count.
+- A run tests the commit it was started on, which is where its result is recorded.
 - It fails before the tests if the Voyage key is empty, because they skip themselves without one and the run would pass.
 - A push whose head commit message holds `[skip ci]` starts no workflow, this one included, and a squash message keeps the lines of the commits it squashed.
-- The morning report reads the checks of `main`'s head commit: a failure stays listed until a later run of the same name passes, and a commit with no run of the release check is listed too.
+- The morning report reads the checks of `main`'s head commit: a failure stays listed until a later run of the same name passes (but re-running the failed run itself hides it until the re-run finishes), and a commit with no run of the release check is listed too.
 
