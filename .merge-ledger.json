@@ -964,5 +964,11 @@
     "prNumber": 794,
     "branch": "fix/m-autopilot/t-788-audit-worktree-chain",
     "mergedAt": "2026-12-28T16:30:01Z"
+  },
+  {
+    "ticketId": "T-827",
+    "prNumber": 844,
+    "branch": "feat/m-autopilot/t-827-short-must-approve-list",
+    "mergedAt": "2026-12-29T16:29:13Z"
   }
 ]
