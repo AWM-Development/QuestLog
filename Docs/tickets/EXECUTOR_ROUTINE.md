@@ -102,11 +102,11 @@ git -C tmp/worktrees/<shiftId> push origin HEAD:refs/heads/chore/<shiftId>-recor
 gh api 'repos/{owner}/{repo}/pulls' -F title=@tmp/shift-title -f head=chore/<shiftId>-record -f base=develop -F body=@tmp/worktrees/<shiftId>/Docs/tickets/shift-records/<date>-<shiftId>.md --jq .html_url
 rm tmp/shift.json
 ```
-If the git proxy rejects the record's branch, use the session's `claude/*` one as `head` (another if it won't fast-forward).
+If the proxy rejects the record's branch name, push to the session's `claude/*` branch as `head` (another if it won't fast-forward).
 Except in a trial, launch a `reviewer`: `Record PR #n, branch chore/<shiftId>-record: post your verdict, then merge.` (else the next shift does). Open your closing summary with the `TELL_ALEX` sentence.
 ## Sandbox facts
 - No Docker Hub in cloud sessions: instead of `docker build`, run the bundled `dist/*.js` under `node`, simulate `COPY` by hand, and say so.
 - Cloud sessions reject GraphQL (`gh pr`, `gh issue`): use REST (`COMMANDS.md`).
 - Scheduled cloud runs may skip `SessionStart` hooks. With no `node_modules/` or `:5433`: `bash .claude/hooks/session-git-hygiene.sh && bash .claude/hooks/session-db-local.sh && bash .claude/hooks/session-db-remote.sh`.
 - Cloud has one Postgres on `:5433`; each worktree has its own databases (`scripts/provision-lane-db.sh`).
-- If the git proxy rejects a ticket's branch, use the session's `claude/*` one and title the PR `T-###: …`.
+- If the proxy rejects a ticket's branch, use the session's `claude/*` one and title the PR `T-###: …`.
