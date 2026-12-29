@@ -948,6 +948,12 @@
     "mergedAt": "2026-12-28T14:13:15Z"
   },
   {
+    "ticketId": "T-787",
+    "prNumber": 808,
+    "branch": "fix/m-autopilot/t-787-last-ticket-of-a-shift",
+    "mergedAt": "2026-12-29T14:27:47Z"
+  },
+  {
     "ticketId": "T-788",
     "prNumber": 794,
     "branch": "fix/m-autopilot/t-788-audit-worktree-chain",
