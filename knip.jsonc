@@ -48,7 +48,7 @@
 			"entry": [
 				"src/{boundary,dead-code,duplicate,gate,human-list,red-check,report,scope}-guard.ts!",
 				"src/{find-flaky-tests,fold-changelog,import-tickets,measure-performance,merge-pr,morning-facts,pick-tickets,wait-for-deploy,watch-dev}.ts!",
-				"src/{probe-issues,write-shift-record}.ts!"
+				"src/{probe-issues,repair-status,write-shift-record}.ts!"
 			]
 		},
 		"packages/core": {
