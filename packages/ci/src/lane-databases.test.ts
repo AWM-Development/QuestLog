@@ -342,6 +342,131 @@ esac`,
 			},
 		);
 
+		const pruned = (path: string) => {
+			const dir = addWorktree(path);
+			rmSync(dir, { recursive: true });
+			git("worktree", "prune");
+			return dir;
+		};
+		const downs = () =>
+			calls()
+				.split("\n")
+				.filter((call) => call.includes(" down"));
+
+		it.each([
+			["stopped", "ps -aq"],
+			["running", "ps"],
+		])("tears down the %s stack of a pruned worktree", (_, listed) => {
+			stubDocker(`case " $* " in *" ${listed} "*) echo abc123 ;; esac`);
+			pruned("tmp/worktrees/T-900");
+
+			const result = reap("T-900", {});
+
+			expect(result.status).toBe(0);
+			expect(downs()).toEqual([DOWN.trimEnd()]);
+			expect(result.stdout).toContain(
+				"already reaped, dropped 0 leftover database(s), removed Postgres stack 'questlog-t-900'",
+			);
+		});
+
+		it("says nothing was removed for a pruned worktree with no stack", () => {
+			stubDocker("");
+			pruned("tmp/worktrees/T-900");
+
+			const result = reap("T-900", {});
+
+			expect(result.status).toBe(0);
+			expect(downs()).toEqual([]);
+			expect(result.stdout).not.toContain("removed");
+		});
+
+		it.each(["tmp/worktrees/t-900", ".claude/worktrees/t-900"])(
+			"keeps a pruned worktree's stack that %s uses",
+			(path) => {
+				stoppedStack();
+				pruned("tmp/worktrees/T-900");
+				const other = addWorktree(path);
+
+				const result = reap("T-900", {});
+
+				expect(result.status).toBe(0);
+				expect(result.stdout).toContain(other);
+				expect(downs()).toEqual([]);
+			},
+		);
+
+		it("leaves the stack of a namesake under the other layout", () => {
+			stoppedStack();
+			const gone = databasesOf(pruned("tmp/worktrees/T-900"));
+			const namesake = addWorktree(".claude/worktrees/T-900");
+			seed(...gone, ...databasesOf(namesake));
+
+			const result = reap("T-900");
+
+			expect(result.status).toBe(0);
+			expect(result.stdout).toContain(namesake);
+			expect(downs()).toEqual([]);
+		});
+
+		it("fails when a pruned worktree's stack cannot be removed", () => {
+			stubDocker(
+				`case " $* " in *" ps -aq "*) echo abc123 ;; *" down "*) exit 1 ;; esac`,
+			);
+			pruned("tmp/worktrees/T-900");
+
+			const result = reap("T-900", {});
+
+			expect(result.status).toBe(1);
+			expect(result.stdout).not.toContain("already reaped");
+			expect(result.stderr).toContain("left behind");
+			expect(result.stderr).toContain("questlog-t-900");
+		});
+
+		it("reaps a worktree whose two .git paths are relative", () => {
+			const dir = addWorktree("tmp/worktrees/T-900");
+			const admin = join(fixture, ".git/worktrees/T-900");
+			writeFileSync(
+				join(dir, ".git"),
+				"gitdir: ../../../.git/worktrees/T-900\n",
+			);
+			writeFileSync(
+				join(admin, "gitdir"),
+				"../../../tmp/worktrees/T-900/.git\n",
+			);
+			// git older than `worktree.useRelativePaths` lists such a worktree under
+			// its relative path and cannot remove it. This answers those two calls
+			// for it as a newer git would, and hands everything else to the real one.
+			stub(
+				"git",
+				`real() { PATH="\${PATH#*:}" command git "$@"; }
+case "$*" in
+  "worktree list --porcelain")
+    real "$@" | sed 's|^worktree .*tmp/worktrees/T-900$|worktree ${dir}|' ;;
+  "worktree remove ${dir}") rm -rf "${dir}" "${admin}" ;;
+  *) real "$@" ;;
+esac`,
+			);
+
+			const result = reap("T-900", {});
+
+			expect(result.stderr).toBe("");
+			expect(result.status).toBe(0);
+			expect(existsSync(dir)).toBe(false);
+		});
+
+		it("refuses an unregistered folder whose name only another case has", () => {
+			addWorktree("tmp/worktrees/t-900");
+			const dir = join(fixture, "tmp/worktrees/T-900");
+			mkdirSync(dir, { recursive: true });
+			stoppedStack();
+
+			const result = reap("T-900", {});
+
+			expect(result.status).toBe(1);
+			expect(result.stderr).toContain("is not a registered worktree");
+			expect(downs()).toEqual([]);
+		});
+
 		it("drops nothing locally, where the container goes instead", () => {
 			addWorktree("tmp/worktrees/T-900");
 
