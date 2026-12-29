@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** chore/m-autopilot/t-821-docs-with-first-push
-**Diff:** 4 files changed (implementer.md 3 lines; changelog fragment and this report are bookkeeping)
+**Diff:** 3 files changed (implementer.md 3 lines; changelog fragment and this report are bookkeeping)
 **Complexity tier:** S
 **Strategy-gate flag:** no
 
