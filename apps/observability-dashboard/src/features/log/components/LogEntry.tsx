@@ -1,6 +1,10 @@
-import { Fragment } from "react";
+import type { ComplexityTier } from "@questlog/shared";
+import { Chip } from "@questlog/ui/buttons/Chip.js";
+import { Card } from "@questlog/ui/surfaces/Card.js";
+import { type CSSProperties, Fragment, useState } from "react";
 import { formatCost, formatTokens } from "../../trends/utils/format.js";
 import { runCost, totalTokens } from "../../trends/utils/stats.js";
+import { TIER_COLOR } from "../../trends/utils/tierColors.js";
 import { parseReport } from "../utils/parseReport.js";
 import type { LogReport, LogRun } from "../utils/types.js";
 import { CommentThread } from "./CommentThread.js";
@@ -11,10 +15,33 @@ const OUTCOME_LABEL: Record<LogReport["reportType"], string> = {
 	wont_fix: "Won't Fix",
 };
 
-const OUTCOME_BADGE_CLASS: Record<LogReport["reportType"], string> = {
-	shipped: "badge-success",
-	blocked: "badge-error",
-	wont_fix: "badge-warning",
+const OUTCOME_VARIANT = {
+	shipped: "success",
+	blocked: "error",
+	wont_fix: "warning",
+} as const;
+
+/** D is a sibling category rather than a size, so it takes the neutral tag. */
+const TIER_VARIANT = {
+	xs: "success",
+	s: "info",
+	m: "warning",
+	l: "error",
+	d: "tag",
+} as const;
+
+function tierStyle(tier: ComplexityTier): CSSProperties {
+	return {
+		borderRadius: "var(--r-sm)",
+		fontFamily: "var(--font-mono)",
+		color: TIER_COLOR[tier],
+		...(tier === "d" ? { backgroundColor: "var(--bg-focal)" } : {}),
+	};
+}
+
+const mono: CSSProperties = {
+	fontFamily: "var(--font-mono)",
+	fontSize: "0.75rem",
 };
 
 const VERDICT_LABEL: Record<
@@ -25,6 +52,29 @@ const VERDICT_LABEL: Record<
 	"PASS-WITH-NOTES": "Pass w/ Notes",
 	FAIL: "Fail",
 };
+
+/** The report's collapsible heading. `index.css` hides Safari's own marker. */
+function ReportToggle() {
+	const [hovered, setHovered] = useState(false);
+
+	return (
+		<summary
+			data-report-toggle
+			style={{
+				cursor: "pointer",
+				listStyle: "none",
+				marginTop: "var(--space-2)",
+				fontSize: "0.75rem",
+				color: hovered ? "var(--text-primary)" : "var(--text-secondary)",
+				transition: "color 0.15s",
+			}}
+			onMouseEnter={() => setHovered(true)}
+			onMouseLeave={() => setHovered(false)}
+		>
+			▾ Full report
+		</summary>
+	);
+}
 
 interface LogEntryProps {
 	report: LogReport;
@@ -41,55 +91,136 @@ export function LogEntry({ report, run }: LogEntryProps) {
 		: "—";
 
 	return (
-		<div
-			className={`log-entry${isBlocked ? " blocked" : ""}`}
+		<Card
+			style={{
+				padding: "var(--space-4)",
+				marginBottom: "var(--space-3)",
+				...(isBlocked
+					? {
+							borderColor: "var(--status-error)",
+							backgroundColor: "var(--status-error-muted)",
+						}
+					: {}),
+			}}
 			data-outcome={report.reportType}
 			data-testid={`log-entry-${report.ticketId}`}
 		>
-			<div className="log-head">
-				<span className="ticket-id">{report.ticketId}</span>
-				<span className="title">{parsed.title}</span>
-				{parsed.complexityTier ? (
-					<span className={`tag tag-tier-${parsed.complexityTier}`}>
-						{parsed.complexityTier.toUpperCase()}
-					</span>
-				) : null}
-				<span className={`badge ${OUTCOME_BADGE_CLASS[report.reportType]}`}>
-					{OUTCOME_LABEL[report.reportType]}
+			<div
+				style={{
+					display: "flex",
+					flexWrap: "wrap",
+					alignItems: "center",
+					gap: "var(--space-2-5)",
+					marginBottom: "var(--space-1-5)",
+				}}
+			>
+				<span style={{ ...mono, color: "var(--text-secondary)" }}>
+					{report.ticketId}
 				</span>
+				<span
+					style={{
+						fontFamily: "var(--font-display)",
+						fontSize: "17px",
+						fontWeight: 600,
+					}}
+				>
+					{parsed.title}
+				</span>
+				{parsed.complexityTier ? (
+					<Chip
+						variant={TIER_VARIANT[parsed.complexityTier]}
+						style={tierStyle(parsed.complexityTier)}
+					>
+						{parsed.complexityTier.toUpperCase()}
+					</Chip>
+				) : null}
+				<Chip variant={OUTCOME_VARIANT[report.reportType]}>
+					{OUTCOME_LABEL[report.reportType]}
+				</Chip>
 				{report.reviewerVerdict ? (
-					<span
-						className={`badge ${report.reviewerVerdict === "FAIL" ? "badge-error" : "badge-success"}`}
+					<Chip
+						variant={report.reviewerVerdict === "FAIL" ? "error" : "success"}
 					>
 						{VERDICT_LABEL[report.reviewerVerdict]}
-					</span>
+					</Chip>
 				) : null}
-				<span className="spacer" />
-				<span className="cost">{cost}</span>
+				<span style={{ flex: 1 }} />
+				<span style={{ ...mono, color: "var(--accent)" }}>{cost}</span>
 			</div>
-			<div className="log-summary">{parsed.summary}</div>
+			<div
+				style={{
+					fontSize: "0.875rem",
+					color: "var(--text-secondary)",
+					marginBottom: "var(--space-2)",
+				}}
+			>
+				{parsed.summary}
+			</div>
 			{parsed.efficiencyNotesSummary ? (
-				<div className="log-notes">"{parsed.efficiencyNotesSummary}"</div>
+				<div
+					style={{
+						fontSize: "0.75rem",
+						fontStyle: "italic",
+						color: "var(--text-secondary)",
+						paddingLeft: "var(--space-3)",
+						borderLeft: "2px solid var(--border)",
+					}}
+				>
+					"{parsed.efficiencyNotesSummary}"
+				</div>
 			) : null}
-			<details className="log-expand" open={isBlocked}>
-				<summary>▾ Full report</summary>
-				<div className="body">
-					<dl>
+			<details open={isBlocked}>
+				<ReportToggle />
+				<div
+					style={{
+						marginTop: "var(--space-3)",
+						paddingTop: "var(--space-3)",
+						borderTop: "0.5px solid var(--border-subtle)",
+						fontSize: "0.75rem",
+						color: "var(--text-secondary)",
+					}}
+				>
+					<dl
+						style={{
+							display: "grid",
+							gridTemplateColumns: "140px 1fr",
+							rowGap: "var(--space-2)",
+						}}
+					>
 						{parsed.sections.map((section) => (
 							<Fragment key={section.label}>
-								<dt>{section.label}</dt>
-								<dd>{section.value}</dd>
+								<dt style={{ color: "var(--text-secondary)" }}>
+									{section.label}
+								</dt>
+								<dd
+									style={{
+										margin: 0,
+										whiteSpace: "pre-wrap",
+										color: "var(--text-primary)",
+									}}
+								>
+									{section.value}
+								</dd>
 							</Fragment>
 						))}
 					</dl>
 					{parsed.exactQuestion !== null ? (
-						<div className="exact-question" data-testid="exact-question">
+						<div
+							style={{
+								background: "var(--bg-focal)",
+								borderLeft: "3px solid var(--status-error)",
+								borderRadius: "0 var(--r-sm) var(--r-sm) 0",
+								padding: "var(--space-3)",
+								marginTop: "var(--space-2)",
+							}}
+							data-testid="exact-question"
+						>
 							<strong>Exact question for Alex:</strong> {parsed.exactQuestion}
 						</div>
 					) : null}
 				</div>
 			</details>
 			<CommentThread ticketId={report.ticketId} />
-		</div>
+		</Card>
 	);
 }

@@ -1,10 +1,19 @@
 import { trpc } from "@/lib/trpc.js";
-import { useState } from "react";
+import { Button } from "@questlog/ui/buttons/Button.js";
+import { Chip } from "@questlog/ui/buttons/Chip.js";
+import { Textarea } from "@questlog/ui/inputs/Textarea.js";
+import { type CSSProperties, useState } from "react";
 import type { LogComment } from "../utils/types.js";
 
 interface CommentThreadProps {
 	ticketId: string;
 }
+
+const errorLine: CSSProperties = {
+	marginTop: "var(--space-1)",
+	fontSize: "0.75rem",
+	color: "var(--status-error)",
+};
 
 /**
  * Comment thread for one Log entry — existing comments (author chip +
@@ -33,16 +42,47 @@ export function CommentThread({ ticketId }: CommentThreadProps) {
 	}
 
 	return (
-		<div className="comments">
-			<div className="comment-list">
+		<div
+			style={{
+				marginTop: "var(--space-3)",
+				paddingTop: "var(--space-3)",
+				borderTop: "0.5px solid var(--border-subtle)",
+			}}
+		>
+			<div
+				style={{
+					display: "flex",
+					flexDirection: "column",
+					gap: "var(--space-2-5)",
+					marginBottom: "var(--space-2-5)",
+				}}
+			>
 				{comments.map((comment) => (
-					<div className="comment" key={comment.id}>
-						<span className={`author-chip ${comment.author}`}>
+					<div
+						style={{ display: "flex", gap: "var(--space-2-5)" }}
+						key={comment.id}
+					>
+						<Chip
+							variant={comment.author === "alex" ? "badge" : "tag"}
+							style={{
+								flexShrink: 0,
+								height: "fit-content",
+								...(comment.author === "alex"
+									? {}
+									: { backgroundColor: "var(--bg-focal)" }),
+							}}
+						>
 							{comment.author}
-						</span>
+						</Chip>
 						<div>
-							<div className="comment-body">{comment.body}</div>
-							<div className="comment-meta">
+							<div style={{ fontSize: "0.75rem" }}>{comment.body}</div>
+							<div
+								style={{
+									marginTop: "var(--space-0-5)",
+									fontSize: "10px",
+									color: "var(--text-secondary)",
+								}}
+							>
 								{new Date(comment.createdAt)
 									.toISOString()
 									.slice(0, 16)
@@ -53,27 +93,30 @@ export function CommentThread({ ticketId }: CommentThreadProps) {
 				))}
 			</div>
 			{listFailed && (
-				<div className="comment-error" role="alert">
+				<div style={errorLine} role="alert">
 					Couldn't load comments.
 				</div>
 			)}
-			<div className="comment-add">
-				<textarea
+			<div style={{ display: "flex", gap: "var(--space-2)" }}>
+				<Textarea
 					placeholder="Add a comment…"
 					value={body}
 					onChange={(e) => setBody(e.target.value)}
+					background="var(--bg-void)"
+					style={{ flex: 1, minWidth: 0 }}
 				/>
-				<button
-					type="button"
-					className="btn-secondary"
+				<Button
+					variant="secondary"
+					size="sm"
+					style={{ alignSelf: "flex-end" }}
 					onClick={handleAdd}
 					disabled={addComment.isPending}
 				>
 					Add Comment
-				</button>
+				</Button>
 			</div>
 			{addComment.isError && (
-				<div className="comment-error" role="alert">
+				<div style={errorLine} role="alert">
 					Couldn't add the comment. Your text is still here — try again.
 				</div>
 			)}

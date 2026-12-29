@@ -215,6 +215,26 @@ export const pageSubtitle: CSSProperties = {
 	color: "var(--text-secondary)",
 };
 
+// ── Empty, loading and error states ──
+
+export const stateMessage: CSSProperties = {
+	textAlign: "center",
+	padding: "var(--space-8) var(--space-4)",
+};
+
+export const stateHeadline: CSSProperties = {
+	fontFamily: "var(--font-display)",
+	fontSize: "17px",
+	fontWeight: 600,
+	color: "var(--text-primary)",
+	marginBottom: "var(--space-1)",
+};
+
+export const stateDetail: CSSProperties = {
+	fontSize: "0.75rem",
+	color: "var(--text-secondary)",
+};
+
 // ── Form elements ──
 
 export const inputField: CSSProperties = {

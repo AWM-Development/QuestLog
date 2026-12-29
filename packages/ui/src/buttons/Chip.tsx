@@ -11,7 +11,14 @@ import {
 	sourceChipColors,
 } from "../styles.js";
 
-type ChipVariant = "entity" | "tag" | "badge" | "pill" | "source";
+type StatusVariant = "success" | "error" | "warning" | "info";
+type ChipVariant =
+	| "entity"
+	| "tag"
+	| "badge"
+	| "pill"
+	| "source"
+	| StatusVariant;
 type EntityType = keyof typeof entityAvatarColors;
 type SourceType = keyof typeof sourceChipColors;
 type ChipAs = "span" | "button";
@@ -42,6 +49,17 @@ const pillStyle: CSSProperties = {
 	borderRadius: "var(--r-pill)",
 };
 
+function statusStyle(background: string, color: string): CSSProperties {
+	return { ...pillStyle, backgroundColor: background, color };
+}
+
+const statusStyles: Record<StatusVariant, CSSProperties> = {
+	success: statusStyle("var(--status-success-muted)", "var(--status-success)"),
+	error: statusStyle("var(--status-error-muted)", "var(--status-error)"),
+	warning: statusStyle("var(--status-warning-muted)", "var(--status-warning)"),
+	info: statusStyle("var(--accent-muted)", "var(--status-info)"),
+};
+
 export function Chip({
 	variant,
 	entityType,
@@ -68,6 +86,13 @@ export function Chip({
 		};
 	} else if (variant === "pill") {
 		computedStyle = pillStyle;
+	} else if (
+		variant === "success" ||
+		variant === "error" ||
+		variant === "warning" ||
+		variant === "info"
+	) {
+		computedStyle = statusStyles[variant];
 	} else {
 		computedStyle = chipBase;
 	}

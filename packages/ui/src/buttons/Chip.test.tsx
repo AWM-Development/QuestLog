@@ -59,4 +59,20 @@ describe("Chip", () => {
 			borderRadius: "var(--r-pill)",
 		});
 	});
+
+	it.each([
+		["success", "var(--status-success-muted)", "var(--status-success)"],
+		["error", "var(--status-error-muted)", "var(--status-error)"],
+		["warning", "var(--status-warning-muted)", "var(--status-warning)"],
+		["info", "var(--accent-muted)", "var(--status-info)"],
+	] as const)(
+		"%s variant is a pill in its status colour",
+		(variant, bg, fg) => {
+			render(<Chip variant={variant}>{variant}</Chip>);
+			const chip = screen.getByText(variant);
+			expect(chip.style.backgroundColor).toBe(bg);
+			expect(chip.style.color).toBe(fg);
+			expect(chip).toHaveStyle({ borderRadius: "var(--r-pill)" });
+		},
+	);
 });

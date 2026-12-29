@@ -72,6 +72,9 @@ importers:
       '@questlog/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@questlog/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@trpc/react-query':
         specifier: ^11.13.4
         version: 11.13.4(@tanstack/react-query@5.90.21(react@19.2.4))(@trpc/client@11.13.4(@trpc/server@11.13.4(typescript@5.9.3))(typescript@5.9.3))(@trpc/server@11.13.4(typescript@5.9.3))(react@19.2.4)(typescript@5.9.3)
