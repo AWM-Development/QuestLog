@@ -21,7 +21,7 @@ A shift's plans PR and record PR have no ticket, and are reviewed like any other
 
 With a PR number, pin what you review before reading it: take the head SHA (`gh api repos/AWM-Development/QuestLog/pulls/<n> --jq .head.sha`), `git fetch origin develop refs/pull/<n>/head`, and diff `origin/develop...<sha>`. Any worktree of a PR head, UI or not, is prepared with the first lines of item 4's block, through `git checkout -q -- .`. It runs `develop`'s agent files, so read a PR's changed agent files, and test its hooks, from `git show <head-sha>:<path>`.
 
-Open no file in a worktree you didn't prepare that way; read with `git show <sha>:<path>`.
+Open no file in a worktree you didn't prepare that way; read with `git show <sha>:<path>`. If you run a PR's code in one, UI or not, item 4's `agent_files_match` rule applies: its definition runs alone, from any directory.
 
 The closing bookkeeping (milestone checkbox, changelog, notes, report, the move to `done/`) may come after your review. Its absence is never a finding.
 
@@ -30,7 +30,7 @@ The closing bookkeeping (milestone checkbox, changelog, notes, report, the move 
 1. **Scope.** Walk Scope and Exit condition item by item and name the code that delivers each. Passing tests on a partial implementation is the usual miss.
 2. **Reuse.** Run your own search for each new function, component, type and helper, whatever the implementer listed (`Docs/PATTERNS.md` is the starting point). A duplication finding cites both places: the new code and the existing code it should have used. Look across the diff's own files too.
 3. **Test quality.** Read the test bodies, not their names. Do the assertions match what the Exit condition requires? Could a database test pass on an empty result?
-4. **UI.** On a UI PR (one that changes `apps/web` or `packages/ui`), run the head under review in a worktree of its own, never by switching the primary checkout, and never a fork's. `<n>` is the PR number, or the ticket's before a PR exists; `<head-sha>` is the full SHA; `<base-sha>` is `develop`'s, from `git fetch origin develop && git rev-parse origin/develop` before the call; write `<scratchpad>` out as its literal path. From the primary checkout, in one call:
+4. **UI.** On a UI PR (one that changes `apps/web` or `packages/ui`), run the head under review in a worktree of its own, never by switching the primary checkout, and never a fork's. `<n>` is the PR number, or the ticket's before a PR exists; `<head-sha>` is the full SHA; `<base-sha>` is `develop`'s, from `git fetch origin develop && git rev-parse origin/develop` before the call; `<primary>` is the primary checkout (first line of `git worktree list`); write it and `<scratchpad>` out as literal paths. From the primary checkout, in one call:
 
    ```bash
    rm -rf <scratchpad>/review-<n> &&
@@ -46,13 +46,16 @@ The closing bookkeeping (milestone checkbox, changelog, notes, report, the move 
      git commit -q --allow-empty -m "develop's agent files" ||
      { git reset -q --hard <head-sha>; git clean -qfd; false; }; } &&
    git checkout -q -- . &&
-   agent_files_match() ( cd ../../.. &&
-     diff <(git --no-replace-objects ls-tree -r --format='%(objectname) %(path)' <base-sha> |
-         grep -iE ' (.*/)?((CLAUDE(\.local)?|AGENTS)\.md|\.claude(/.*)?)$' | sort) \
-       <((cd tmp/worktrees/review-<n> && find . -name node_modules -prune -o ! -type d \( -type l \
-           -o -iname CLAUDE.md -o -iname CLAUDE.local.md -o -iname AGENTS.md -o -iname .claude \
-           -o -ipath '*/.claude/*' \) -print 2>&1) | while IFS= read -r x; do
-         echo "$(git hash-object --no-filters "tmp/worktrees/review-<n>/$x") ${x#./}"; done | sort) &&
+   agent_files_match() ( cd "<primary>" && w=tmp/worktrees/review-<n> && test -d $w -a ! -L $w &&
+     set -- -iname CLAUDE.md -o -iname CLAUDE.local.md -o -iname AGENTS.md -o -iname .claude &&
+     above=$(find tmp tmp/worktrees -maxdepth 1 \( "$@" \)) && { test -z "$above" || { echo "$above"; false; }; } &&
+     want=$(git --no-replace-objects ls-tree -r --format='%(objectname) %(path)' <base-sha>) &&
+     want=$(printf '%s\n' "$want" | grep -iE ' (.*/)?((CLAUDE(\.local)?|AGENTS)\.md|\.claude(/.*)?)$' | sort) &&
+     got=$(cd $w && find . -name node_modules -prune -o \( -type l -o ! -type d \
+       \( "$@" -o -ipath '*/.claude/*' \) \) -print) && test -n "$want" -a -n "$got" &&
+     got=$(printf '%s\n' "$got" | while IFS= read -r x; do
+       echo "$(test -L "$w/$x" && echo symlink || git hash-object --no-filters "$w/$x") ${x#./}"; done | sort) &&
+     diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") &&
      echo "agent files match develop's" ) &&
    pnpm install --frozen-lockfile --prefer-offline &&
    agent_files_match &&

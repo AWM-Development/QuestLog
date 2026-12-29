@@ -29,6 +29,8 @@ Test Files  3 passed (3)
 
 The full `pnpm test` was not run here: only two Markdown instruction and wiki files change. CI runs it.
 
+The block changed after the runs below. The changed block was then run with zsh and bash in a throwaway clone, with stubs for pnpm and the database: an ordinary head passes, and a failing test run keeps its exit code. The UI suite was not run again.
+
 The block is extracted from `reviewer.md`, placeholders filled in, and run with `zsh` from the primary checkout.
 
 A commit that fails inside the block (`GIT_AUTHOR_NAME=`), `develop`'s block first:
