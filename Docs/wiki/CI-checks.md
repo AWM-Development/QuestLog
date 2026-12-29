@@ -37,3 +37,13 @@ A new exception to the boundary check merges in its own PR before the import tha
 - Each ticket writes its own changelog file, and `scripts/fold-changelog.sh` cuts them into a release, together with anything under `[Unreleased]`. It stops on a heading that is already in `CHANGELOG.md`, so a failed delete can't duplicate entries; follow-up work on a released ticket needs a slug-named file (`T-212`).
 - A change to services, schema, routers or the AI layer needs a wiki page or a note. That check is inline bash in `ci.yml`, and `write-obligation.test.ts` extracts and runs it, so renaming the step or changing its indentation breaks the test (`T-212`).
 - The wiki is written in `Docs/wiki/` and only published to GitHub, and a settled gate's outcome goes on its page, because agents act on this text unattended: it needs the same review as code. Decided in [G-061](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-061-github-wiki-knowledge-base.md). See [Page format](Page-format).
+
+## Release check
+
+`E2E Release Check` runs the `*.e2e.test.ts` tests against the real vendor APIs, on a push to `main` and by hand. It calls paid APIs, so it runs on no PR. A release PR is offered only with a passing run on the commit it would release (`T-829`; [the mandate](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/AUTOPILOT_MANDATE.md) § 6).
+
+- A run tests the commit it was started on, which is where its result is recorded.
+- It fails before the tests if the Voyage key is empty, because they skip themselves without one and the run would pass.
+- A push whose head commit message holds `[skip ci]` starts no workflow, this one included, and a squash message keeps the lines of the commits it squashed.
+- The morning report reads the checks of `main`'s head commit: a failure stays listed until a later run of the same name passes (but re-running the failed run itself hides it until the re-run finishes), and a commit with no run of the release check is listed too.
+

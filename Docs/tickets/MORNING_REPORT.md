@@ -30,7 +30,7 @@ Plain text. The first line is `needsYou.opening`, as written, with a full stop. 
 2. **Shipped:** what a DM or Alex can now do, from `changelog` (the title when there is none). Not ticket jargon. Group internal work into one line. `merged` is the shift's work; list `mergedByDay` separately as "Merged by day".
 3. **Code health:** from `codeHealth`; leave it out when that is null. At most five lines, in plain words: problems found in this audit (`found`); fixed and still open across all audits (`fixed`, `open`); flaky tests by name (`flaky`); what got notably slower (`slower`; null means nothing was compared, so say that) and any check that didn't finish (`unfinished`); the link to the report (`url`). When it holds `unknown`, or a figure is null for `fixed` or `open`, write unknown, never zero.
 4. **Unfinished:** `unfinished` (`state` is why it isn't ready: say it) and records' "Unfinished" prose: what happens next, and who does it.
-5. **Problems:** reverts, blocked tickets (null is unknown), a failed preflight or budget check, a shift that stopped early (`stopReason`), `errors`.
+5. **Problems:** reverts, blocked tickets (null is unknown), a failed preflight or budget check, a shift that stopped early (`stopReason`), `errors`, and each of `problems.mainChecks.problems` (a failed or missing check on `main`'s head commit) with its `url`; when `problems.mainChecks` holds `unknown`, say unknown with the reason, never none.
 6. **Numbers:** tickets merged of those the shift started, minutes, spend of cap (USD-equivalent; "unknown" when null), reverts, bugs filed. Spend is per shift. A ticket's `usd` covers only the agents launched for it; say nothing per ticket when it is null.
 
 ## 3. Send

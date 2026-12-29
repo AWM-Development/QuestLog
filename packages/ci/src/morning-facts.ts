@@ -33,6 +33,7 @@ import {
 } from "./pr-readiness.js";
 import {
 	type PullDetails,
+	ReadError,
 	commandLines,
 	failureReason,
 	fullMessage,
@@ -42,7 +43,10 @@ import {
 } from "./pulls.js";
 
 const BASE = "origin/develop";
-const BLOB_URL = "https://github.com/AWM-Development/QuestLog/blob/develop";
+const REPO_URL = "https://github.com/AWM-Development/QuestLog";
+const BLOB_URL = `${REPO_URL}/blob/develop`;
+/** The job name in .github/workflows/e2e-release-check.yml. */
+const RELEASE_CHECK = "Real-API E2E Tests";
 const DOCS_SHOWN = 3;
 const HOUR_MS = 3_600_000;
 const REPORTS_DIR = "Docs/tickets/reports";
@@ -65,6 +69,8 @@ export interface FactsDeps extends ReviewSources {
 	/** Paths of the reports added to develop since then, the last added first. */
 	addedReports?: (since: Date) => string[];
 	shiftBranches: () => string[];
+	/** The commit `main` points at on origin; where absent, its checks are unknown. */
+	mainHead?: () => string;
 	/** The ticket author's issues; absent or null where tickets are files. */
 	ownIssues?: () => ListedIssue[] | null;
 	/** The private repo's tickets; absent or null as `ownIssues` is. */
@@ -204,6 +210,38 @@ function codeHealthFact(
 		unfinished: newest.unfinished,
 		url: `${BLOB_URL}/${newest.path}`,
 	};
+}
+
+type MainChecks = { url: string; problems: string[] } | { unknown: string };
+
+/**
+ * What is wrong with the checks on `main`'s head commit. A failure stands until
+ * a later run of its name succeeds: one still going or skipped says nothing.
+ * A failed read is told here alone, not in `errors` too.
+ */
+function mainChecksFact(deps: FactsDeps): MainChecks {
+	try {
+		if (!deps.mainHead) throw new ReadError("main's head commit wasn't read");
+		const sha = deps.mainHead();
+		const runs = deps.checks(sha).filter((r) => r.conclusion !== "skipped");
+		const latest = new Map(
+			runs
+				.filter((r) => r.status === "completed")
+				// Ids rise with time, so the latest run of a name is set last.
+				.sort((a, b) => (a.id ?? 0) - (b.id ?? 0))
+				.map((r) => [r.name, r.conclusion]),
+		);
+		const problems = [...latest]
+			.filter(([, result]) => result !== "success" && result !== "neutral")
+			.map(([name, result]) => `${name}: ${result}`);
+		if (!runs.some((r) => r.name === RELEASE_CHECK)) {
+			problems.push(`${RELEASE_CHECK}: no run`);
+		}
+		return { url: `${REPO_URL}/commit/${sha}`, problems };
+	} catch (error) {
+		console.error(`checks on main: ${fullMessage(error)}`);
+		return { unknown: failureReason(error) };
+	}
 }
 
 /** Reads once; a failure is thrown again to whoever asks. */
@@ -593,6 +631,7 @@ export function gatherFacts(
 			reverts,
 			// Null is unknown, never "none".
 			blocked: unlisted.length && !blocked.length ? null : blocked,
+			mainChecks: mainChecksFact(deps),
 		},
 		// Null is a finding that couldn't be counted, not none.
 		securityFinding: shifts.some(
@@ -684,6 +723,11 @@ export function realDeps(repoRoot: string): FactsDeps {
 		addedReports: (since) => addedSince(since, REPORTS_DIR),
 		ownIssues: () => ownIssuesAt(repoRoot, BASE),
 		securityTickets: () => ownIssuesAt(repoRoot, BASE, SECURITY_REPO),
+		mainHead: () => {
+			const [line] = run("git", ["ls-remote", "origin", "refs/heads/main"]);
+			if (!line) throw new ReadError("origin has no main");
+			return line.split("\t")[0] as string;
+		},
 		shiftBranches: () =>
 			run("git", ["ls-remote", "--heads", "origin", "chore/shift-*"]).map(
 				(line) => line.replace(/^.*refs\/heads\//, ""),
