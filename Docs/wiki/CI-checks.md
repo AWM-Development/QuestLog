@@ -1,10 +1,10 @@
 # CI checks
 
-What CI holds a PR to beyond build, lint, types and tests. CI calls each guard through `scripts/ci-run.sh` and runs the base branch's copy, so a PR can't loosen what judges it (`T-217`).
+What CI holds a PR to beyond build, lint, types and tests. The guards named in `scripts/ci-run.sh` run from the base branch's copy, once it has them, so a PR can't loosen what judges it (`T-217`). Not every check does: the dead-code check runs the PR's own copy, and the doc-sync, migration, mockup and notes checks are inline in `ci.yml`.
 
 ## Scope
 
-A ticket branch may change only the files in its plan's "Files in scope", plus the ticket's own notes and reports. The plan is read from the base branch, so widening it takes a change on `develop` (`T-217`). With tickets on GitHub, a ticket branch with no plan there fails.
+A ticket branch may change only the files in its plan's "Files in scope", plus the ticket's own ticket file, report, cost report, changelog and note fragments, a newly filed gate stub, `pnpm-lock.yaml` beside a `package.json` in scope, and a milestone box tick. The plan is read from the base branch, so widening it takes a change on `develop` (`T-217`). With tickets on GitHub, a ticket branch with no plan there fails.
 
 A branch whose name looks like it names a ticket but isn't `t-###-` also fails, or a typo would drop its plan. `parseFilesInScope` and `inScope` in `packages/ci/src/plan-scope.ts` are the one reading of the list: reuse them.
 
@@ -18,7 +18,7 @@ With tickets on GitHub (`T-249`), the guards read `ticketSource` from the base b
 - A blocker is open if its issue is. Where the ticket author has an issue of that number, only theirs counts, so someone else's title can't reopen a closed blocker.
 - A branch with a letter suffix (`t-104b-…`) finds no issue, since titles are read as digits only.
 - The must-approve check fails outright when it isn't told the head branch.
-- A label or edit on a closed PR leaves a skipped `Human-list guard` check, which the merge script counts as failed. A PR reopened at that commit likely needs a new one.
+- A label or edit on a closed PR leaves a skipped `Human-list guard` check, which the merge script counts as failed. A PR reopened at that commit likely needs a new commit before the script merges it.
 
 ## Duplicates
 

@@ -37,9 +37,9 @@ The other packages' tests were not run here; CI runs them.
 | --- | --- |
 | T-212, "One changelog and one notes file per ticket" | Kept: CI-checks. Dropped: the line about the T-180 topic split, which has since happened |
 | T-217, "Duplicate, boundary and plan-scope checks" | Kept: CI-checks. The replay figures are summarised |
-| T-218, "Merging and watching dev" | Kept: Review-and-merging. Dropped: dev not saying its commit, and the smoke failure from dev not being deployed (drift 1); an added job blocking the script (drift 2) |
+| T-218, "Merging and watching dev" | Kept: Review-and-merging. Dropped: dev not saying its commit, and the smoke failure from dev not being deployed (drift 1); an added job blocking the script (drift 2). Its last point, that any failed check on the commit refuses the merge, is on Review-and-merging |
 | T-220, "The shift loop" | Kept: Night-shift, CI-checks. Dropped: usage not counted between shifts (drift 3); marking a draft ready, which the implementer definition owns |
-| T-221, "Shift record and morning report" | Kept: Night-shift, Reports-and-audit. Corrected: what "ready" means (drift 4). Dropped: a detail of the hook's check, left to the code |
+| T-221, "Shift record and morning report" | Kept: Night-shift, Reports-and-audit. Corrected: what "ready" means (drift 4). Dropped: a detail of the hook's check, left to the code; a deleted record branch still counting on the same machine, not needed to work with the pipeline |
 | T-246, "Tickets read from GitHub issues" | Kept: Tickets-and-gates. Dropped: the 2026-12-25 probe output and "no such labels exist yet" |
 | T-247, "ticket import: what GitHub state it trusts" | Kept in one sentence: Tickets-and-gates. Dropped: the import's matching and dating rules, since it is never run again |
 | T-248, "what the picker takes from an issue" | Kept: Tickets-and-gates |
@@ -51,9 +51,9 @@ The other packages' tests were not run here; CI runs them.
 | T-258, "what the shift record may quote from a failed issue read" | Kept: Tickets-and-gates, corrected (drift 5) |
 | T-261, "Why a read failed" | Kept: Tickets-and-gates |
 | T-682, "/quality-audit" | Kept: Reports-and-audit |
-| T-683, "the Sunday audit routine" | Kept: Reports-and-audit |
+| T-683, "the Sunday audit routine" | Kept: Reports-and-audit. Dropped: which audit file is on the must-approve list, not needed to work with the pipeline |
 | T-693, "A PR waiting for approval is not a failed run" | Kept: Review-and-merging |
-| T-735, "Reports and the merge script share one approval check" | Kept: Review-and-merging, Reports-and-audit. Dropped: the hook's judging rule, covered on Night-shift; a note about test fixtures |
+| T-735, "Reports and the merge script share one approval check" | Kept: Review-and-merging, Reports-and-audit, and how a failed guard is quoted on Tickets-and-gates. Dropped: the hook's judging rule, covered on Night-shift; a note about test fixtures |
 | T-788, "quality-audit worktree chain and not-planned skips" | Kept: Reports-and-audit. Dropped: the search matching the ticket spec, plain from the command |
 | g-059, "GitHub issues are the ticket source" | Kept: Tickets-and-gates |
 | g-061, "The wiki is written in the repo" | Kept: CI-checks |

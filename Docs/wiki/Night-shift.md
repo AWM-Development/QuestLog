@@ -17,7 +17,6 @@ Shifts per day and the gap between them are counted from shift records.
 
 - Records are read from `develop` and from unmerged shift and `claude/*` branches. The budget check itself fetches nothing, since it runs inside a hook: `start-shift.sh` fetches first.
 - A record that can't be parsed stops the next shift, because a skipped record is a limit not applied. One found only on a branch untouched for a day is warned about instead, so a leftover can't stop every later shift.
-- Each start is also noted beside the hook's own files, so deleting a record branch doesn't remove that shift from the count on the same machine.
 - A shift that crashes before pushing anything leaves no trace for a later cloud session. The morning report saying there is no record is what surfaces it.
 
 ## Picking tickets

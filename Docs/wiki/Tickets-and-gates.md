@@ -24,12 +24,12 @@ The repository is public, so anyone can open an issue.
 
 ## The ticket board
 
-The board reads issues too (`T-251`). It asks for blockers only of `status:ready` issues, one call each, so other columns show no "blocked on". It repeats the id and label rules of `packages/ci`, which product code may not import.
+The board reads issues too (`T-251`). It asks for blockers only of `status:ready` issues, one call each, and moves one with an open blocker to the backlog column with "blocked on" set. Issues of other statuses show none. It repeats the id and label rules of `packages/ci`, which product code may not import.
 
-The budget config parser is in its own file, `packages/core/src/usage-capture/budget-config.ts`, so the server can import it. Its neighbours end in a run-as-script check that is true inside the server's single-file bundle, so importing one makes the built server exit at startup. Source-run tests don't show this: start the built `dist/main.js`.
+The budget config parser is in its own file, `packages/core/src/usage-capture/budget-config.ts`, so the server can import it. `budget-guard.ts`, `capture-usage.ts`, `start-shift.ts` and `shift-limits.ts` beside it end in a run-as-script check that is true inside the server's single-file bundle, so importing one makes the built server exit at startup. Source-run tests don't show this: start the built `dist/main.js`.
 
 ## When GitHub can't be read
 
 The shift record is still written (`T-250`): issues are tried twice, then every unmerged ticket's outcome is unknown and a "Blocked tickets unknown" line appears under Problems.
 
-A record or email quotes little of a failure, because an error message can repeat issue text (`T-258`, `T-261`): the first line of a failed `gh` or `git` command's error output, with tokens and URL credentials removed, or a fixed phrase. A call that timed out names the limit that applied.
+A record or email quotes little of a failure, because an error message can repeat issue text (`T-258`, `T-261`): the first line of a failed `gh` or `git` command's error output, with tokens and URL credentials removed, a message the code itself wrote to be shown, or a fixed phrase. A call that timed out names the limit that applied. A must-approve guard that couldn't run is quoted by the first line of its error output that looks like an error (`T-735`).
