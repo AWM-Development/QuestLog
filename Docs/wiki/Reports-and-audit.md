@@ -1,0 +1,24 @@
+# Reports and the Sunday audit
+
+## Shift record and morning report
+
+Each shift writes a record, and a separate routine emails Alex from it, so a crashed shift still produces a report. What the email says is in the [morning report routine](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/MORNING_REPORT.md).
+
+- The writer and the fact gatherer live in `packages/ci` and import the record format from `packages/core`, which may not import `ci` (`T-221`).
+- A PR is offered for merging only when a verdict names its head commit, its checks are green and the must-approve guard could be run on it (`T-221`, `T-735`).
+- The record can't close before the deadline while a review finding has no ticket. One `--filed` entry covers one finding, so a ticket covering two takes a second entry with a reason. A review with notes and no `Open findings:` line needs at least one, so a missing count can't read as zero.
+- The record's title goes through a file, `tmp/shift-title`, which `git commit -F` and `gh api -F title=@…` read with no command substitution.
+- All the strategy docs waiting for a decision count as one item, or the email would rarely say "Nothing needs you".
+
+## Sunday audit
+
+A weekly routine that only files tickets: see the [audit routine](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/QUALITY_ROUTINE.md) and [`/quality-audit`](https://github.com/AWM-Development/QuestLog/blob/develop/.claude/commands/quality-audit.md).
+
+- `/simplify` works on a diff, so the audit shows it one directory's changes as staged changes, then takes the diff against the end commit to get only what it edited (`T-682`).
+- The audit worktree is made locked, so it can't be reaped under a running audit. Its setup is one chained command, so a failed `worktree add` can't install into a leftover one (`T-682`, `T-788`).
+- A finding whose ticket was closed as not planned is not filed again, matched on the issue body's file and problem. One closed as completed doesn't count: the problem may be back (`T-788`).
+- Without an agent tool, `/simplify` runs as one pass in the same context, which counts as run (`T-682`).
+- Flaky tests and performance left over from the last run go before `/simplify`, so the time limit can't push them out every week. `/simplify` debts are kept per directory: restarting a whole check under a per-run directory limit would never clear the first range (`T-683`).
+- The history check is ancestry, not `git cat-file -e`: a shallow checkout can fetch one commit without the history between (`T-683`).
+- An earlier record PR is matched by author, then by branch or, on a `claude/*` branch, by title (`T-683`).
+- The audit routine is not on the must-approve list, like the morning report's (`T-683`).

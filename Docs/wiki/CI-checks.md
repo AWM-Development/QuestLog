@@ -1,0 +1,40 @@
+# CI checks
+
+What CI holds a PR to beyond build, lint, types and tests. CI calls each guard through `scripts/ci-run.sh` and runs the base branch's copy, so a PR can't loosen what judges it (`T-217`).
+
+## Scope
+
+A ticket branch may change only the files in its plan's "Files in scope", plus the ticket's own notes and reports. The plan is read from the base branch, so widening it takes a change on `develop` (`T-217`). With tickets on GitHub, a ticket branch with no plan there fails.
+
+A branch whose name looks like it names a ticket but isn't `t-###-` also fails, or a typo would drop its plan. `parseFilesInScope` and `inScope` in `packages/ci/src/plan-scope.ts` are the one reading of the list: reuse them.
+
+Because of this, a shift merges its plans before the ticket PRs, in a PR of their own, and puts its record on a second branch (`T-220`).
+
+## Gates, blockers and plans
+
+With tickets on GitHub (`T-249`), the guards read `ticketSource` from the base branch.
+
+- The gate check judges a ticket branch by the ticket author's issues only. It fails if there is none, if GitHub can't be read, or if it isn't told the head branch.
+- A blocker is open if its issue is. Where the ticket author has an issue of that number, only theirs counts, so someone else's title can't reopen a closed blocker.
+- A branch with a letter suffix (`t-104b-…`) finds no issue, since titles are read as digits only.
+- The must-approve check fails outright when it isn't told the head branch.
+- A label or edit on a closed PR leaves a skipped `Human-list guard` check, which the merge script counts as failed. A PR reopened at that commit likely needs a new one.
+
+## Duplicates
+
+The duplicate check is our own and line-based, with no dependency (`T-217`). Blank lines, comments and imports don't count, and it doesn't see a copy whose names were changed.
+
+- Each run of lines a PR adds is judged by itself, and must occur more often than at the merge base, so a move or a rename passes.
+- It runs only on PRs into `develop`: a release PR carries duplication already accepted.
+- Skipped paths are listed in the guard, so no file can skip itself.
+- The sizes in `packages/ci/src/duplicate-guard.ts` were tuned by replaying 40 merged PRs: smaller ones flagged mostly setup code.
+
+## Import boundaries
+
+A new exception to the boundary check merges in its own PR before the import that needs it (`T-217`).
+
+## Changelog, notes and wiki
+
+- Each ticket writes its own changelog file, and `scripts/fold-changelog.sh` cuts them into a release, together with anything under `[Unreleased]`. It stops on a heading that is already in `CHANGELOG.md`, so a failed delete can't duplicate entries; follow-up work on a released ticket needs a slug-named file (`T-212`).
+- A change to services, schema, routers or the AI layer needs a wiki page or a note. That check is inline bash in `ci.yml`, and `write-obligation.test.ts` extracts and runs it, so renaming the step or changing its indentation breaks the test (`T-212`).
+- The wiki is written in `Docs/wiki/` and only published to GitHub, and a settled gate's outcome goes on its page, because agents act on this text unattended: it needs the same review as code. Decided in [G-061](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-061-github-wiki-knowledge-base.md). See [Page format](Page-format).
