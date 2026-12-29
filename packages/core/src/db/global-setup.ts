@@ -22,6 +22,8 @@ export const TABLES_IN_DELETE_ORDER = [
 	// both must clear before their referenced tables (T-142 review follow-up).
 	"inventory_items",
 	"campaign_wealth",
+	// party_memberships FKs to entities (T-201).
+	"party_memberships",
 	// encounter_members FKs to both entities and encounters — must clear
 	// before either (T-173).
 	"encounter_members",

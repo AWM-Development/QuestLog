@@ -23,6 +23,7 @@ import {
 } from "./entity-candidate-detection.service.js";
 import { llmService as defaultLlmService } from "./llm.service.js";
 import type { LlmService } from "./llm.service.js";
+import { partyService } from "./party.service.js";
 import type { FetchFn } from "./voyage.client.js";
 
 export interface EntitySpan {
@@ -1033,21 +1034,34 @@ export const entityService = {
 		return parsed.data.creatures;
 	},
 
+	/** Also closes the entity's open party stint, atomically with the status change. */
 	async archive(
 		db: Database | Transaction,
 		campaignId: string,
 		entityId: string,
 	) {
-		const rows = await db
-			.update(entities)
-			.set({ status: "archived" })
-			.where(
-				and(eq(entities.id, entityId), eq(entities.campaignId, campaignId)),
-			)
-			.returning();
-		const row = rows[0];
-		if (!row) throw new NotFoundError("Entity", entityId);
-		return row;
+		const setArchived = async (executor: Database | Transaction) => {
+			const rows = await executor
+				.update(entities)
+				.set({ status: "archived" })
+				.where(
+					and(eq(entities.id, entityId), eq(entities.campaignId, campaignId)),
+				)
+				.returning();
+			const row = rows[0];
+			if (!row) throw new NotFoundError("Entity", entityId);
+			return row;
+		};
+
+		// No transaction without a stint to close: Docs/implementation-notes.d/T-201.md.
+		const stint = await partyService.getOpenStint(db, campaignId, entityId);
+		if (!stint) return setArchived(db);
+
+		return db.transaction(async (tx) => {
+			const row = await setArchived(tx);
+			await partyService.closeForArchive(tx, { campaignId, entityId });
+			return row;
+		});
 	},
 
 	async unarchive(

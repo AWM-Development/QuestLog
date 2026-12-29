@@ -5,6 +5,7 @@ import {
 } from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
 import { entityService } from "@questlog/core/services/entity.service.js";
+import { partyService } from "@questlog/core/services/party.service.js";
 import { writeRequestService } from "@questlog/core/services/write-request.service.js";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,6 +56,38 @@ describe("archive_entity + confirm_archive_entity tools", () => {
 			.from(entities)
 			.where(eq(entities.id, entity.id));
 		expect(unchanged?.status).toBe("active");
+	});
+
+	it("previews whether archiving closes a party membership, and confirm closes it", async () => {
+		const pc = await entityService.create(db, {
+			campaignId,
+			name: "Aria",
+			type: "pc",
+		});
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+		const preview = async () => {
+			const result = await client.callTool({
+				name: "archive_entity",
+				arguments: { campaignId, entityId: pc.id },
+			});
+			const content = result.content as Array<{ type: string; text: string }>;
+			return JSON.parse(content[0]?.text ?? "{}");
+		};
+
+		expect((await preview()).preview.closesPartyMembership).toBe(false);
+
+		await partyService.join(db, { campaignId, entityId: pc.id });
+		const { token, preview: payload } = await preview();
+		expect(payload.closesPartyMembership).toBe(true);
+
+		await client.callTool({
+			name: "confirm_archive_entity",
+			arguments: { token },
+		});
+
+		expect(
+			await partyService.history(db, { campaignId, entityId: pc.id }),
+		).toMatchObject([{ leftReason: "archived" }]);
 	});
 
 	it("sets the entity's status to archived on confirm", async () => {

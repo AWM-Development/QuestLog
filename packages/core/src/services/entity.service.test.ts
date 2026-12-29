@@ -28,6 +28,7 @@ import {
 import { campaignService } from "./campaign.service.js";
 import { entityService, extractExcerpt } from "./entity.service.js";
 import type { LlmService } from "./llm.service.js";
+import { partyService } from "./party.service.js";
 import type { FetchFn } from "./voyage.client.js";
 
 const { db, close } = createTestDb();
@@ -2002,5 +2003,73 @@ describe("entityService.extractEncounterCreatures (T-174)", () => {
 			entityService.extractEncounterCreatures("   ", { callClaudeStructured }),
 		).resolves.toEqual([]);
 		expect(callClaudeStructured).not.toHaveBeenCalled();
+	});
+});
+
+// Closing a stint opens a db.transaction(), so this suite cleans up explicitly
+// instead of using the outer BEGIN/ROLLBACK above.
+describe("entityService.archive and the party", () => {
+	let campaignId: string;
+
+	beforeEach(async () => {
+		const campaign = await campaignService.create(db, {
+			name: "Archive Party Campaign",
+			theme: "fantasy",
+		});
+		campaignId = campaign.id;
+	});
+
+	afterEach(async () => {
+		await deleteCampaignTree(db, campaignId);
+	});
+
+	async function partyPc(joinedOn: string) {
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Aria",
+			type: "pc",
+		});
+		await partyService.join(db, {
+			campaignId,
+			entityId: entity.id,
+			joinedOn,
+		});
+		return { campaignId, entityId: entity.id };
+	}
+
+	it("closes the open stint today with reason 'archived', and unarchive leaves it closed", async () => {
+		const ids = await partyPc("2026-01-01");
+
+		await entityService.archive(db, campaignId, ids.entityId);
+		await entityService.unarchive(db, campaignId, ids.entityId);
+
+		expect(await partyService.history(db, ids)).toMatchObject([
+			{ leftOn: new Date().toISOString().slice(0, 10), leftReason: "archived" },
+		]);
+	});
+
+	it("closes a stint that starts in the future on its joinedOn", async () => {
+		const ids = await partyPc("2999-01-01");
+
+		await entityService.archive(db, campaignId, ids.entityId);
+
+		expect(await partyService.history(db, ids)).toMatchObject([
+			{ leftOn: "2999-01-01", leftReason: "archived" },
+		]);
+	});
+
+	it("keeps the stint open when the surrounding transaction rolls back", async () => {
+		const ids = await partyPc("2026-01-01");
+
+		await expect(
+			db.transaction(async (tx) => {
+				await entityService.archive(tx, campaignId, ids.entityId);
+				throw new Error("abort");
+			}),
+		).rejects.toThrow("abort");
+
+		expect(await partyService.history(db, ids)).toMatchObject([
+			{ leftOn: null },
+		]);
 	});
 });

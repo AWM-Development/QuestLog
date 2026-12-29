@@ -23,6 +23,7 @@ import {
 	sources,
 	writeRequests,
 } from "./schema/index.js";
+import { partyMemberships } from "./schema/tables.js";
 import { resolveLocalTestDbUrl } from "./test-db-url.js";
 
 /**
@@ -176,6 +177,9 @@ export async function deleteCampaignTree(db: Database, campaignId: string) {
 	await db
 		.delete(campaignWealth)
 		.where(eq(campaignWealth.campaignId, campaignId));
+	await db
+		.delete(partyMemberships)
+		.where(eq(partyMemberships.campaignId, campaignId));
 	// encounter_members FKs to both entities and encounters — must clear
 	// before either (T-173).
 	const encounterRows = await db
