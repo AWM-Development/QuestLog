@@ -11,6 +11,8 @@ Turns one milestone task from `Docs/milestones/MILESTONES_V1_MCP.md` into one or
 
 With `ticketSource: issues` (`Docs/tickets/budget.json` on `origin/develop`), each ticket and gate below is a GitHub issue, not a file: `TICKET_SPEC.md` § "Tickets as GitHub issues" and `GATE_SPEC.md` § "Gates as GitHub issues". Open issues rather than writing files; steps about numbers, folders and moves apply to `files` only. The issue's GitHub milestone replaces tagging the task line, and the milestone's issues show what is already ticketed; closing an issue replaces ticking its box. The milestone docs keep their reasoning.
 
+**Every ticket this run files gets a `status:` label. A shift never picks a ticket without one.** Where a step below says `queue/` or `backlog/`, the label is `status:ready`, including a ticket that waits only on another ticket (record that as a `blocked by` dependency). A ticket that waits on an open gate gets `status:gated` and its `Gated on:` line. Leave the label off only when Alex says to hold the ticket, and say so in the step 8 report. Before reporting, read back each ticket's labels from GitHub.
+
 ## "What's next" mode (no milestone named)
 
 If invoked without a specific milestone task (e.g. "what's next", "what should we ticket next"), don't ask Alex to name one — find it yourself:

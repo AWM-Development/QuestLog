@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Play: a fight</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600&amp;family=DM+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="ql" tabindex="-1">
+  <header class="top">
+  
+    <div class="campw">
+      <button type="button" class="camp" aria-expanded="false" aria-label="Campaign menu"><span class="cn">The Ashen Crown</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m6 9 6 6 6-6"></path></svg></button>
+    </div>
+  
+    <nav class="nav" aria-label="Main">
+    
+      <button type="button" aria-current="page">Play</button>
+    
+      <button type="button">Prep</button>
+    
+      <button type="button">World</button>
+  
+    </nav>
+  
+    <div class="find">
+    
+      <div class="fbox">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m21 21-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0"></path></svg>
+      
+        <input type="text" role="combobox" aria-label="Find or ask anything" aria-expanded="false" aria-controls="find-list" placeholder="Find or ask anything">
+      <span class="kbd" aria-hidden="true">Ctrl K</span>
+    
+      </div>
+    
+  
+    </div>
+  
+    <button type="button" class="btn">End session</button>
+  
+  </header>
+  <main class="stage fighting">
+  
+    <section class="pane place" aria-label="Fight">
+  
+      <div class="col">
+    
+        <div class="fhead">
+          <div>
+            <p class="none" style="font-size: 14px;">Room 1, round 1</p>
+            <h1 class="title" tabindex="-1">Ghast ambush</h1>
+          </div>
+      
+          <div class="here">
+            <button type="button" class="btn main">Next turn</button>
+            <button type="button" class="btn">End fight</button>
+          </div>
+        </div>
+    
+        <ol aria-label="Turn order">
+      
+          <li class="turn now" aria-current="true"><i>19</i>
+        
+            <button type="button" class="who t-pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><span><b>Kael</b> <small>AC 17</small></span></button>
+        <span class="hpn">34 / 45<small></small></span>
+        
+            <span class="dmg">
+              <button type="button" class="btn sq" aria-label="Damage Kael" title="Damage"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+              <input type="text" inputmode="numeric" aria-label="Amount for Kael" placeholder="0">
+              <button type="button" class="btn sq" aria-label="Heal Kael" title="Heal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+            </span>
+      
+          </li>
+      
+          <li class="turn"><i>17</i>
+        
+            <button type="button" class="who t-monster"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg><span><b>Ash ghast 1</b> <small>AC 13</small></span></button>
+        <span class="hpn">36 / 36<small></small></span>
+        
+            <span class="dmg">
+              <button type="button" class="btn sq" aria-label="Damage Ash ghast 1" title="Damage"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+              <input type="text" inputmode="numeric" aria-label="Amount for Ash ghast 1" placeholder="0">
+              <button type="button" class="btn sq" aria-label="Heal Ash ghast 1" title="Heal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+            </span>
+      
+          </li>
+      
+          <li class="turn"><i>14</i>
+        
+            <button type="button" class="who t-pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><span><b>Elara</b> <small>AC 13</small></span></button>
+        <span class="hpn">28 / 28<small></small></span>
+        
+            <span class="dmg">
+              <button type="button" class="btn sq" aria-label="Damage Elara" title="Damage"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+              <input type="text" inputmode="numeric" aria-label="Amount for Elara" placeholder="0">
+              <button type="button" class="btn sq" aria-label="Heal Elara" title="Heal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+            </span>
+      
+          </li>
+      
+          <li class="turn"><i>12</i>
+        
+            <button type="button" class="who t-monster"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m12.5 17-.5-1-.5 1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg><span><b>Ash ghast 2</b> <small>AC 13</small></span></button>
+        <span class="hpn">36 / 36<small></small></span>
+        
+            <span class="dmg">
+              <button type="button" class="btn sq" aria-label="Damage Ash ghast 2" title="Damage"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+              <input type="text" inputmode="numeric" aria-label="Amount for Ash ghast 2" placeholder="0">
+              <button type="button" class="btn sq" aria-label="Heal Ash ghast 2" title="Heal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+            </span>
+      
+          </li>
+      
+          <li class="turn"><i>11</i>
+        
+            <button type="button" class="who t-pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><span><b>Oriel-Anne</b> <small>AC 18</small></span></button>
+        <span class="hpn">38 / 38<small></small></span>
+        
+            <span class="dmg">
+              <button type="button" class="btn sq" aria-label="Damage Oriel-Anne" title="Damage"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+              <input type="text" inputmode="numeric" aria-label="Amount for Oriel-Anne" placeholder="0">
+              <button type="button" class="btn sq" aria-label="Heal Oriel-Anne" title="Heal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+            </span>
+      
+          </li>
+      
+          <li class="turn"><i>8</i>
+        
+            <button type="button" class="who t-pc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM6.376 18.91a6 6 0 0 1 11.249.003M8 11a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg><span><b>Bram</b> <small>AC 15</small></span></button>
+        <span class="hpn">19 / 40<small>bloodied</small></span>
+        
+            <span class="dmg">
+              <button type="button" class="btn sq" aria-label="Damage Bram" title="Damage"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+              <input type="text" inputmode="numeric" aria-label="Amount for Bram" placeholder="0">
+              <button type="button" class="btn sq" aria-label="Heal Bram" title="Heal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+            </span>
+      
+          </li>
+        </ol>
+    
+    
+    
+        <p class="none turnbox">Kael is up. Ash ghast 1 is next.</p>
+  
+      </div>
+  
+    </section>
+  
+    <section class="notes" aria-label="Notes">
+    
+      <div class="nhead">
+        <h2>Session notes</h2><span role="status">Saved</span>
+      </div>
+    
+    
+      <div class="nlist">
+        <div class="nwrap now">
+          <p class="nroom">1 Entrance hall</p>
+          <textarea class="nt" rows="1" aria-label="Notes for room 1 Entrance hall" placeholder="What just happened?">Party forced the front doors. Kael went first, shield up.
+Elara heard scratching behind the east pillar.</textarea>
+        </div>
+      </div>
+    
+  
+    </section>
+  </main>
+</div>
+</body>
+</html>

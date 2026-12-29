@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Settings</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600&amp;family=DM+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="ql" tabindex="-1">
+  <header class="top">
+  
+    <div class="campw">
+      <button type="button" class="camp" aria-expanded="false" aria-label="Campaign menu"><span class="cn">The Ashen Crown</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m6 9 6 6 6-6"></path></svg></button>
+    </div>
+  
+    <nav class="nav" aria-label="Main">
+    
+      <button type="button">Play</button>
+    
+      <button type="button">Prep</button>
+    
+      <button type="button">World</button>
+  
+    </nav>
+  
+    <div class="find">
+    
+      <div class="fbox">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m21 21-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0"></path></svg>
+      
+        <input type="text" role="combobox" aria-label="Find or ask anything" aria-expanded="false" aria-controls="find-list" placeholder="Find or ask anything">
+      <span class="kbd" aria-hidden="true">Ctrl K</span>
+    
+      </div>
+    
+  
+    </div>
+  
+  
+    <button type="button" class="btn">Back to play</button>
+  </header>
+  <main class="stage solo">
+    <section class="pane place">
+      <div class="col">
+        <h1 class="title" tabindex="-1">Settings</h1>
+        <div class="form">
+          <div class="fld">
+            <label class="lab" for="st-n">Campaign name</label>
+            <input class="inp" id="st-n" type="text" value="The Ashen Crown">
+          </div>
+          <div class="fld">
+            <label class="lab" for="st-s">Game</label>
+            <select class="sel" id="st-s">
+              <option value="D&amp;D 5e (2024)" selected>D&amp;D 5e (2024)</option>
+              <option value="D&amp;D 5e (2014)">D&amp;D 5e (2014)</option>
+              <option value="Pathfinder 2e">Pathfinder 2e</option>
+              <option value="Something else">Something else</option>
+            </select>
+          </div>
+          <div class="fld">
+            <label class="lab" for="st-t">How monster stats look</label>
+            <select class="sel" id="st-t">
+              <option value="Classic" selected>Classic</option>
+              <option value="Compact">Compact</option>
+            </select>
+          </div>
+          <p class="none" role="status"></p>
+        </div>
+        <div class="sec">
+          <h2 class="lab">Use it from Claude</h2>
+          <p class="dm">Add QuestLog as a connector in Claude to look things up and log sessions there. Both work on the same campaign.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
