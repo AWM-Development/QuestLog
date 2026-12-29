@@ -21,7 +21,7 @@ pnpm build       Tasks:  4 successful, 4 total
  FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that .claude/worktrees/t-900 uses
  FAIL  src/measure-performance.test.ts > a search slowed on purpose > is reported
 packages/ci      Test Files  2 failed | 36 passed (38)
-                 Tests       3 failed | 1751 passed (1754)
+                 Tests       3 failed | 1771 passed (1774)
 
 packages/core    src/usage-capture, without the database setup
                  Test Files  9 passed (9)
@@ -40,6 +40,7 @@ Red, then green:
 | `morning-facts.test.ts` | 8 failed, 83 passed | 91 passed |
 | `write-shift-record.test.ts` | 12 failed, 95 passed | 107 passed |
 | Review round: repair, morning facts, record | 20 failed, 220 passed | all passed (357 with picker and issues) |
+| Second round: repair parser (long runs left out of the red run; the old pattern never finishes on them) | 9 failed, 44 passed | 59 passed |
 
 ## Exit condition check
 
@@ -53,7 +54,7 @@ skip  T-772  only Alex can do it
 skip  T-823  only Alex can do it
 ```
 
-The repair never wrote to GitHub: it ran against fakes, and once over the real ticket bodies with statuses removed and every write faked (130 ready, 2 owner, 11 left alone).
+The repair never wrote to GitHub: it ran against fakes, and over the 401 real non-gate ticket bodies, open and closed, with statuses removed and every write faked: 353 ready, 3 owner, 20 unreadable `Blocked on`, 19 mentioning `Gated on`, 6 with the banner. Every open ticket with a `Blocked on:` line came out ready, except `T-207` (banner) and `T-952` (mentions `Gated on`).
 
 ## Reviewer verdict
 
@@ -67,7 +68,7 @@ The routine's size limit took several passes of trimming. **Retry log:** 3 retri
 
 - A gate passed to `--ask` that is not the top decision is listed as that day's ask, then only counted under "more waiting" once the record is a day old. An owner ticket stays listed daily.
 - "Those that block a P1 first" also puts a P0 first, and a blocked ticket with no priority label counts as P1, as the picker reads it.
-- The repair leaves alone any ticket that mentions `Gated on`, and any whose `Blocked on` is not a plain line of ids. A heading over a list, or a wrapped line, is reported rather than read.
+- The repair leaves alone any ticket that mentions `Gated on`, even in prose, and any with a mention of `Blocked on` that is not a line of ids, bare or with the ticket spec's suffix. A reason in brackets after the suffix is not accepted (closed `T-188` and `T-189`), nor is a second mention in prose (closed `T-247` and `T-248`).
 - Only directly blocked tickets are named and ranked in the owner list (review note 7, left out of this ticket).
 - After the deadline, when nothing can be filed, `--ask` keeps free text and notes it under Problems rather than losing the question.
 - The repair writes with `gh api` through `commandLines`, not `ghApi` in `merge-pr.ts`, so a failure keeps its reason and a hung call times out.

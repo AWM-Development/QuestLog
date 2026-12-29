@@ -27,7 +27,7 @@ The repository is public, so anyone can open an issue.
 The picker skips a ticket with no `status:` label every night, and nothing reported it, so one could stall unnoticed. A missing label is now a fault (`T-826`).
 
 - `status:owner` is work only Alex can do, and `status:parked` is work set aside on purpose.
-- A shift repairs what it can once it has started. It reads only the body, and leaves alone anything it can't tell, including a ticket with the NOT ELIGIBLE banner that doesn't say "Only Alex", one that mentions `Gated on`, and one whose `Blocked on` isn't a plain line of ids. The picker's own parsers miss the bold and heading forms, so a wrong `ready` there would run the ticket.
+- A shift repairs what it can once it has started. It reads only the body, and leaves alone anything it can't tell, including a ticket with the NOT ELIGIBLE banner that doesn't say "Only Alex", one that mentions `Gated on`, and one whose `Blocked on` isn't a line of ids, bare or with the ticket spec's "must be merged into develop first". It looks for both names in the raw body, so that nothing is stripped away before the search. The picker's own parsers miss the bold and heading forms, so a wrong `ready` there would run the ticket.
 - A dependency goes on before `status:ready`, so a failed call can't release a ticket early.
 - The repair, the daily owner list and the record's no-status line cover this repo's issues only. A private ticket is never labelled or listed by them.
 

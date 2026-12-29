@@ -124,7 +124,7 @@ describe("repairStatus", () => {
 	it.each([
 		["bold", "**Blocked on**: T-2"],
 		["a heading with its value", "## Blocked on: T-2."],
-		["a list item", "- **Blocked on:** `T-2` (PR #50)"],
+		["a list item", "- **Blocked on:** `T-2` and PR #50"],
 		["before another field", "Blocked on: T-2\nStrategy-gate flag: no"],
 	])("reads a Blocked on line that is %s", (_, field) => {
 		const { writes } = repair(
@@ -134,6 +134,63 @@ describe("repairStatus", () => {
 		expect(writes).toEqual(["1 blocked by 2", "1 status:ready"]);
 	});
 
+	const SUFFIX = "— must be merged into develop first";
+
+	it.each([
+		["", `Blocked on: T-2 ${SUFFIX}`],
+		[" with a period", `Blocked on: T-2 ${SUFFIX}.`],
+		[
+			" for two",
+			"Blocked on: T-2, T-3 — must both be merged into develop first",
+		],
+	])("reads the documented line%s", (_, field) => {
+		const { writes } = repair([
+			issue(1, `${field}\n\n${COMPLETE}`),
+			issue(2, "x", { status: "ready" }),
+			issue(3, "x", { status: "ready" }),
+		]);
+		expect(writes).toContain("1 blocked by 2");
+		expect(writes.at(-1)).toBe("1 status:ready");
+	});
+
+	it.each([
+		[
+			"a tag-like < before the field",
+			"Compare a<b first.\nBlocked on: T-2\nThen map a->b.",
+		],
+		["the same around a gate", "Show <n open.\nGated on: G-060\n> quoted"],
+		["or after the suffix", `Blocked on: T-2 ${SUFFIX}, or Alex decides`],
+		["until in place of the suffix", "Blocked on: T-2 — until it ships"],
+		["unless after the suffix", `Blocked on: T-2 ${SUFFIX} unless split`],
+		["an entity between the words", "Blocked&nbsp;on: T-2"],
+		["a tag between the words", "Gated<br>on: G-060"],
+		["an HTML comment", "<!-- Blocked on: T-2 -->"],
+		["a list after a blank line", "Blocked on: T-2\n\n- T-3"],
+		["a numbered list after blank lines", "Blocked on: T-2\n\n\n1. T-3"],
+		["a trailing comma", "Blocked on: T-2,"],
+	])("never makes a ticket with %s ready bare", (_, field) => {
+		const { writes, out } = repair([
+			issue(1, `${field}\n\n${COMPLETE}`),
+			issue(2, "x", { status: "ready" }),
+			issue(3, "x", { status: "ready" }),
+		]);
+		expect(writes).toEqual([]);
+		expect(out).toMatch(/^repair {2}T-1 {2}no change: /);
+	});
+
+	it.each([
+		["#", "#".repeat(10_000)],
+		["list markers", "- ".repeat(5000)],
+		["a field name apart", `blocked${" ".repeat(10_000)}x`],
+		["a long list", `Blocked on: ${"T-2, ".repeat(2000)}x`],
+		["spaces after the field", `Blocked on:${" ".repeat(10_000)}T-2 x`],
+		["open tags", "gated<".repeat(2000)],
+	])("reads a long run of %s at once", (_, line) => {
+		const start = performance.now();
+		repair([issue(1, `${line}\n\n${COMPLETE}`)]);
+		expect(performance.now() - start).toBeLessThan(500);
+	});
+
 	it("takes a plain none for no blocker", () => {
 		const { writes } = repair([issue(1, `Blocked on: none.\n\n${COMPLETE}`)]);
 		expect(writes).toEqual(["1 status:ready"]);
@@ -141,7 +198,7 @@ describe("repairStatus", () => {
 
 	it("adds a dependency on each open ticket the line names, then ready", () => {
 		const { writes, out } = repair([
-			issue(1, "**Blocked on:** T-2 and T-3 (and T-4, shipped)\n"),
+			issue(1, "**Blocked on:** T-2, T-3, and T-4\n"),
 			issue(2, "x", { status: "ready" }),
 			issue(3, "x", { status: "owner" }),
 			issue(4, "x", { state: "closed" }),

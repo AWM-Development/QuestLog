@@ -34,74 +34,107 @@ type Verdict =
 	| { status: "ready"; blockers: ListedIssue[] }
 	| { unsure: string };
 
-// The two fields are read more widely than the picker reads them, and trusted
-// only in a shape that can't mean anything else: a wrong `ready` runs a ticket.
-const GATED_RE = /\bgated[\s-]+on\b/i;
-const BLOCKED_RE = /\bblocked[\s-]+on\b/gi;
-const BLOCKED_LINE_RE =
-	/^[ \t]*(?:(?:>|#{1,6}|[-+]|\d+\.|\[[ x]\])[ \t]*)*blocked on[ \t]*:(.*)$/i;
-const VALUE_RE =
-	/^(?:\s|[,;&+/().]|\b(?:and|also|PR|merged|shipped)\b|\b[TSG]-\d+\b|#\d+\b)*$/i;
-const DANGLING_RE = /(?:[,;&+/]|\band)$/i;
+// The two fields are looked for in the raw body, and a `Blocked on:` line is
+// acted on only in the exact forms below: a wrong `ready` runs a ticket.
+// Between the two words of a field's name: spaces, markup, entities, tags.
+const BETWEEN = "(?:&[#a-z0-9]+;|<[^<>]*>|[^a-z0-9<&])+";
+const GATED_RE = new RegExp(`\\bgated${BETWEEN}on\\b`, "i");
+const BLOCKED_RE = new RegExp(`\\bblocked${BETWEEN}on\\b`, "gi");
+const FIELD = "blocked on:";
+/** What `TICKET_SPEC.md` puts after the ids. */
+const SUFFIXES = ["", "both ", "all "].map(
+	(word) => ` — must ${word}be merged into develop first`,
+);
+const ID_RE = /^(?:[TSG]-\d+|#\d+)$/;
 /** A line after it that can't be its continuation: blank, a heading, a field. */
 const NEW_BLOCK_RE = /^(?:\s*$|#|[A-Z][A-Za-z -]*(?:\([^)]*\))?:)/;
-const NAME_RE = /\b[TSG]-\d+\b|#\d+\b/g;
+const LIST_ITEM_RE = /^(?:[-*+]|\d+\.)/;
 
-/** A body without HTML tags, emphasis or code ticks. */
-const plainText = (body: string) =>
-	body.replace(/<\/?[a-z][^>]*>/gi, "").replace(/[*_`~]/g, "");
+/** A line without the markdown markers it starts with, or any emphasis. */
+function unmarked(line: string): string {
+	const text = line.replace(/[*_`]/g, "");
+	let start = 0;
+	while (start < text.length && " \t>#-+".includes(text.charAt(start))) start++;
+	return text.slice(start).replace(/^(?:\d+\.|\[[ x]\])[ \t]*/, "");
+}
 
-/** What each `Blocked on:` line names, or null when a mention can't be read. */
-function blockedValues(plain: string): string[] | null {
-	const lines = plain.split("\n");
-	const values: string[] = [];
+/** The names in `T-1, PR #2 and T-3`, or null for anything else. */
+function idList(value: string): string[] | null {
+	const words = value.replaceAll(",", " , ").split(/\s+/).filter(Boolean);
+	const names: string[] = [];
+	let at = 0;
+	for (;;) {
+		if (words[at] === "PR" && words[at + 1]?.startsWith("#")) at++;
+		const name = words[at++];
+		if (name === undefined || !ID_RE.test(name)) return null;
+		names.push(name);
+		if (at === words.length) return names;
+		const comma = words[at] === ",";
+		if (comma) at++;
+		if (words[at] === "and") at++;
+		else if (!comma) return null;
+	}
+}
+
+/** The names a `Blocked on:` line gives, or null for a line in no known form. */
+function namesOn(line: string): string[] | null {
+	const text = unmarked(line);
+	if (!text.toLowerCase().startsWith(FIELD)) return null;
+	let value = text.slice(FIELD.length).split(/\s+/).filter(Boolean).join(" ");
+	if (value.endsWith(".")) value = value.slice(0, -1);
+	if (value.toLowerCase() === "none") return [];
+	const suffix = SUFFIXES.find((end) => value.endsWith(end));
+	return idList(suffix ? value.slice(0, -suffix.length) : value);
+}
+
+/** What the body waits on, or null when a mention of the field can't be read. */
+function blockedNames(body: string): string[] | null {
+	const lines = body.split("\n");
+	const names: string[] = [];
 	let read = 0;
 	for (const [i, line] of lines.entries()) {
-		const value = line.match(BLOCKED_LINE_RE)?.[1]?.trim();
-		if (value === undefined) continue;
+		const found = namesOn(line);
+		if (found === null) continue;
 		if (!NEW_BLOCK_RE.test(lines[i + 1] ?? "")) return null;
-		read++;
-		if (/^none\.?$/i.test(value)) continue;
-		if (
-			!VALUE_RE.test(value) ||
-			DANGLING_RE.test(value) ||
-			!value.match(NAME_RE)
-		) {
+		let next = i + 1;
+		while (next < lines.length && !lines[next]?.trim()) next++;
+		const after = lines[next]?.trim() ?? "";
+		// A list further down may carry the field on.
+		if (LIST_ITEM_RE.test(after) && /\b[TSG]-\d+|#\d+/.test(after)) {
 			return null;
 		}
-		values.push(value);
+		read++;
+		names.push(...found);
 	}
 	// A heading over a list, a table or a sentence is a mention no line accounts for.
-	return read === [...plain.matchAll(BLOCKED_RE)].length ? values : null;
+	return read === (body.match(BLOCKED_RE)?.length ?? 0) ? names : null;
 }
 
 /** The open tickets a `Blocked on:` line waits on, or null when it can't be told. */
 function waitsOn(
 	issue: ListedIssue,
-	lines: string[],
+	names: string[],
 	issues: ListedIssue[],
 	pulls: () => PullDetails[],
 ): ListedIssue[] | null {
 	const tickets = issues.filter((other) => !isGate(other));
 	const byId = (id: string | undefined) => tickets.find((t) => t.id === id);
 	const found = new Map<number, ListedIssue>();
-	for (const line of lines) {
-		for (const name of line.match(NAME_RE) ?? []) {
-			let target: ListedIssue | undefined;
-			if (name.startsWith("#")) {
-				const number = Number(name.slice(1));
-				const pr = pulls().find((p) => p.number === number);
-				if (pr && !pr.sameRepo) return null;
-				if (pr?.mergedAt) continue;
-				target = pr
-					? byId(ticketOf(pr))
-					: tickets.find((t) => t.issueNumber === number);
-			} else {
-				target = byId(name);
-			}
-			if (!target || target.issueNumber === issue.issueNumber) return null;
-			if (target.state === "open") found.set(target.issueNumber, target);
+	for (const name of names) {
+		let target: ListedIssue | undefined;
+		if (name.startsWith("#")) {
+			const number = Number(name.slice(1));
+			const pr = pulls().find((p) => p.number === number);
+			if (pr && !pr.sameRepo) return null;
+			if (pr?.mergedAt) continue;
+			target = pr
+				? byId(ticketOf(pr))
+				: tickets.find((t) => t.issueNumber === number);
+		} else {
+			target = byId(name);
 		}
+		if (!target || target.issueNumber === issue.issueNumber) return null;
+		if (target.state === "open") found.set(target.issueNumber, target);
 	}
 	return [...found.values()];
 }
@@ -115,13 +148,12 @@ function judge(
 	const banner = body.includes("NOT ELIGIBLE FOR AUTONOMOUS");
 	if (banner && body.includes("Only Alex")) return { status: "owner" };
 	if (banner) return { unsure: "not eligible for unattended runs" };
-	const plain = plainText(body);
-	if (GATED_RE.test(plain)) return { unsure: "it mentions Gated on" };
-	const blockedOn = blockedValues(plain);
+	if (GATED_RE.test(body)) return { unsure: "it mentions Gated on" };
+	const names = blockedNames(body);
 	const unread = { unsure: "can't tell what its Blocked on names" };
-	if (blockedOn === null) return unread;
-	if (blockedOn.length > 0) {
-		const blockers = waitsOn(issue, blockedOn, issues, pulls);
+	if (names === null) return unread;
+	if (names.length > 0) {
+		const blockers = waitsOn(issue, names, issues, pulls);
 		return blockers ? { status: "ready", blockers } : unread;
 	}
 	const complete =
