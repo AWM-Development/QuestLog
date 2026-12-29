@@ -33,6 +33,8 @@ The repository is public, so a finding's ticket lives in a private one and only 
 
 ## The ticket board
 
+The board is part of the observability dashboard, which Alex retired in [G-051](https://github.com/AWM-Development/QuestLog/issues/663): its data had stopped, and GitHub issues and the morning email cover its job. `T-946` removes it. Until then it works only when run locally.
+
 The board reads issues too (`T-251`). It asks for blockers only of `status:ready` issues, one call each, and moves one with an open blocker to the backlog column with "blocked on" set. Issues of other statuses show none. It repeats the id and label rules of `packages/ci`, which product code may not import.
 
 The budget config parser is in its own file, `packages/core/src/usage-capture/budget-config.ts`, so the server can import it. `budget-guard.ts`, `capture-usage.ts`, `start-shift.ts` and `shift-limits.ts` beside it end in a run-as-script check that is true inside the server's single-file bundle, so importing one makes the built server exit at startup. Source-run tests don't show this: start the built `dist/main.js`.
