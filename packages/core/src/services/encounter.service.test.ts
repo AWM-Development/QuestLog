@@ -1,4 +1,6 @@
+import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { encounterMembers, encounters, entities } from "../db/schema/index.js";
 import { createTestDb, deleteCampaignTree } from "../db/test-helpers.js";
 import { NotFoundError } from "../lib/errors.js";
 import { campaignService } from "./campaign.service.js";
@@ -208,6 +210,162 @@ describe("encounterService", () => {
 				["Ambush at the bridge", 2],
 				["Ogre's den", 1],
 			]);
+		});
+	});
+
+	const unknownId = "00000000-0000-4000-8000-000000000000";
+
+	function saveAmbush() {
+		return encounterService.save(db, {
+			campaignId,
+			name: "Ambush at the bridge",
+			notes: "Goblins spring from the reeds",
+			members: [{ entityId: goblinId, count: 2 }],
+		});
+	}
+
+	function memberRows(encounterId: string) {
+		return db
+			.select()
+			.from(encounterMembers)
+			.where(eq(encounterMembers.encounterId, encounterId));
+	}
+
+	async function createForeignEncounter() {
+		const campaign = await campaignService.create(db, {
+			name: "Other Campaign",
+			theme: "fantasy",
+		});
+		const stranger = await entityService.create(db, {
+			campaignId: campaign.id,
+			name: "Stranger",
+			type: "npc",
+		});
+		const encounter = await encounterService.save(db, {
+			campaignId: campaign.id,
+			name: "Elsewhere",
+			members: [{ entityId: stranger.id, count: 1 }],
+		});
+		return { campaign, stranger, encounter };
+	}
+
+	describe("update", () => {
+		it("changes the name only, leaving notes and roster untouched", async () => {
+			const saved = await saveAmbush();
+			const rosterBefore = await memberRows(saved.id);
+
+			await encounterService.update(db, {
+				campaignId,
+				encounterId: saved.id,
+				name: "Ambush at the ford",
+			});
+
+			const fetched = await encounterService.getById(db, campaignId, saved.id);
+			expect(fetched.name).toBe("Ambush at the ford");
+			expect(fetched.notes).toBe("Goblins spring from the reeds");
+			expect(await memberRows(saved.id)).toEqual(rosterBefore);
+		});
+
+		it("clears notes with null", async () => {
+			const saved = await saveAmbush();
+
+			const updated = await encounterService.update(db, {
+				campaignId,
+				encounterId: saved.id,
+				notes: null,
+			});
+
+			expect(updated.notes).toBeNull();
+			expect(updated.name).toBe("Ambush at the bridge");
+		});
+
+		it("replaces the whole roster and advances updatedAt, defaulting count to 1", async () => {
+			const saved = await saveAmbush();
+
+			const updated = await encounterService.update(db, {
+				campaignId,
+				encounterId: saved.id,
+				members: [{ entityId: ogreId }],
+			});
+
+			const rows = await memberRows(saved.id);
+			expect(rows.map((r) => [r.entityId, r.count])).toEqual([[ogreId, 1]]);
+			expect(updated.updatedAt.getTime()).toBeGreaterThan(
+				saved.updatedAt.getTime(),
+			);
+		});
+
+		it("rejects an out-of-campaign entityId and rolls everything back", async () => {
+			const saved = await saveAmbush();
+			const rosterBefore = await memberRows(saved.id);
+			const foreign = await createForeignEncounter();
+
+			await expect(
+				encounterService.update(db, {
+					campaignId,
+					encounterId: saved.id,
+					name: "Doomed",
+					members: [{ entityId: foreign.stranger.id }],
+				}),
+			).rejects.toThrow(NotFoundError);
+
+			const fetched = await encounterService.getById(db, campaignId, saved.id);
+			expect(fetched.name).toBe("Ambush at the bridge");
+			expect(await memberRows(saved.id)).toEqual(rosterBefore);
+			await deleteCampaignTree(db, foreign.campaign.id);
+		});
+
+		it("throws NotFoundError for an unknown or other-campaign encounter", async () => {
+			const foreign = await createForeignEncounter();
+			const rosterBefore = await memberRows(foreign.encounter.id);
+
+			for (const encounterId of [unknownId, foreign.encounter.id]) {
+				await expect(
+					encounterService.update(db, {
+						campaignId,
+						encounterId,
+						name: "Hijacked",
+						members: [],
+					}),
+				).rejects.toThrow(NotFoundError);
+			}
+
+			expect(await memberRows(foreign.encounter.id)).toEqual(rosterBefore);
+			await deleteCampaignTree(db, foreign.campaign.id);
+		});
+	});
+
+	describe("delete", () => {
+		it("removes the encounter and its member rows, and nothing else", async () => {
+			const saved = await saveAmbush();
+			const kept = await saveAmbush();
+
+			await encounterService.delete(db, campaignId, saved.id);
+
+			expect(
+				await db.select().from(encounters).where(eq(encounters.id, saved.id)),
+			).toEqual([]);
+			expect(await memberRows(saved.id)).toEqual([]);
+			expect(await memberRows(kept.id)).toHaveLength(1);
+			await expect(
+				encounterService.getById(db, campaignId, kept.id),
+			).resolves.toMatchObject({ id: kept.id });
+			expect(
+				await db.select().from(entities).where(eq(entities.id, goblinId)),
+			).toHaveLength(1);
+		});
+
+		it("throws NotFoundError for an unknown or other-campaign encounter", async () => {
+			const foreign = await createForeignEncounter();
+
+			for (const encounterId of [unknownId, foreign.encounter.id]) {
+				await expect(
+					encounterService.delete(db, campaignId, encounterId),
+				).rejects.toThrow(NotFoundError);
+			}
+
+			expect(await memberRows(foreign.encounter.id)).toHaveLength(1);
+			await deleteCampaignTree(db, foreign.campaign.id);
 		});
 	});
 });

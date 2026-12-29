@@ -100,6 +100,28 @@ describe("generate_encounter / confirm_generate_encounter tools (T-174)", () => 
 		]);
 	});
 
+	it.each([
+		[100, false],
+		[101, true],
+	])("previews %i members, refused: %s", async (total, refused) => {
+		// The one roster match ("Goblin") counts toward the limit too.
+		const roster = [
+			{ creatureName: "Goblin", count: 1 },
+			...Array.from({ length: total - 1 }, (_, i) => ({
+				creatureName: `Horror ${i}`,
+				count: 1,
+			})),
+		];
+		const { result } = await preview(createCreatureLlmService(roster));
+
+		expect(Boolean(result.isError)).toBe(refused);
+		if (refused) {
+			expect(parse(result).error.code).toBe("VALIDATION_ERROR");
+			expect(parse(result).error.message).toContain("101");
+			expect(parse(result).error.message).toContain("100");
+		}
+	});
+
 	it("persists nothing at preview time", async () => {
 		await preview();
 
