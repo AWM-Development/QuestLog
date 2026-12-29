@@ -260,7 +260,7 @@ Steps 1 to 5 run as daytime sessions now, to use the holiday limits. The website
 
 No website feature ticket is written until Alex has decided the part of step 0 it depends on.
 
-**Decided so far (2026-12-24):** the website includes the agent chat, as in the prototype. Whatever chat can do, it does through the same tool definitions and `packages/core` services as MCP, never a second implementation. Chat can make changes: anything that needs preview and confirm in MCP appears as a card Alex approves or cancels. Website chat uses the Anthropic API key, so it ships with a spend limit. Sign-in is the existing passphrase with a 30-day login, the site is served from the API's address, and there are no player accounts (G-058).
+**Decided so far (2026-12-24):** the website includes the agent chat, as in the prototype. Whatever chat can do, it does through the same tool definitions and `packages/core` services as MCP, never a second implementation. Chat can make changes: what Alex asks for saves at once, with undo. A card to approve appears only for the agent's own ideas, or when many things change together. Website chat uses the Anthropic API key, so it ships with a spend limit. Sign-in is the existing passphrase with a 30-day login, the site is served from the API's address, and there are no player accounts (G-058).
 
 PRs for steps 2 to 5 change the factory's controls, so Alex merges them.
 

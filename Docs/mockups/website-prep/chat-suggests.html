@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Prep: chat suggests notes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600&amp;family=DM+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="ql" tabindex="-1">
+  <header class="top">
+  
+    <div class="campw">
+      <button type="button" class="camp" aria-expanded="false" aria-label="Campaign menu"><span class="cn">The Ashen Crown</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m6 9 6 6 6-6"></path></svg></button>
+    </div>
+  
+    <nav class="nav" aria-label="Main">
+    
+      <button type="button">Play</button>
+    
+      <button type="button" aria-current="page">Prep</button>
+    
+      <button type="button">World</button>
+  
+    </nav>
+  
+    <div class="find">
+    
+      <div class="fbox">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0m21 21-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0"></path></svg>
+      
+        <input type="text" role="combobox" aria-label="Find or ask anything" aria-expanded="false" aria-controls="find-list" placeholder="Find or ask anything">
+      <span class="kbd" aria-hidden="true">Ctrl K</span>
+    
+      </div>
+    
+  
+    </div>
+  
+  
+  </header>
+  <main class="stage prep">
+    <section class="pane place brief" aria-label="Prep">
+      <div class="col">
+        <div class="fhead">
+          <h1 class="title" tabindex="-1">Session 9</h1>
+        </div>
+        <div class="startrow">
+          <div class="fld">
+            <label class="lab" for="start-room">Start in</label>
+            <select class="sel" id="start-room">
+              <option value="1">1 Entrance hall</option>
+              <option value="2">2 Main hall</option>
+              <option value="3">3 Guard room</option>
+              <option value="4">4 Kitchens</option>
+              <option value="5">5 Chapel of Cinders</option>
+              <option value="6">6 Armory</option>
+              <option value="7">7 Larder</option>
+              <option value="8">8 Servants’ passage</option>
+              <option value="9">9 Vestry</option>
+              <option value="10">10 Cloister garden</option>
+              <option value="11">11 Stables</option>
+              <option value="12" selected>12 Upper landing</option>
+              <option value="13">13 Linen store</option>
+              <option value="14">14 The Collapsed Observatory of the Ember Magister</option>
+              <option value="15">15 Long gallery</option>
+              <option value="16">16 Library of Burnt Names</option>
+              <option value="17">17 Magister’s study</option>
+              <option value="18">18 Guest chambers</option>
+              <option value="19">19 Captain’s quarters</option>
+              <option value="20">20 Balcony over the caldera</option>
+              <option value="21">21 Cellar stair foot</option>
+              <option value="22">22 Flooded cistern</option>
+              <option value="23">23 Wine cellar</option>
+              <option value="24">24 Drain tunnel</option>
+              <option value="25">25 Cells</option>
+              <option value="26">26 Magma lift</option>
+              <option value="27">27 Forge of the first king</option>
+              <option value="28">28 Ember vault</option>
+              <option value="29">29 Ossuary</option>
+              <option value="30">30 Throne beneath the ash</option>
+            </select>
+          </div>
+          <button type="button" class="btn main">Start session 9</button>
+        </div>
+        <div class="sec">
+          <h2 class="lab">Your plan</h2>
+          <ul class="plan">
+            <li><span>Doran sees his own portrait</span>
+              <button type="button" class="btn quiet sq" aria-label="Remove Doran sees his own portrait"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M0 0m6 6 12 12"></path></svg></button>
+            </li>
+            <li><span>Let Oriel find a use for the bell</span>
+              <button type="button" class="btn quiet sq" aria-label="Remove Let Oriel find a use for the bell"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M0 0m6 6 12 12"></path></svg></button>
+            </li>
+          </ul>
+          <form class="inline">
+            <input class="inp" type="text" aria-label="Add to your plan" placeholder="Something you want to happen">
+            <button type="submit" class="btn">Add</button>
+          </form>
+        </div>
+        <div class="sec">
+          <h2 class="lab">Last time: Into the keep</h2>
+          <p class="dm"><span>Party forced the front doors. Kael went first, shield up.
+Elara heard scratching behind the east pillar.
+
+</span><a class="ent t-npc" href="#look-up">Lyra</a><span> said the wards are wrong. The Pale Cantor was mentioned again.
+
+The last portrait is </span><a class="ent t-npc" href="#look-up">Captain Doran Vale</a><span>. Nobody has told him.</span></p>
+          <p><button type="button" class="lnk">All of that session</button></p>
+        </div>
+        <div class="sec">
+          <h2 class="lab">Still open</h2>
+          <ul class="thr">
+            <li>
+              <div>
+                <p class="dm"><a class="ent t-npc" href="#look-up">Lyra</a><span> hasn’t told them the wards are failing from the inside.</span></p>
+                <p class="none" style="font-size: 14px;">Open since Session 6</p>
+              </div>
+              <div class="here">
+                <button type="button" class="btn">Add to plan</button>
+              </div>
+            </li>
+            <li>
+              <div>
+                <p class="dm"><a class="ent t-npc" href="#look-up">Doran</a><span> is in a portrait ninety years old. Nobody has asked him about it.</span></p>
+                <p class="none" style="font-size: 14px;">Room 12</p>
+              </div>
+              <div class="here">
+                <button type="button" class="btn">Add to plan</button>
+              </div>
+            </li>
+            <li>
+              <div>
+                <p class="dm"><span>The Pale Cantor has been named twice and never met.</span></p>
+                <p class="none" style="font-size: 14px;">Sessions 6 and 8</p>
+              </div>
+              <div class="here">
+                <button type="button" class="btn quiet">Add to World</button>
+                <button type="button" class="btn">Add to plan</button>
+              </div>
+            </li>
+          </ul>
+        </div>
+        <div class="sec">
+          <h2 class="lab">Likely to appear</h2>
+          <div class="here">
+            <button type="button" class="tag t-npc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg>Captain Doran Vale</button>
+            <button type="button" class="tag t-npc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg>Lyra Thornfield</button>
+            <button type="button" class="tag t-npc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg>The Ember Magister</button>
+          </div>
+        </div>
+        <div class="sec">
+          <h2 class="lab">Not dealt with</h2>
+          <div class="here">
+            <button type="button" class="tag t-item"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3 8 9l4 13 4-13-2.5-6M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3zM2 9h20"></path></svg>Iron key</button>
+            <button type="button" class="tag t-item"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3 8 9l4 13 4-13-2.5-6M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3zM2 9h20"></path></svg>Vestry bell</button>
+          </div>
+          <p class="none" style="margin-top: 8px;">212 gold unspent</p>
+        </div>
+        <div class="sec">
+          <div class="labrow">
+            <h2 class="lab">Fights ready</h2>
+            <button type="button" class="btn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg>New fight</button>
+          </div>
+          <ul class="thr">
+            <li>
+              <div>
+                <p class="dm"><b>Ghast ambush</b></p>
+                <p class="none" style="font-size: 14px;">Room 1: 2 × Ash ghast</p>
+              </div>
+              <button type="button" class="btn quiet">Edit</button>
+            </li>
+            <li>
+              <div>
+                <p class="dm"><b>The garden wakes</b></p>
+                <p class="none" style="font-size: 14px;">Room 10: 3 × Magma hound</p>
+              </div>
+              <button type="button" class="btn quiet">Edit</button>
+            </li>
+            <li>
+              <div>
+                <p class="dm"><b>The Magister objects</b></p>
+                <p class="none" style="font-size: 14px;">Room 14: Cinder wight</p>
+              </div>
+              <button type="button" class="btn quiet">Edit</button>
+            </li>
+            <li>
+              <div>
+                <p class="dm"><b>Something in the drain</b></p>
+                <p class="none" style="font-size: 14px;">Room 24: Ash ghast</p>
+              </div>
+              <button type="button" class="btn quiet">Edit</button>
+            </li>
+          </ul>
+        </div>
+        <div class="sec">
+          <h2 class="lab">Two things disagree</h2>
+          <div class="cmp">
+            <div>
+              <p class="none" style="font-size: 14px;">Module, page 41</p>
+              <p class="dm">Three wards still hold the Hollow King.</p>
+              <button type="button" class="btn">Keep three</button>
+            </div>
+            <div>
+              <p class="none" style="font-size: 14px;">Session 7 notes</p>
+              <p class="dm">Lyra said two wards are left.</p>
+              <button type="button" class="btn">Keep two</button>
+            </div>
+          </div>
+          <button type="button" class="btn quiet">Both are true: Lyra has it wrong</button>
+        </div>
+      </div>
+    </section>
+    <section class="chat" aria-label="Chat">
+      <div class="pane">
+        <h2 class="wt">Chat</h2>
+        <div aria-live="polite">
+          <div class="ex">
+            <p class="q">What’s still unresolved?</p>
+            <p class="ans"><span>Three things. </span><a class="ent t-npc" href="#look-up">Lyra</a><span> still hasn’t said the wards are failing from the inside. Nobody has asked </span><a class="ent t-npc" href="#look-up">Doran</a><span> about the portrait. And the Pale Cantor has been named twice without appearing.</span></p>
+            <p class="src">From Sessions 6 to 8</p>
+          </div>
+          <div class="ex">
+            <p class="q">Suggest a link between Lyra and the Choir</p>
+            <p class="ans"><span>Here’s one that uses what you have. </span><a class="ent t-npc" href="#look-up">Tamsin</a><span> is still hiding Choir members. One of them could be the woman who raised </span><a class="ent t-npc" href="#look-up">Lyra</a><span>, and she could know what’s wrong with the wards.</span></p>
+            <p class="src">From Tamsin Reed, Lyra Thornfield, Session 5</p>
+            <div class="card">
+              <h3 class="lab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2zM7 11V7a5 5 0 0 1 10 0v4"></path></svg>Add these private notes?</h3>
+              <ul>
+                <li>
+                  <label class="ck ckt">
+                    <input type="checkbox" checked><span><b class="t-npc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg>Lyra Thornfield</b>The woman who raised her is alive, in the cellar of the Low Lantern.</span>
+                  </label>
+                </li>
+                <li>
+                  <label class="ck ckt">
+                    <input type="checkbox" checked><span><b class="t-npc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path></svg>Tamsin Reed</b>One of her “refugees” raised Lyra.</span>
+                  </label>
+                </li>
+                <li>
+                  <label class="ck ckt">
+                    <input type="checkbox" checked><span><b class="t-faction"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"></path></svg>The Hollow Choir</b>The cell that raised Lyra is hiding in Greywater.</span>
+                  </label>
+                </li>
+              </ul>
+              <div class="here">
+                <button type="button" class="btn main">Save 3 notes</button>
+                <button type="button" class="btn quiet">No thanks</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <form class="comp">
+        <textarea class="inp" rows="1" aria-label="Message" placeholder="Ask, or tell it what to change"></textarea>
+        <button type="submit" class="btn main">Send</button>
+      </form>
+    </section>
+  </main>
+</div>
+</body>
+</html>

@@ -5,6 +5,8 @@
 **Supersedes:** `MILESTONES_PT1.md` / `MILESTONES_PT2.md` (both deleted — see `Docs/tickets/gated/resolved/G-002-milestone-docs-cleanup-and-ticketing-reference-audit.md`). This file is the consolidated, re-audited replacement for the "Deferred to v2" milestone numbers those two files described; it is not a transcript of them.
 **Consolidated:** 2026-07-26, per `Docs/tickets/queue/T-044-consolidate-milestones-v2-doc.md` (now `Docs/tickets/done/`), executing `G-002`'s resolution.
 
+**Website work has moved.** [`MILESTONES_WEB.md`](MILESTONES_WEB.md), opened by Alex on 2026-12-29, replaces the items listed in its "What happens to the old V2 list". Write website tickets from that file. Items it marks as still in V2 stay closed.
+
 ## Why this file exists
 
 `Docs/milestones/MILESTONES_V1_MCP.md`'s June 2026 MCP-first pivot deferred most of the original web-app milestone list to v2 without re-describing it — it just pointed at `MILESTONES_PT1.md`/`PT2.md` by milestone number and flagged that list as "due a full re-audit against the current v1 shape... not done here." This file does that re-audit: every deferred milestone number is reproduced here with its task detail intact, but corrected against the post-pivot codebase where PT1/PT2's original framing has since gone stale (an MCP-equivalent shipped, a referenced file moved, a component was renamed). **v2 is deferred, not abandoned** — nothing here is being thrown away, it is parked until Alex opens v2 planning.
