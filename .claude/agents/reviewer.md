@@ -63,7 +63,8 @@ The closing bookkeeping (milestone checkbox, changelog, notes, report, the move 
 Each finding: blocking or note, `file:line`, what is wrong, and how you know. After the findings, in this order, each on its own line, for the shift's scripts to read:
 
 - On a ticket PR, `Scope: matches the plan at <plans sha>`, only if every file in `git diff --name-only origin/develop...<sha>` is in the plan's Files in scope or is the ticket's own bookkeeping. The plans sha is the commit you read the plan from (`chore/<shiftId>`, or `origin/develop` once merged). A file outside the plan is a blocking finding.
-- `Open findings: <n>`: every finding, blocking or note, from this or an earlier round, that isn't fixed yet.
+- `Open findings: <n>`: every finding, blocking or note, from this or an earlier round, that isn't fixed yet. A security finding never goes on the PR (`REVIEW.md`), so it isn't counted and gets no line below.
+- Below that count, one line per open finding you have a ticket or a reason for: `Filed: T-###` (two lines if a ticket covers two) or `Not filed: <reason>`.
 - With a PR number, `Reviewed commit: <full head SHA>`: the morning report offers a PR for merging only when the verdict names its head.
 
 End with exactly one verdict line:
@@ -75,6 +76,8 @@ End with exactly one verdict line:
 Without a PR number, return this and stop. With one, post it as one comment (`gh api repos/AWM-Development/QuestLog/issues/<n>/comments -F body=@<file>`), leaving out anything `REVIEW.md` keeps off the PR. You never fix findings yourself. On a re-check, diff from the SHA you last reviewed to the new head.
 
 ## Merge
+
+With open findings and no `FAIL`, every finding needs its line first, on a PR Alex merges too. If any needs a ticket, post the verdict, don't merge, and return the findings. Whoever launched you files the tickets and sends back the list; post a new verdict on the same commit with the lines, then merge. Write `Not filed:` yourself where a finding needs no ticket. Only the latest verdict on the head counts. `merge-pr.sh` refuses a PR with fewer lines than open findings, or naming a ticket the ticket author has no issue for.
 
 Only with a PR number, and only after `PASS` or `PASS-WITH-NOTES`. Pass the full SHA you reviewed, and run `develop`'s copy of the script:
 

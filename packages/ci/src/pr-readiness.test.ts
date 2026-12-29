@@ -223,9 +223,9 @@ describe("reviewNotes", () => {
 	});
 
 	it("goes by the head's verdict over a later one of an older commit", () => {
-		expect(
-			notes(countedVerdict(SHA, 1), verdict("older")).openFindings,
-		).toBe(1);
+		expect(notes(countedVerdict(SHA, 1), verdict("older")).openFindings).toBe(
+			1,
+		);
 	});
 });
 
@@ -246,9 +246,9 @@ describe("readiness, findings with neither a ticket nor a reason", () => {
 	const tickets = () => new Set(["T-900"]);
 
 	it("isn't ready with an unfiled finding, held for Alex or not", () => {
-		expect(
-			judge([countedVerdict(SHA, 2, "Filed: T-900")], tickets),
-		).toContain("2 open findings and 1 ticket or reason");
+		expect(judge([countedVerdict(SHA, 2, "Filed: T-900")], tickets)).toContain(
+			"2 open findings and 1 ticket or reason",
+		);
 	});
 
 	it("isn't ready with a review with notes that doesn't count them", () => {

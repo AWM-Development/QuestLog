@@ -162,9 +162,7 @@ export async function mergePr(
 
 	const reviewRefusals = () => {
 		const gap = deps.reviewGap();
-		return gap
-			? [`The review of ${sha} doesn't allow a merge: ${gap}.`]
-			: [];
+		return gap ? [`The review of ${sha} doesn't allow a merge: ${gap}.`] : [];
 	};
 
 	const before = [...prRefusals(deps.pullRequest(), sha), ...reviewRefusals()];

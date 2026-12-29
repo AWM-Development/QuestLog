@@ -19,7 +19,7 @@ A `tmp/shift.json` past its deadline means a crash: first, `bash scripts/shift-r
 
 `start-shift.sh` checks preflight and budget and writes `tmp/shift.json`; never write it. Create the worktree now: it can't after the deadline.
 
-If it prints `SHIFT_NOT_STARTED`:
+On `SHIFT_NOT_STARTED`:
 - A shift is already running: stop. Write nothing.
 - Checkout differs from `origin/develop`: in cloud, `git merge --ff-only origin/develop`, rerun.
 - Preflight failed with nothing set up: run the hooks (last section), then again.
@@ -45,13 +45,13 @@ CI for a head commit: `gh api 'repos/{owner}/{repo}/commits/<sha>/check-runs' --
 ```bash
 bash scripts/start-shift.sh --pick
 ```
-Take picks in order; skips are final. In normal mode prefer `XS`, `S` and `D`, and split an `M` before planning it. Add `--named T-###` only for a ticket Alex named (needed to rerun one whose PR was closed without merge), `--only T-###` to run just that one. On `PICK_FAILED` start nothing new: finish step 2, then 6. On `security tickets: unknown`, `add_repo` it (mandate § 6) and rerun; else report unknown.
+Take picks in order; skips are final. In normal mode prefer `XS`, `S` and `D`, and split an `M` before planning it. Add `--named T-###` only for a ticket Alex named (to rerun one whose PR was closed unmerged), `--only T-###` to run just that one. On `PICK_FAILED` start nothing new: finish step 2, then 6. On `security tickets: unknown`, `add_repo` it (mandate § 6) and rerun; else report unknown.
 ## 4. Plan
 In `tmp/worktrees/<shiftId>`, add a `## Plan` to each pick (format: `TICKET_SPEC.md`; reuse map: `Docs/PATTERNS.md`). List every file that may change, new ones too, one path or glob a line. Commit, then check the plans together:
 ```bash
 bash scripts/start-shift.sh --pick --ref chore/<shiftId>
 ```
-Drop plans of anything it now skips. CI holds a ticket's PR to the plan on `develop`, so open the plans PR, then switch branches so the record PR doesn't repeat them:
+Drop plans it now skips. CI holds a ticket's PR to the plan on `develop`, so open the plans PR, then switch branches to keep them out of the record PR:
 ```bash
 bash scripts/shift-record.sh --title plans
 git -C tmp/worktrees/<shiftId> commit -a --amend -F "$PWD/tmp/shift-title"
@@ -74,11 +74,11 @@ Then launch its `implementer` in the background with its `Model:`. Obey refusals
 Ticket T-###: git show chore/<shiftId>:Docs/tickets/<dir>/T-###-slug.md
 Stop and hand off by <time of minute 105>. [Resume PR #n.]
 ```
-When it ends, launch a fresh `reviewer` with the same `git show` line, PR number and head SHA. After each review, at once file a ticket in the shift worktree (`backlog/`, `queue/`) for every finding the PR won't fix. If an agent ends without a report, read its branch; resume once with a fresh agent or write the handoff note.
-- `FAIL`: the same implementer fixes the blocking findings, then the reviewer re-checks. Two rounds, then you decide: re-plan, escalate to Alex, or close with a reason.
+When it ends, launch a fresh `reviewer` with the same `git show` line, PR number and head SHA. After each review, at once file a ticket in the shift worktree (`backlog/`, `queue/`) for every finding the PR won't fix. Send a waiting reviewer `Filed: T-###` or `Not filed: <why>` per open one. If an agent reports nothing, read its branch; resume once with a fresh agent or write the handoff note.
+- `FAIL`: its implementer fixes the blocking findings, then a re-check. Two rounds, then you decide: re-plan, escalate to Alex, or close with a reason.
 - Red CI: back to its implementer once, as a round; a known infrastructure failure instead gets one re-run (`gh run rerun <run-id> --failed`). Still red: say so in the handoff note.
 - Pass: the reviewer merges through `scripts/merge-pr.sh`. That refuses until `trialsPassed`; in a trial it leaves `Ready to merge: <sha>` on the PR. A PR on the must-approve list is Alex's.
-- After a merge, dev is healthy only if `scripts/watch-dev.sh` exited 0; else record it unverified. On exit 1 follow the revert steps it prints, give the revert its own reviewer and file a bug ticket.
+- After a merge, dev is healthy only if `scripts/watch-dev.sh` exited 0; else record it unverified. On exit 1 follow its printed revert steps, get the revert its own reviewer and file a bug ticket.
 - A new import-boundary exception needs its own PR, merged before the ticket's.
 - A failed Haiku implementer goes to Sonnet.
 - Resume an agent only to fix its own PR: resumes cost more.
@@ -91,22 +91,22 @@ When it ends, launch a fresh `reviewer` with the same `git show` line, PR number
 | 105-115 | Reviewers already running finish green PRs. No other ticket PR merges |
 | 115-120 | Record, commit, push, PR, its reviewer, delete the shift file |
 Label what `--pick` lists `to label awaiting-release:`; close it once a release has its fix. Close as soon as nothing is left.
-From the primary checkout, run this script alone (after the deadline it needs `scripts/`, `packages/ci/src` and `packages/core/src/usage-capture` unchanged since shift start). It writes `Docs/tickets/shift-records/<date>-<shiftId>.md` in the shift worktree; never edit its lines.
+From the primary checkout, run this alone (after the deadline it needs `scripts/`, `packages/ci/src` and `packages/core/src/usage-capture` unchanged since shift start). It writes `Docs/tickets/shift-records/<date>-<shiftId>.md` in the shift worktree; never edit its lines.
 ```bash
 bash scripts/shift-record.sh --stop '<why the shift ended>' --filed <pr>=T-###,T-### --ask '<decision or escalation for Alex>'
 ```
-Repeat `--filed` per PR with findings (`<pr>=none:"<why>"` if one needs no ticket) and `--ask` per item. `--security-finding <n>` per private ticket filed. Under its other headings, note next command, unverified deploys, failed checks, notable skips.
+Repeat `--filed` per PR with findings lacking a verdict line (`<pr>=none:"<why>"` if one needs no ticket) and `--ask` per item. `--security-finding <n>` per private ticket filed. Under its other headings, note next command, unverified deploys, failed checks, notable skips.
 ```bash
 git -C tmp/worktrees/<shiftId> add -A && git -C tmp/worktrees/<shiftId> commit -F "$PWD/tmp/shift-title"
 git -C tmp/worktrees/<shiftId> push origin HEAD:refs/heads/chore/<shiftId>-record
 gh api 'repos/{owner}/{repo}/pulls' -F title=@tmp/shift-title -f head=chore/<shiftId>-record -f base=develop -F body=@tmp/worktrees/<shiftId>/Docs/tickets/shift-records/<date>-<shiftId>.md --jq .html_url
 rm tmp/shift.json
 ```
-If the git proxy rejects the record's branch name, push to the session's `claude/*` branch as `head` (another if it won't fast-forward).
+If the git proxy rejects the record's branch, use the session's `claude/*` one as `head` (another if it won't fast-forward).
 Except in a trial, launch a `reviewer`: `Record PR #n, branch chore/<shiftId>-record: post your verdict, then merge.` (else the next shift does). Open your closing summary with the `TELL_ALEX` sentence.
 ## Sandbox facts
 - No Docker Hub in cloud sessions: instead of `docker build`, run the bundled `dist/*.js` under `node`, simulate `COPY` by hand, and say so.
 - Cloud sessions reject GraphQL (`gh pr`, `gh issue`): use REST (`COMMANDS.md`).
-- Scheduled cloud runs may skip `SessionStart` hooks. If `node_modules/` or `:5433` is missing: `bash .claude/hooks/session-git-hygiene.sh && bash .claude/hooks/session-db-local.sh && bash .claude/hooks/session-db-remote.sh`.
-- Cloud has one Postgres on `:5433`; each worktree gets its own databases from `scripts/provision-lane-db.sh`.
-- If the git proxy rejects a ticket's branch name, push to the session's `claude/*` branch and title the PR `T-###: …`.
+- Scheduled cloud runs may skip `SessionStart` hooks. With no `node_modules/` or `:5433`: `bash .claude/hooks/session-git-hygiene.sh && bash .claude/hooks/session-db-local.sh && bash .claude/hooks/session-db-remote.sh`.
+- Cloud has one Postgres on `:5433`; each worktree has its own databases (`scripts/provision-lane-db.sh`).
+- If the git proxy rejects a ticket's branch, use the session's `claude/*` one and title the PR `T-###: …`.

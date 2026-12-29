@@ -21,12 +21,7 @@ import { type ListedIssue, SECURITY_REPO } from "./issues.js";
 import { realDeps as factsDeps, gatherFacts } from "./morning-facts.js";
 import type { GuardVerdict } from "./pr-guard.js";
 import { type PullDetails, commandLines } from "./pulls.js";
-import {
-	checkRuns,
-	countedVerdict,
-	pull,
-	verdict,
-} from "./test-helpers.js";
+import { checkRuns, countedVerdict, pull, verdict } from "./test-helpers.js";
 import { realDeps, runWriteShiftRecord } from "./write-shift-record.js";
 
 const START = "2026-12-24T09:00:00.000Z";

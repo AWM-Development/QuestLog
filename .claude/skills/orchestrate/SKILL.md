@@ -24,7 +24,7 @@ With `ticketSource: issues` (`Docs/tickets/budget.json`), tickets and gates are 
 3. **Plan** each pick in its ticket file (mandate § 4; format in `Docs/tickets/TICKET_SPEC.md`). Search `Docs/PATTERNS.md` for the reuse map.
 4. **Show Alex** the picks, plans and agent models, and wait for a go-ahead before launching anything.
 5. **Assign:** one implementer agent per ticket, each in its own worktree. Model per mandate § 2.
-6. **Review:** a fresh `reviewer` agent for each PR (mandate § 6).
+6. **Review:** a fresh `reviewer` agent for each PR (mandate § 6). One that returns open findings waits for you: file the tickets and send it back `Filed: T-###` or `Not filed: <reason>` for each, before the PR merges or is offered to Alex.
 7. **Bookkeeping:** ticket files and milestone checkboxes are yours (`AGENTS.md` § Wrap-up files).
 8. **Report:** what shipped, what is unfinished, and what needs Alex.
 
