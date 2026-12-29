@@ -2,6 +2,10 @@
 
 A reviewer with no memory of the implementation judges each PR by [REVIEW.md](https://github.com/AWM-Development/QuestLog/blob/develop/REVIEW.md) and merges it through `scripts/merge-pr.sh`. The merge conditions and the list of PRs that wait for Alex are in the [mandate](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/AUTOPILOT_MANDATE.md) § 6.
 
+## The review worktree
+
+(`T-801`) A reviewer runs a PR's head in a worktree of its own, on `develop`'s agent files, and reads the PR's own agent files with `git show`. The reviewer checks the worktree's agent files match develop's. If preparing the worktree fails at the commit of those files or just before it, the block puts it back to the head, so the next review can reap it. Screenshot copies from earlier runs are cleared first. The steps are in [reviewer.md](https://github.com/AWM-Development/QuestLog/blob/develop/.claude/agents/reviewer.md) item 4.
+
 ## The merge script
 
 (`T-218`)
