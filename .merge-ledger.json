@@ -714,6 +714,12 @@
     "mergedAt": "2026-12-28T14:12:26Z"
   },
   {
+    "ticketId": "T-234",
+    "prNumber": 813,
+    "branch": "feat/m-obs/t-234-dashboard-shell-and-log-shared-ui",
+    "mergedAt": "2026-12-29T06:59:40Z"
+  },
+  {
     "ticketId": "T-237",
     "prNumber": 408,
     "branch": "feat/m-remote/t-237-help-reports-version",
