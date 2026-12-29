@@ -894,6 +894,12 @@
     "mergedAt": "2026-12-29T14:26:19Z"
   },
   {
+    "ticketId": "T-690",
+    "prNumber": 816,
+    "branch": "fix/m-bug/t-690-reap-hand-removed-worktree",
+    "mergedAt": "2026-12-29T14:27:57Z"
+  },
+  {
     "ticketId": "T-691",
     "prNumber": 711,
     "branch": "fix/m-bug/t-691-session-autosave-retries",
