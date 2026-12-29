@@ -71,9 +71,15 @@ export {
 	SetCampaignStatBlockTemplateInput,
 } from "./stat-block-template.js";
 export {
+	ENCOUNTER_MAX_MEMBERS,
 	ENCOUNTER_MEMBER_MAX_COUNT,
 	EncounterCreatureExtraction,
+	ConfirmDeleteEncounterInput,
 	ConfirmGenerateEncounterInput,
+	ConfirmUpdateEncounterInput,
+	DeleteEncounterInput,
+	UpdateEncounterFields,
+	UpdateEncounterInput,
 	GenerateEncounterInput,
 	GetEncounterInput,
 	ListEncountersInput,

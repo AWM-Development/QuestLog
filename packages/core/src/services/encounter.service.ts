@@ -1,4 +1,7 @@
-import { ENCOUNTER_MEMBER_MAX_COUNT } from "@questlog/shared";
+import {
+	ENCOUNTER_MAX_MEMBERS,
+	ENCOUNTER_MEMBER_MAX_COUNT,
+} from "@questlog/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database, Transaction } from "../db/index.js";
 import {
@@ -41,9 +44,30 @@ export interface GeneratedEncounterPlan {
 	newMonsterCandidates: NewMonsterCandidate[];
 }
 
+async function assertMembersInCampaign(
+	tx: Transaction,
+	campaignId: string,
+	members: { entityId: string }[],
+) {
+	const entityIds = [...new Set(members.map((m) => m.entityId))];
+	if (entityIds.length === 0) return;
+	const found = await tx
+		.select({ id: entities.id })
+		.from(entities)
+		.where(
+			and(inArray(entities.id, entityIds), eq(entities.campaignId, campaignId)),
+		);
+	const foundIds = new Set(found.map((r) => r.id));
+	const missing = entityIds.find((id) => !foundIds.has(id));
+	if (missing) throw new NotFoundError("Entity", missing);
+}
+
+const inCampaign = (campaignId: string, encounterId: string) =>
+	and(eq(encounters.id, encounterId), eq(encounters.campaignId, campaignId));
+
 export const encounterService = {
 	/**
-	 * Splits extracted creatures into roster monsters (matched by name up to case, whitespace or a simple plural, type "monster" only) and names with no roster match. Creatures resolving to the same entity / same name are merged and their counts summed. Throws `ValidationError` when there are no creatures or a merged count exceeds what `save` accepts. Read-only.
+	 * Splits extracted creatures into roster monsters (matched by name up to case, whitespace or a simple plural, type "monster" only) and names with no roster match. Creatures resolving to the same entity / same name are merged and their counts summed. Throws `ValidationError` when there are no creatures, or when the merged roster has more members or a higher count than `save` accepts. Read-only.
 	 */
 	async planFromCreatures(
 		db: Database,
@@ -94,6 +118,12 @@ export const encounterService = {
 			matched: [...matched.values()],
 			newMonsterCandidates: unmatched,
 		};
+		const memberTotal = matched.size + unmatched.length;
+		if (memberTotal > ENCOUNTER_MAX_MEMBERS) {
+			throw new ValidationError(
+				`Too many different creatures: ${memberTotal}. The most members one encounter can have is ${ENCOUNTER_MAX_MEMBERS}.`,
+			);
+		}
 		const overCap = [...plan.matched, ...plan.newMonsterCandidates].find(
 			(member) => member.count > ENCOUNTER_MEMBER_MAX_COUNT,
 		);
@@ -148,21 +178,7 @@ export const encounterService = {
 				throw new NotFoundError("Campaign", input.campaignId);
 			}
 
-			const entityIds = [...new Set(input.members.map((m) => m.entityId))];
-			if (entityIds.length > 0) {
-				const found = await tx
-					.select({ id: entities.id })
-					.from(entities)
-					.where(
-						and(
-							inArray(entities.id, entityIds),
-							eq(entities.campaignId, input.campaignId),
-						),
-					);
-				const foundIds = new Set(found.map((r) => r.id));
-				const missing = entityIds.find((id) => !foundIds.has(id));
-				if (missing) throw new NotFoundError("Entity", missing);
-			}
+			await assertMembersInCampaign(tx, input.campaignId, input.members);
 
 			const encounterRows = await tx
 				.insert(encounters)
@@ -183,6 +199,72 @@ export const encounterService = {
 					})),
 				);
 			}
+
+			return encounter;
+		});
+	},
+
+	/** Omitted fields are left alone; `members` replaces the whole roster. */
+	async update(
+		db: Database | Transaction,
+		input: {
+			campaignId: string;
+			encounterId: string;
+			name?: string;
+			notes?: string | null;
+			members?: { entityId: string; count?: number }[];
+		},
+	) {
+		return db.transaction(async (tx) => {
+			// Updating first also locks the row, so a concurrent delete waits.
+			const rows = await tx
+				.update(encounters)
+				.set({ name: input.name, notes: input.notes, updatedAt: new Date() })
+				.where(inCampaign(input.campaignId, input.encounterId))
+				.returning();
+			const encounter = rows[0];
+			if (!encounter) {
+				throw new NotFoundError("Encounter", input.encounterId);
+			}
+
+			if (input.members) {
+				await assertMembersInCampaign(tx, input.campaignId, input.members);
+				await tx
+					.delete(encounterMembers)
+					.where(eq(encounterMembers.encounterId, encounter.id));
+				if (input.members.length > 0) {
+					await tx.insert(encounterMembers).values(
+						input.members.map((member) => ({
+							encounterId: encounter.id,
+							entityId: member.entityId,
+							count: member.count ?? 1,
+						})),
+					);
+				}
+			}
+
+			return encounter;
+		});
+	},
+
+	/** Permanent: removes the encounter and its roster rows, never the entities. */
+	async delete(
+		db: Database | Transaction,
+		campaignId: string,
+		encounterId: string,
+	) {
+		return db.transaction(async (tx) => {
+			const [encounter] = await tx
+				.select()
+				.from(encounters)
+				.where(inCampaign(campaignId, encounterId))
+				.for("update");
+			if (!encounter) throw new NotFoundError("Encounter", encounterId);
+
+			await tx
+				.delete(encounterMembers)
+				.where(eq(encounterMembers.encounterId, encounter.id));
+			await tx.delete(encounters).where(inCampaign(campaignId, encounterId));
 
 			return encounter;
 		});
@@ -217,12 +299,7 @@ export const encounterService = {
 		const encounterRows = await db
 			.select()
 			.from(encounters)
-			.where(
-				and(
-					eq(encounters.id, encounterId),
-					eq(encounters.campaignId, campaignId),
-				),
-			);
+			.where(inCampaign(campaignId, encounterId));
 		const encounter = encounterRows[0];
 		if (!encounter) throw new NotFoundError("Encounter", encounterId);
 

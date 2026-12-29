@@ -110,6 +110,18 @@ export const LIST_ENCOUNTERS_DESCRIPTION =
 export const GET_ENCOUNTER_DESCRIPTION =
 	"Look up a single saved encounter by id, including its full member roster (each resolved to entityId, name, type, and count). Returns the encounter.";
 
+export const UPDATE_ENCOUNTER_DESCRIPTION =
+	"Preview a change to a saved encounter: its name, notes, and/or roster. Takes campaignId, encounterId, and at least one of name, notes (null clears them), or members — a list of { entityId, count? } (count defaults to 1) that replaces the whole roster, so include every member to keep (read the current one with get_encounter). Persists nothing — returns a token and a preview { before, after } holding only the fields given, with rosters as [{ entityId, name, count }]. Summarize the proposed change to the user in plain language before calling confirm_update_encounter (separate tool) with the token.";
+
+export const CONFIRM_UPDATE_ENCOUNTER_DESCRIPTION =
+	"Confirm an update_encounter preview, applying it in one transaction. Returns the updated encounter without its roster; use get_encounter for that.";
+
+export const DELETE_ENCOUNTER_DESCRIPTION =
+	"Preview permanently deleting a saved encounter. Takes campaignId and encounterId. Persists nothing — returns a token and a preview of what would be removed: the name, notes, and roster [{ entityId, name, count }]. The monsters and other entities in the roster are kept. Deletion cannot be undone, so summarize to the user in plain language what will be removed before calling confirm_delete_encounter (separate tool) with the token.";
+
+export const CONFIRM_DELETE_ENCOUNTER_DESCRIPTION =
+	"Confirm a delete_encounter preview: permanently removes the encounter and its roster. Returns the deleted encounter.";
+
 export const ENCOUNTER_DESCRIPTION =
 	'Stateless combat utility actions — no persisted encounter state, no dice rolling. Two actions: "roll_initiative" takes a list of combatants (each with an already-decided initiative value) and returns them sorted descending by initiative, ties broken by input order. "apply_hp_delta" takes a current/max hp pair and a delta (negative for damage, positive for healing) and returns the clamped newHp (never below 0 or above max) plus a status of "healthy", "bloodied" (at or below 50% of max), or "down" (at 0).';
 

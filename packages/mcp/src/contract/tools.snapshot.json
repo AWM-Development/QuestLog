@@ -188,6 +188,24 @@
 		}
 	},
 	{
+		"name": "confirm_delete_encounter",
+		"description": "Confirm a delete_encounter preview: permanently removes the encounter and its roster. Returns the deleted encounter.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"token": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"token"
+			],
+			"type": "object"
+		}
+	},
+	{
 		"name": "confirm_generate_encounter",
 		"description": "Confirm a generate_encounter preview: in one transaction, creates a bare-name monster entity for each newMonsterCandidates entry, then saves the encounter with every matched and newly created monster at its previewed count. Returns the created encounter plus createdEntityIds (the monsters it created); look its full roster up with get_encounter.",
 		"inputSchema": {
@@ -267,6 +285,24 @@
 	{
 		"name": "confirm_unarchive_entity",
 		"description": "Confirm a previously-previewed unarchive_entity change: sets the entity's status back to active. Returns the reactivated entity.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"token": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"token"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "confirm_update_encounter",
+		"description": "Confirm an update_encounter preview, applying it in one transaction. Returns the updated encounter without its roster; use get_encounter for that.",
 		"inputSchema": {
 			"$schema": "http://json-schema.org/draft-07/schema#",
 			"additionalProperties": false,
@@ -617,6 +653,29 @@
 			"required": [
 				"html",
 				"name"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "delete_encounter",
+		"description": "Preview permanently deleting a saved encounter. Takes campaignId and encounterId. Persists nothing — returns a token and a preview of what would be removed: the name, notes, and roster [{ entityId, name, count }]. The monsters and other entities in the roster are kept. Deletion cannot be undone, so summarize to the user in plain language what will be removed before calling confirm_delete_encounter (separate tool) with the token.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"encounterId": {
+					"format": "uuid",
+					"type": "string"
+				}
+			},
+			"required": [
+				"campaignId",
+				"encounterId"
 			],
 			"type": "object"
 		}
@@ -1301,6 +1360,67 @@
 			"required": [
 				"campaignId",
 				"entityId"
+			],
+			"type": "object"
+		}
+	},
+	{
+		"name": "update_encounter",
+		"description": "Preview a change to a saved encounter: its name, notes, and/or roster. Takes campaignId, encounterId, and at least one of name, notes (null clears them), or members — a list of { entityId, count? } (count defaults to 1) that replaces the whole roster, so include every member to keep (read the current one with get_encounter). Persists nothing — returns a token and a preview { before, after } holding only the fields given, with rosters as [{ entityId, name, count }]. Summarize the proposed change to the user in plain language before calling confirm_update_encounter (separate tool) with the token.",
+		"inputSchema": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false,
+			"properties": {
+				"campaignId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"encounterId": {
+					"format": "uuid",
+					"type": "string"
+				},
+				"members": {
+					"items": {
+						"additionalProperties": false,
+						"properties": {
+							"count": {
+								"maximum": 1000,
+								"minimum": 1,
+								"type": "integer"
+							},
+							"entityId": {
+								"format": "uuid",
+								"type": "string"
+							}
+						},
+						"required": [
+							"entityId"
+						],
+						"type": "object"
+					},
+					"maxItems": 100,
+					"type": "array"
+				},
+				"name": {
+					"maxLength": 200,
+					"minLength": 1,
+					"type": "string"
+				},
+				"notes": {
+					"anyOf": [
+						{
+							"maxLength": 2000,
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": [
+				"campaignId",
+				"encounterId"
 			],
 			"type": "object"
 		}
