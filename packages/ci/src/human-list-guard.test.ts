@@ -368,6 +368,14 @@ describe("factory controls rule", () => {
 		"package.yaml",
 		"packages/new/package.json5",
 		"tools/a/package.yaml",
+		"tsconfig.json",
+		"binding.gyp",
+		"packages/core/src/x/binding.gyp",
+		"packages/ci/package.json",
+		".claude/agents/orchestrator.md",
+		".claude/agents/new.md",
+		".claude/agents/sub/implementer.md",
+		"apps/web/.claude/agents/implementer.md",
 	])("holds %s", (path) => {
 		for (const file of [
 			modified(path),
@@ -390,7 +398,6 @@ describe("factory controls rule", () => {
 		"scripts/measure.sh",
 		".claude/commands/lineup.md",
 		".claude/skills/orchestrate/SKILL.md",
-		".claude/agents/implementer.md",
 		".claude/hooks/session-git-hygiene.sh",
 		".github/pull_request_template.md",
 		".claude/rules/a.md",
@@ -418,6 +425,121 @@ describe("factory controls rule", () => {
 			},
 		);
 		expect(rules(linked)).toEqual(["factory-controls"]);
+	});
+});
+
+describe("the implementer agent", () => {
+	const PATH = ".claude/agents/implementer.md";
+	const agent = (frontmatter: string) => `---\n${frontmatter}\n---\n\nText.\n`;
+	const judge = (content: string | null, file = modified(PATH)) =>
+		rules(deps([file], content === null ? {} : { [file.path]: content }));
+
+	it("releases it while its frontmatter names it", () => {
+		const content = agent(
+			"name: implementer\ndescription: Does one (1) thing, well.\ntools: Read, Bash",
+		);
+		expect(judge(content)).toEqual([]);
+		expect(judge(content, added(PATH))).toEqual([]);
+	});
+
+	it("releases the one in this repository", () => {
+		expect(
+			judge(readFileSync(resolve(__dirname, "../../..", PATH), "utf-8")),
+		).toEqual([]);
+	});
+
+	it.each([
+		null,
+		"",
+		"Text.\n",
+		"---\nname: implementer\n",
+		agent("name: other"),
+		agent("name: Implementer"),
+		agent("description: a"),
+		agent("name: implementer\nname: implementer"),
+		agent("name: implementer\nname: other"),
+		agent('name: implementer\n"name": other'),
+		agent("name: implementer\n'name': other"),
+		agent("name: implementer\nmodel: a\nmodel: b"),
+		agent("name: implementer # other"),
+		agent('name: "implementer"'),
+		agent("name: implementer\n  other"),
+		agent("name: implementer\nhooks:\n  Stop: []"),
+		agent("name: implementer\nx: {name: other}"),
+		agent("name: implementer\n<<: *a"),
+		agent("name: implementer\ndescription: a: b"),
+		agent("name: implementer\rname: other"),
+		agent("name: implementer\u2028name: other"),
+		`\ufeff${agent("name: implementer")}`,
+		agent("name: implementer").replaceAll("\n", "\r\n"),
+	])("holds it otherwise, case %#", (content) => {
+		expect(judge(content)).toEqual(["factory-controls"]);
+	});
+});
+
+describe("names in other spellings", () => {
+	it.each([
+		"scripts/merge-pr.\u017Fh",
+		"SCRIPTS/Merge-PR.sh",
+		"scripts/\uFB06art-shift.sh",
+		"packages/ci/src/guard-util\u017F.ts",
+		"packages/CI/package.json",
+		".claude/setting\u017F.json",
+		".Claude/Agents/implementer.md",
+		".claude/agents/IMPLEMENTER.md",
+		".github/Workflows/a.yml",
+		"review.md",
+		"docs/autopilot_mandate.md",
+		"Docs/Tickets/Budget.json",
+		"TSConfig.base.json",
+		"Binding.gyp",
+		".NPMRC",
+		"packages/mcp/src/contract/Tools.snapshot.json",
+		"packages/mcp/src/contract/Contract.test.ts",
+		"Package.json",
+		"apps/web/Package.json",
+		"package.j\u017Fon",
+	])("holds spelling %#", (path) => {
+		const content = "{}";
+		expect(rules(deps([added(path)], { [path]: content }))).toContain(
+			"factory-controls",
+		);
+	});
+
+	it.each([
+		["auth-and-secrets", "apps/server/src/routes/Web-Auth.routes.ts"],
+		["auth-and-secrets", "apps/server/src/lib/attempt-limiter.TEST.ts"],
+		["auth-and-secrets", ".ENV"],
+		["auth-and-secrets", "Deploy/env"],
+		["auth-and-secrets", "Fly.prod.TOML"],
+		["auth-and-secrets", "apps/server/src/Server.ts"],
+		["auth-and-secrets", "apps/server/src/Trpc.ts"],
+		["migrations", "packages/core/src/db/Migrations/0099_x.SQL"],
+		["migrations", "packages/core/src/db/migrations/0099_X.sql"],
+	])("applies the %s rule, case %#", (rule, path) => {
+		expect(rules(deps([added(path)]))).toContain(rule);
+	});
+
+	it("applies the mcp-breaking rule to a tool file", () => {
+		const path = "packages/MCP/src/tools/help.TEST.ts";
+		const d = deps(
+			[{ path, status: "deleted" }],
+			{},
+			{
+				readBaseFile: () => 'server.registerTool("help", {}, f);',
+			},
+		);
+		expect(rules(d)).toContain("mcp-breaking");
+	});
+
+	it.each([
+		"docs/caf\u00e9.md",
+		"apps/web/src/a\u200b.ts",
+		'"docs/a\\tb.md"',
+		'docs/a"b.md',
+		"docs/a\\b.md",
+	])("holds a name with unusual characters, case %#", (path) => {
+		expect(rules(deps([modified(path)]))).toEqual(["factory-controls"]);
 	});
 });
 
@@ -584,6 +706,16 @@ describe("package.json scripts", () => {
 		expect(judge(root({}), root(fields), "packages/mcp/package.json")).toEqual(
 			[],
 		);
+	});
+
+	it("holds any change to the guards' own package, once", () => {
+		const file = "packages/ci/package.json";
+		expect(judge(pkg({}, "1"), pkg({}, "2"), file)).toEqual([
+			"factory-controls",
+		]);
+		expect(
+			judge(pkg({ postinstall: "a" }), pkg({ postinstall: "b" }), file),
+		).toEqual(["factory-controls"]);
 	});
 
 	it("passes an ordinary dependency edit in the root's package.json", () => {
@@ -972,6 +1104,35 @@ describe("a shift's record PR", () => {
 		);
 		expect(result).toMatchObject({ ok: true, matches: [] });
 	});
+});
+
+describe("the CLI on names git quotes or spells otherwise", () => {
+	let repo: ReturnType<typeof gitFixture>;
+	afterEach(() => repo.remove());
+
+	it("holds each", () => {
+		repo = gitFixture();
+		const base = repo.commit({ "README.md": "a\n" });
+		repo.commit({
+			'.claude/agents/a"b.md': "b\n",
+			"scripts/merge-pr.\u017Fh": "b\n",
+		});
+
+		const result = spawnSync(
+			resolve(__dirname, "../node_modules/.bin/tsx"),
+			[resolve(__dirname, "human-list-guard.ts"), base, "develop"],
+			{
+				encoding: "utf-8",
+				env: { ...process.env, GUARD_REPO_ROOT: repo.dir, PR_LABELS: "[]" },
+			},
+		);
+
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('.claude/agents/a\\"b.md');
+		expect(result.stderr).toContain(
+			"factory-controls: scripts/merge-pr.\u017Fh",
+		);
+	}, 30_000);
 });
 
 describe("a branch that names no ticket", () => {
