@@ -115,7 +115,10 @@ describe("repairStatus", () => {
 
 	it("takes a PR for its ticket, and needs nothing of a merged one", () => {
 		const { writes } = repair(
-			[issue(1, "Blocked on: PR #50, #51\n"), issue(2, "x", { status: "ready" })],
+			[
+				issue(1, "Blocked on: PR #50, #51\n"),
+				issue(2, "x", { status: "ready" }),
+			],
 			{
 				pulls: () => [
 					pull({ number: 50, head: "feat/m/t-2-b" }),
@@ -185,9 +188,7 @@ describe("repairStatus", () => {
 			},
 		);
 		expect(writes).toEqual(["3 status:ready"]);
-		expect(out).toContain(
-			"repair  T-1  failed: gh: Server Error (HTTP 502)",
-		);
+		expect(out).toContain("repair  T-1  failed: gh: Server Error (HTTP 502)");
 	});
 
 	it("prints a failed listing and never a body", () => {

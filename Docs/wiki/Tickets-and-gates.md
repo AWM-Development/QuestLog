@@ -22,6 +22,15 @@ The repository is public, so anyone can open an issue.
 - A gate issue is skipped as a gate. A title without a `T-###` gets `T-<issue number>` as its id; issue numbers were already past the last ticket number, so none collides (`T-253`).
 - A blocked ticket's report goes in `Docs/tickets/reports/` and the `status:blocked` label carries the state. It doesn't go on a `feat/` branch, where CI would check it against the shipped-ticket report's headings (`T-252`).
 
+## No ticket without a status
+
+The picker skips a ticket with no `status:` label every night, and nothing reported it, so one could stall unnoticed. A missing label is now a fault (`T-826`).
+
+- `status:owner` is work only Alex can do, and `status:parked` is work set aside on purpose.
+- A shift repairs what it can once it has started. It reads only the body, and leaves alone anything it can't tell, including a ticket with the NOT ELIGIBLE banner that doesn't say "Only Alex", and a `Gated on:` one.
+- A dependency goes on before `status:ready`, so a failed call can't release a ticket early.
+- The repair, the daily owner list and the record's no-status line cover this repo's issues only. A private ticket is never labelled or listed by them.
+
 ## Security tickets
 
 The repository is public, so a finding's ticket lives in a private one and only its number is named here (`T-824`; the rule is in the mandate § 6).

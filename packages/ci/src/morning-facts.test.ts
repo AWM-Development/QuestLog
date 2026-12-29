@@ -751,8 +751,14 @@ describe("gatherFacts, what only Alex can do", () => {
 		const found = facts([owner(1), owner(2), owner(3), P1, P2]);
 
 		expect(found.needsYou.items).toEqual([
-			{ text: "Only you can do T-2: Issue 2 (holds up T-21)", url: owner(2).url },
-			{ text: "Only you can do T-1: Issue 1 (holds up T-22)", url: owner(1).url },
+			{
+				text: "Only you can do T-2: Issue 2 (holds up T-21)",
+				url: owner(2).url,
+			},
+			{
+				text: "Only you can do T-1: Issue 1 (holds up T-22)",
+				url: owner(1).url,
+			},
 			{ text: "Only you can do T-3: Issue 3", url: owner(3).url },
 		]);
 		expect(found.needsYou.opening).toBe("3 things need you");
@@ -809,10 +815,7 @@ describe("gatherFacts, what only Alex can do", () => {
 			[owner(1), owner(2, { state: "closed" })],
 			{},
 			{
-				needs: [
-					asked("T-1", "Issue 1 (T-1)"),
-					asked("T-2", "Issue 2 (T-2)"),
-				],
+				needs: [asked("T-1", "Issue 1 (T-1)"), asked("T-2", "Issue 2 (T-2)")],
 				mergeOrder: [],
 			},
 		);

@@ -36,9 +36,7 @@ type Verdict =
 
 // Looser than the picker's parsers: a line it misses would make a ticket ready.
 const fieldLines = (body: string, name: string) => [
-	...body.matchAll(
-		new RegExp(`^[ \\t>*_-]*${name}:[*_]*[ \\t]*(.*)$`, "gim"),
-	),
+	...body.matchAll(new RegExp(`^[ \\t>*_-]*${name}:[*_]*[ \\t]*(.*)$`, "gim")),
 ];
 const NAME_RE = /\b[TSG]-\d+\b|#\d+\b/g;
 

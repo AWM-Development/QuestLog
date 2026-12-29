@@ -158,10 +158,12 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
 - **Body.** The fields above, without `## Plan` (ignored there). Priority, tier and model are labels, and `Blocked on:` is a dependency.
 - **Labels,** at most one of each kind, or the picker picks nothing: `priority:P0|P1|P2`, `tier:XS|S|M|L|D`, `model:sonnet|haiku`, and one `status:`:
   - `status:ready` may be picked. A ticket waiting only on another ticket is `ready` too.
+  - `status:owner` only Alex can do. The morning report lists it daily, with what it blocks, until it closes.
+  - `status:parked` is deliberately set aside, as in `archive/`, with the reason in the body.
   - `status:gated`, with a `Gated on:` line in the body. Only `/ungate` changes it to `ready` (`GATE_SPEC.md`).
   - `status:blocked` hit the Blocked Protocol. The shift record knows it from this label alone.
   - `status:in-progress` is held by a session and not picked.
-  - No `status:` label parks a ticket, as `archive/` does.
+- **No `status:` label is a fault,** not a way to park. Once a shift has started, `repair-status.ts` labels such a ticket of this repo from its body: `owner` if it has the NOT ELIGIBLE banner and says "Only Alex"; `ready` if it has a `Blocked on:` line naming tickets or PRs (with a dependency on each open one), or is complete (`Branch:`, `Scope:`, `Exit condition`). Never `ready` with that banner or a `Gated on:` line. It leaves the rest alone, and the shift record lists those still without one.
 - **Blockers** are issue dependencies (`blocked by`). One clears when its issue closes or its PR merges.
 - **Plan.** `Docs/tickets/plans/T-###.md`: the title, a `Priority:` line, then `## Plan` in the format above. It is merged to `develop` before an implementer starts. A ticket is `P0` if its label or its plan says so. An edit to a plan never goes on the ticket's own branch, where CI rejects it: open a plans PR from a branch such as `tickets/plans-<slug>`.
 - **PR.** Titled `T-###: …`, on a branch that carries `t-###`, with `Closes #N` in its body, so merging closes the issue.

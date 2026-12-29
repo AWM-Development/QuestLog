@@ -1223,9 +1223,9 @@ describe("write-shift-record, --ask and unlabelled tickets", () => {
 	});
 
 	it("keeps what it was given once the deadline has passed", () => {
-		expect(
-			ask(["Decide on trials"], { now: "2026-12-24T11:30:00.000Z" }),
-		).toBe(0);
+		expect(ask(["Decide on trials"], { now: "2026-12-24T11:30:00.000Z" })).toBe(
+			0,
+		);
 		expect(forAlex()).toContain("Decide on trials");
 		expect(section("Problems")).toContain(
 			"- Asks: Decide on trials is no open gate or status:owner ticket",

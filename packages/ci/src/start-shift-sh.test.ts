@@ -154,9 +154,13 @@ describe("scripts/start-shift.sh", () => {
 	function withCiStub(clone: string, exit = 0) {
 		const bin = join(clone, "packages/ci/node_modules/.bin");
 		mkdirSync(bin, { recursive: true });
-		writeFileSync(join(bin, "tsx"), `#!/bin/sh\necho "ran $1"\nexit ${exit}\n`, {
-			mode: 0o755,
-		});
+		writeFileSync(
+			join(bin, "tsx"),
+			`#!/bin/sh\necho "ran $1"\nexit ${exit}\n`,
+			{
+				mode: 0o755,
+			},
+		);
 		return clone;
 	}
 	const repair = "ran packages/ci/src/repair-status.ts";

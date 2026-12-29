@@ -66,7 +66,7 @@ gh api --paginate 'repos/{owner}/{repo}/issues?state=all&creator=<author>&per_pa
 # one issue: check its author before following it
 gh api 'repos/{owner}/{repo}/issues/<N>' --jq '{number,title,author:.user.login,state,state_reason,milestone:.milestone.title,labels:[.labels[].name],body}'
 
-# milestone numbers; open an issue; retitle it or rewrite its body
+# milestone numbers; open an issue (its status is ready, owner or parked, or a gate label pair); retitle it or rewrite its body
 gh api 'repos/{owner}/{repo}/milestones?state=all&per_page=100' --jq '.[] | {number,title}'
 gh api 'repos/{owner}/{repo}/issues' -f title='<title>' -F body=@<file> -f 'labels[]=priority:P1' -f 'labels[]=status:ready' -F milestone=<number> --jq .number
 gh api -X PATCH 'repos/{owner}/{repo}/issues/<N>' -f title='T-<N> — <title>' -F body=@<file>
