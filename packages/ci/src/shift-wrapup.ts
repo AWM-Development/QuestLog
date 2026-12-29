@@ -7,7 +7,12 @@ import {
 	type ShiftRecord,
 	needsSentence,
 } from "../../core/src/usage-capture/shift-record.js";
-import { type Readiness, findingGap, reviewNotes } from "./pr-readiness.js";
+import {
+	type Readiness,
+	accountFindings,
+	count,
+	reviewNotes,
+} from "./pr-readiness.js";
 import { type PullDetails, isPrivateId, ticketOf } from "./pulls.js";
 
 const SCOPE_CHECK = "Ticket Guards (Gate · Scope · Report)";
@@ -148,8 +153,6 @@ export function parseFiled(values: string[]): Record<string, string[]> {
 	return filed;
 }
 
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-
 /**
  * Why the shift can't close yet: findings with no ticket behind them. A null
  * `ticketIds` is a list that couldn't be read, which holds no ticket back.
@@ -177,7 +180,7 @@ export function findingGaps(
 			continue;
 		}
 		const notes = reviewNotes(me, sha, comments);
-		const { unknown, short } = findingGap(
+		const { unknown, short } = accountFindings(
 			notes,
 			(id) => {
 				unchecked ||= ticketIds === null;
@@ -188,10 +191,7 @@ export function findingGaps(
 		for (const id of unknown) {
 			gaps.push(`PR #${number} is filed as ${id}, ${missing}`);
 		}
-		if (short) {
-			const whose = short.startsWith("has no") ? "'s review" : "";
-			gaps.push(`PR #${number}${whose} ${short}`);
-		}
+		if (short) gaps.push(`PR #${number} ${short}`);
 	}
 	if (unchecked) {
 		unread.unshift(

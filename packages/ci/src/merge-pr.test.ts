@@ -467,6 +467,17 @@ esac
 		expect(await runCli(["7", sha, work])).toMatchObject({ code: 0 });
 	});
 
+	it("merges on the latest verdict of the head, the lines posted after the findings", async () => {
+		const { work, sha } = fixture({
+			reviews: (sha) => [
+				countedVerdict(sha, 1),
+				countedVerdict(sha, 1, "Filed: T-900"),
+			],
+			issues: [raw(900)],
+		});
+		expect(await runCli(["7", sha, work])).toMatchObject({ code: 0 });
+	});
+
 	it("merges a plain PASS without reading any issue", async () => {
 		const { work, sha, calls } = fixture({
 			reviews: (sha) => [verdict(sha)],

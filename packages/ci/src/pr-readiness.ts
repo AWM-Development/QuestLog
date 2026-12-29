@@ -130,14 +130,16 @@ export function reviewNotes(
 	};
 }
 
-const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+const plural = (n: number) => (n === 1 ? "" : "s");
+
+export const count = (n: number, noun: string) => `${n} ${noun}${plural(n)}`;
 
 /**
  * What keeps open findings from being accounted for: tickets named that aren't
  * `known`, and what is short. `more` is `--filed`, which counts for what the
  * verdict's lines don't.
  */
-export function findingGap(
+export function accountFindings(
 	{ openFindings, filed }: ReviewNotes,
 	known: (id: string) => boolean,
 	more: string[] = [],
@@ -145,19 +147,19 @@ export function findingGap(
 	const entries = [...filed, ...more.filter((e) => !filed.includes(e))];
 	const good = entries.filter((e) => e.startsWith("none:") || known(e));
 	const unknown = [...new Set(entries.filter((e) => !good.includes(e)))];
+	let short: string | null = null;
 	if (openFindings === null) {
-		const short = good.length ? null : 'has no "Open findings:" line';
-		return { unknown, short };
+		if (good.length === 0) {
+			short = 'has a review with no "Open findings:" line it can count';
+		}
+	} else if (good.length < openFindings) {
+		short = `has ${count(openFindings, "open finding")} and ${count(good.length, "ticket")} or reason${plural(good.length)}`;
 	}
-	const short =
-		good.length < openFindings
-			? `has ${counted(openFindings, "open finding")} and ${good.length} ticket${good.length === 1 ? "" : "s"} or reason${good.length === 1 ? "" : "s"}`
-			: null;
 	return { unknown, short };
 }
 
-/** Why the head's review can't merge for its open findings, or null. */
-export function filingGap(
+/** Why the head's open findings keep its PR from merging, or null. */
+export function findingGap(
 	me: string,
 	sha: string,
 	comments: { author: string; body: string }[],
@@ -174,10 +176,10 @@ export function filingGap(
 			unread = failureReason(error);
 		}
 	}
-	const { unknown, short } = findingGap(notes, (id) => ids.has(id));
+	const { unknown, short } = accountFindings(notes, (id) => ids.has(id));
 	const named = unknown.join(", ");
 	const gaps = [
-		...(short ? [`the review ${short}`] : []),
+		...(short ? [`this PR ${short}`] : []),
 		...(named
 			? [
 					unread
@@ -197,7 +199,7 @@ export function readiness(
 	const comments = sources.comments(pr.number);
 	const review =
 		reviewGap(pr, me, comments) ??
-		filingGap(me, pr.sha, comments, sources.ticketIds);
+		findingGap(me, pr.sha, comments, sources.ticketIds);
 	const { missing, pending, failed } = checkState(sources.checks(pr.sha));
 	const reasons = [
 		...(review ? [review] : []),

@@ -42,7 +42,7 @@ describe("readiness, the review", () => {
 	it.each([
 		`Ready to merge: ${SHA}`,
 		`Reviewed commit: ${SHA}\nPASS`,
-		`Reviewed commit: ${SHA}\nPASS-WITH-NOTES`,
+		`Open findings: 0\nReviewed commit: ${SHA}\nPASS-WITH-NOTES`,
 	])("accepts a passed review: %s", (body) => {
 		expect(reasonFor(body)).not.toContain("review");
 	});
@@ -260,6 +260,15 @@ describe("readiness, findings with neither a ticket nor a reason", () => {
 	it("is ready with a ticket or a reason for each", () => {
 		const body = countedVerdict(SHA, 2, "Filed: T-900", "Not filed: wording");
 		expect(judge([body], tickets)).toBe("ready");
+	});
+
+	it("goes by the latest of several comments on the head", () => {
+		const findings = countedVerdict(SHA, 1);
+		const lined = countedVerdict(SHA, 1, "Filed: T-900");
+		const marker = { author: "alex", body: `Ready to merge: ${SHA}` };
+		expect(judge([findings, lined], tickets)).toBe("ready");
+		expect(judge([findings, lined, marker], tickets)).toBe("ready");
+		expect(judge([lined, findings], tickets)).toContain("1 open finding");
 	});
 
 	it("doesn't count an older verdict's lines", () => {

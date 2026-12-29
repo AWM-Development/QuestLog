@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { isEntryPoint } from "./guard-utils.js";
 import { ghList } from "./human-list-guard.js";
 import { REPO, runPrGuard } from "./pr-guard.js";
-import { filingGap, reviewGap, reviewSources } from "./pr-readiness.js";
+import { findingGap, reviewGap, reviewSources } from "./pr-readiness.js";
 
 export { REPO };
 
@@ -228,7 +228,7 @@ function realDeps(number: string, sha: string, workDir: string): MergeDeps {
 			const posted = comments(Number(number));
 			return (
 				reviewGap({ sha }, login, posted) ??
-				filingGap(login, sha, posted, ticketIds)
+				findingGap(login, sha, posted, ticketIds)
 			);
 		},
 		humanListGuard: (pr) => {

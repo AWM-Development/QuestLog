@@ -562,8 +562,8 @@ describe("write-shift-record, review findings", () => {
 		});
 
 		const unready = filed.length === 0;
-		expect(section("Unfinished").includes("- Not ready: u11")).toBe(unready);
-		expect(forAlex().includes("u11")).toBe(!unready);
+		expect(/- Not ready: \S+11 /.test(section("Unfinished"))).toBe(unready);
+		expect(forAlex().includes("pull/11")).toBe(!unready);
 	});
 
 	it("isn't ready on a verdict's ticket while the issues can't be read", () => {
