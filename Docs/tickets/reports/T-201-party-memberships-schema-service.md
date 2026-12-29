@@ -29,6 +29,13 @@ pnpm test             Tasks: 9 successful, 9 total
 @questlog/observability-dashboard  Test Files 15 passed (15)   Tests   77 passed (77)
 ```
 
+```
+✓ |core| src/services/party.service.test.ts (18 tests)
+✓ |core| src/db/schema/party-memberships.test.ts (4 tests)
+✓ |core| src/services/entity.service.test.ts (115 tests)
+✓ src/tools/archive-entity.test.ts (6 tests)
+```
+
 Red first: before the table and service existed, `vitest run party entity.service` in core reported `Test Files 3 failed (3)` (no `party.service.js`, no `public.party_memberships`).
 
 ## Exit condition check
