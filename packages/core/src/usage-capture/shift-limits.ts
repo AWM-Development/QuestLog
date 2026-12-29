@@ -40,6 +40,7 @@ import {
 	evaluateBudget,
 	parseBudgetConfig,
 	resolveMode,
+	ticketOfPrompt,
 } from "./budget-guard.js";
 import {
 	type ShiftFile,
@@ -61,6 +62,7 @@ const SILENT_AGENT_MS = 30 * 60_000;
 /** How long after the deadline finished work may still be committed. */
 const SAVE_MS = 5 * 60_000;
 const REVIEWER = "reviewer";
+const IMPLEMENTER = "implementer";
 const RECORD_SCRIPT = "scripts/shift-record.sh";
 /** What the record script runs. */
 const RECORD_SOURCES = [
@@ -153,7 +155,12 @@ interface Lanes {
 	shiftId: string;
 	running: Record<string, number>;
 	/** Launches allowed but not yet started; an empty type is the default agent. */
-	pending: Record<string, { type: string; at: number; resumes?: string }>;
+	pending: Record<
+		string,
+		{ type: string; at: number; resumes?: string; ticket?: string }
+	>;
+	/** Tickets whose implementer has started. One still pending is on its launch. */
+	launched?: string[];
 	seen: string[];
 	/** Agent ids by the name they were launched under. */
 	names: Record<string, string>;
@@ -276,6 +283,23 @@ function withLanes<T>(
 	}
 }
 
+/** The ticket this call launches an implementer for, or null. */
+function implementerTicket({ tool_input }: HookInput): string | null {
+	return tool_input?.subagent_type === IMPLEMENTER
+		? ticketOfPrompt(tool_input.prompt ?? "")
+		: null;
+}
+
+function rememberLaunch(lanes: Lanes, ticket: string | null | undefined): void {
+	if (ticket && !lanes.launched?.includes(ticket)) {
+		lanes.launched = [...(lanes.launched ?? []), ticket];
+	}
+}
+
+const wasLaunched = (lanes: Lanes, ticket: string) =>
+	lanes.launched?.includes(ticket) ||
+	Object.values(lanes.pending).some((p) => p.ticket === ticket);
+
 function heardFrom(lanes: Lanes, id: string, now: Date): void {
 	lanes.running[id] = now.getTime();
 	if (!lanes.seen.includes(id)) lanes.seen.push(id);
@@ -302,6 +326,7 @@ function record(input: HookInput, shift: ShiftFile, context: Context): void {
 					// Claude Code also starts agents of its own, which may never report
 					// a stop. One nobody launched counts from its first tool call.
 					if (!started) return;
+					rememberLaunch(lanes, lanes.pending[started]?.ticket);
 					delete lanes.pending[started];
 				}
 				heardFrom(lanes, id, context.now);
@@ -312,6 +337,10 @@ function record(input: HookInput, shift: ShiftFile, context: Context): void {
 				return;
 			default: {
 				delete lanes.pending[input.tool_use_id ?? ""];
+				// The result can arrive before the start, which then finds nothing pending.
+				if (input.hook_event_name === "PostToolUse") {
+					rememberLaunch(lanes, implementerTicket(input));
+				}
 				const response = input.tool_response;
 				const name = input.tool_input?.name;
 				if (name && response?.agentId) lanes.names[name] = response.agentId;
@@ -353,11 +382,11 @@ function cachedBudget(
 	return verdict;
 }
 
-function laneLimit(shift: ShiftFile, { root }: Context): number {
+function modeLimits(shift: ShiftFile, { root }: Context) {
 	const config = parseBudgetConfig(
 		readFileSync(join(root, "Docs/tickets/budget.json"), "utf-8"),
 	);
-	return config.modes[resolveMode(config, new Date(shift.startedAt))].lanes;
+	return config.modes[resolveMode(config, new Date(shift.startedAt))];
 }
 
 /** Why the budget stops more work, or null. Work in flight may go on under the ticket cap alone. */
@@ -377,15 +406,22 @@ function budgetDenial(
 		: `${verdict.line}. Start no more work: finish what is open, then write the shift record.`;
 }
 
-/** Why no lane is free, or null after reserving one. `target` is the agent a message would wake. */
+/**
+ * Why no lane is free, or null after reserving one. `target` is the agent a
+ * message would wake. `firstOnly` is the reason to give if the ticket already
+ * has its implementer, checked here so that parallel launches can't both pass.
+ */
 function reserveLane(
 	input: HookInput,
 	shift: ShiftFile,
 	context: Context,
 	target?: string,
+	firstOnly?: string,
 ): string | null {
-	const limit = laneLimit(shift, context);
+	const limit = modeLimits(shift, context).lanes;
+	const ticket = implementerTicket(input);
 	return withLanes(context, shift.shiftId, (lanes) => {
+		if (firstOnly && ticket && wasLaunched(lanes, ticket)) return firstOnly;
 		const id = target === undefined ? "" : (lanes.names[target] ?? target);
 		if (id in lanes.running) return null;
 		const used =
@@ -397,9 +433,26 @@ function reserveLane(
 			type: input.tool_input?.subagent_type ?? "",
 			at: context.now.getTime(),
 			...(lanes.seen.includes(id) && { resumes: id }),
+			...(ticket && { ticket }),
 		};
 		return null;
 	});
+}
+
+/**
+ * Whether this launches the implementer of a recorded ticket. Recording comes
+ * first, so the last ticket's launch meets a full count. Only the first
+ * `ticketCap` places count, however long the list is.
+ */
+function launchesRecordedTicket(
+	input: HookInput,
+	shift: ShiftFile,
+	context: Context,
+): boolean {
+	const ticket = implementerTicket(input);
+	if (ticket === null) return false;
+	const { ticketCap } = modeLimits(shift, context);
+	return shift.ticketsStarted.slice(0, ticketCap).includes(ticket);
 }
 
 /** Why a new agent may not start now, or a stopped one be woken, or null. */
@@ -427,18 +480,21 @@ function agentDenial(
 		const target = messaging
 			? (input.tool_input?.to ?? input.tool_input?.recipient ?? "")
 			: undefined;
-		return (
-			// Past the deadline the budget refuses everything, and the record PR
-			// is judged as of the deadline instead.
-			budgetDenial(input, shift, messaging || reviewer, {
-				...context,
-				now: paperwork
-					? new Date(
-							Math.min(context.now.getTime(), Date.parse(shift.deadline)),
-						)
-					: context.now,
-			}) ?? reserveLane(input, shift, context, target)
-		);
+		// Past the deadline the budget refuses everything, and the record PR
+		// is judged as of the deadline instead.
+		const judged = {
+			...context,
+			now: paperwork
+				? new Date(Math.min(context.now.getTime(), Date.parse(shift.deadline)))
+				: context.now,
+		};
+		const why = budgetDenial(input, shift, messaging || reviewer, judged);
+		if (why === null) return reserveLane(input, shift, context, target);
+		// The one more thing the ticket cap alone allows: a recorded ticket's first implementer.
+		return launchesRecordedTicket(input, shift, context) &&
+			budgetDenial(input, shift, true, judged) === null
+			? reserveLane(input, shift, context, target, why)
+			: why;
 	} catch (error) {
 		return `the budget can't be read (${(error as Error).message}): start no more work until that is fixed.`;
 	}

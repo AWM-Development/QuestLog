@@ -233,6 +233,139 @@ describe("new agent launches", () => {
 	});
 });
 
+describe("the last ticket of a shift", () => {
+	const recorded = Array.from({ length: 8 }, (_, i) => `T-${i + 1}`);
+	const last = "T-8";
+
+	beforeEach(() => {
+		const path = join(root, "Docs/tickets/budget.json");
+		const config = JSON.parse(readFileSync(path, "utf-8"));
+		config.trialsPassed = true;
+		config.holidayUntil = "2099-01-01T00:00:00Z";
+		config.modes.holiday.ticketCap = recorded.length;
+		writeFileSync(path, JSON.stringify(config));
+		startShift(10, { ticketsStarted: recorded });
+	});
+
+	const call = (
+		id: string,
+		prompt = `Ticket ${id}: git show x`,
+		subagent_type = "implementer",
+	) => ({
+		tool_name: "Agent",
+		tool_use_id: `toolu_${calls++}`,
+		tool_input: { subagent_type, prompt },
+	});
+	const implement = (...args: Parameters<typeof call>) => send(call(...args));
+	const refused = (result: ReturnType<typeof send>) => {
+		expect(result.status).toBe(2);
+		expect(result.stderr).toContain("8 of 8 tickets");
+	};
+	const ran = (agentId: string) => {
+		event("SubagentStart", agentId, "implementer");
+		event("SubagentStop", agentId, "implementer");
+	};
+	const lanesFile = () => join(root, "tmp/shift-lanes.json");
+	const editLanes = (change: (state: Record<string, unknown>) => void) => {
+		const state = JSON.parse(readFileSync(lanesFile(), "utf-8"));
+		change(state);
+		writeFileSync(lanesFile(), JSON.stringify(state));
+	};
+
+	it("launches its implementer once", () => {
+		expect(implement(last).status).toBe(0);
+		refused(implement(last));
+		ran("a1");
+		refused(implement(last));
+	});
+
+	it.each([
+		["a ticket not recorded", call("T-9")],
+		["no ticket line", call(last, "Fix T-8: now")],
+		["a ticket line further down", call(last, "Go.\nTicket T-8: x")],
+		["another agent type", call(last, undefined, "general-purpose")],
+	])("refuses %s", (_why, launchCall) => {
+		refused(send(launchCall));
+	});
+
+	it("still launches a reviewer", () => {
+		expect(launch("reviewer").status).toBe(0);
+	});
+
+	it("can repeat a launch that never started", () => {
+		expect(implement(last).status).toBe(0);
+		editLanes((state) => {
+			for (const p of Object.values(
+				state.pending as Record<string, { at: number }>,
+			)) {
+				p.at -= 3 * 60_000;
+			}
+		});
+		expect(implement(last).status).toBe(0);
+	});
+
+	it("can repeat a launch that failed", () => {
+		const failed = call(last);
+		expect(send(failed).status).toBe(0);
+		send({ ...failed, hook_event_name: "PostToolUseFailure" });
+		expect(implement(last).status).toBe(0);
+	});
+
+	it("counts a launch whose result arrives before its start", () => {
+		const launched = call(last);
+		expect(send(launched).status).toBe(0);
+		send({
+			...launched,
+			hook_event_name: "PostToolUse",
+			tool_response: { status: "async_launched", agentId: "a1" },
+		});
+		refused(implement(last));
+	});
+
+	it("remembers a launch made below the cap", () => {
+		startShift(10, { ticketsStarted: ["T-1"] });
+		expect(implement("T-1").status).toBe(0);
+		ran("a1");
+		startShift(10, { ticketsStarted: recorded });
+		refused(implement("T-1"));
+		expect(implement(last).status).toBe(0);
+	});
+
+	it("reads a lanes file without launches as none", () => {
+		writeFileSync(
+			lanesFile(),
+			JSON.stringify({
+				shiftId: "s1",
+				running: {},
+				pending: {},
+				seen: [],
+				names: {},
+			}),
+		);
+		expect(implement(last).status).toBe(0);
+	});
+
+	it("refuses a ticket listed past the cap", () => {
+		startShift(10, { ticketsStarted: [...recorded, "T-9"] });
+		const denied = implement("T-9");
+		expect(denied.status).toBe(2);
+		expect(denied.stderr).toContain("9 of 8 tickets");
+	});
+
+	it("is refused at the spend cap, like every other launch", () => {
+		spend(4_000_000);
+		for (const denied of [
+			implement(last),
+			implement("T-9"),
+			launch("reviewer"),
+			launch(),
+		]) {
+			expect(denied.status).toBe(2);
+			expect(denied.stderr).toContain("USD");
+		}
+	});
+});
+
 describe("lanes", () => {
 	it("deny a launch when full and allow it once freed", () => {
 		startShift(10);

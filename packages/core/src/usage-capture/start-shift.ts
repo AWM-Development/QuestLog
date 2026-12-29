@@ -3,7 +3,7 @@
 //   start               check the budget, then write the file
 //   describe            mode, limits and budget; writes nothing
 //   room                "<tickets left> <ticket cap> <tickets started>"
-//   add-ticket <T-###>  record a ticket whose implementer has launched
+//   add-ticket <T-###>  record a ticket, before its implementer launches
 
 import { randomBytes } from "node:crypto";
 import {
@@ -124,6 +124,13 @@ function addTicket({ projectDir, sessionId }: Options, ticket = ""): string[] {
 		throw new Error(`shift ${shift.shiftId} belongs to another session`);
 	}
 	const ticketsStarted = [...new Set([...shift.ticketsStarted, ticket])];
+	const { limits } = limitsAt(projectDir, new Date(shift.startedAt));
+	const added = ticketsStarted.length > shift.ticketsStarted.length;
+	if (added && ticketsStarted.length > limits.ticketCap) {
+		throw new Error(
+			`${ticket} not recorded: the cap is ${limits.ticketCap} tickets and ${shift.ticketsStarted.length} are recorded`,
+		);
+	}
 	write(path, { ...shift, ticketsStarted });
 	return [`tickets started: ${ticketsStarted.join(", ")}`];
 }
