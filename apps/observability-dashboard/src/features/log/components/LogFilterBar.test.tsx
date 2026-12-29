@@ -20,11 +20,14 @@ describe("LogFilterBar", () => {
 	it("marks the active filter button", () => {
 		render(<LogFilterBar filter="blocked" onFilterChange={vi.fn()} />);
 
-		expect(screen.getByRole("button", { name: /blocked only/i })).toHaveClass(
-			"on",
-		);
 		expect(
-			screen.getByRole("button", { name: /shipped only/i }),
-		).not.toHaveClass("on");
+			screen.getByRole("button", { name: /blocked only/i }),
+		).toHaveAttribute("aria-pressed", "true");
+		for (const name of [/shipped only/i, /all outcomes/i]) {
+			expect(screen.getByRole("button", { name })).toHaveAttribute(
+				"aria-pressed",
+				"false",
+			);
+		}
 	});
 });

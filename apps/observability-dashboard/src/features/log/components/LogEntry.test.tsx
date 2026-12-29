@@ -119,10 +119,10 @@ describe("LogEntry", () => {
 
 		const entry = screen.getByTestId("log-entry-T-044");
 		expect(entry).toHaveAttribute("data-outcome", "shipped");
-		expect(entry.className).not.toMatch(/blocked/);
+		expect(screen.queryByText("Blocked")).not.toBeInTheDocument();
 	});
 
-	it("renders the always-visible .log-notes aside from the Efficiency notes prose, without the Retry log line", () => {
+	it("renders the always-visible notes aside from the Efficiency notes prose, without the Retry log line", () => {
 		render(<LogEntry report={SHIPPED_REPORT} run={RUN} />);
 
 		expect(screen.getByText('"Straightforward extraction."')).toBeVisible();
@@ -140,7 +140,6 @@ describe("LogEntry", () => {
 
 		const entry = screen.getByTestId("log-entry-T-039");
 		expect(entry).toHaveAttribute("data-outcome", "blocked");
-		expect(entry.className).toMatch(/blocked/);
 		expect(screen.getByText("Blocked")).toBeInTheDocument();
 
 		const callout = screen.getByTestId("exact-question");

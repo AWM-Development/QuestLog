@@ -27,6 +27,9 @@
 	--status-error: #dc6060;
 	--status-warning: #e8b040;
 	--status-info: #60b8ff;
+	--status-success-muted: rgba(64, 216, 160, 0.08);
+	--status-error-muted: rgba(220, 96, 96, 0.08);
+	--status-warning-muted: rgba(232, 176, 64, 0.08);
 
 	/* Accent (§3) — default/fantasy-theme value. In apps/web this is also
 	   `--ent-npc`'s value (entities ARE the accent system there) and gets
@@ -41,7 +44,11 @@
 	--font-body: "DM Sans", system-ui, -apple-system, sans-serif;
 	--font-mono: "JetBrains Mono", "Fira Code", monospace;
 
+	/* Interaction states (§8) */
+	--state-active-soft: rgba(96, 184, 255, 0.06);
+
 	/* Spacing (§5) */
+	--space-0-5: 2px; /* micro-gap: list items, inline input padding */
 	--space-1: 0.25rem;
 	--space-1-5: 6px;
 	--space-2: 0.5rem;

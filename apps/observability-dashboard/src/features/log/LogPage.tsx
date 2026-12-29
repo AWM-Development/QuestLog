@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc.js";
+import { StateMessage } from "@questlog/ui/feedback/StateMessage.js";
 import { useState } from "react";
 import { LogEntry } from "./components/LogEntry.js";
 import { type LogFilter, LogFilterBar } from "./components/LogFilterBar.js";
@@ -29,27 +30,27 @@ export function LogPage() {
 	);
 
 	return (
-		<div className="page-body">
+		<div
+			style={{
+				maxWidth: "1180px",
+				margin: "0 auto",
+				padding: "var(--space-6)",
+			}}
+		>
 			<LogFilterBar filter={filter} onFilterChange={setFilter} />
 			{isError && !feedData ? (
-				<div className="empty-state" role="alert">
-					<div className="headline">Couldn't load the log</div>
-					<div className="sub">
-						The run reports request failed. Reload the page to try again.
-					</div>
-				</div>
+				<StateMessage
+					error
+					headline="Couldn't load the log"
+					detail="The run reports request failed. Reload the page to try again."
+				/>
 			) : isLoading ? (
-				<div className="empty-state">
-					<div className="headline">Loading runs…</div>
-				</div>
+				<StateMessage headline="Loading runs…" />
 			) : filteredReports.length === 0 ? (
-				<div className="empty-state">
-					<div className="headline">Nothing here yet.</div>
-					<div className="sub">
-						No runs match this filter, or the pipeline hasn't produced any
-						reports yet.
-					</div>
-				</div>
+				<StateMessage
+					headline="Nothing here yet."
+					detail="No runs match this filter, or the pipeline hasn't produced any reports yet."
+				/>
 			) : (
 				filteredReports.map((report) => (
 					<LogEntry

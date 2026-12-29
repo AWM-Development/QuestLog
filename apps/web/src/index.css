@@ -15,7 +15,6 @@
  */
 :root {
 	--state-hover-soft: rgba(208, 228, 240, 0.03);
-	--state-active-soft: rgba(96, 184, 255, 0.06);
 	--state-active-border: rgba(96, 184, 255, 0.12);
 	--overlay-scrim: rgba(9, 13, 18, 0.5);
 
@@ -61,14 +60,9 @@
 	   Base value comes from the shared tokens file; campaign theme classes
 	   below still override it per-campaign, same as before. ── */
 
-	/* ── Status — muted/rgb variants beyond the shared base's four colors ── */
-	--status-error-muted: rgba(220, 96, 96, 0.08);
-	--status-warning-muted: rgba(232, 176, 64, 0.08);
+	/* ── Status — rgb variants beyond the shared base's colors ── */
 	--status-warning-rgb: 232, 176, 64;
 	--text-secondary-rgb: 138, 164, 180;
-
-	/* ── Spacing — extra token beyond the shared base's scale ── */
-	--space-0-5: 2px; /* micro-gap: list items, inline input padding */
 
 	/* ── Layout ── */
 	--rail-width: 56px;
