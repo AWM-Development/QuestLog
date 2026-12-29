@@ -9,6 +9,8 @@ Resolves exactly one gate-stub under `Docs/tickets/gated/`. This is an interacti
 
 With `ticketSource: issues` (`Docs/tickets/budget.json` on `origin/develop`), gates and tickets are GitHub issues: follow `GATE_SPEC.md` § "Gates as GitHub issues" and `TICKET_SPEC.md` § "Tickets as GitHub issues" wherever a step below names a file, folder, number or move. The open gates are the ticket author's open issues labelled `gate:`; the step 5 sweep reads their bodies and the open tickets'. No milestone line is tagged: the issue's GitHub milestone replaces the tag.
 
+**Every ticket this run files or promotes gets a `status:` label. A shift never picks a ticket without one.** Where a step below says `queue/` or `backlog/`, the label is `status:ready`, including a ticket that waits only on another ticket (record that as a `blocked by` dependency). A ticket that waits on another open gate gets `status:gated` and its `Gated on:` line. Leave the label off only when Alex says to hold the ticket, and say so in the step 9 report. Before reporting, read back each ticket's labels from GitHub.
+
 ## Inputs you need before starting
 
 1. `Docs/tickets/gated/*.md` — list it (step 1 picks one). If empty, report `NO_GATE_OPEN` and stop; do not read anything else.
