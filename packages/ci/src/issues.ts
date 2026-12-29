@@ -206,3 +206,12 @@ export function listBlockers(
 			: idOf({ number: blocker.number, title: "" }, home);
 	});
 }
+
+/** The addresses of the open issues this one blocks, in any repo. */
+export function listBlocking(repoRoot: string, issueNumber: number): string[] {
+	return ghList<{ url: string }>(
+		repoRoot,
+		`repos/{owner}/{repo}/issues/${issueNumber}/dependencies/blocking`,
+		'.[] | select(.state == "open") | {url:.html_url}',
+	).map((blocked) => blocked.url);
+}

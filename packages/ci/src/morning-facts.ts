@@ -23,6 +23,7 @@ import {
 	type ListedIssue,
 	SECURITY_REPO,
 	isGate,
+	listBlocking,
 	ownIssuesAt,
 } from "./issues.js";
 import { prChecker } from "./pr-guard.js";
@@ -73,6 +74,8 @@ export interface FactsDeps extends ReviewSources {
 	mainHead?: () => string;
 	/** The ticket author's issues; absent or null where tickets are files. */
 	ownIssues?: () => ListedIssue[] | null;
+	/** The addresses of the open issues an issue blocks. */
+	blocking?: (issueNumber: number) => string[];
 	/** The private repo's tickets; absent or null as `ownIssues` is. */
 	securityTickets?: () => ListedIssue[] | null;
 }
@@ -278,6 +281,40 @@ function awaitingRelease(open: ListedIssue[], pulls: PullDetails[]): string[] {
 		.map((ticket) => ticket.id);
 }
 
+/** A P1 held up, or a P0, comes first; a ticket with no label is P1. */
+const urgency = ({ priority }: ListedIssue) =>
+	priority === "P0" ? 0 : (priority ?? "P1") === "P1" ? 1 : 2;
+
+/** Every open `status:owner` ticket, the most urgent hold-up first. */
+function ownerItems(
+	issues: ListedIssue[],
+	blocking: (issue: ListedIssue) => string[] | null,
+): { text: string; url: string }[] {
+	const open = issues.filter(
+		(issue) => issue.state === "open" && !isGate(issue),
+	);
+	return open
+		.filter((issue) => issue.status === "owner")
+		.map((issue) => {
+			const urls = blocking(issue);
+			const held = open.filter((other) => urls?.includes(other.url));
+			const holds =
+				urls === null
+					? " (what it holds up: unknown)"
+					: held.length
+						? ` (holds up ${held.map((other) => other.id).join(", ")})`
+						: "";
+			const title = clip(issue.title.replace(/^T-\d+\b[\s:—-]*/, ""), 100);
+			return {
+				rank: urls === null ? 2 : Math.min(3, ...held.map(urgency)),
+				text: `Only you can do ${issue.id}: ${title}${holds}`,
+				url: issue.url,
+			};
+		})
+		.sort((a, b) => a.rank - b.rank)
+		.map(({ text, url }) => ({ text, url }));
+}
+
 /** The one list of what Alex is asked for, so its count and the report agree. */
 function needsYouItems({
 	shifts,
@@ -288,6 +325,8 @@ function needsYouItems({
 	decision,
 	waitingDocs,
 	unreleased,
+	owner,
+	answered,
 }: {
 	shifts: StoredRecord[];
 	/** Null when they couldn't be listed: nothing is struck off. */
@@ -303,9 +342,14 @@ function needsYouItems({
 	decision: { id: string; title: string; url: string } | undefined;
 	waitingDocs: number;
 	unreleased: string[];
+	owner: { text: string; url: string }[];
+	/** Whether an asked id is closed, or listed here under another line. */
+	answered: (ask: string) => boolean;
 }): { text: string; url: string | null }[] {
 	const items: { text: string; url: string | null }[] = [];
 	const listed = new Set<number>();
+	// Two shifts in one window may ask the same.
+	const asked = new Set<string>();
 	const url = (n: number) => pulls?.find((pr) => pr.number === n)?.url ?? null;
 	for (const { record } of shifts) {
 		// A record from before `needs` still has its merge order.
@@ -313,7 +357,7 @@ function needsYouItems({
 			record.needs ??
 			record.mergeOrder.map((pr) => ({ pr, text: `Merge PR #${pr}` }));
 		const blocked = blockedByPlans(record.shiftId);
-		for (const { pr, text, own } of needs) {
+		for (const { pr, text, own, ask } of needs) {
 			if (own) {
 				const mine = pulls?.find(
 					(p) => p.state === "open" && p.head === recordBranch(record.shiftId),
@@ -323,6 +367,11 @@ function needsYouItems({
 					items.push({ text, url: mine.url });
 				}
 			} else if (pr === null) {
+				const key = ask ?? (record.asks?.includes(text) ? text : undefined);
+				if (key !== undefined) {
+					if (asked.has(key) || (ask !== undefined && answered(ask))) continue;
+					asked.add(key);
+				}
 				items.push({ text, url: null });
 			} else {
 				listed.add(pr);
@@ -355,6 +404,8 @@ function needsYouItems({
 			url: null,
 		});
 	}
+
+	items.push(...owner);
 
 	// The backlog of decisions counts as one thing: the next one.
 	if (decision) {
@@ -508,6 +559,29 @@ export function gatherFacts(
 		},
 		{ needed: false },
 	);
+	const owner = attempt("tickets only you can do", [], () =>
+		ownerItems(ownIssues() ?? [], (issue) =>
+			attempt(
+				`what ${issue.id} holds up`,
+				null,
+				() => {
+					if (!deps.blocking) throw new ReadError("blockers weren't read");
+					return deps.blocking(issue.issueNumber);
+				},
+				{ needed: false },
+			),
+		),
+	);
+	// Already in `errors` if unread; then every ask is kept.
+	const openGates = (): string[] | null => {
+		try {
+			const issues = ownIssues();
+			return issues && gateIssues(issues).map((gate) => gate.id);
+		} catch {
+			return null;
+		}
+	};
+	const gates = openGates();
 	let securityUnknown = "";
 	const securityOpen = attempt<ListedIssue[] | null>(
 		"security tickets",
@@ -531,6 +605,11 @@ export function gatherFacts(
 		decision: docs.top[0],
 		waitingDocs: Math.max(0, docs.top.length + docs.more - 1),
 		unreleased: awaitingRelease(securityOpen ?? [], listed ?? []),
+		owner,
+		// A ticket asked about is on the owner list while it waits.
+		answered: (ask) =>
+			gates !== null &&
+			(ask.startsWith("T-") || ask === docs.top[0]?.id || !gates.includes(ask)),
 	});
 
 	const shipped = (pr: PullDetails) => {
@@ -723,6 +802,7 @@ export function realDeps(repoRoot: string): FactsDeps {
 		addedReports: (since) => addedSince(since, REPORTS_DIR),
 		ownIssues: () => ownIssuesAt(repoRoot, BASE),
 		securityTickets: () => ownIssuesAt(repoRoot, BASE, SECURITY_REPO),
+		blocking: (issueNumber) => listBlocking(repoRoot, issueNumber),
 		mainHead: () => {
 			const [line] = run("git", ["ls-remote", "origin", "refs/heads/main"]);
 			if (!line) throw new ReadError("origin has no main");

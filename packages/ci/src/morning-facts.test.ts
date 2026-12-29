@@ -657,9 +657,13 @@ describe("gatherFacts, with ticketSource issues", () => {
 			24,
 		);
 
-		expect(facts.needsYou.unknown).toEqual(["strategy docs"]);
+		expect(facts.needsYou.unknown).toEqual([
+			"strategy docs",
+			"tickets only you can do",
+		]);
 		expect(facts.errors).toEqual([
 			"strategy docs: no reason given",
+			"tickets only you can do: no reason given",
 			"bug tickets: no reason given",
 		]);
 		expect(facts.needsYou.opening).toMatch(/^At least /);
@@ -713,6 +717,158 @@ describe("gatherFacts, with ticketSource issues", () => {
 		const facts = gatherFacts(deps({ ownIssues: () => null }), 24);
 		expect(facts.needsYou.strategyDocs.top[0]?.id).toBe("G-003");
 		expect(facts.numbers.bugsFiled).toBe(1);
+	});
+});
+
+describe("gatherFacts, what only Alex can do", () => {
+	const owner = (n: number, fields: Partial<ListedIssue> = {}) =>
+		issue(n, { status: "owner", ...fields });
+	const P1 = issue(21, { priority: "P1", status: "ready" });
+	const P2 = issue(22, { priority: "P2", status: "ready" });
+	const blocks: Record<number, string[]> = { 1: [P2.url], 2: [P1.url] };
+	const facts = (
+		issues: ListedIssue[],
+		changes: Partial<FactsDeps> = {},
+		records: Partial<ShiftRecord> = { needs: [], mergeOrder: [] },
+	) =>
+		gatherFacts(
+			deps({
+				developFiles: () => [],
+				pulls: () => [],
+				records: () => [
+					{ path: "r.md", record: { ...record, ...records }, body: "" },
+				],
+				ownIssues: () => issues,
+				blocking: (n) => blocks[n] ?? [],
+				...changes,
+			}),
+			24,
+		);
+	const texts = (found: ReturnType<typeof gatherFacts>) =>
+		found.needsYou.items.map((item) => item.text);
+
+	it("lists each open one with what it holds up, a P1 blocker first", () => {
+		const found = facts([owner(1), owner(2), owner(3), P1, P2]);
+
+		expect(found.needsYou.items).toEqual([
+			{ text: "Only you can do T-2: Issue 2 (holds up T-21)", url: owner(2).url },
+			{ text: "Only you can do T-1: Issue 1 (holds up T-22)", url: owner(1).url },
+			{ text: "Only you can do T-3: Issue 3", url: owner(3).url },
+		]);
+		expect(found.needsYou.opening).toBe("3 things need you");
+	});
+
+	it("lists it again the next day", () => {
+		const issues = [owner(1, { createdAt: "2026-12-01T00:00:00Z" }), P2];
+		for (const day of ["2026-12-24", "2026-12-25"]) {
+			const found = facts(issues, {
+				now: new Date(`${day}T14:00:00Z`),
+				records: () => [],
+			});
+			expect(texts(found)).toEqual([
+				"Only you can do T-1: Issue 1 (holds up T-22)",
+			]);
+		}
+	});
+
+	it("leaves out closed ones, gates and other statuses, and reads only its blockers", () => {
+		const blocking = vi.fn(() => []);
+		const found = facts(
+			[
+				owner(1, { state: "closed" }),
+				owner(2, { gate: "strategy", state: "closed" }),
+				issue(3, { status: "parked" }),
+				issue(4),
+				owner(5),
+			],
+			{ blocking },
+		);
+		expect(texts(found)).toEqual(["Only you can do T-5: Issue 5"]);
+		expect(blocking.mock.calls).toEqual([[5]]);
+	});
+
+	it("says what it holds up is unknown when that can't be read", () => {
+		const found = facts([owner(1)], {
+			blocking: () => {
+				throw new ReadError("gh: Server Error (HTTP 502)");
+			},
+		});
+		expect(texts(found)).toEqual([
+			"Only you can do T-1: Issue 1 (what it holds up: unknown)",
+		]);
+		expect(found.errors).toEqual([
+			"what T-1 holds up: gh: Server Error (HTTP 502)",
+		]);
+		expect(found.needsYou.unknown).toEqual([]);
+	});
+
+	const asked = (ask: string, text: string) => ({ pr: null, ask, text });
+
+	it("doesn't list an asked owner ticket or a closed ask again", () => {
+		const found = facts(
+			[owner(1), owner(2, { state: "closed" })],
+			{},
+			{
+				needs: [
+					asked("T-1", "Issue 1 (T-1)"),
+					asked("T-2", "Issue 2 (T-2)"),
+				],
+				mergeOrder: [],
+			},
+		);
+		expect(texts(found)).toEqual(["Only you can do T-1: Issue 1"]);
+	});
+
+	it("lists an asked gate once: as the decision, or else as the ask", () => {
+		const gates = [
+			gateIssue(401, "G-060 — first", "Rank: 1"),
+			gateIssue(402, "G-061 — second", "Rank: 2"),
+		];
+		const needs = [
+			asked("G-060", "first (G-060)"),
+			asked("G-061", "second (G-061)"),
+		];
+		const twice = () =>
+			["a", "b"].map((path) => ({
+				path,
+				record: { ...record, needs, mergeOrder: [] },
+				body: "",
+			}));
+
+		expect(texts(facts(gates, { records: twice }))).toEqual([
+			"second (G-061)",
+			"Decide G-060: first (1 more waiting)",
+		]);
+	});
+
+	it("lists an old free-text ask once over two records", () => {
+		const old = {
+			needs: [{ pr: null, text: "Decide on trials" }],
+			asks: ["Decide on trials"],
+			mergeOrder: [],
+		};
+		const found = facts([], {
+			records: () =>
+				["a", "b"].map((path) => ({
+					path,
+					record: { ...record, ...old },
+					body: "",
+				})),
+		});
+		expect(texts(found)).toEqual(["Decide on trials"]);
+	});
+
+	it("keeps an ask when the issues can't be read", () => {
+		const found = facts(
+			[],
+			{
+				ownIssues: () => {
+					throw new Error("gh is down");
+				},
+			},
+			{ needs: [asked("T-1", "Issue 1 (T-1)")], mergeOrder: [] },
+		);
+		expect(texts(found)).toEqual(["Issue 1 (T-1)"]);
 	});
 });
 

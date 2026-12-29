@@ -736,7 +736,7 @@ exec jq -c "$5" "$file"`);
 			]);
 			expect(code, out).toBe(0);
 			expect(out).toContain("skip  T-3  opened by stranger");
-			expect(out).toContain("skip  T-4  not labelled status:ready");
+			expect(out).toContain("skip  T-4  has no status: label (a fault)");
 			expect(out).toContain("skip  T-5  is a gate");
 			expect(out).toContain("skip  T-6  is a gate");
 			// The login is compared without case.
@@ -787,6 +787,26 @@ exec jq -c "$5" "$file"`);
 				issue(9, { title: "T-9: one\u2028two\r\nthree" }),
 			]);
 			expect(out).toContain("pick  T-9  P1  sonnet  one two three\n");
+		});
+
+		it.each([
+			["status:owner", "only Alex can do it"],
+			["status:parked", "parked"],
+			["status:gated", "not labelled status:ready"],
+		])("says why a %s issue is skipped", (label, why) => {
+			const { out } = pickIssues([issue(9, { labels: [label] })]);
+			expect(out).toContain(`skip  T-9  ${why}`);
+		});
+
+		it("says no more of a private ticket than that it isn't ready", () => {
+			const { out } = pickIssues([], {
+				security: [
+					issue(900, { labels: [] }),
+					issue(901, { labels: ["status:owner"] }),
+				],
+			});
+			expect(out).toContain("skip  S-900  not labelled status:ready");
+			expect(out).toContain("skip  S-901  not labelled status:ready");
 		});
 
 		it("skips a status:blocked issue as having a blocked report", () => {
@@ -881,7 +901,7 @@ exec jq -c "$5" "$file"`);
 			expect(out).toContain("pick  T-11");
 			expect(out).toContain("pick  T-12");
 			expect(out).not.toContain("T-13");
-			expect(out).toContain("skip  T-14  not labelled status:ready");
+			expect(out).toContain("skip  T-14  has no status: label (a fault)");
 		});
 
 		it("names another login's blocker by its number", () => {
