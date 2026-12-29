@@ -1,16 +1,14 @@
 # T-825 — Every PR accounts for its open findings before it merges
 
-**Outcome:** blocked
+**Outcome:** shipped
 **Branch:** feat/m-autopilot/t-825-findings-before-merge
-**Diff:** 16 files changed
+**Diff:** 18 files changed
 **Complexity tier:** S
 **Strategy-gate flag:** no
 
 ## What shipped
 
-Nothing yet. The code and docs are written: a merge, and the "ready" the morning report and shift record give a PR, now need a ticket or a reason for each open finding. One test stays red until the plan allows one more file.
-
-`merge-pr.ts` now reaches `packages/ci/src/issues.ts`, so that file has to join the must-approve list in `packages/ci/src/human-list-guard.ts` (and its test), neither of which is in the plan's Files in scope.
+A merge, and the "ready" the morning report and shift record give a PR, now need a ticket or a reason for each open review finding. `issues.ts`, which the merge script now loads, joins the must-approve list.
 
 ## Test evidence
 
