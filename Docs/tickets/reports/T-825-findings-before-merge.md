@@ -27,6 +27,10 @@ Nothing yet. The code and docs are written: a merge, and the "ready" the morning
 @questlog/mcp-stdio:test:       Tests  7 passed (7)
 @questlog/ci:test:       Tests  3 failed | 1646 passed (1649)
  Tasks:    8 successful, 9 total
+@questlog/ci:test:  FAIL  src/human-list-guard.test.ts > the code the merge and approval guards load > is all on the must-approve list
+@questlog/ci:test: AssertionError: expected [ 'packages/ci/src/issues.ts' ] to deeply equal []
+@questlog/ci:test:  FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that tmp/worktrees/t-900 uses
+@questlog/ci:test:  FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that .claude/worktrees/t-900 uses
 ```
 
 The three failures:
