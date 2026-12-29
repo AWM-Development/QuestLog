@@ -2,11 +2,12 @@
 // guard's figures and GitHub. Run by `scripts/shift-record.sh`. A source that
 // can't be read is recorded as unknown: the record still gets written. It also
 // writes the PR's title to tmp/shift-title.
-//   [--stop <why>] [--security-finding <n>]... [--filed <pr>=...]... [--ask <line>]...
+//   [--stop <why>] [--security-finding <n>]... [--filed <pr>=...]... [--ask <id>]...
 //   --not-started <the SHIFT_NOT_STARTED line> [--id <shiftId>]
 //   --title plans|report   only the title
 // It refuses, until the deadline, while a review finding has no ticket, or a
-// --security-finding names no private ticket. It records only their count.
+// --security-finding names no private ticket (it records only their count), or
+// an --ask names no open gate or `status:owner` ticket.
 
 import { randomBytes } from "node:crypto";
 import {
@@ -31,6 +32,7 @@ import {
 	readShiftFile,
 } from "../../core/src/usage-capture/shift-file.js";
 import {
+	type Need,
 	type RecordedTicket,
 	type ShiftRecord,
 	formatRecord,
@@ -52,6 +54,7 @@ import {
 	ownIssuesAt,
 	ticketConfigAt,
 } from "./issues.js";
+import { gateIssues } from "./morning-facts.js";
 import { prChecker } from "./pr-guard.js";
 import {
 	type ReviewSources,
@@ -215,6 +218,87 @@ const ticketIssues = (list: ListedIssue[]) =>
 /** Every ticket a finding may be filed as. */
 const filableIds = (list: ListedIssue[] | null, dir: string) =>
 	new Set((list ? ticketIssues(list) : ticketFiles(dir)).map((t) => t.id));
+
+/** What may be asked about, id to title. Null when the issues are unread. */
+function askable(issues: Issues, dir: string): Map<string, string> | null {
+	if (issues === null) return null;
+	if (issues.list === null) {
+		const folder = join(dir, "Docs/tickets/gated");
+		const names = existsSync(folder) ? readdirSync(folder) : [];
+		return new Map(
+			names.flatMap((name): [string, string][] => {
+				const [, id, title] =
+					(name.endsWith(".md") &&
+						readFileSync(join(folder, name), "utf-8").match(
+							/^# (G-\d+) — (.*)$/m,
+						)) ||
+					[];
+				return id && title ? [[id, title]] : [];
+			}),
+		);
+	}
+	const owned = ticketIssues(issues.list).filter(
+		(i) => i.state === "open" && i.status === "owner",
+	);
+	return new Map([
+		...gateIssues(issues.list).map((g): [string, string] => [g.id, g.title]),
+		...owned.map((i): [string, string] => [
+			i.id,
+			i.title.replace(/^T-\d+\b[\s:—-]*/, ""),
+		]),
+	]);
+}
+
+const ASK_ID_RE = /^([TG]-|#)\d+$/;
+
+/**
+ * What `--ask` adds to the record. A new value that names nothing open is
+ * refused while it can still be filed; one an earlier run took is kept.
+ */
+function readAsks(
+	given: string[] | undefined,
+	earlier: string[],
+	open: Map<string, string> | null,
+	late: boolean,
+): {
+	asks: string[];
+	needs: Pick<Need, "ask" | "text">[];
+	problems: string[];
+} {
+	const asks = given ?? earlier;
+	const bad = (given ?? []).filter((value) =>
+		open ? !open.has(value) : !ASK_ID_RE.test(value),
+	);
+	if (bad.length > 0 && !late) {
+		throw new Error(
+			`--ask ${bad.join(", ")}: it takes the id of an open gate or status:owner ticket. File it first, then pass its id.`,
+		);
+	}
+	return {
+		asks,
+		needs: asks.map((value) => {
+			const title = open?.get(value);
+			if (title !== undefined) {
+				return { ask: value, text: `${title} (${value})` };
+			}
+			return ASK_ID_RE.test(value)
+				? { ask: value, text: `${value} (title unknown)` }
+				: { text: value };
+		}),
+		problems: bad.map(
+			(value) =>
+				`- Asks: ${value} is no open gate or status:owner ticket: file it`,
+		),
+	};
+}
+
+/** Skipped every night until someone labels it. */
+function unlabelled(issues: Issues): string[] {
+	const ids = ticketIssues(issues?.list ?? [])
+		.filter((i) => i.state === "open" && i.status === undefined)
+		.map((i) => i.id);
+	return ids.length > 0 ? [`- No status label: ${ids.join(", ")}`] : [];
+}
 
 /** The shift's open PRs, the plans first, each judged. */
 function judged(
@@ -588,7 +672,6 @@ export function runWriteShiftRecord(
 			...earlier?.record.filed,
 			...parseFiled(values.filed ?? []),
 		};
-		const asks = values.ask ?? earlier?.record.asks ?? [];
 		const inTime = shift && deps.now.getTime() < Date.parse(shift.deadline);
 		const findings: {
 			count: ShiftRecord["securityFinding"];
@@ -597,6 +680,12 @@ export function runWriteShiftRecord(
 			? countFindings(flagged, security)
 			: { count: earlier ? earlier.record.securityFinding : 0 };
 		if (findings.gap && inTime) throw new Error(findings.gap);
+		const asked = readAsks(
+			values.ask,
+			earlier?.record.asks ?? [],
+			askable(issues, dir),
+			shift !== null && !inTime,
+		);
 
 		const problems: string[] = [];
 		if (machine.started) {
@@ -622,7 +711,7 @@ export function runWriteShiftRecord(
 				);
 				if (gaps.length > 0 && inTime) {
 					throw new Error(
-						`${gaps.join("; ")}. File the tickets, then pass --filed <pr>=T-###[,T-###] or <pr>=none:"<reason>".`,
+						`${gaps.join("; ")}. File the tickets, then pass --filed <pr>=T-###[,T-###] or <pr>=none:"<reason>". A none: counts only when the verdict has no "Filed:" or "Not filed:" line.`,
 					);
 				}
 				problems.push(...gaps, ...unread);
@@ -649,7 +738,7 @@ export function runWriteShiftRecord(
 					);
 		const needs = needsOfAlex(found, {
 			trial,
-			asks,
+			asks: asked.needs,
 			securityFinding: findings.count,
 		});
 		const record: ShiftRecord = {
@@ -657,7 +746,7 @@ export function runWriteShiftRecord(
 			securityFinding: findings.count,
 			mergeOrder: trial ? mergeable(found).map((pr) => pr.number) : [],
 			needs,
-			asks,
+			asks: asked.asks,
 			filed,
 		};
 
@@ -677,10 +766,14 @@ export function runWriteShiftRecord(
 				SECURITY_UNKNOWN,
 				BLOCKED_UNKNOWN,
 				SECOND_TRY,
+				"- No status label: ",
+				"- Asks: ",
 			],
 			[
 				...readProblems,
 				...security.problem,
+				...unlabelled(issues),
+				...asked.problems,
 				...(findings.gap ? [`- Security findings: ${findings.gap}`] : []),
 				...problems.map((problem) => `- Review findings: ${problem}`),
 			],

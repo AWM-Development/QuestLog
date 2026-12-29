@@ -456,6 +456,9 @@ describe("write-shift-record, review findings", () => {
 		expect(lines.join("\n")).toContain(
 			"RECORD_FAILED: PR #11 has 2 open findings and 1 ticket or reason",
 		);
+		expect(lines.join("\n")).toContain(
+			'A none: counts only when the verdict has no "Filed:" or "Not filed:" line.',
+		);
 		expect(existsSync(join(root, WORKTREE, RECORD))).toBe(false);
 	});
 
@@ -658,7 +661,11 @@ describe("write-shift-record, For Alex", () => {
 	});
 
 	it("asks only for what the must-approve list holds, and what was asked", () => {
-		run(["--ask", "Decide whether trials have passed"], {
+		put(
+			join(root, `${WORKTREE}/Docs/tickets/gated/G-001-trials.md`),
+			"# G-001 — Have the trials passed\n",
+		);
+		run(["--ask", "G-001"], {
 			pulls,
 			check: holds(12),
 		});
@@ -669,7 +676,7 @@ describe("write-shift-record, For Alex", () => {
 2 things need you.
 
 1. new hooks (T-002): merge (it waits for your alex-approved label): https://github.com/o/r/pull/12
-2. Decide whether trials have passed
+2. Have the trials passed (G-001)
 `,
 		);
 		expect(section("Unfinished and next command")).toContain(
@@ -913,6 +920,7 @@ const issue = (issueNumber: number, fields: Partial<ListedIssue> = {}) =>
 		issueNumber,
 		title: `Issue ${issueNumber}`,
 		state: "open",
+		body: "",
 		createdAt: "2026-12-24T09:30:00Z",
 		...fields,
 	}) as ListedIssue;
@@ -1162,6 +1170,92 @@ describe("write-shift-record, with ticketSource issues", () => {
 		run([], { ownIssues: () => [] });
 
 		expect(section("Problems")).not.toContain("Blocked tickets unknown");
+	});
+});
+
+describe("write-shift-record, --ask and unlabelled tickets", () => {
+	const own = () => [
+		issue(1, { title: "T-1: renew the key", status: "owner" }),
+		issue(2, { status: "owner", state: "closed" }),
+		issue(3, { status: "ready" }),
+		issue(4, { title: "G-060 — which way", gate: "strategy" }),
+		issue(5, { title: "a question", gate: "design" }),
+		issue(6, { gate: "strategy", state: "closed", title: "G-061 — done" }),
+		issue(7),
+		issue(8),
+		issue(9, { state: "closed" }),
+		issue(10, { title: "G-062: unlabelled" }),
+	];
+	const ask = (values: string[], options: Parameters<typeof run>[1] = {}) =>
+		run(
+			values.flatMap((v) => ["--ask", v]),
+			{ ownIssues: own, ...options },
+		);
+	beforeEach(() => shiftFile([]));
+
+	it("prints the title of a status:owner ticket and of a gate", () => {
+		expect(ask(["T-1", "G-060", "#5"]), lines.join("\n")).toBe(0);
+
+		expect(forAlex()).toContain("renew the key (T-1)");
+		expect(forAlex()).toContain("which way (G-060)");
+		expect(forAlex()).toContain("a question (#5)");
+		expect(read().record.asks).toEqual(["T-1", "G-060", "#5"]);
+		expect(read().record.needs).toContainEqual({
+			pr: null,
+			ask: "T-1",
+			text: "renew the key (T-1)",
+		});
+	});
+
+	it.each([
+		["free text", "Decide on trials"],
+		["a closed ticket", "T-2"],
+		["an ordinary ticket", "T-3"],
+		["a closed gate", "G-061"],
+		["a private ticket", "S-900"],
+		["a number that is nothing", "T-99"],
+	])("refuses %s, saying to file it first", (_, value) => {
+		expect(ask([value])).toBe(1);
+		expect(lines.join("\n")).toMatch(
+			new RegExp(`RECORD_FAILED: --ask ${value}: .*File it first`),
+		);
+		expect(existsSync(join(root, WORKTREE, RECORD))).toBe(false);
+	});
+
+	it("keeps what it was given once the deadline has passed", () => {
+		expect(
+			ask(["Decide on trials"], { now: "2026-12-24T11:30:00.000Z" }),
+		).toBe(0);
+		expect(forAlex()).toContain("Decide on trials");
+		expect(section("Problems")).toContain(
+			"- Asks: Decide on trials is no open gate or status:owner ticket",
+		);
+	});
+
+	it("takes an id it can't check when the issues are unread, never text", () => {
+		const down = () => {
+			throw new Error("gh is down");
+		};
+		expect(ask(["Decide on trials"], { ownIssues: down })).toBe(1);
+		expect(ask(["T-1"], { ownIssues: down })).toBe(0);
+		expect(forAlex()).toContain("T-1 (title unknown)");
+	});
+
+	it("still asks when run again, after the ticket has closed", () => {
+		ask(["T-1"]);
+		expect(run([], { ownIssues: () => [] })).toBe(0);
+		expect(read().record.needs).toContainEqual({
+			pr: null,
+			ask: "T-1",
+			text: "T-1 (title unknown)",
+		});
+	});
+
+	it("lists the open tickets with no status under Problems, by id", () => {
+		run([], { ownIssues: own });
+		expect(section("Problems")).toContain("- No status label: T-7, T-8\n");
+		run([], { ownIssues: () => [issue(3, { status: "ready" })] });
+		expect(section("Problems")).not.toContain("No status label");
 	});
 });
 

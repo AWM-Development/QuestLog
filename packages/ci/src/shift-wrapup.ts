@@ -86,7 +86,7 @@ export function needsOfAlex(
 		securityFinding,
 	}: {
 		trial: boolean;
-		asks: string[];
+		asks: Pick<Need, "ask" | "text">[];
 		securityFinding: ShiftRecord["securityFinding"];
 	},
 ): Need[] {
@@ -106,8 +106,9 @@ export function needsOfAlex(
 		const need = merge(pr, what(pr));
 		return [{ ...need, text: `${need.text}${rerun(pr, plans)}` }];
 	});
-	const rest = [...asks, ...securityAsk(securityFinding)].map(
-		(text): Need => ({ pr: null, text }),
+	const flagged = securityAsk(securityFinding).map((text) => ({ text }));
+	const rest = [...asks, ...flagged].map(
+		(need): Need => ({ pr: null, ...need }),
 	);
 	const own: Need[] = trial
 		? [{ pr: null, own: true, text: "Last, merge this report's own PR." }]

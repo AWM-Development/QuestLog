@@ -105,7 +105,8 @@ const gateFiles = (deps: FactsDeps): Doc[] =>
 		return id ? [{ id, title, content, url: `${BLOB_URL}/${path}` }] : [];
 	});
 
-const gateIssues = (issues: ListedIssue[]): Doc[] =>
+/** The open gates, by the id the report and `--ask` call them. */
+export const gateIssues = (issues: ListedIssue[]): Doc[] =>
 	issues
 		.filter((issue) => issue.state === "open" && issue.gate !== undefined)
 		.map(({ issueNumber, title, body, url }) => ({
