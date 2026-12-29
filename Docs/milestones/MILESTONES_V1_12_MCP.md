@@ -20,9 +20,9 @@ The library says what a thing is: Goblin, Grappling. The campaign says which one
 
 **Open gates:**
 - [G-851](https://github.com/AWM-Development/QuestLog/issues/851) — blocks M-COMPENDIUM.8, whole PDF books.
-- [G-057](https://github.com/AWM-Development/QuestLog/issues/667) — version history. Blocks M-COMPENDIUM.10.
 
 **Resolved gates going into this milestone:**
+- [G-057](https://github.com/AWM-Development/QuestLog/issues/667) — resolved 2026-12-29. Homebrew edits go in the one shared change log, and undo never overwrites newer work.
 - [G-850](https://github.com/AWM-Development/QuestLog/issues/850) — resolved 2026-12-29. Rules live in a library of their own, not as campaign entities or sources. The 2014 rules load first, from the SRD 5.1 under CC-BY-4.0. Rule sets can be uploaded, straight after lookup, and stay in the private database.
 
 ---
@@ -58,7 +58,7 @@ The library says what a thing is: Goblin, Grappling. The campaign says which one
 **Slice 3: homebrew**
 
 - **M-COMPENDIUM.9 — Create and archive homebrew** ([T-861](https://github.com/AWM-Development/QuestLog/issues/861), Blocked on T-857)
-- **M-COMPENDIUM.10 — Edit homebrew, with earlier versions kept** ([T-862](https://github.com/AWM-Development/QuestLog/issues/862), Blocked on T-861, Gated on: G-057)
+- **M-COMPENDIUM.10 — Edit homebrew, with earlier versions kept** ([T-862](https://github.com/AWM-Development/QuestLog/issues/862), Blocked on T-861, [T-895](https://github.com/AWM-Development/QuestLog/issues/895))
 - **M-COMPENDIUM.11 — House rules** ([T-863](https://github.com/AWM-Development/QuestLog/issues/863), Blocked on T-861)
 - **M-COMPENDIUM.12 — Copy a monster or item into a campaign** ([T-864](https://github.com/AWM-Development/QuestLog/issues/864) the missing monster fields; [T-865](https://github.com/AWM-Development/QuestLog/issues/865) the copy, Blocked on T-857, T-864)
 - **M-COMPENDIUM.13 — Item templates join the library** ([T-866](https://github.com/AWM-Development/QuestLog/issues/866), Blocked on T-861)

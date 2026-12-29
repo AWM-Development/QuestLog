@@ -26,9 +26,9 @@ These two are otherwise unconnected — bundled into one version number only bec
 **Open gates:**
 - [G-055](https://github.com/AWM-Development/QuestLog/issues/665) — blocks M-ENTITYGRAPH below.
 - [G-056](https://github.com/AWM-Development/QuestLog/issues/666) — blocks M-ENTITYSEARCH below.
-- [G-057](https://github.com/AWM-Development/QuestLog/issues/667) — blocks M-CHANGESET below.
 
 **Resolved gates going into this milestone:**
+- [G-057](https://github.com/AWM-Development/QuestLog/issues/667) — resolved 2026-12-29 via `/ungate`, together with Alex. One history for website and chat changes, undo that never overwrites newer work, phrase edits, and change sets.
 - `G-041` (`Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md`) — resolved 2026-08-25 via `/ungate`, together with Alex. Pluggable detector registry built now, with only `log_session` moved onto it; ticketed `T-200`.
 - `G-042` (`Docs/tickets/gated/resolved/G-042-item-template-system.md`) — resolved 2026-09-04 via `/ungate`, together with Alex. Global shared `item_templates` library (not per-campaign/per-ruleset), hybrid discrete/JSONB field shape (mirroring `G-036`'s monster-schema split), snapshot instantiation into `inventory_items` (not a live reference), and an image-rendering ambition — but with one fixed, QuestLog-built card layout rather than a DM-authorable template library, reusing `T-178`'s Satori/`StorageProvider` pipeline rather than integrating a second time. `M-ITEMTEMPLATE` drafted three tickets (`T-185`, `T-186`, `T-187`). See the resolved gate-stub for full rationale.
 
@@ -113,4 +113,14 @@ there's a real item catalog to draw a loot table from.
 
 ## Milestone M-CHANGESET — Multi-entity change sets and entity version history
 
-*Blocked on `G-057`. Task list written here once the gate resolves.*
+**Goal:** find, undo and review changes to the campaign, from one edit to a set across many entities. Decision and reasoning: [G-057](https://github.com/AWM-Development/QuestLog/issues/667).
+
+### Tasks
+
+The shared change log and its undo are built by website ticket [T-887](https://github.com/AWM-Development/QuestLog/issues/887). These build on it.
+
+- **M-CHANGESET.1 — Changes made in chat go in the history** ([T-894](https://github.com/AWM-Development/QuestLog/issues/894), Blocked on T-887)
+- **M-CHANGESET.2 — See what changed, and undo it, in chat** ([T-895](https://github.com/AWM-Development/QuestLog/issues/895), Blocked on T-894)
+- **M-CHANGESET.3 — Change one phrase without rewriting the whole text** ([T-896](https://github.com/AWM-Development/QuestLog/issues/896), Blocked on T-894)
+- **M-CHANGESET.4 — Draft many changes as one set** ([T-897](https://github.com/AWM-Development/QuestLog/issues/897), Blocked on T-896)
+- **M-CHANGESET.5 — Approve a whole set of changes at once** ([T-898](https://github.com/AWM-Development/QuestLog/issues/898), Blocked on T-897, T-895)
