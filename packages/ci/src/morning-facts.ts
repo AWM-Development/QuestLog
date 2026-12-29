@@ -16,6 +16,7 @@ import {
 	readShiftRecords,
 	recordBranch,
 } from "../../core/src/usage-capture/shift-record.js";
+import { type AuditRecord, parseAuditRecord } from "./audit-record.js";
 import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
 import {
 	BLOCKED_UNKNOWN,
@@ -42,16 +43,25 @@ const BASE = "origin/develop";
 const BLOB_URL = "https://github.com/AWM-Development/QuestLog/blob/develop";
 const DOCS_SHOWN = 3;
 const HOUR_MS = 3_600_000;
+const REPORTS_DIR = "Docs/tickets/reports";
+const AUDIT_REPORT_RE = /^quality-audit-(\d{4}-\d\d-\d\d)(-\d+)?\.md$/;
+/** Noon Pacific, by when a Sunday morning's audit is over. */
+const AUDIT_DUE_UTC_HOUR = 20;
 const SHIFT_BRANCH_RE = /^chore\/(shift-(\d{8})T(\d{6})Z-[0-9a-f]+)/;
 
 export interface FactsDeps extends ReviewSources {
 	now: Date;
 	records: (warn?: (message: string) => void) => StoredRecord[];
 	pulls: () => PullDetails[];
-	/** The files directly in a folder on develop. */
-	developFiles: (dir: string) => { path: string; content: string }[];
+	/** The files directly in a folder on develop, those `wanted` by name. */
+	developFiles: (
+		dir: string,
+		wanted?: (name: string) => boolean,
+	) => { path: string; content: string }[];
 	/** Contents of the ticket files added to develop since then. */
 	addedTickets: (since: Date) => string[];
+	/** Paths of the reports added to develop since then, the last added first. */
+	addedReports?: (since: Date) => string[];
 	shiftBranches: () => string[];
 	/** The ticket author's issues; absent or null where tickets are files. */
 	ownIssues?: () => ListedIssue[] | null;
@@ -116,6 +126,79 @@ function strategyDocs(found: Doc[]) {
 	return {
 		top: docs.slice(0, DOCS_SHOWN),
 		more: Math.max(0, docs.length - DOCS_SHOWN),
+	};
+}
+
+type CodeHealth =
+	| { unknown: string }
+	| (Pick<AuditRecord, "flaky" | "slower" | "unfinished"> & {
+			found: number;
+			/** Over all audits; null when the issues couldn't be listed. */
+			fixed: number | null;
+			open: number | null;
+			url: string;
+	  });
+
+/** The date of the last Sunday whose audit was due inside the window. */
+function dueSunday(since: Date, now: Date): string | undefined {
+	const due = new Date(now);
+	due.setUTCHours(AUDIT_DUE_UTC_HOUR, 0, 0, 0);
+	due.setUTCDate(due.getUTCDate() - due.getUTCDay());
+	if (due > now) due.setUTCDate(due.getUTCDate() - 7);
+	return due >= since ? due.toISOString().slice(0, 10) : undefined;
+}
+
+/**
+ * The audit whose report landed last inside the window. Null when none did,
+ * unless a Sunday's was due and develop has no report for it.
+ */
+function codeHealthFact(
+	deps: FactsDeps,
+	since: Date,
+	/** Null when they can't be counted. */
+	issues: () => ListedIssue[] | null,
+): CodeHealth | null {
+	const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+	const dateOf = (name: string) => name.match(AUDIT_REPORT_RE)?.[1];
+	const landed = deps.addedReports?.(since) ?? [];
+	const landedNames = new Set(landed.map(nameOf));
+	const sunday = dueSunday(since, deps.now);
+	const reports = deps.developFiles(REPORTS_DIR, (name) => {
+		const date = dateOf(name);
+		return date !== undefined && (landedNames.has(name) || date === sunday);
+	});
+	const audits: (AuditRecord & { path: string })[] = [];
+	for (const { path, content } of reports) {
+		if (!landed.includes(path)) continue;
+		try {
+			audits.push({ ...parseAuditRecord(content, path), path });
+		} catch (error) {
+			console.error(fullMessage(error));
+			return { unknown: `${nameOf(path)} can't be parsed` };
+		}
+	}
+	const newest = audits.sort(
+		(a, b) => landed.indexOf(a.path) - landed.indexOf(b.path),
+	)[0];
+	if (!newest) {
+		const missing =
+			sunday !== undefined &&
+			!reports.some(({ path }) => dateOf(nameOf(path)) === sunday);
+		return missing ? { unknown: "Sunday's audit left no report" } : null;
+	}
+	const ours = issues()?.filter((issue) =>
+		/^Found by:\s*quality-audit\b/m.test(issue.body),
+	);
+	return {
+		found: newest.filed.length,
+		fixed:
+			ours?.filter((i) => i.state === "closed" && i.stateReason === "completed")
+				.length ?? null,
+		open: ours?.filter((i) => i.state === "open").length ?? null,
+		flaky: newest.flaky,
+		slower: newest.slower,
+		unfinished: newest.unfinished,
+		url: `${BLOB_URL}/${newest.path}`,
 	};
 }
 
@@ -338,6 +421,20 @@ export function gatherFacts(
 			.filter((issue) => !isGate(issue) && isRecent(issue.createdAt))
 			.map((issue) => issue.body);
 	};
+	const codeHealth = attempt<CodeHealth | null>(
+		"code health",
+		{ unknown: "the audit reports couldn't be read" },
+		() => {
+			const health = codeHealthFact(deps, since, () =>
+				attempt("audit tickets", null, ownIssues, { needed: false }),
+			);
+			if (health && "unknown" in health) {
+				errors.push(`code health: ${health.unknown}`);
+			}
+			return health;
+		},
+		{ needed: false },
+	);
 	const items = needsYouItems({
 		shifts: recent,
 		pulls: listed === null ? null : pulls,
@@ -440,6 +537,7 @@ export function gatherFacts(
 		merged: mergedPulls.filter(byShift).map(shipped),
 		mergedByDay: mergedPulls.filter((pr) => !byShift(pr)).map(shipped),
 		unfinished,
+		codeHealth,
 		problems: {
 			reverts,
 			// Null is unknown, never "none".
@@ -500,29 +598,33 @@ export function runMorningFacts(
 export function realDeps(repoRoot: string): FactsDeps {
 	const run = commandLines(repoRoot);
 	const read = (path: string) => readFileAtRef(repoRoot, BASE, path) ?? "";
+	// The last added first, as `git log` lists commits.
+	const addedSince = (since: Date, ...dirs: string[]) =>
+		run("git", [
+			"log",
+			BASE,
+			`--since=${since.toISOString()}`,
+			"--diff-filter=A",
+			"--name-only",
+			"--format=",
+			"--",
+			...dirs,
+		]);
 	return {
 		now: new Date(),
 		records: (warn) => readShiftRecords(repoRoot, warn),
 		pulls: () => listPulls(repoRoot),
 		...reviewSources(repoRoot),
 		guard: prChecker(repoRoot),
-		developFiles: (dir) =>
+		developFiles: (dir, wanted = () => true) =>
 			run("git", ["ls-tree", BASE, `${dir}/`])
 				.map((line) => line.match(/^\d+ blob \S+\t(.*)$/)?.[1])
 				.filter((path): path is string => Boolean(path))
+				.filter((path) => wanted(path.slice(path.lastIndexOf("/") + 1)))
 				.map((path) => ({ path, content: read(path) })),
 		addedTickets: (since) =>
-			run("git", [
-				"log",
-				BASE,
-				`--since=${since.toISOString()}`,
-				"--diff-filter=A",
-				"--name-only",
-				"--format=",
-				"--",
-				"Docs/tickets/queue",
-				"Docs/tickets/backlog",
-			]).map(read),
+			addedSince(since, "Docs/tickets/queue", "Docs/tickets/backlog").map(read),
+		addedReports: (since) => addedSince(since, REPORTS_DIR),
 		ownIssues: () => ownIssuesAt(repoRoot, BASE),
 		shiftBranches: () =>
 			run("git", ["ls-remote", "--heads", "origin", "chore/shift-*"]).map(

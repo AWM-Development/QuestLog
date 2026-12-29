@@ -219,9 +219,10 @@ Order, readable in two minutes:
 
 1. **Needs you:** strategy docs ranked, then escalated PRs, each with a one-line ask and a link
 2. **Shipped:** in user terms
-3. **Unfinished:** and what happens next
-4. **Problems:** reverts, failed preflight, blocked tickets
-5. **Numbers:** tickets, minutes, spend against cap, bugs found after merge
+3. **Code health:** after a Sunday audit, what it found, what is fixed and still open, flaky tests and slowdowns
+4. **Unfinished:** and what happens next
+5. **Problems:** reverts, failed preflight, blocked tickets
+6. **Numbers:** tickets, minutes, spend against cap, bugs found after merge
 
 ## 11. What this replaces
 

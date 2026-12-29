@@ -7,7 +7,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShiftRecord } from "../../core/src/usage-capture/shift-record.js";
 import type { ListedIssue } from "./issues.js";
@@ -109,6 +109,7 @@ function deps(changes: Partial<FactsDeps> = {}): FactsDeps {
 						]
 					: [],
 		addedTickets: () => ["# T-009\n\nSelf-filed: bug\n", "# T-010\n"],
+		addedReports: () => [],
 		shiftBranches: () => [
 			"chore/shift-20261224T090000Z-ab12",
 			"chore/shift-20261224T120000Z-cd34",
@@ -809,5 +810,302 @@ exit 1
 		expect(facts.needsYou.strategyDocs.more).toBe(0);
 		expect(facts.numbers.bugsFiled).toBe(0);
 		expect(JSON.stringify(facts)).not.toContain("stranger");
+	});
+});
+
+describe("gatherFacts, code health", () => {
+	const REPORTS = "Docs/tickets/reports";
+	// A Monday, so the last 24 hours hold a Sunday 20:00 UTC.
+	const monday = new Date("2026-12-28T14:00:00Z");
+	const audit = (fields: object = {}) =>
+		`<!-- quality-audit\n${JSON.stringify({
+			finishedAt: "2026-12-27T19:00:00Z",
+			start: "aaa",
+			end: "bbb",
+			filed: ["T-1", "T-2", "T-3"],
+			flaky: ["search ranks the lair first"],
+			slower: ["build: 100 ms -> 200 ms, slower by 100%"],
+			unfinished: ["performance"],
+			...fields,
+		})}\n-->\n# Quality audit\n`;
+	const found = (
+		issueNumber: number,
+		fields: Partial<ListedIssue> = {},
+	): ListedIssue =>
+		issue(issueNumber, {
+			body: "Self-filed: cleanup\r\nFound by: quality-audit\r\n",
+			...fields,
+		});
+	const issues = () => [
+		found(1, { state: "closed", stateReason: "completed" }),
+		found(2),
+		found(3, { state: "closed", stateReason: "not_planned" }),
+		found(4, { createdAt: "2026-12-01T00:00:00Z" }),
+		issue(5, { body: "Self-filed: bug\n" }),
+	];
+	const withReports = (
+		reports: Record<string, string>,
+		changes: Partial<FactsDeps> = {},
+	) =>
+		deps({
+			now: monday,
+			developFiles: (dir, wanted = () => true) =>
+				dir === REPORTS
+					? Object.entries(reports)
+							.filter(([name]) => wanted(name))
+							.map(([name, content]) => ({
+								path: `${dir}/${name}`,
+								content,
+							}))
+					: [],
+			// Every report landed in the window, unless a test says otherwise.
+			addedReports: () =>
+				Object.keys(reports).map((name) => `${REPORTS}/${name}`),
+			ownIssues: issues,
+			...changes,
+		});
+	const NAME = "quality-audit-2026-12-27.md";
+
+	it("gives the figures of an audit in the window", () => {
+		const facts = gatherFacts(withReports({ [NAME]: audit() }), 24);
+
+		expect(facts.codeHealth).toEqual({
+			found: 3,
+			fixed: 1,
+			open: 2,
+			flaky: ["search ranks the lair first"],
+			slower: ["build: 100 ms -> 200 ms, slower by 100%"],
+			unfinished: ["performance"],
+			url: `https://github.com/AWM-Development/QuestLog/blob/develop/${REPORTS}/${NAME}`,
+		});
+		expect(facts.errors).toEqual([]);
+	});
+
+	it("takes the audit that landed last", () => {
+		const newer = "quality-audit-2026-12-27-2.md";
+		const facts = gatherFacts(
+			withReports(
+				{ [NAME]: audit(), [newer]: audit({ filed: ["T-9"] }) },
+				{ addedReports: () => [`${REPORTS}/${newer}`, `${REPORTS}/${NAME}`] },
+			),
+			24,
+		);
+
+		expect(facts.codeHealth).toMatchObject({ found: 1 });
+	});
+
+	it("counts an audit that finished before the window and landed inside it", () => {
+		const facts = gatherFacts(
+			withReports({
+				[NAME]: audit({ finishedAt: "2026-12-27T13:00:00Z" }),
+			}),
+			24,
+		);
+
+		expect(facts.codeHealth).toMatchObject({ found: 3 });
+	});
+
+	it("is null when Sunday's report landed before the window opened", () => {
+		const facts = gatherFacts(
+			withReports({ [NAME]: audit() }, { addedReports: () => [] }),
+			24,
+		);
+
+		expect(facts.codeHealth).toBeNull();
+		expect(facts.errors).toEqual([]);
+	});
+
+	it("is null with no audit in the window and none due", () => {
+		const facts = gatherFacts(
+			withReports({}, { now: new Date("2026-12-24T14:00:00Z") }),
+			24,
+		);
+
+		expect(facts.codeHealth).toBeNull();
+		expect(facts.errors).toEqual([]);
+	});
+
+	it("is null before Sunday's audit is due", () => {
+		const facts = gatherFacts(
+			withReports({}, { now: new Date("2026-12-27T14:00:00Z") }),
+			24,
+		);
+
+		expect(facts.codeHealth).toBeNull();
+	});
+
+	it.each([
+		["no report", {}],
+		["only an earlier Sunday's", { "quality-audit-2026-12-20.md": audit() }],
+	])("says unknown when one was due and there is %s", (_name, reports) => {
+		const facts = gatherFacts(
+			withReports(reports, { addedReports: () => [] }),
+			24,
+		);
+
+		expect(facts.codeHealth).toEqual({
+			unknown: "Sunday's audit left no report",
+		});
+		expect(facts.errors).toEqual([
+			"code health: Sunday's audit left no report",
+		]);
+		expect(facts.needsYou.unknown).toEqual([]);
+	});
+
+	it("ignores an audit older than the window when none was due", () => {
+		const facts = gatherFacts(
+			withReports(
+				{ [NAME]: audit() },
+				{ now: new Date("2026-12-29T14:00:00Z"), addedReports: () => [] },
+			),
+			24,
+		);
+
+		expect(facts.codeHealth).toBeNull();
+		expect(facts.errors).toEqual([]);
+	});
+
+	it("says unknown when a report that landed can't be parsed", () => {
+		const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+		const facts = gatherFacts(
+			withReports({
+				[NAME]: audit(),
+				"quality-audit-2026-12-28.md": "# no machine part\n",
+			}),
+			24,
+		);
+
+		expect(facts.codeHealth).toEqual({
+			unknown: "quality-audit-2026-12-28.md can't be parsed",
+		});
+		expect(facts.errors).toEqual([
+			"code health: quality-audit-2026-12-28.md can't be parsed",
+		]);
+		expect(facts.needsYou.unknown).toEqual([]);
+		stderr.mockRestore();
+	});
+
+	it("says unknown when the reports can't be read", () => {
+		const facts = gatherFacts(
+			withReports(
+				{},
+				{
+					developFiles: (dir) => {
+						if (dir === REPORTS) throw new Error("git is down");
+						return [];
+					},
+				},
+			),
+			24,
+		);
+
+		expect(facts.codeHealth).toEqual({
+			unknown: "the audit reports couldn't be read",
+		});
+		expect(facts.needsYou.unknown).toEqual([]);
+	});
+
+	it.each([
+		[
+			"can't be read",
+			() => {
+				throw new Error("gh is down");
+			},
+		],
+		["aren't where tickets live", () => null],
+	])("gives null figures when the issues %s", (_name, ownIssues) => {
+		const facts = gatherFacts(
+			withReports({ [NAME]: audit() }, { ownIssues }),
+			24,
+		);
+
+		expect(facts.codeHealth).toMatchObject({
+			found: 3,
+			fixed: null,
+			open: null,
+		});
+	});
+
+	it("reads only the reports that landed and Sunday's", () => {
+		const read: string[] = [];
+		gatherFacts(
+			deps({
+				now: monday,
+				addedReports: () => [
+					`${REPORTS}/T-001-a.md`,
+					`${REPORTS}/quality-audit-2026-12-13.json`,
+					`${REPORTS}/quality-audit-2026-12-13.md`,
+				],
+				developFiles: (dir, wanted) => {
+					if (dir === REPORTS) {
+						read.push(
+							...[
+								"T-001-a.md",
+								"quality-audit-2026-12-13.json",
+								"quality-audit-2026-12-13.md",
+								"quality-audit-2026-12-20.md",
+								"quality-audit-2026-12-27.md",
+							].filter((name) => wanted?.(name)),
+						);
+					}
+					return [];
+				},
+			}),
+			24,
+		);
+
+		expect(read).toEqual([
+			"quality-audit-2026-12-13.md",
+			"quality-audit-2026-12-27.md",
+		]);
+	});
+});
+
+describe("the real developFiles and addedReports", () => {
+	let dir: string;
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	const repo = () => {
+		dir = mkdtempSync(join(tmpdir(), "facts-files-"));
+		const git = (date: string, ...args: string[]) =>
+			execFileSync(
+				"git",
+				["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+				{
+					cwd: dir,
+					stdio: "pipe",
+					env: { ...process.env, GIT_COMMITTER_DATE: date },
+				},
+			);
+		git("", "init", "-q");
+		return (path: string, date: string) => {
+			mkdirSync(dirname(join(dir, path)), { recursive: true });
+			writeFileSync(join(dir, path), path.slice(-4, -3));
+			git(date, "add", "Docs");
+			git(date, "commit", "-qm", "c");
+			git(date, "update-ref", "refs/remotes/origin/develop", "HEAD");
+		};
+	};
+
+	it("lists the reports that landed since then, the last first", () => {
+		const commit = repo();
+		const report = (name: string) => `Docs/tickets/reports/${name}.md`;
+		commit(report("old"), "2026-12-20T10:00:00Z");
+		commit(report("first"), "2026-12-27T15:00:00Z");
+		commit(report("second"), "2026-12-28T10:00:00Z");
+
+		expect(
+			realDeps(dir).addedReports?.(new Date("2026-12-27T14:00:00Z")),
+		).toEqual([report("second"), report("first")]);
+	});
+
+	it("returns only the names asked for", () => {
+		const commit = repo();
+		commit("Docs/a.md", "2026-12-20T10:00:00Z");
+		commit("Docs/b.md", "2026-12-20T10:00:00Z");
+
+		expect(
+			realDeps(dir).developFiles("Docs", (name) => name === "b.md"),
+		).toEqual([{ path: "Docs/b.md", content: "b" }]);
 	});
 });

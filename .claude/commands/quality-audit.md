@@ -96,7 +96,25 @@ On a dry run, write each to `<out>/issues/<slug>.md` instead: title, labels, bod
 
 ## 7. Record
 
-Write `<out>/quality-audit-<YYYY-MM-DD>.md`, with `-2` and so on if that name is taken in `<out>`, in `Docs/tickets/reports/` on `develop` or in an open audit PR. In it:
+Write `<out>/quality-audit-<YYYY-MM-DD>.md`, with `-2` and so on if that name is taken in `<out>`, in `Docs/tickets/reports/` on `develop` or in an open audit PR. It starts with a machine part, which the morning report reads, on a dry run too:
+
+```
+<!-- quality-audit
+{
+	"finishedAt": "2026-01-04T18:30:00Z",
+	"start": "1111111111111111111111111111111111111111",
+	"end": "2222222222222222222222222222222222222222",
+	"filed": ["T-901", "T-902"],
+	"flaky": ["name of a flaky test"],
+	"slower": ["build: 100 ms -\u003e 200 ms, slower by 100%"],
+	"unfinished": ["performance"]
+}
+-->
+```
+
+Every figure comes from this run; guess none. `finishedAt` is `date -u` now, ending in `Z`; `start` and `end` are full shas; `filed` holds the ids of the tickets this audit opened (`[]` on a dry run); `flaky` the test names; `slower` the comparison's "slower by" lines, copied, or `null` when nothing was compared; `unfinished` the names of the checks that didn't finish. Write any `>` inside a string as `\u003e`.
+
+Below it:
 
 - the range (both commits) and whether it was a dry run;
 - findings by check, each with its ticket or draft, ranked by value;
