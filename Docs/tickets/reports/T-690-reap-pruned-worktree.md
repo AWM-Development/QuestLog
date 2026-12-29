@@ -45,7 +45,7 @@ Green, `pnpm --filter @questlog/ci test`:
    ✓ findFlakyTests > stops at the time limit and leaves no process running  10950ms
    ✓ findFlakyTests > stops the same way when interrupted  6980ms
  Test Files  36 passed (36)
-      Tests  1444 passed (1444)
+      Tests  1445 passed (1445)
 ```
 
 `pnpm lint && pnpm typecheck && pnpm build` exited 0:

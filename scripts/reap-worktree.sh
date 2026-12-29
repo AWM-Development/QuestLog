@@ -98,16 +98,15 @@ compose_project_name() {
 
 compose_project="$(compose_project_name "$WORKTREE_NAME")"
 
-# For a worktree git has forgotten only the name is left, and every checkout on
-# this Docker daemon shares project names. Succeeds if the project has
-# containers and each was started in one of the missing folders.
+# Succeeds if the project has containers and each was started in one of the
+# missing folders. Why: Docs/implementation-notes.d/T-690.md.
 forgotten_stack() {
   local listed line folder
   command -v docker >/dev/null || return 1
   # One line per container, running or stopped, even with the label missing.
   if ! listed="$(docker ps -a --filter "label=com.docker.compose.project=$compose_project" \
     --format 'dir={{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null)"; then
-    # A cloud session starts no stacks, and may have docker with no daemon.
+    # Why a cloud session stays quiet: the same note.
     [ "${CLAUDE_CODE_REMOTE:-}" != "true" ] || return 1
     echo "reap-worktree: couldn't check Postgres stack '$compose_project', listing its containers failed" >&2
     exit 1

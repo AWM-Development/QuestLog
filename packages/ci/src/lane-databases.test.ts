@@ -6,7 +6,6 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
-	readdirSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
@@ -381,7 +380,8 @@ esac`,
 			["another clone's folder", ["/elsewhere/tmp/worktrees/T-900"]],
 			["a folder named questlog-t-900", ["/elsewhere/questlog-t-900"]],
 			["no folder label", [""]],
-			["another folder for one container", ["own", "/elsewhere"]],
+			["another folder listed last", ["own", "/elsewhere"]],
+			["another folder listed first", ["/elsewhere", "own"]],
 		])("keeps a stack with %s", (_, folders) => {
 			const dir = pruned("tmp/worktrees/T-900");
 			stackFrom(...folders.map((folder) => (folder === "own" ? dir : folder)));
@@ -393,7 +393,9 @@ esac`,
 			expect(result.stdout).toContain(
 				"keeping Postgres stack 'questlog-t-900'",
 			);
-			expect(result.stdout).toContain(folders.at(-1) || "label is missing");
+			expect(result.stdout).toContain(
+				folders.find((folder) => folder !== "own") || "label is missing",
+			);
 			expect(result.stdout).not.toContain("removed");
 		});
 
@@ -406,6 +408,7 @@ esac`,
 			expect(result.status).toBe(0);
 			expect(downs()).toEqual([]);
 			expect(result.stdout).not.toContain("removed");
+			expect(result.stdout).not.toContain("keeping");
 		});
 
 		it("fails when a pruned worktree's stack cannot be checked", () => {
@@ -432,16 +435,23 @@ esac`,
 		});
 
 		it("stays quiet where there is no docker", () => {
-			// Every system tool but docker.
+			// Only what the script runs on this path, so docker cannot be found.
 			const tools = join(fixture, "tools");
 			mkdirSync(tools);
-			for (const from of ["/usr/bin", "/bin"]) {
-				for (const tool of readdirSync(from)) {
-					const link = join(tools, tool);
-					if (tool !== "docker" && !existsSync(link)) {
-						symlinkSync(join(from, tool), link);
-					}
-				}
+			for (const tool of [
+				"bash",
+				"git",
+				"sed",
+				"grep",
+				"dirname",
+				"basename",
+				"tr",
+			]) {
+				const found = spawnSync("bash", ["-c", `command -v ${tool}`], {
+					encoding: "utf8",
+					env: { PATH: "/usr/bin:/bin" },
+				});
+				symlinkSync(found.stdout.trim(), join(tools, tool));
 			}
 			rmSync(join(stubs, "docker"));
 			pruned("tmp/worktrees/T-900");
