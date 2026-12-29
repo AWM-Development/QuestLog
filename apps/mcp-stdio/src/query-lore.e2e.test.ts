@@ -120,7 +120,7 @@ describe.skipIf(!process.env.VOYAGE_API_KEY)(
 				},
 			});
 
-			expect(result.isError).toBeFalsy();
+			expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
 			const content = result.content as Array<{ type: string; text: string }>;
 			expect(content[0]?.text).toContain("Duskwood");
 
