@@ -132,11 +132,16 @@ Confirmed by Alex on 2026-12-24. The orchestrator can escalate anything. It cann
 - Auth, OAuth, secrets, access control or deploy config
 - Breaking changes to an MCP tool (see section 7)
 - The rules for merging and approval:
-  - the `human-list.yml` and `ci.yml` workflows and the `checkout-guard-base` action
-  - `.claude/settings.json`, the hooks that deny merging and approval (`hooks/deny-*.sh` and `hooks/lib/`), the shift-limit hook and the reviewer agent
+  - every workflow and action under `.github/`
+  - the hooks that deny merging and approval (`hooks/deny-*.sh` and `hooks/lib/`), the shift-limit hook and the reviewer agent
   - `scripts/merge-pr.sh`, `ci-run.sh`, `ci-human-list-guard.sh`, `ci-human-list-status.sh` and `start-shift.sh`
   - `packages/ci/src/human-list-guard.ts`, `merge-pr.ts` and every file they import
   - `REVIEW.md`, this mandate, the executor routine and the quality routine
+- Settings the merge and approval steps load:
+  - Claude Code's settings files (`.claude/settings*.json`), at the root or in any folder, and hooks in a nested `.claude/`
+  - `tsconfig.base.json` and `packages/ci/tsconfig.json`
+  - `.npmrc`, `.pnpmfile.*`, `pnpm-workspace.yaml`, `package.yaml` and `package.json5`, in any folder
+  - `pnpm` and `packageManager` in the root's `package.json`
 - The shift budget and its limits: `Docs/tickets/budget.json` and `packages/core/src/usage-capture/`
 - What proves an MCP change isn't breaking: the contract tests and their two Vitest configs. Not a contract test change that only lists new tools without input
 - In the root's, an app's or a package's `package.json`: the `human-list-guard` script, and every script pnpm runs by itself (`install`, `prepare` and any name starting `pre`, `post` or `pnpm:`, except `preview`). Also a `package.json` the guard can't parse

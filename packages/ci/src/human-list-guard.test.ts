@@ -349,6 +349,25 @@ describe("factory controls rule", () => {
 		".gitattributes",
 		"packages/core/src/db/.gitattributes",
 		".gitmodules",
+		// Settings the merge and approval steps load.
+		".claude/settings.local.json",
+		"apps/web/.claude/settings.json",
+		"apps/web/.claude/settings.local.json",
+		"packages/ci/.claude/hooks/a.sh",
+		".github/workflows/ui-tests.yml",
+		".github/workflows/something-new.yaml",
+		".github/actions/setup-repo/action.yml",
+		"tsconfig.base.json",
+		"packages/ci/tsconfig.json",
+		".npmrc",
+		"packages/ci/.npmrc",
+		".pnpmfile.cjs",
+		"packages/ci/.pnpmfile.mjs",
+		"pnpm-workspace.yaml",
+		"apps/web/pnpm-workspace.yaml",
+		"package.yaml",
+		"packages/new/package.json5",
+		"tools/a/package.yaml",
 	])("holds %s", (path) => {
 		for (const file of [
 			modified(path),
@@ -373,8 +392,10 @@ describe("factory controls rule", () => {
 		".claude/skills/orchestrate/SKILL.md",
 		".claude/agents/implementer.md",
 		".claude/hooks/session-git-hygiene.sh",
-		".github/workflows/ui-tests.yml",
-		".github/actions/setup-repo/action.yml",
+		".github/pull_request_template.md",
+		".claude/rules/a.md",
+		"apps/web/.claude/rules/a.md",
+		"apps/web/tsconfig.json",
 		"Docs/tickets/TICKET_SPEC.md",
 		"Docs/tickets/GATE_SPEC.md",
 		"AGENTS.md",
@@ -546,6 +567,31 @@ describe("package.json scripts", () => {
 				pkg({ prepare: "b", postinstall: "a" }, "2"),
 			),
 		).toEqual([]);
+	});
+
+	const root = (fields: object, dep = "1") =>
+		JSON.stringify({ ...fields, devDependencies: { turbo: dep } });
+
+	it.each([
+		["pnpm", { pnpm: { overrides: { a: "1" } } }],
+		["packageManager", { packageManager: "pnpm@9.0.0" }],
+	])("holds the root's %s added, changed or removed", (key, fields) => {
+		const other = root({ [key]: "other" });
+		expect(judge(root({}), root(fields))).toEqual(["factory-controls"]);
+		expect(judge(other, root(fields))).toEqual(["factory-controls"]);
+		expect(judge(root(fields), root({}))).toEqual(["factory-controls"]);
+		// Only the root's is read.
+		expect(judge(root({}), root(fields), "packages/mcp/package.json")).toEqual(
+			[],
+		);
+	});
+
+	it("passes an ordinary dependency edit in the root's package.json", () => {
+		const fields = {
+			packageManager: "pnpm@9.15.5",
+			pnpm: { overrides: { a: "1" } },
+		};
+		expect(judge(root(fields, "1"), root(fields, "2"))).toEqual([]);
 	});
 
 	it.each([

@@ -25,6 +25,7 @@ The morning facts and the shift record don't read that status. Like the merge sc
 Alex is asked to approve only PRs that can lose data, open access, break an MCP tool or change the rules for merging (`T-827`). The list itself is in the mandate. Everything else merges on a passing review, including the other guards and scripts, commands, skills, the ticket and gate specs, and build and dead-code config.
 
 - Paths are listed one by one, so a new file waits only if a pattern there names it. A test walks the imports of `human-list-guard.ts` and `merge-pr.ts` and fails when one of them isn't listed, so a new import is added to the list in the same PR.
-- In a `package.json` only some scripts count: the guard's own, and those pnpm runs without being asked. The others, and dependencies, merge on their own.
+- Settings the merge and approval steps load are held too: Claude Code's, `tsx`'s and pnpm's.
+- In a `package.json` only some scripts count: the guard's own, and those pnpm runs without being asked. In the root's, `pnpm` and `packageManager` count too. The other scripts, and dependencies, merge on their own.
 - The scope guard, not this list, holds a ticket branch to its committed plan.
 - The MCP contract test clears only when it gains new tools that publish no input. That they take none is checked by the test itself, by asking the running server.

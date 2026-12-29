@@ -143,11 +143,11 @@ const SERVER_WIRING_RE = /^apps\/server\/src\/(server|trpc)\.ts$/;
 const ACCESS_CONTROL_RE =
 	/requireBearerToken|preHandler|addHook|cors|origin|passphrase|trustProxy|signInLimiter/i;
 
-// The rules for merging and approval, the shift budget, and what proves an MCP
-// change isn't breaking.
+// The rules for merging and approval, the settings those steps load, the shift
+// budget, and what proves an MCP change isn't breaking.
 const FACTORY_PATHS: RegExp[] = [
-	/^\.github\/(workflows\/(human-list|ci)\.yml$|actions\/checkout-guard-base\/)/,
-	/^\.claude\/(settings\.json|agents\/reviewer\.md)$/,
+	/^\.github\/(workflows|actions)\//,
+	/^\.claude\/agents\/reviewer\.md$/,
 	/^\.claude\/hooks\/(lib\/|(deny-[^/]*|shift-limits)\.sh$)/,
 	/^scripts\/(merge-pr|ci-run|ci-human-list-guard|ci-human-list-status|start-shift)\.sh$/,
 	// This guard, the merge script and every file they import, as a test checks.
@@ -161,6 +161,11 @@ const FACTORY_PATHS: RegExp[] = [
 	/^packages\/mcp\/src\/contract\/(?!tools\.snapshot\.json$)/,
 	/^apps\/mcp-stdio\/src\/contract\.test\.ts$/,
 	/^(packages\/mcp|apps\/mcp-stdio)\/vitest\.config\.ts$/,
+	// Settings that Claude Code, tsx and pnpm load by themselves.
+	/(^|\/)\.claude\/settings[^/]*\.json$/,
+	/\/\.claude\/hooks\//,
+	/^(tsconfig\.base|packages\/ci\/tsconfig)\.json$/,
+	/(^|\/)(\.npmrc|\.pnpmfile\.[^/]*|pnpm-workspace\.yaml|package\.(yaml|json5))$/,
 	// These change what git shows of a PR.
 	/(^|\/)\.git(attributes|modules)$/,
 ];
@@ -224,13 +229,22 @@ const MANIFEST_RE = /^((apps|packages)\/[^/]+\/)?package\.json$/;
 const HELD_SCRIPT_RE =
 	/^(human-list-guard$|install$|prepare$|pre(?!view$)|post|pnpm:)/;
 
-/** The held scripts of a manifest, none if there is no file, null if unreadable. */
-function heldScripts(content: string | null): object | null {
+/**
+ * The held parts of a manifest: scripts, and in the root's also what pnpm reads.
+ * Empty if there is no file, null if unreadable.
+ */
+function heldParts(path: string, content: string | null): object | null {
 	try {
-		const scripts = JSON.parse(content ?? "{}").scripts ?? {};
-		return Object.fromEntries(
-			Object.entries(scripts).filter(([name]) => HELD_SCRIPT_RE.test(name)),
+		const manifest = JSON.parse(content ?? "{}");
+		const scripts = Object.fromEntries(
+			Object.entries(manifest.scripts ?? {}).filter(([name]) =>
+				HELD_SCRIPT_RE.test(name),
+			),
 		);
+		const { pnpm, packageManager } = manifest;
+		return path === "package.json"
+			? { scripts, pnpm, packageManager }
+			: { scripts };
 	} catch {
 		return null;
 	}
@@ -243,15 +257,19 @@ function scriptsMatches(
 	return changed
 		.filter((f) => MANIFEST_RE.test(f.path))
 		.flatMap(({ path: file }): RuleMatch[] => {
-			const head = heldScripts(deps.readFile(file));
+			const head = heldParts(file, deps.readFile(file));
 			if (
 				head !== null &&
-				isDeepStrictEqual(head, heldScripts(deps.readBaseFile(file)))
+				isDeepStrictEqual(head, heldParts(file, deps.readBaseFile(file)))
 			) {
 				return [];
 			}
 			return [
-				{ rule: "factory-controls", file, detail: "held script changed" },
+				{
+					rule: "factory-controls",
+					file,
+					detail: "held script or setting changed",
+				},
 			];
 		});
 }
