@@ -93,7 +93,7 @@ When it ends, launch a fresh `reviewer`: that `git show` line, PR, head SHA. Aft
 Label what `--pick` lists `to label awaiting-release:`; close it once a release has its fix. Close as soon as nothing is left.
 From the primary checkout, run alone (after the deadline it needs `scripts/`, `packages/ci/src` and `packages/core/src/usage-capture` unchanged since shift start). It writes the record in the shift worktree; never edit its lines.
 ```bash
-bash scripts/shift-record.sh --stop '<why>' --filed <pr>=T-###,T-### --ask <G-###|T-###>
+bash scripts/shift-record.sh --stop '<why>' --filed <pr>=T-###,T-### --ask '<id>'
 ```
 `--filed` each PR with findings lacking a verdict line (`<pr>=none:"<why>"` for no ticket, only if it has no `Filed:`/`Not filed:` line). `--ask` each gate or `status:owner` ticket to ask Alex, filed first. `--security-finding <n>` per private ticket filed. Under other headings, note next command, unverified deploys, failed checks, notable skips.
 ```bash
