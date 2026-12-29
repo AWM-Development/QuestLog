@@ -21,7 +21,7 @@ import { type ListedIssue, SECURITY_REPO } from "./issues.js";
 import { realDeps as factsDeps, gatherFacts } from "./morning-facts.js";
 import type { GuardVerdict } from "./pr-guard.js";
 import { type PullDetails, commandLines } from "./pulls.js";
-import { checkRuns, pull, verdict } from "./test-helpers.js";
+import { checkRuns, countedVerdict, pull, verdict } from "./test-helpers.js";
 import { realDeps, runWriteShiftRecord } from "./write-shift-record.js";
 
 const START = "2026-12-24T09:00:00.000Z";
@@ -515,6 +515,80 @@ describe("write-shift-record, review findings", () => {
 		expect(code).toBe(1);
 		expect(lines.join("\n")).toContain("PR #9 has 1 open finding");
 		expect(lines.join("\n")).toContain("PR #11 has 1 open finding");
+	});
+
+	const twoUncounted = {
+		pulls: onePr,
+		comments: () => [verdict("sha11", "PASS-WITH-NOTES")],
+	};
+
+	const saying = (open: number, ...filed: string[]) => ({
+		pulls: onePr,
+		comments: () => [countedVerdict("sha11", open, ...filed)],
+	});
+
+	it.each<[string, string[], string[]]>([
+		["the lines alone", ["Filed: T-238", "Not filed: wording"], []],
+		["a line and --filed", ["Filed: T-238"], ["--filed", "11=T-243"]],
+	])("closes on %s", (_, filed, argv) => {
+		ticket("T-238");
+		ticket("T-243");
+
+		expect(run(argv, saying(2, ...filed))).toBe(0);
+		expect(section("Problems")).not.toContain("findings");
+	});
+
+	it("doesn't count a --filed reason beside the verdict's lines", () => {
+		const argv = ["--filed", "11=none:comment wording"];
+
+		expect(run(argv, saying(2, "Not filed: wording of a comment"))).toBe(1);
+		expect(lines.join("\n")).toContain("2 open findings and 1 ticket");
+	});
+
+	it("takes --filed for a verdict whose count can't be read", () => {
+		ticket("T-238");
+
+		expect(run(["--filed", "11=T-238"], twoUncounted)).toBe(0);
+	});
+
+	it("counts a ticket named in the verdict and in --filed once", () => {
+		ticket("T-238");
+
+		expect(run(["--filed", "11=T-238"], saying(2, "Filed: T-238"))).toBe(1);
+		expect(lines.join("\n")).toContain("2 open findings and 1 ticket");
+	});
+
+	it("refuses a verdict line naming a ticket with no file", () => {
+		expect(run([], saying(1, "Filed: T-999"))).toBe(1);
+		expect(lines.join("\n")).toContain("T-999, which has no ticket file");
+	});
+
+	it.each([
+		["with", []],
+		["without", ["Filed: T-238"]],
+	])("lists a held PR %s an unfiled finding", (_, filed) => {
+		ticket("T-238");
+
+		run(["--filed", "11=T-238"], {
+			...saying(1, ...filed),
+			check: holds(11),
+		});
+
+		const unready = filed.length === 0;
+		expect(/- Not ready: \S+11 /.test(section("Unfinished"))).toBe(unready);
+		expect(forAlex().includes("pull/11")).toBe(!unready);
+	});
+
+	it("isn't ready on a verdict's ticket while the issues can't be read", () => {
+		run([], {
+			...saying(1, "Filed: T-238"),
+			ownIssues: () => {
+				throw new Error("gh is down");
+			},
+		});
+
+		expect(section("Unfinished")).toContain("T-238 couldn't be confirmed");
+		expect(section("Problems")).toContain("filed tickets weren't checked");
 	});
 
 	it("refuses a review with notes that doesn't count them", () => {

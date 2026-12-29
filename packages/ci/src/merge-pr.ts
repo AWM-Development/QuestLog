@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { isEntryPoint } from "./guard-utils.js";
 import { ghList } from "./human-list-guard.js";
 import { REPO, runPrGuard } from "./pr-guard.js";
-import { reviewGap, reviewSources } from "./pr-readiness.js";
+import { findingGap, reviewGap, reviewSources } from "./pr-readiness.js";
 
 export { REPO };
 
@@ -49,7 +49,7 @@ export interface MergeDeps {
 	/** `trialsPassed` in develop's Docs/tickets/budget.json. */
 	trialsPassed: () => unknown;
 	humanListGuard: (pr: PullRequest) => { ok: boolean; output: string };
-	/** Why the reviewer hasn't passed this commit, or null. */
+	/** Why this commit's review doesn't allow a merge, or null. */
 	reviewGap: () => string | null;
 	merge: (sha: string) => { merged: boolean; sha: string };
 	sleep: (ms: number) => Promise<unknown>;
@@ -162,7 +162,7 @@ export async function mergePr(
 
 	const reviewRefusals = () => {
 		const gap = deps.reviewGap();
-		return gap ? [`The reviewer hasn't passed ${sha}: ${gap}.`] : [];
+		return gap ? [`The review of ${sha} doesn't allow a merge: ${gap}.`] : [];
 	};
 
 	const before = [...prRefusals(deps.pullRequest(), sha), ...reviewRefusals()];
@@ -208,6 +208,7 @@ export async function mergePr(
 /** `workDir/develop` is the clean checkout; `workDir/target` is made here. */
 function realDeps(number: string, sha: string, workDir: string): MergeDeps {
 	const develop = join(workDir, "develop");
+	const { me, comments, ticketIds } = reviewSources(develop);
 	const one = <T>(endpoint: string) => ghList<T>(endpoint, ".")[0] as T;
 	return {
 		pullRequest: () => one<PullRequest>(`repos/${REPO}/pulls/${number}`),
@@ -221,8 +222,12 @@ function realDeps(number: string, sha: string, workDir: string): MergeDeps {
 				readFileSync(join(develop, "Docs/tickets/budget.json"), "utf-8"),
 			).trialsPassed,
 		reviewGap: () => {
-			const { me, comments } = reviewSources(develop);
-			return reviewGap({ sha }, me(), comments(Number(number)));
+			const login = me();
+			const posted = comments(Number(number));
+			return (
+				reviewGap({ sha }, login, posted) ??
+				findingGap(login, sha, posted, ticketIds)
+			);
 		},
 		humanListGuard: (pr) => {
 			const run = runPrGuard(develop, join(workDir, "target"), {

@@ -159,7 +159,7 @@ const FACTORY_PATHS: RegExp[] = [
 	/^\.claude\/hooks\/(lib\/|(deny-[^/]*|shift-limits)\.sh$)/,
 	/^scripts\/(merge-pr|ci-run|ci-human-list-guard|ci-human-list-status|start-shift)\.sh$/,
 	// This guard, the merge script and every file they import, as a test checks.
-	/^packages\/ci\/src\/(human-list-guard|merge-pr|guard-utils|mcp-contract|pr-guard|pr-readiness|pulls)\.ts$/,
+	/^packages\/ci\/src\/(human-list-guard|merge-pr|guard-utils|issues|mcp-contract|pr-guard|pr-readiness|pulls)\.ts$/,
 	/^packages\/ci\/package\.json$/,
 	// The shift budget and its limits.
 	/^packages\/core\/src\/usage-capture\//,

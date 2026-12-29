@@ -33,7 +33,9 @@ Every finding is **blocking** or a **note**, with a `file:line`. Without one, fi
 1. The reviewer posts all findings as one PR comment.
 2. The implementer fixes the blocking ones and replies with the fixing commit.
 3. The reviewer re-checks only the new commits.
-4. After two rounds the orchestrator decides: re-plan, escalate or close.
+4. A round is one fix plus its re-check. After two rounds the orchestrator decides: re-plan, escalate or close.
+
+Before a PR merges, or is offered to Alex, each open finding has a ticket or a reason (`.claude/agents/reviewer.md`).
 
 PRs on the must-approve list (`Docs/AUTOPILOT_MANDATE.md` § 6) are Alex's to merge. A reviewer may escalate any other PR, never the reverse.
 

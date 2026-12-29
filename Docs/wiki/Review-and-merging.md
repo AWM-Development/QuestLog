@@ -9,6 +9,10 @@ A reviewer with no memory of the implementation judges each PR by [REVIEW.md](ht
 - It runs its own logic and the must-approve guard from a fresh checkout of `origin/develop`, so a PR can't change what judges it. The guard reads git objects only; the PR's files are never written out.
 - The guard counts as passed only when it prints its pass line, since `pnpm --filter` with no match also exits 0.
 - The required checks are a fixed list, `EXPECTED_CHECKS` in `packages/ci/src/merge-pr.ts`, which a test keeps equal to the jobs of `ci.yml` and `human-list.yml`. A PR that renames one can't be merged by the script, which still looks for the old name. Any other GitHub Actions check on the commit that failed or hasn't finished, the UI tests for example, also refuses the merge. A skipped check that isn't on the list is ignored.
+- A passing verdict isn't enough with open findings (`T-825`): the head's latest verdict needs a `Filed: T-###` or `Not filed: <reason>` line for each, below its `Open findings:` count, so that a finding quoting one isn't taken for it. A named ticket must be an issue by the ticket author; if the issues can't be read, it is unconfirmed and the merge is refused. A plain `PASS` needs no lines. The morning report and the shift record apply the same check before offering a PR to Alex.
+- With several verdicts on the head, the latest decides: a reviewer posts the findings, then a second verdict on the same commit with the lines. Merging and readiness count only the head's own verdict. A `Ready to merge:` marker is no verdict: it passes a commit only beside a passing one.
+- A count that isn't a plain `Open findings: <n>` can't be read, and then the PR isn't ready whatever lines follow.
+- Naming a ticket needs `ticketSource: issues`. With tickets as files the merge script confirms none; the shift record checks its own list of files.
 
 ## After a merge
 

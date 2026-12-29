@@ -335,6 +335,7 @@ describe("factory controls rule", () => {
 		"packages/ci/src/pr-guard.ts",
 		"packages/ci/src/pr-readiness.ts",
 		"packages/ci/src/pulls.ts",
+		"packages/ci/src/issues.ts",
 		"packages/core/src/usage-capture/shift-limits.ts",
 		"Docs/tickets/budget.json",
 		"REVIEW.md",

@@ -95,7 +95,7 @@ function deps(changes: Partial<FactsDeps> = {}): FactsDeps {
 		me: () => "alex",
 		comments: (n) =>
 			n === 11
-				? [{ author: "alex", body: "Ready to merge: sha11" }]
+				? [verdict("sha11"), { author: "alex", body: "Ready to merge: sha11" }]
 				: n === 9
 					? [verdict("sha9")]
 					: n === 15
