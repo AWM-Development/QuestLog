@@ -181,6 +181,28 @@ describe("add-ticket", () => {
 		expect(readShiftFile(shiftPath()).ticketsStarted).toEqual(["T-7"]);
 	});
 
+	it("fails past the cap and leaves the file alone", () => {
+		run(["start"]);
+		for (const id of ["T-1", "T-2", "T-3", "T-4"]) {
+			expect(run(["add-ticket", id])).toBe(0);
+		}
+		const before = readFileSync(shiftPath(), "utf-8");
+		expect(run(["add-ticket", "T-5"])).toBe(1);
+		expect(lines.pop()).toContain("cap is 4 tickets");
+		expect(readFileSync(shiftPath(), "utf-8")).toBe(before);
+		expect(run(["add-ticket", "T-4"])).toBe(0);
+	});
+
+	it("holds the cap over a file that lists a ticket twice", () => {
+		run(["start"]);
+		const shift = readShiftFile(shiftPath());
+		const ticketsStarted = ["T-1", "T-1", "T-2", "T-3", "T-4"];
+		writeFileSync(shiftPath(), JSON.stringify({ ...shift, ticketsStarted }));
+		expect(run(["add-ticket", "T-5"])).toBe(1);
+		expect(readShiftFile(shiftPath()).ticketsStarted).toEqual(ticketsStarted);
+		expect(run(["add-ticket", "T-4"])).toBe(0);
+	});
+
 	it.each([[["add-ticket", "seven"]], [["add-ticket"]]])(
 		"refuses %j",
 		(args) => {

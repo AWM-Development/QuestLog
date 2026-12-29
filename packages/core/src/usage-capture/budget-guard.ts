@@ -60,7 +60,11 @@ export function checkBudget({
 	return null;
 }
 
-/** The ticket an agent was launched for: the routine starts its prompt `Ticket T-###:`. */
+/** The ticket an agent is launched for: the routine starts its prompt `Ticket T-###:`. */
+export function ticketOfPrompt(prompt: string): string | null {
+	return prompt.match(/^Ticket (T-\d+):/)?.[1] ?? null;
+}
+
 function launchedFor(transcript: string): string | null {
 	for (const line of transcript.split("\n")) {
 		if (!line.includes('"user"')) continue;
@@ -69,7 +73,7 @@ function launchedFor(transcript: string): string | null {
 			if (entry.type !== "user") continue;
 			const { content } = entry.message;
 			const text = typeof content === "string" ? content : content?.[0]?.text;
-			return String(text ?? "").match(/^Ticket (T-\d+):/)?.[1] ?? null;
+			return ticketOfPrompt(String(text ?? ""));
 		} catch {
 			return null;
 		}

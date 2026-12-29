@@ -65,15 +65,15 @@ If a plan needs a missing decision, file a gate (`GATE_SPEC.md`) with the plans 
 
 File your own bug, cleanup or missing test as P1 or P2 with a `Self-filed: bug` or `Self-filed: cleanup` line: the picker limits runs, never filing. Spare time: read up to two merged diffs for drift.
 ## 5. Lanes (minute 30)
-Launch each ticket's `implementer` in the background with its `Model:`, and record it at once:
+Record each ticket first, which fails past the cap:
+```bash
+bash scripts/start-shift.sh --ticket-started T-###
+```
+Then launch its `implementer` in the background with its `Model:`. Obey refusals on lanes, caps and time.
 ```
 Ticket T-###: git show chore/<shiftId>:Docs/tickets/<dir>/T-###-slug.md
 Stop and hand off by <time of minute 105>. [Resume PR #n.]
 ```
-```bash
-bash scripts/start-shift.sh --ticket-started T-###
-```
-Record first: the hook then refuses past the cap. Obey refusals on lanes, caps and time.
 When it finishes, launch a fresh `reviewer` with the same `git show` line, the PR number and the head SHA. After each review, at once file a ticket in the shift worktree (`backlog/`, `queue/`) for every finding the PR won't fix. If an agent ends without a report, read its branch and resume once with a fresh agent or write the handoff note.
 - `FAIL`: the same implementer fixes the blocking findings, then the reviewer re-checks. Two rounds, then you decide: re-plan, escalate to Alex, or close with a reason.
 - Red CI: back to its implementer once, as a round; a known infrastructure failure instead gets one re-run (`gh run rerun <run-id> --failed`). Still red: say so in the handoff note.

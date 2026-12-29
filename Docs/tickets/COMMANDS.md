@@ -22,7 +22,7 @@ With `ticketSource: issues`, read the ticket and gate files named below as GitHu
 
 ## Shift script
 
-`bash scripts/start-shift.sh` starts a shift. `--dry-run` prints the mode, limits, picks and skips and changes no file; `--pick` lists picks for the running shift; `--ticket-started T-###` records a launched ticket. Options and details: the script's header.
+`bash scripts/start-shift.sh` starts a shift. `--dry-run` prints the mode, limits, picks and skips and changes no file; `--pick` lists picks for the running shift; `--ticket-started T-###` records a ticket before its implementer launches, and fails past the ticket cap. Options and details: the script's header.
 
 `bash scripts/shift-record.sh` writes the shift record (`EXECUTOR_ROUTINE.md` § 6). `bash scripts/morning-facts.sh [--hours <n>]` prints what needs Alex, what merged, what is unfinished and each shift's numbers, as one line of JSON; it changes no file.
 

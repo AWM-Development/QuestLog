@@ -3,7 +3,7 @@
 #   start-shift.sh                          preflight, budget check, write tmp/shift.json
 #   start-shift.sh --dry-run [pick options] mode, limits, picks and skips; changes no file
 #   start-shift.sh --pick [pick options]    picks and skips for the running shift
-#   start-shift.sh --ticket-started T-###   after that ticket's implementer launched
+#   start-shift.sh --ticket-started T-###   before that ticket's implementer launches; fails past the cap
 # Pick options: --ref <git ref>, --named T-### (Alex named it), --only T-###.
 set -uo pipefail
 
