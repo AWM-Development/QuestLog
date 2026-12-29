@@ -22,6 +22,7 @@ pnpm build       Tasks: 4 successful, 4 total
 @questlog/observability-dashboard  Test Files 16 passed (16)  Tests 79 passed (79)
 @questlog/web                      Test Files 48 passed (48)  Tests 321 passed (321)
 @questlog/web test:ui              16 passed (45.9s)
+  ✓  16 e2e/sources.e2e.ts:62:1 › production bundle holds no passphrase or access token (4.2s)
 ```
 
 ## Exit condition check
