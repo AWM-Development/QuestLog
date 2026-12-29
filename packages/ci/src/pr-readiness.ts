@@ -37,8 +37,15 @@ const FAIL_LINE_RE =
 /** Only as a comment's last line: quoted inside one, it passes nothing. */
 const READY_RE = /(?:^|\n)Ready to merge: `?(\w+)`?$/;
 
+/** `marker`: a "Ready to merge:", which is no verdict. */
+interface Review {
+	sha: string | null;
+	passed: boolean;
+	marker?: true;
+}
+
 /** The forms of .claude/agents/reviewer.md. A null sha names no commit. */
-function reviewOf(comment: string): { sha: string | null; passed: boolean }[] {
+function reviewOf(comment: string): Review[] {
 	const body = withoutFooter(comment);
 	const [, sha, word] =
 		body.match(
@@ -51,7 +58,7 @@ function reviewOf(comment: string): { sha: string | null; passed: boolean }[] {
 		return [{ sha: named ?? null, passed: false }];
 	}
 	const marker = body.match(READY_RE)?.[1];
-	return marker ? [{ sha: marker, passed: true }] : [];
+	return marker ? [{ sha: marker, passed: true, marker: true }] : [];
 }
 
 /** Why the review of the head commit doesn't count as passed, or null. */
@@ -85,12 +92,11 @@ export interface ReviewNotes {
 	scopeSha: string | null;
 }
 
-const COUNT_LINE_RE = /^Open findings:.*$/gm;
+/** A count line, however it is dressed; only the plain form is read. */
+const COUNT_LINE_RE = /^[ \t>*_`#~-]*open findings[ \t*_`]*:.*$/gim;
 const COUNT_RE = /^Open findings: *(\d+)[ \t\r]*$/;
 const FILED_RE = /^(?:Filed: (T-\d+)|Not filed: *(\S.*?))[ \t\r]*$/gm;
 const SCOPE_RE = /^Scope: matches the plan at `?([0-9a-f]{7,40})`?[ \t\r]*$/m;
-/** A verdict comment's last word; a bare "Ready to merge:" has none. */
-const VERDICT_RE = /^(PASS|PASS-WITH-NOTES|FAIL)\r?$/m;
 const CLEAN_RE = /(?:^|\n)PASS$/;
 
 /** A count that can't be read leaves the findings uncounted. */
@@ -104,11 +110,26 @@ function findingsOf(body: string): Pick<ReviewNotes, "openFindings" | "filed"> {
 	const counts = lines.map(([line]) => Number(line.match(COUNT_RE)?.[1]));
 	return {
 		openFindings: counts.some(Number.isNaN) ? null : Math.max(...counts),
-		// Under the count only: a finding above it may quote these lines.
 		filed: [...body.slice(last.index).matchAll(FILED_RE)].map(
 			([, id, reason]) => id ?? `none: ${reason}`,
 		),
 	};
+}
+
+/** `me`'s verdict comments, and the latest one on `sha`. */
+function verdictsOf(
+	me: string,
+	sha: string,
+	comments: { author: string; body: string }[],
+) {
+	const all = comments
+		.filter((c) => c.author === me)
+		.flatMap(({ body }) =>
+			reviewOf(body)
+				.filter((review) => !review.marker)
+				.map((review) => ({ ...review, body })),
+		);
+	return { all, ofHead: all.filter((v) => v.sha === sha).at(-1) };
 }
 
 export function reviewNotes(
@@ -116,14 +137,8 @@ export function reviewNotes(
 	sha: string,
 	comments: { author: string; body: string }[],
 ): ReviewNotes {
-	const verdicts = comments.filter(
-		(c) =>
-			c.author === me && VERDICT_RE.test(c.body) && reviewOf(c.body).length > 0,
-	);
-	const ofHead = verdicts
-		.filter((c) => reviewOf(c.body)[0]?.sha === sha)
-		.at(-1);
-	const judging = ofHead ?? verdicts.at(-1);
+	const { all, ofHead } = verdictsOf(me, sha, comments);
+	const judging = ofHead ?? all.at(-1);
 	return {
 		...(judging ? findingsOf(judging.body) : { openFindings: 0, filed: [] }),
 		scopeSha: ofHead?.body.match(SCOPE_RE)?.[1] ?? null,
@@ -136,15 +151,20 @@ export const count = (n: number, noun: string) => `${n} ${noun}${plural(n)}`;
 
 /**
  * What keeps open findings from being accounted for: tickets named that aren't
- * `known`, and what is short. `more` is `--filed`, which counts for what the
- * verdict's lines don't.
+ * `known`, and what is short. `more` is `--filed`: beside the verdict's lines
+ * only a ticket they don't name counts from it. Lines under a count that can't
+ * be read count for nothing.
  */
 export function accountFindings(
 	{ openFindings, filed }: ReviewNotes,
 	known: (id: string) => boolean,
 	more: string[] = [],
 ): { unknown: string[]; short: string | null } {
-	const entries = [...filed, ...more.filter((e) => !filed.includes(e))];
+	const lines = openFindings === null ? [] : filed;
+	const added = more.filter(
+		(e) => !lines.includes(e) && !(lines.length && e.startsWith("none:")),
+	);
+	const entries = [...lines, ...added];
 	const good = entries.filter((e) => e.startsWith("none:") || known(e));
 	const unknown = [...new Set(entries.filter((e) => !good.includes(e)))];
 	let short: string | null = null;
@@ -165,7 +185,10 @@ export function findingGap(
 	comments: { author: string; body: string }[],
 	ticketIds?: () => Set<string>,
 ): string | null {
-	const notes = reviewNotes(me, sha, comments);
+	const verdict = verdictsOf(me, sha, comments).ofHead;
+	if (!verdict) return "there is no verdict comment on this commit";
+	if (!verdict.passed) return "review failed";
+	const notes = { ...findingsOf(verdict.body), scopeSha: null };
 	let ids = new Set<string>();
 	let unread: string | undefined;
 	if (notes.filed.some((e) => !e.startsWith("none:"))) {
@@ -221,6 +244,7 @@ export function readiness(
 /** All but the guard, which the merge script runs its own way. */
 export function reviewSources(repoRoot: string): Omit<ReviewSources, "guard"> {
 	let login: string | undefined;
+	let tickets: Set<string> | undefined;
 	return {
 		me: () => {
 			login ??= ghList<string>(repoRoot, "user", ".login | @json")[0];
@@ -240,9 +264,11 @@ export function reviewSources(repoRoot: string): Omit<ReviewSources, "guard"> {
 				".check_runs[]",
 			),
 		ticketIds: () => {
+			if (tickets) return tickets;
 			const issues = ownIssuesAt(repoRoot, "origin/develop");
 			if (!issues) throw new ReadError("develop's tickets aren't issues");
-			return new Set(issues.filter((i) => !isGate(i)).map((i) => i.id));
+			tickets = new Set(issues.filter((i) => !isGate(i)).map((i) => i.id));
+			return tickets;
 		},
 	};
 }

@@ -327,6 +327,7 @@ describe("merge-pr entry points", { timeout: 30_000 }, () => {
 		guard = "✅ Human-list guard passed.",
 		guardExit = 0,
 		reviews = (sha: string) => [
+			verdict(sha),
 			{ author: "alex", body: `Ready to merge: ${sha}` },
 		],
 		/** The `gh api` answer for the repo's issues; null when it fails. */
@@ -478,6 +479,15 @@ esac
 		expect(await runCli(["7", sha, work])).toMatchObject({ code: 0 });
 	});
 
+	it("reads the tickets once a run", async () => {
+		const { work, sha, calls } = fixture({
+			...found("Filed: T-900"),
+			issues: [raw(900)],
+		});
+		expect(await runCli(["7", sha, work])).toMatchObject({ code: 0 });
+		expect(calls().match(/issues\?state=all/g)).toHaveLength(1);
+	});
+
 	it("merges a plain PASS without reading any issue", async () => {
 		const { work, sha, calls } = fixture({
 			reviews: (sha) => [verdict(sha)],
@@ -485,6 +495,32 @@ esac
 		});
 		expect(await runCli(["7", sha, work])).toMatchObject({ code: 0 });
 		expect(calls()).not.toContain("issues?state=all");
+	});
+
+	it.each<
+		[string, (sha: string) => { author: string; body: string }[], string]
+	>([
+		[
+			"a count that can't be read",
+			(sha) => [
+				{
+					author: "alex",
+					body: `Open findings: two\nNot filed: wording\nReviewed commit: ${sha}\nPASS`,
+				},
+			],
+			"line it can count",
+		],
+		[
+			"a ready marker with no verdict",
+			(sha) => [{ author: "alex", body: `Ready to merge: ${sha}` }],
+			"no verdict comment",
+		],
+	])("refuses %s", async (_, reviews, message) => {
+		const { work, sha, calls } = fixture({ reviews });
+		const result = await runCli(["7", sha, work]);
+		expect(result.code).toBe(1);
+		expect(result.messages.join()).toContain(message);
+		expect(calls()).not.toContain("PUT");
 	});
 
 	it.each<[string, string[], object[] | null, string]>([

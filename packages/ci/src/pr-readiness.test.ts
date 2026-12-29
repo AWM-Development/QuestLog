@@ -18,10 +18,10 @@ const guardSays = (verdict: GuardVerdict) => ({
 });
 const passes = guardSays({ outcome: "passed" });
 
-function reasonFor(body: string): string {
+function reasonFor(...bodies: string[]): string {
 	const sources: ReviewSources = {
 		me: () => "alex",
-		comments: () => [{ author: "alex", body }],
+		comments: () => bodies.map((body) => ({ author: "alex", body })),
 		checks: () => [],
 		guard: passes,
 	};
@@ -40,7 +40,6 @@ describe("readiness, the review", () => {
 	});
 
 	it.each([
-		`Ready to merge: ${SHA}`,
 		`Reviewed commit: ${SHA}\nPASS`,
 		`Open findings: 0\nReviewed commit: ${SHA}\nPASS-WITH-NOTES`,
 	])("accepts a passed review: %s", (body) => {
@@ -294,6 +293,50 @@ describe("readiness, findings with neither a ticket nor a reason", () => {
 		);
 	});
 
+	const marker = { author: "alex", body: `Ready to merge: ${SHA}` };
+	const lined = countedVerdict(SHA, 1, "Not filed: wording");
+	const unlined = countedVerdict(SHA, 1);
+	const uncounted = (countLine: string) => ({
+		author: "alex",
+		body: `${countLine}\nNot filed: wording\nReviewed commit: ${SHA}\nPASS`,
+	});
+
+	it.each([
+		"Open findings: two",
+		"Open findings: 1 (minor)",
+		"**Open findings:** 1",
+		"- Open findings: 1",
+		"open findings: 1",
+		"Open findings : 1",
+	])("isn't ready when the count can't be read: %j", (countLine) => {
+		expect(judge([uncounted(countLine)], tickets)).toContain(
+			'no "Open findings:" line it can count',
+		);
+	});
+
+	it.each(["  ", "\t", "\n\n", FOOTER])(
+		"counts the findings of the verdict that passes, ending %j",
+		(tail) => {
+			const passing = { author: "alex", body: unlined.body + tail };
+			expect(judge([lined, passing], tickets)).toContain("1 open finding");
+			expect(judge([passing], tickets)).toContain("1 open finding");
+		},
+	);
+
+	it("isn't ready on a ready marker with no verdict on the commit", () => {
+		const older = countedVerdict("b".repeat(40), 0);
+		for (const comments of [[marker], [older, marker]]) {
+			expect(judge(comments, tickets)).toContain("no verdict comment");
+		}
+	});
+
+	it("counts the head's verdict behind a ready marker", () => {
+		expect(judge([lined, marker], tickets)).toBe("ready");
+		expect(judge([unlined, marker], tickets)).toContain("1 open finding");
+		const failed = { author: "alex", body: `Reviewed commit: ${SHA}\nFAIL` };
+		expect(judge([failed, marker], tickets)).toContain("review failed");
+	});
+
 	it("reads no tickets unless a verdict names one", () => {
 		const ticketIds = vi.fn(tickets);
 		judge([countedVerdict(SHA, 1, "Not filed: wording")], ticketIds);
@@ -307,7 +350,11 @@ describe("readiness, the ready marker", () => {
 		`Ready to merge: \`${SHA}\`${FOOTER}`,
 		`CI is green.\n\nReady to merge: ${SHA}\n`,
 	])("counts as the last line: %j", (body) => {
-		expect(reasonFor(body)).not.toContain("review");
+		const passed = { author: "alex", body: `Reviewed commit: ${SHA}\nPASS` };
+		expect(
+			reviewGap({ sha: SHA }, "alex", [{ author: "alex", body }]),
+		).toBeNull();
+		expect(reasonFor(passed.body, body)).not.toContain("review");
 	});
 
 	it.each([

@@ -517,6 +517,11 @@ describe("write-shift-record, review findings", () => {
 		expect(lines.join("\n")).toContain("PR #11 has 1 open finding");
 	});
 
+	const twoUncounted = {
+		pulls: onePr,
+		comments: () => [verdict("sha11", "PASS-WITH-NOTES")],
+	};
+
 	const saying = (open: number, ...filed: string[]) => ({
 		pulls: onePr,
 		comments: () => [countedVerdict("sha11", open, ...filed)],
@@ -531,6 +536,19 @@ describe("write-shift-record, review findings", () => {
 
 		expect(run(argv, saying(2, ...filed))).toBe(0);
 		expect(section("Problems")).not.toContain("findings");
+	});
+
+	it("doesn't count a --filed reason beside the verdict's lines", () => {
+		const argv = ["--filed", "11=none:comment wording"];
+
+		expect(run(argv, saying(2, "Not filed: wording of a comment"))).toBe(1);
+		expect(lines.join("\n")).toContain("2 open findings and 1 ticket");
+	});
+
+	it("takes --filed for a verdict whose count can't be read", () => {
+		ticket("T-238");
+
+		expect(run(["--filed", "11=T-238"], twoUncounted)).toBe(0);
 	});
 
 	it("counts a ticket named in the verdict and in --filed once", () => {

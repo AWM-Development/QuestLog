@@ -208,6 +208,7 @@ export async function mergePr(
 /** `workDir/develop` is the clean checkout; `workDir/target` is made here. */
 function realDeps(number: string, sha: string, workDir: string): MergeDeps {
 	const develop = join(workDir, "develop");
+	const { me, comments, ticketIds } = reviewSources(develop);
 	const one = <T>(endpoint: string) => ghList<T>(endpoint, ".")[0] as T;
 	return {
 		pullRequest: () => one<PullRequest>(`repos/${REPO}/pulls/${number}`),
@@ -221,7 +222,6 @@ function realDeps(number: string, sha: string, workDir: string): MergeDeps {
 				readFileSync(join(develop, "Docs/tickets/budget.json"), "utf-8"),
 			).trialsPassed,
 		reviewGap: () => {
-			const { me, comments, ticketIds } = reviewSources(develop);
 			const login = me();
 			const posted = comments(Number(number));
 			return (

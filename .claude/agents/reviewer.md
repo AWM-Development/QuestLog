@@ -77,7 +77,7 @@ Without a PR number, return this and stop. With one, post it as one comment (`gh
 
 ## Merge
 
-With open findings and no `FAIL`, every finding needs its line first, on a PR Alex merges too. If any needs a ticket, post the verdict, don't merge, and return the findings. Whoever launched you files the tickets and sends back the list; post a new verdict on the same commit with the lines, then merge. Write `Not filed:` yourself where a finding needs no ticket. Only the latest verdict on the head counts. `merge-pr.sh` refuses a PR with fewer lines than open findings, or naming a ticket the ticket author has no issue for.
+With open findings and no `FAIL`, every finding needs its line first, on a PR Alex merges too. If any needs a ticket, post the verdict, don't merge, and return the findings. Whoever launched you files the tickets and sends back the list; post a new verdict on the same commit with the lines, then merge. Write `Not filed:` yourself where a finding needs no ticket. In a shift from minute 105 no list can reach you: merge only if your own lines cover every finding, and otherwise leave the PR unmerged. Only the latest verdict on the head counts. `merge-pr.sh` refuses a PR with fewer lines than open findings, or naming a ticket the ticket author has no issue for.
 
 Only with a PR number, and only after `PASS` or `PASS-WITH-NOTES`. Pass the full SHA you reviewed, and run `develop`'s copy of the script:
 
