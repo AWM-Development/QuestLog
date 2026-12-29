@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { Database } from "@questlog/core/db/index.js";
 import { createLocalFilesystemStorage } from "@questlog/core/services/storage.service.js";
@@ -52,6 +54,14 @@ export async function main(): Promise<void> {
 	console.error("QuestLog MCP server ready (stdio)");
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Real paths, because import.meta.url is percent-encoded with symlinks
+// resolved and argv[1] is neither.
+function isEntryPoint(): boolean {
+	const entry = process.argv[1];
+	if (!entry) return false;
+	return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+}
+
+if (isEntryPoint()) {
 	await main();
 }
