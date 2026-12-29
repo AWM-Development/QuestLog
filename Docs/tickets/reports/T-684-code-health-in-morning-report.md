@@ -30,6 +30,15 @@ pnpm --filter @questlog/ci test
       Tests  1455 passed (1455)
 ```
 
+The two files this ticket touches:
+
+```
+ ✓ src/audit-record.test.ts (14 tests) 10ms
+ ✓ src/morning-facts.test.ts (52 tests) 294ms
+ Test Files  2 passed (2)
+      Tests  66 passed (66)
+```
+
 ## Exit condition check
 
 - Facts after an audit hold the figures: "gives the figures of an audit in the window" (`morning-facts.test.ts`).
