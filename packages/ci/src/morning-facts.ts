@@ -36,6 +36,7 @@ import {
 	commandLines,
 	failureReason,
 	fullMessage,
+	isPrivateId,
 	listPulls,
 	ticketOf,
 } from "./pulls.js";
@@ -218,8 +219,9 @@ function readOnce<T>(read: () => T): () => T {
 }
 
 /**
- * The open private tickets whose merged fix no release has taken to `main`. One
- * whose PR can't be found counts.
+ * The open private tickets whose merged fix no release has taken to `main`,
+ * labelled `awaiting-release` or not yet. A labelled one whose PR can't be found
+ * counts.
  */
 function awaitingRelease(open: ListedIssue[], pulls: PullDetails[]): string[] {
 	const merged = pulls.filter((pr) => pr.sameRepo && pr.mergedAt);
@@ -228,15 +230,12 @@ function awaitingRelease(open: ListedIssue[], pulls: PullDetails[]): string[] {
 		(pr) => pr.head === "develop" && pr.base === "main",
 	);
 	return open
-		.filter((ticket) => ticket.awaitingRelease)
 		.filter((ticket) => {
 			const fixed = merged
 				.filter((pr) => pr.base === "develop" && ticketOf(pr) === ticket.id)
 				.map(at);
-			return (
-				fixed.length === 0 ||
-				!releases.some((pr) => at(pr) > Math.max(...fixed))
-			);
+			if (fixed.length === 0) return Boolean(ticket.awaitingRelease);
+			return !releases.some((pr) => at(pr) > Math.max(...fixed));
 		})
 		.map((ticket) => ticket.id);
 }
@@ -497,9 +496,10 @@ export function gatherFacts(
 	});
 
 	const shipped = (pr: PullDetails) => {
-		const entry = changelogs.find((f) =>
-			f.path.endsWith(`/${ticketOf(pr)}.md`),
-		);
+		const id = ticketOf(pr);
+		// A private ticket's file is its id in lowercase (TICKET_SPEC.md).
+		const name = id && isPrivateId(id) ? id.toLowerCase() : id;
+		const entry = changelogs.find((f) => f.path.endsWith(`/${name}.md`));
 		return {
 			...brief(pr),
 			changelog: entry ? clip(entry.content.replace(/^#.*$/gm, ""), 400) : null,

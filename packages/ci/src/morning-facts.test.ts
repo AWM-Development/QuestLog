@@ -1175,8 +1175,38 @@ describe("security tickets", () => {
 		).toEqual([]);
 	});
 
-	it("asks nothing for a ticket not awaiting a release", () => {
-		expect(asks(facts([privateTicket(900)], [fix]))).toEqual([]);
+	it("asks for a merged fix that isn't labelled yet, until a release", () => {
+		expect(asks(facts([privateTicket(900)], [fix]))).toEqual([
+			{ text: expect.stringContaining("S-900"), url: null },
+		]);
+		expect(
+			asks(facts([privateTicket(900)], [fix, release("2026-12-23T10:00:00Z")])),
+		).toEqual([]);
+	});
+
+	it("asks nothing for a ticket with no label and no merged fix", () => {
+		expect(
+			asks(facts([privateTicket(900)], [release("2026-12-23T10:00:00Z")])),
+		).toEqual([]);
+	});
+
+	it("reads a private ticket's changelog by its file's name", () => {
+		const found = facts([privateTicket(900)], [fix], {
+			now: new Date("2026-12-22T14:00:00Z"),
+			developFiles: (dir) =>
+				dir === "Docs/changelog.d"
+					? [
+							{
+								path: `${dir}/s-900.md`,
+								content: "### Fixed — s-900\n\nPlaceholder entry.\n",
+							},
+						]
+					: [],
+		});
+
+		expect(found.mergedByDay).toMatchObject([
+			{ number: 20, changelog: "Placeholder entry." },
+		]);
 	});
 
 	it("says unknown, never none, when the repo can't be read", () => {

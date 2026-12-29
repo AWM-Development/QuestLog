@@ -15,7 +15,7 @@ git fetch origin develop
 bash scripts/start-shift.sh
 git worktree add --no-track tmp/worktrees/<shiftId> -b chore/<shiftId> origin/develop
 ```
-A `tmp/shift.json` past its deadline means a crash: first, `bash scripts/shift-record.sh --stop crashed`, hand over as in step 6, and remove the file and worktree.
+A `tmp/shift.json` past its deadline means a crash: first, `bash scripts/shift-record.sh --stop crashed`, hand over (step 6), remove the file and worktree.
 
 `start-shift.sh` checks preflight and budget and writes `tmp/shift.json`; never write it. Create the worktree now: it can't after the deadline.
 
@@ -36,9 +36,9 @@ Only ticket branches (`t-###`, `s-<n>`, or a title starting so) and `chore/shift
 | Draft PR with a note | Have an implementer resume (plan from the earlier shift's branch if `develop` has none) |
 | Ready PR with no verdict on its head commit | Assign a reviewer |
 | CI red on its head commit, whatever the verdict | Apply the red-CI rule (step 5) |
-| Verdict is pass, CI green, waiting on Alex or on `Ready to merge` | Leave it |
+| Passed, CI green, waiting on Alex or `Ready to merge` | Leave it |
 | Not a trial: a `chore/shift-*` PR left unmerged | Assign a reviewer to merge it |
-| Branch with no PR, or a draft with no note, last commit under 6 hours old | Someone has it: leave it |
+| Branch with no PR, or noteless draft, last commit under 6 hours old | Someone has it: leave it |
 | The same, older | Resume it, or close it with a reason |
 CI for a head commit: `gh api 'repos/{owner}/{repo}/commits/<sha>/check-runs' --jq '.check_runs[] | {name,conclusion}'`.
 ## 3. Pick (minute 20)
@@ -74,10 +74,10 @@ Then launch its `implementer` in the background with its `Model:`. Obey refusals
 Ticket T-###: git show chore/<shiftId>:Docs/tickets/<dir>/T-###-slug.md
 Stop and hand off by <time of minute 105>. [Resume PR #n.]
 ```
-Then launch a fresh `reviewer` with the same `git show` line, PR number and head SHA. After each review, at once file a ticket in the shift worktree (`backlog/`, `queue/`) for every finding the PR won't fix. If an agent ends without a report, read its branch and resume once with a fresh agent or write the handoff note.
+When it ends, launch a fresh `reviewer` with the same `git show` line, PR number and head SHA. After each review, at once file a ticket in the shift worktree (`backlog/`, `queue/`) for every finding the PR won't fix. If an agent ends without a report, read its branch; resume once with a fresh agent or write the handoff note.
 - `FAIL`: the same implementer fixes the blocking findings, then the reviewer re-checks. Two rounds, then you decide: re-plan, escalate to Alex, or close with a reason.
 - Red CI: back to its implementer once, as a round; a known infrastructure failure instead gets one re-run (`gh run rerun <run-id> --failed`). Still red: say so in the handoff note.
-- Pass: the reviewer merges through `scripts/merge-pr.sh`, which refuses until `trialsPassed` is true. In a trial it leaves `Ready to merge: <sha>` on the PR instead. A PR on the must-approve list is Alex's.
+- Pass: the reviewer merges through `scripts/merge-pr.sh`. That refuses until `trialsPassed`; in a trial it leaves `Ready to merge: <sha>` on the PR. A PR on the must-approve list is Alex's.
 - After a merge, dev is healthy only if `scripts/watch-dev.sh` exited 0; else record it unverified. On exit 1 follow the revert steps it prints, give the revert its own reviewer and file a bug ticket.
 - A new import-boundary exception needs its own PR, merged before the ticket's.
 - A failed Haiku implementer goes to Sonnet.
