@@ -168,6 +168,12 @@ describe("repairStatus", () => {
 		["a list after a blank line", "Blocked on: T-2\n\n- T-3"],
 		["a numbered list after blank lines", "Blocked on: T-2\n\n\n1. T-3"],
 		["a trailing comma", "Blocked on: T-2,"],
+		["an underscored Gated on", "_Gated on_: G-060"],
+		["a double-underscored Gated on", "__Gated on__: G-060"],
+		["an underscored Gated on line", "_Gated on: G-060_"],
+		["an underscored Gated on heading", "## _Gated on_"],
+		["an underscored Blocked on, no colon", "_Blocked on_ T-2"],
+		["an underscored Blocked on heading", "## __Blocked on__\n- T-2"],
 	])("never makes a ticket with %s ready bare", (_, field) => {
 		const { writes, out } = repair([
 			issue(1, `${field}\n\n${COMPLETE}`),

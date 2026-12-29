@@ -38,8 +38,11 @@ type Verdict =
 // acted on only in the exact forms below: a wrong `ready` runs a ticket.
 // Between the two words of a field's name: spaces, markup, entities, tags.
 const BETWEEN = "(?:&[#a-z0-9]+;|<[^<>]*>|[^a-z0-9<&])+";
-const GATED_RE = new RegExp(`\\bgated${BETWEEN}on\\b`, "i");
-const BLOCKED_RE = new RegExp(`\\bblocked${BETWEEN}on\\b`, "gi");
+const GATED_RE = new RegExp(`(?<![a-z0-9])gated${BETWEEN}on(?![a-z0-9])`, "i");
+const BLOCKED_RE = new RegExp(
+	`(?<![a-z0-9])blocked${BETWEEN}on(?![a-z0-9])`,
+	"gi",
+);
 const FIELD = "blocked on:";
 /** What `TICKET_SPEC.md` puts after the ids. */
 const SUFFIXES = ["", "both ", "all "].map(

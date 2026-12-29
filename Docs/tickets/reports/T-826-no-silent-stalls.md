@@ -41,6 +41,7 @@ Red, then green:
 | `write-shift-record.test.ts` | 12 failed, 95 passed | 107 passed |
 | Review round: repair, morning facts, record | 20 failed, 220 passed | all passed (357 with picker and issues) |
 | Second round: repair parser (long runs left out of the red run; the old pattern never finishes on them) | 9 failed, 44 passed | 59 passed |
+| Last round: underscore emphasis on a field name | 6 failed, 59 passed | 65 passed |
 
 ## Exit condition check
 
