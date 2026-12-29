@@ -229,6 +229,35 @@ Tier is a proposal. "Needs" lists tickets and decisions. Every ticket also carri
 | 8.5 | New campaign, empty campaign and settings | S | 1.4 | A new campaign reaches its first entity in under a minute |
 | 8.6 | Remove the old pages and unused components | S | 6.1, 7.1, 8.1, 8.2 | The dead-code check passes with nothing added to its baseline |
 
+### W9. Quick cards
+
+**Goal:** the one fact you need about anyone, without opening anything. **Added 2026-12-29. No tickets until its gates are resolved.**
+
+**Useful by itself:** rest on a name to see who it is, with the facts you chose. The card is an extra: every name stays a link that opens the full lookup.
+
+| Order | Gate | Decides |
+|---|---|---|
+| 1 | [G-935](https://github.com/AWM-Development/QuestLog/issues/935) | What is on a card, and how pinning works |
+| 2 | [G-936](https://github.com/AWM-Development/QuestLog/issues/936) | How the card behaves. Needs a mockup |
+
+**Order:** the basic card can follow W2. Pins follow 3.1 and 3.2. Nothing in W10 is needed, except to pin a section.
+
+### W10. Story prep
+
+**Goal:** write an arc as parts you can shape, connect and reorder. **Added 2026-12-29. No tickets until its gates are resolved.**
+
+**Useful by itself:** a whole arc written up and linked to its people, places and fights, with no session involved.
+
+| Order | Gate | Decides |
+|---|---|---|
+| 1 | [G-937](https://github.com/AWM-Development/QuestLog/issues/937) | What an arc is made of |
+| 2 | [G-938](https://github.com/AWM-Development/QuestLog/issues/938) | How far a page can be customized |
+| 3 | [G-055](https://github.com/AWM-Development/QuestLog/issues/665), question (f) | How a connection reads from the other end |
+| 4 | [G-939](https://github.com/AWM-Development/QuestLog/issues/939) | How a prepared part reaches the table. Best decided before 7.2 is built |
+| 5 | [G-940](https://github.com/AWM-Development/QuestLog/issues/940) | The arc page. Needs a mockup |
+
+**Order:** follows W3. Linking parts also needs 8.4, and fights need 5.1. The step into Play needs 4.5, 4.9 and 7.2, and comes last.
+
 ## Rules for every website ticket
 
 - `Mockup:` names the exact file, and `Context files:` includes `Docs/DESIGN_SYSTEM.md` and that folder's `NOTES.md`.
@@ -261,7 +290,7 @@ Tier is a proposal. "Needs" lists tickets and decisions. Every ticket also carri
 
 ## Order, size and overlaps
 
-- **Order:** W1, W2, W3 and W4 in turn. Then W5 and W6 in either order, then W7. W8 fits in the gaps.
+- **Order:** W1, W2, W3 and W4 in turn. Then W5 and W6 in either order, then W7. W8 fits in the gaps. W9 can start after W2, and W10 after W3, once their gates are resolved.
 - **Shortest path to the table:** W1 to W4 is 25 tickets. Without connections and the party strip (4.4, 4.6) it is 23.
 - **Pace:** a normal-mode shift takes at most 4 tickets, so all 43 would need at least 11 shifts. Holiday mode takes 8 per shift and ends on 2027-01-04.
 - **v1.11 character sheets:** the party strip (4.6) and running a fight (5.3) need current HP from M-PCSHEET.4, which itself waits for T-202. Everything else in W1 to W4 can go ahead without them.
