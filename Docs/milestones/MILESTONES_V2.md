@@ -625,9 +625,9 @@ Replaced by [Milestone 20](#milestone-20-dungeon--campaign-maps).
 
 **Decided (Alex, 2026-12-29): a dot always opens an entity.** It is a position plus a link, and the text lives on the room or location. A note stored on the map would be a second copy of the room that search, session logging and `get_entity` can't see. Dropping a dot on an unrecorded spot creates the entity there, needing only a name.
 
-**Still open:**
-- Where uploaded files are kept: [G-773](https://github.com/AWM-Development/QuestLog/issues/773). Neither Fly config has a volume, so a deploy deletes uploads. An imported document's text survives that; a map has nothing but its image. Blocks 20.3.
-- What the map screens look like. No mockup exists. Blocks 20.5 to 20.7.
+**Decided (Alex, 2026-12-29): uploaded files go to object storage,** Tigris through Fly ([G-773](https://github.com/AWM-Development/QuestLog/issues/773)). Today a deploy deletes them. An imported document's text survives that; a map has nothing but its image. [T-845](https://github.com/AWM-Development/QuestLog/issues/845) builds the storage.
+
+**Still open:** what the map screens look like ([G-840](https://github.com/AWM-Development/QuestLog/issues/840)). No mockup exists. Blocks 20.5 to 20.7.
 
 **What exists:** rooms inside a place (`parentEntityId`; `get_entity` returns children), and a `StorageProvider` for local disk. Uploads accept PDF, Markdown, text and DOCX only, and go through text extraction. `entity_relationships` is unused. The website's Entities page is a placeholder.
 
@@ -663,7 +663,7 @@ These gaps remain after that fix, and they matter for maps:
 
 ### 20.3 — Map images
 
-- Needs `G-773`
+- Needs the storage from T-845
 - Work:
   - Upload PNG, JPEG or WebP. Refuse SVG, which can carry scripts. Proposed limit 20 MB: the server has 512 MB of memory and reads uploads whole
   - A path of its own, not `sources`, which would try to extract text
@@ -726,7 +726,7 @@ These gaps remain after that fix, and they matter for maps:
 ### Order
 
 - T-832, then 20.1 and 20.2. No website work is needed for these.
-- `G-773`, then 20.3 → 20.4 → 20.5 → 20.6. This is the smallest useful version.
+- T-845, then 20.3 → 20.4 → 20.5 → 20.6. This is the smallest useful version.
 - 20.7 waits for Play. 20.8 can follow 20.4 at any time.
 
 ### Related, not included
