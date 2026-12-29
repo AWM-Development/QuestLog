@@ -976,5 +976,11 @@
     "prNumber": 844,
     "branch": "feat/m-autopilot/t-827-short-must-approve-list",
     "mergedAt": "2026-12-29T16:29:13Z"
+  },
+  {
+    "ticketId": "T-829",
+    "prNumber": 921,
+    "branch": "fix/m-autopilot/t-829-release-check-passes",
+    "mergedAt": "2026-12-29T19:53:43Z"
   }
 ]
