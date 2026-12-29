@@ -43,7 +43,6 @@ const BASE = "origin/develop";
 const BLOB_URL = "https://github.com/AWM-Development/QuestLog/blob/develop";
 const DOCS_SHOWN = 3;
 const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
 const REPORTS_DIR = "Docs/tickets/reports";
 const AUDIT_REPORT_RE = /^quality-audit-(\d{4}-\d\d-\d\d)(-\d+)?\.md$/;
 /** Noon Pacific, by when a Sunday morning's audit is over. */
@@ -61,6 +60,8 @@ export interface FactsDeps extends ReviewSources {
 	) => { path: string; content: string }[];
 	/** Contents of the ticket files added to develop since then. */
 	addedTickets: (since: Date) => string[];
+	/** Paths of the reports added to develop since then, the last added first. */
+	addedReports?: (since: Date) => string[];
 	shiftBranches: () => string[];
 	/** The ticket author's issues; absent or null where tickets are files. */
 	ownIssues?: () => ListedIssue[] | null;
@@ -138,48 +139,52 @@ type CodeHealth =
 			url: string;
 	  });
 
-/** Whether a Sunday's audit was due inside the window. */
-function auditDue(since: Date, now: Date): boolean {
+/** The date of the last Sunday whose audit was due inside the window. */
+function dueSunday(since: Date, now: Date): string | undefined {
 	const due = new Date(now);
 	due.setUTCHours(AUDIT_DUE_UTC_HOUR, 0, 0, 0);
 	due.setUTCDate(due.getUTCDate() - due.getUTCDay());
 	if (due > now) due.setUTCDate(due.getUTCDate() - 7);
-	return due >= since;
+	return due >= since ? due.toISOString().slice(0, 10) : undefined;
 }
 
-/** The newest audit in the window; null when there is none and none was due. */
+/**
+ * The audit whose report landed last inside the window. Null when none did,
+ * unless a Sunday's was due and develop has no report for it.
+ */
 function codeHealthFact(
 	deps: FactsDeps,
 	since: Date,
 	/** Null when they can't be counted. */
 	issues: () => ListedIssue[] | null,
 ): CodeHealth | null {
-	const day = (time: number) => new Date(time).toISOString().slice(0, 10);
-	const dateOf = (path: string) =>
-		path.split("/").pop()?.match(AUDIT_REPORT_RE)?.[1] ?? "";
-	// A day early, in case a report is named by the date west of UTC.
-	const earliest = day(since.getTime() - DAY_MS);
+	const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+	const dateOf = (name: string) => name.match(AUDIT_REPORT_RE)?.[1];
+	const landed = deps.addedReports?.(since) ?? [];
+	const landedNames = new Set(landed.map(nameOf));
+	const sunday = dueSunday(since, deps.now);
+	const reports = deps.developFiles(REPORTS_DIR, (name) => {
+		const date = dateOf(name);
+		return date !== undefined && (landedNames.has(name) || date === sunday);
+	});
 	const audits: (AuditRecord & { path: string })[] = [];
-	for (const { path, content } of deps.developFiles(
-		REPORTS_DIR,
-		(name) => dateOf(name) >= earliest,
-	)) {
+	for (const { path, content } of reports) {
+		if (!landed.includes(path)) continue;
 		try {
 			audits.push({ ...parseAuditRecord(content, path), path });
 		} catch (error) {
 			console.error(fullMessage(error));
-			if (dateOf(path) >= day(since.getTime())) {
-				return { unknown: `${path.split("/").pop()} can't be parsed` };
-			}
+			return { unknown: `${nameOf(path)} can't be parsed` };
 		}
 	}
-	const newest = audits
-		.filter((a) => Date.parse(a.finishedAt) >= since.getTime())
-		.sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt))[0];
+	const newest = audits.sort(
+		(a, b) => landed.indexOf(a.path) - landed.indexOf(b.path),
+	)[0];
 	if (!newest) {
-		return auditDue(since, deps.now)
-			? { unknown: "Sunday's audit left no report" }
-			: null;
+		const missing =
+			sunday !== undefined &&
+			!reports.some(({ path }) => dateOf(nameOf(path)) === sunday);
+		return missing ? { unknown: "Sunday's audit left no report" } : null;
 	}
 	const ours = issues()?.filter((issue) =>
 		/^Found by:\s*quality-audit\b/m.test(issue.body),
@@ -593,6 +598,18 @@ export function runMorningFacts(
 export function realDeps(repoRoot: string): FactsDeps {
 	const run = commandLines(repoRoot);
 	const read = (path: string) => readFileAtRef(repoRoot, BASE, path) ?? "";
+	// The last added first, as `git log` lists commits.
+	const addedSince = (since: Date, ...dirs: string[]) =>
+		run("git", [
+			"log",
+			BASE,
+			`--since=${since.toISOString()}`,
+			"--diff-filter=A",
+			"--name-only",
+			"--format=",
+			"--",
+			...dirs,
+		]);
 	return {
 		now: new Date(),
 		records: (warn) => readShiftRecords(repoRoot, warn),
@@ -606,17 +623,8 @@ export function realDeps(repoRoot: string): FactsDeps {
 				.filter((path) => wanted(path.slice(path.lastIndexOf("/") + 1)))
 				.map((path) => ({ path, content: read(path) })),
 		addedTickets: (since) =>
-			run("git", [
-				"log",
-				BASE,
-				`--since=${since.toISOString()}`,
-				"--diff-filter=A",
-				"--name-only",
-				"--format=",
-				"--",
-				"Docs/tickets/queue",
-				"Docs/tickets/backlog",
-			]).map(read),
+			addedSince(since, "Docs/tickets/queue", "Docs/tickets/backlog").map(read),
+		addedReports: (since) => addedSince(since, REPORTS_DIR),
 		ownIssues: () => ownIssuesAt(repoRoot, BASE),
 		shiftBranches: () =>
 			run("git", ["ls-remote", "--heads", "origin", "chore/shift-*"]).map(
