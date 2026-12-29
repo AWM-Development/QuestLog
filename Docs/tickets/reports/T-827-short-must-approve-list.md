@@ -22,6 +22,8 @@ Red, with the new tests and the old guard:
 Green:
 
 ```
+ ✓ src/dead-code-guard.test.ts (23 tests) 9ms
+ ✓ src/human-list-guard.test.ts (191 tests) 31435ms
  Test Files  2 passed (2)
       Tests  214 passed (214)
 ```
