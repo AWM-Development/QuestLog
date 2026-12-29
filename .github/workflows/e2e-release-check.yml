@@ -13,19 +13,13 @@ name: E2E Release Check (real external APIs)
 # to confirm the real integration still works, not an arbitrary nightly
 # cadence disconnected from whether anything actually shipped.
 #
-# workflow_dispatch is also available for an on-demand check against
-# `develop` (or any ref) whenever you want confidence before deciding to
-# release, without waiting for an actual merge to main.
+# workflow_dispatch is also available for an on-demand check of the branch it
+# is started on (`--ref develop`) before deciding to release.
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      ref:
-        description: "Branch or ref to test"
-        required: false
-        default: "develop"
 
 jobs:
   e2e:
@@ -54,6 +48,13 @@ jobs:
       VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
 
     steps:
+      - name: Require the Voyage API key
+        run: |
+          if [ -z "$VOYAGE_API_KEY" ]; then
+            echo "::error::VOYAGE_API_KEY is empty, so the real-API tests would skip"
+            exit 1
+          fi
+
       # Bare checkout first so the runner can resolve the local composite
       # action below (a `uses: ./...` reference requires the repo already
       # checked out) — setup-repo's own checkout step then re-checks out
@@ -61,7 +62,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-repo
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ github.sha }}
 
       - uses: ./.github/actions/provision-test-databases
 

@@ -3,6 +3,7 @@ import {
 	chmodSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -11,6 +12,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShiftRecord } from "../../core/src/usage-capture/shift-record.js";
 import type { ListedIssue } from "./issues.js";
+import type { CheckRun } from "./merge-pr.js";
 import {
 	type FactsDeps,
 	gatherFacts,
@@ -42,6 +44,18 @@ const record: ShiftRecord = {
 
 const gate = (id: string, rank: string) =>
 	`# ${id} — Title ${id}\n\nGate type: 🧠 strategy\n${rank}\nOpen question: Should we do ${id}?\nMore of it.\n\nBlocks: none\n`;
+
+const MAIN_SHA = "mainsha";
+const RELEASE_CHECK = "Real-API E2E Tests";
+
+const releaseRun = (changes: Partial<CheckRun> = {}): CheckRun => ({
+	id: 1,
+	name: RELEASE_CHECK,
+	status: "completed",
+	conclusion: "success",
+	app: { slug: "github-actions" },
+	...changes,
+});
 
 /** A guard that holds the PRs named. */
 const holds = (...numbers: number[]) => ({
@@ -90,7 +104,8 @@ function deps(changes: Partial<FactsDeps> = {}): FactsDeps {
 								{ author: "stranger", body: "Ready to merge: sha15" },
 							]
 						: [],
-		checks: () => checkRuns(),
+		checks: (sha) => (sha === MAIN_SHA ? [releaseRun()] : checkRuns()),
+		mainHead: () => MAIN_SHA,
 		guard: holds(),
 		developFiles: (dir) =>
 			dir === "Docs/tickets/gated"
@@ -311,7 +326,11 @@ describe("gatherFacts", () => {
 				changelog: "Search is faster.",
 			}),
 		]);
-		expect(facts.problems).toEqual({ reverts: [12], blocked: ["T-003"] });
+		expect(facts.problems).toEqual({
+			reverts: [12],
+			blocked: ["T-003"],
+			mainChecks: { url: expect.stringContaining(MAIN_SHA), problems: [] },
+		});
 		expect(facts.numbers).toEqual({
 			shifts: 1,
 			ticketsStarted: 3,
@@ -1118,6 +1137,140 @@ const privateTicket = (n: number, changes: Partial<ListedIssue> = {}) =>
 		state: "open",
 		...changes,
 	}) as ListedIssue;
+
+describe("gatherFacts, the checks on main", () => {
+	const found = (runs: CheckRun[], changes: Partial<FactsDeps> = {}) =>
+		gatherFacts(deps({ checks: () => runs, ...changes }), 24);
+	const problems = (runs: CheckRun[]) => {
+		const { mainChecks } = found(runs).problems;
+		return "problems" in mainChecks ? mainChecks.problems : mainChecks;
+	};
+	const failed = releaseRun({ conclusion: "failure" });
+	const deploy = releaseRun({
+		id: 7,
+		name: "Fly.io",
+		conclusion: "failure",
+		app: { slug: "fly-io" },
+	});
+
+	it("reads main's head commit", () => {
+		const checks = vi.fn(() => [releaseRun()]);
+		gatherFacts(deps({ checks, pulls: () => [] }), 24);
+
+		expect(checks).toHaveBeenCalledWith(MAIN_SHA);
+	});
+
+	it("lists each failed check, whatever ran it", () => {
+		expect(problems([failed, deploy])).toEqual([
+			`${RELEASE_CHECK}: failure`,
+			"Fly.io: failure",
+		]);
+	});
+
+	it.each(["timed_out", "cancelled", "startup_failure"])(
+		"counts %s as failed",
+		(conclusion) => {
+			expect(problems([releaseRun({ conclusion })])).toEqual([
+				`${RELEASE_CHECK}: ${conclusion}`,
+			]);
+		},
+	);
+
+	it("clears a failure once a later run passes, whatever the order", () => {
+		expect(problems([releaseRun({ id: 2 }), failed])).toEqual([]);
+		expect(problems([releaseRun({ id: 0 }), failed])).toEqual([
+			`${RELEASE_CHECK}: failure`,
+		]);
+	});
+
+	it.each([
+		["one still going", { status: "in_progress", conclusion: null }],
+		["a skipped one", { conclusion: "skipped" }],
+	])("doesn't clear a failure for %s", (_name, later) => {
+		expect(problems([failed, releaseRun({ id: 2, ...later })])).toEqual([
+			`${RELEASE_CHECK}: failure`,
+		]);
+	});
+
+	it("counts a run still going as neither", () => {
+		expect(
+			problems([releaseRun({ status: "queued", conclusion: null })]),
+		).toEqual([]);
+	});
+
+	it.each([
+		["no check at all", []],
+		["only other checks", checkRuns()],
+		["only a skipped one", [releaseRun({ conclusion: "skipped" })]],
+	])("says the release check has no run, given %s", (_name, runs) => {
+		expect(problems(runs)).toEqual([`${RELEASE_CHECK}: no run`]);
+	});
+
+	it.each(["mainHead", "checks"] as const)(
+		"says unknown, never none, when %s fails",
+		(source) => {
+			const facts = gatherFacts(
+				deps({
+					pulls: () => [],
+					[source]: () => {
+						throw new ReadError("gh: Not Found (HTTP 404)");
+					},
+				}),
+				24,
+			);
+
+			expect(facts.problems.mainChecks).toEqual({
+				unknown: "gh: Not Found (HTTP 404)",
+			});
+			// Told once, under Problems.
+			expect(facts.errors).toEqual([]);
+			// Problems, not something Alex is asked for.
+			expect(facts.needsYou.unknown).toEqual([]);
+		},
+	);
+
+	it("says unknown where nothing reads main's head", () => {
+		const { mainChecks } = found([], { mainHead: undefined }).problems;
+
+		expect(mainChecks).toEqual({
+			unknown: "main's head commit wasn't read",
+		});
+	});
+
+	it("looks for the name the workflow gives its job", () => {
+		const workflow = readFileSync(
+			new URL(
+				"../../../.github/workflows/e2e-release-check.yml",
+				import.meta.url,
+			),
+			"utf-8",
+		);
+
+		expect(workflow).toContain(`\n    name: ${RELEASE_CHECK}\n`);
+	});
+});
+
+describe("the real mainHead", () => {
+	let dir: string;
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	it("is the commit origin's main points at", () => {
+		dir = mkdtempSync(join(tmpdir(), "facts-main-"));
+		const git = (...args: string[]) =>
+			execFileSync(
+				"git",
+				["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+				{ cwd: dir, encoding: "utf-8", stdio: "pipe" },
+			).trim();
+		git("init", "-q");
+		git("commit", "-qm", "c", "--allow-empty");
+		git("remote", "add", "origin", dir);
+
+		expect(() => realDeps(dir).mainHead?.()).toThrow("origin has no main");
+		git("update-ref", "refs/heads/main", "HEAD");
+		expect(realDeps(dir).mainHead?.()).toBe(git("rev-parse", "HEAD"));
+	});
+});
 
 describe("security tickets", () => {
 	const merged = (
