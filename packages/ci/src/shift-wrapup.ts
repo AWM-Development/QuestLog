@@ -7,7 +7,7 @@ import {
 	type ShiftRecord,
 	needsSentence,
 } from "../../core/src/usage-capture/shift-record.js";
-import { type Readiness, reviewNotes } from "./pr-readiness.js";
+import { type Readiness, findingGap, reviewNotes } from "./pr-readiness.js";
 import { type PullDetails, isPrivateId, ticketOf } from "./pulls.js";
 
 const SCOPE_CHECK = "Ticket Guards (Gate · Scope · Report)";
@@ -150,7 +150,10 @@ export function parseFiled(values: string[]): Record<string, string[]> {
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-/** Why the shift can't close yet: findings with no ticket behind them. */
+/**
+ * Why the shift can't close yet: findings with no ticket behind them. A null
+ * `ticketIds` is a list that couldn't be read, which holds no ticket back.
+ */
 export function findingGaps(
 	reviewed: {
 		number: number;
@@ -159,36 +162,41 @@ export function findingGaps(
 	}[],
 	me: string,
 	filed: Record<string, string[]>,
-	ticketIds: Set<string>,
+	ticketIds: Set<string> | null,
 	fromIssues: boolean,
 ): { gaps: string[]; unread: string[] } {
 	const gaps: string[] = [];
 	const unread: string[] = [];
+	const missing = fromIssues
+		? "and there is no such issue"
+		: "which has no ticket file on the shift's branch";
+	let unchecked = false;
 	for (const { number, sha, comments } of reviewed) {
 		if (comments === null) {
 			unread.push(`PR #${number}'s review couldn't be read`);
 			continue;
 		}
-		const entries = filed[number] ?? [];
-		const known = entries.filter(
-			(e) => e.startsWith("none:") || ticketIds.has(e),
+		const notes = reviewNotes(me, sha, comments);
+		const { unknown, short } = findingGap(
+			notes,
+			(id) => {
+				unchecked ||= ticketIds === null;
+				return ticketIds?.has(id) ?? true;
+			},
+			filed[number],
 		);
-		const missing = fromIssues
-			? "and there is no such issue"
-			: "which has no ticket file on the shift's branch";
-		for (const id of entries.filter((e) => !known.includes(e))) {
+		for (const id of unknown) {
 			gaps.push(`PR #${number} is filed as ${id}, ${missing}`);
 		}
-		const open = reviewNotes(me, sha, comments).openFindings;
-		if (open === null) {
-			if (known.length === 0) {
-				gaps.push(`PR #${number}'s review has no "Open findings:" line`);
-			}
-		} else if (known.length < open) {
-			gaps.push(
-				`PR #${number} has ${count(open, "open finding")} and ${known.length} ticket${known.length === 1 ? "" : "s"} or reason${known.length === 1 ? "" : "s"}`,
-			);
+		if (short) {
+			const whose = short.startsWith("has no") ? "'s review" : "";
+			gaps.push(`PR #${number}${whose} ${short}`);
 		}
+	}
+	if (unchecked) {
+		unread.unshift(
+			"the issues couldn't be listed, so filed tickets weren't checked",
+		);
 	}
 	return { gaps, unread };
 }

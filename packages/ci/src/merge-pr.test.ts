@@ -21,6 +21,7 @@ import {
 	mergePr,
 	runCli,
 } from "./merge-pr.js";
+import { countedVerdict, verdict } from "./test-helpers.js";
 
 const SHA = "a".repeat(40);
 const OTHER = "b".repeat(40);
@@ -325,6 +326,11 @@ describe("merge-pr entry points", { timeout: 30_000 }, () => {
 	function fixture({
 		guard = "✅ Human-list guard passed.",
 		guardExit = 0,
+		reviews = (sha: string) => [
+			{ author: "alex", body: `Ready to merge: ${sha}` },
+		],
+		/** The `gh api` answer for the repo's issues; null when it fails. */
+		issues = [] as object[] | null,
 	} = {}) {
 		const dir = realpathSync(mkdtempSync(join(tmpdir(), "merge-pr-")));
 		dirs.push(dir);
@@ -337,7 +343,23 @@ describe("merge-pr entry points", { timeout: 30_000 }, () => {
 			).trim();
 		mkdirSync(origin);
 		git(origin, "init", "-q", "-b", "develop");
-		write(join(origin, "Docs/tickets/budget.json"), '{ "trialsPassed": true }');
+		const limits = {
+			lanes: 1,
+			usdCap: 15,
+			ticketCap: 4,
+			shiftsPerDay: 2,
+			minHoursBetweenShifts: 5,
+		};
+		write(
+			join(origin, "Docs/tickets/budget.json"),
+			JSON.stringify({
+				trialsPassed: true,
+				holidayUntil: "2027-01-04T00:00:00Z",
+				ticketSource: "issues",
+				ticketAuthor: "Alex",
+				modes: { trial: limits, holiday: limits, normal: limits },
+			}),
+		);
 		write(
 			join(origin, "scripts/ci-run.sh"),
 			`echo "${guard}"\nexit ${guardExit}\n`,
@@ -368,6 +390,13 @@ describe("merge-pr entry points", { timeout: 30_000 }, () => {
 		write(join(dir, "pr.json"), pr);
 		write(join(dir, "runs.json"), runs);
 		write(
+			join(dir, "comments.json"),
+			reviews(sha)
+				.map((c) => JSON.stringify(c))
+				.join("\n"),
+		);
+		if (issues) write(join(dir, "issues.json"), JSON.stringify(issues));
+		write(
 			join(bin, "gh"),
 			`#!/bin/bash
 echo "$*" >> "${calls}"
@@ -375,7 +404,8 @@ case "$*" in
   *"--method PUT"*) echo '{"merged":true,"sha":"c0ffee"}' ;;
   *check-runs*) cat "${dir}/runs.json" ;;
   "api --paginate user "*|"api user "*) echo '"alex"' ;;
-  *issues/7/comments*) echo '{"author":"alex","body":"Ready to merge: ${sha}"}' ;;
+  *issues/7/comments*) cat "${dir}/comments.json" ;;
+  *"issues?state=all"*) exec jq -c "\${@: -1}" "${dir}/issues.json" ;;
   *) cat "${dir}/pr.json" ;;
 esac
 `,
@@ -411,6 +441,68 @@ esac
 		expect(calls()).toContain(
 			`api --method PUT repos/${REPO}/pulls/7/merge -f sha=${sha} -f merge_method=squash`,
 		);
+	});
+
+	const raw = (number: number, login = "alex", labels: string[] = []) => ({
+		number,
+		title: `T-${number}: x`,
+		user: { login },
+		labels: labels.map((name) => ({ name })),
+		milestone: null,
+		state: "open",
+		state_reason: null,
+		body: "",
+		created_at: "2026-12-24T09:30:00Z",
+		html_url: "u",
+	});
+	const found = (...lines: string[]) => ({
+		reviews: (sha: string) => [countedVerdict(sha, 1, ...lines)],
+	});
+
+	it.each([
+		["a ticket", "Filed: T-900"],
+		["a reason", "Not filed: comment wording"],
+	])("merges a finding with %s", async (_, line) => {
+		const { work, sha } = fixture({ ...found(line), issues: [raw(900)] });
+		expect(await runCli(["7", sha, work])).toMatchObject({ code: 0 });
+	});
+
+	it("merges a plain PASS without reading any issue", async () => {
+		const { work, sha, calls } = fixture({
+			reviews: (sha) => [verdict(sha)],
+			issues: null,
+		});
+		expect(await runCli(["7", sha, work])).toMatchObject({ code: 0 });
+		expect(calls()).not.toContain("issues?state=all");
+	});
+
+	it.each<[string, string[], object[] | null, string]>([
+		["an unfiled finding", [], [], "1 open finding and 0 tickets or reasons"],
+		["an unknown ticket", ["Filed: T-999"], [raw(900)], "no ticket T-999"],
+		[
+			"a ticket by someone else",
+			["Filed: T-900"],
+			[raw(900, "stranger")],
+			"no ticket T-900",
+		],
+		[
+			"a gate",
+			["Filed: T-900"],
+			[raw(900, "alex", ["gate:strategy"])],
+			"no ticket T-900",
+		],
+		[
+			"tickets that can't be read",
+			["Filed: T-900"],
+			null,
+			"T-900 couldn't be confirmed",
+		],
+	])("refuses %s", async (_, lines, issues, message) => {
+		const { work, sha, calls } = fixture({ ...found(...lines), issues });
+		const result = await runCli(["7", sha, work]);
+		expect(result.code).toBe(1);
+		expect(result.messages.join()).toContain(message);
+		expect(calls()).not.toContain("PUT");
 	});
 
 	it("does not take a guard that exits 0 without saying it passed", async () => {

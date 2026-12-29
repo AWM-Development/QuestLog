@@ -71,3 +71,19 @@ export const verdict = (sha: string, word = "PASS") => ({
 	author: "alex",
 	body: `Findings.\n\nReviewed commit: ${sha}\n${word}\n`,
 });
+
+/** A verdict counting `open` findings, with the lines that account for them. */
+export const countedVerdict = (
+	sha: string,
+	open: number,
+	...lines: string[]
+) => ({
+	author: "alex",
+	body: [
+		"Findings.\n",
+		`Open findings: ${open}`,
+		...lines,
+		`Reviewed commit: ${sha}`,
+		"PASS-WITH-NOTES",
+	].join("\n"),
+});

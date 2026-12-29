@@ -62,6 +62,7 @@ import {
 import {
 	NO_REASON,
 	type PullDetails,
+	ReadError,
 	failureReason,
 	fullMessage,
 	isPrivateId,
@@ -211,12 +212,17 @@ function countFindings(
 const ticketIssues = (list: ListedIssue[]) =>
 	list.filter((issue) => !isGate(issue));
 
+/** Every ticket a finding may be filed as. */
+const filableIds = (list: ListedIssue[] | null, dir: string) =>
+	new Set((list ? ticketIssues(list) : ticketFiles(dir)).map((t) => t.id));
+
 /** The shift's open PRs, the plans first, each judged. */
 function judged(
 	shiftId: string,
 	tickets: string[],
 	pulls: PullDetails[],
 	deps: WriteDeps,
+	ticketIds: () => Set<string>,
 	print: (line: string) => void,
 ): ShiftPulls {
 	const open = pulls.filter((pr) => pr.state === "open");
@@ -237,6 +243,7 @@ function judged(
 						...deps,
 						comments: () => comments,
 						checks: () => checks,
+						ticketIds,
 					}),
 					scopeSha: reviewNotes(me, pr.sha, comments).scopeSha,
 					scopeJob: checks.find((c) => c.name.startsWith("Ticket Guards"))?.id,
@@ -606,23 +613,11 @@ export function runWriteShiftRecord(
 				const me = reviewed.length
 					? (attempt(print, "account", deps.me) ?? "")
 					: "";
-				// With the issues unread, no filed ticket can be checked.
-				const ids =
-					issues === null
-						? Object.values(filed).flat()
-						: (issues.list ? ticketIssues(issues.list) : ticketFiles(dir)).map(
-								(t) => t.id,
-							);
-				if (issues === null && ids.some((id) => id.startsWith("T-"))) {
-					problems.push(
-						"the issues couldn't be listed, so filed tickets weren't checked",
-					);
-				}
 				const { gaps, unread } = findingGaps(
 					reviewed.map((pr) => (me ? pr : { ...pr, comments: null })),
 					me,
 					filed,
-					new Set(ids),
+					issues && filableIds(issues.list, dir),
 					Boolean(issues?.list),
 				);
 				if (gaps.length > 0 && inTime) {
@@ -644,6 +639,12 @@ export function runWriteShiftRecord(
 						machine.tickets.map((t) => t.id),
 						pulls,
 						deps,
+						() => {
+							if (issues === null) {
+								throw new ReadError("the issues couldn't be listed");
+							}
+							return filableIds(issues.list, dir);
+						},
 						print,
 					);
 		const needs = needsOfAlex(found, {

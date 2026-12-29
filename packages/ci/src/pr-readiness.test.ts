@@ -6,8 +6,8 @@ import {
 	reviewGap,
 	reviewNotes,
 } from "./pr-readiness.js";
-import type { PullDetails } from "./pulls.js";
-import { checkRuns } from "./test-helpers.js";
+import { type PullDetails, ReadError } from "./pulls.js";
+import { checkRuns, countedVerdict, verdict } from "./test-helpers.js";
 
 const SHA = "a".repeat(40);
 const pr = { number: 7, sha: SHA } as PullDetails;
@@ -152,7 +152,7 @@ describe("reviewNotes", () => {
 				by("alex", `Ready to merge: ${SHA}`),
 				by("stranger", `Open findings: 9\nReviewed commit: ${SHA}\nPASS`),
 			),
-		).toEqual({ openFindings: 2, scopeSha: "abc1234" });
+		).toEqual({ openFindings: 2, filed: [], scopeSha: "abc1234" });
 	});
 
 	it("doesn't take an older commit's scope line for the head", () => {
@@ -172,6 +172,123 @@ describe("reviewNotes", () => {
 	it("counts none for a clean pass, or with no review", () => {
 		expect(notes(review("", "PASS")).openFindings).toBe(0);
 		expect(notes().openFindings).toBe(0);
+	});
+
+	it("reads the Filed and Not filed lines under the count, one each", () => {
+		const { filed } = notes(
+			countedVerdict(
+				SHA,
+				3,
+				"Filed: T-900",
+				"Filed: T-900",
+				"Not filed: comment wording",
+			),
+		);
+		expect(filed).toEqual(["T-900", "T-900", "none: comment wording"]);
+	});
+
+	it.each([
+		"Filed: T-900, T-901",
+		"Filed: T-900 and T-901",
+		"Filed: 900",
+		"Filed: S-3",
+		"Not filed:",
+		"Not filed:   ",
+		"- Filed: T-900",
+	])("doesn't read the malformed line %j", (line) => {
+		expect(notes(countedVerdict(SHA, 1, line)).filed).toEqual([]);
+	});
+
+	it("doesn't read a line quoted in a finding, above the count", () => {
+		const quoted = review("```\nFiled: T-900\n```\nOpen findings: 1\n");
+		expect(notes(quoted).filed).toEqual([]);
+	});
+
+	it("can't count a PASS-WITH-NOTES that only quotes a PASS line", () => {
+		expect(notes(review("PASS\n")).openFindings).toBeNull();
+	});
+
+	it.each([
+		"Open findings: two\n",
+		"Open findings: 1 (both minor)\n",
+		"Open findings: 0\nOpen findings: some\n",
+	])("can't count the malformed %j", (lines) => {
+		expect(notes(review(lines, "PASS")).openFindings).toBeNull();
+	});
+
+	it("takes the larger of two counts", () => {
+		expect(
+			notes(review("Open findings: 2\nOpen findings: 0\n")).openFindings,
+		).toBe(2);
+	});
+
+	it("goes by the head's verdict over a later one of an older commit", () => {
+		expect(
+			notes(countedVerdict(SHA, 1), verdict("older")).openFindings,
+		).toBe(1);
+	});
+});
+
+describe("readiness, findings with neither a ticket nor a reason", () => {
+	const judge = (
+		body: { author: string; body: string }[],
+		ticketIds?: () => Set<string>,
+	) => {
+		const result = readiness(pr, "alex", {
+			me: () => "alex",
+			comments: () => body,
+			checks: () => checkRuns(),
+			guard: guardSays({ outcome: "waiting" }),
+			ticketIds,
+		});
+		return result.ready ? "ready" : result.reason;
+	};
+	const tickets = () => new Set(["T-900"]);
+
+	it("isn't ready with an unfiled finding, held for Alex or not", () => {
+		expect(
+			judge([countedVerdict(SHA, 2, "Filed: T-900")], tickets),
+		).toContain("2 open findings and 1 ticket or reason");
+	});
+
+	it("isn't ready with a review with notes that doesn't count them", () => {
+		expect(judge([verdict(SHA, "PASS-WITH-NOTES")], tickets)).toContain(
+			'no "Open findings:" line',
+		);
+	});
+
+	it("is ready with a ticket or a reason for each", () => {
+		const body = countedVerdict(SHA, 2, "Filed: T-900", "Not filed: wording");
+		expect(judge([body], tickets)).toBe("ready");
+	});
+
+	it("doesn't count an older verdict's lines", () => {
+		const older = countedVerdict(SHA, 1, "Filed: T-900");
+		expect(judge([older, countedVerdict(SHA, 1)], tickets)).toContain(
+			"1 open finding and 0",
+		);
+	});
+
+	it("isn't ready naming a ticket that doesn't exist", () => {
+		const body = countedVerdict(SHA, 0, "Filed: T-999");
+		expect(judge([body], tickets)).toContain("there is no ticket T-999");
+	});
+
+	it("isn't ready when the named ticket can't be confirmed", () => {
+		const body = countedVerdict(SHA, 1, "Filed: T-900");
+		expect(judge([body])).toContain("T-900 couldn't be confirmed");
+		const down = () => {
+			throw new ReadError("gh is down");
+		};
+		expect(judge([body], down)).toContain(
+			"T-900 couldn't be confirmed: gh is down",
+		);
+	});
+
+	it("reads no tickets unless a verdict names one", () => {
+		const ticketIds = vi.fn(tickets);
+		judge([countedVerdict(SHA, 1, "Not filed: wording")], ticketIds);
+		expect(ticketIds).not.toHaveBeenCalled();
 	});
 });
 
