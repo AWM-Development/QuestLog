@@ -744,6 +744,12 @@
     "mergedAt": "2026-12-25T06:49:19Z"
   },
   {
+    "ticketId": "T-244",
+    "prNumber": 797,
+    "branch": "fix/m-bug/t-244-ui-test-run-lock",
+    "mergedAt": "2026-12-29T14:25:37Z"
+  },
+  {
     "ticketId": "T-245",
     "prNumber": 792,
     "branch": "feat/m-web/t-245-ui-screenshots-from-ci",
