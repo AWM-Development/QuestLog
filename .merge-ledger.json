@@ -966,6 +966,12 @@
     "mergedAt": "2026-12-28T16:30:01Z"
   },
   {
+    "ticketId": "T-824",
+    "prNumber": 847,
+    "branch": "feat/m-autopilot/t-824-private-security-tickets",
+    "mergedAt": "2026-12-29T16:30:31Z"
+  },
+  {
     "ticketId": "T-827",
     "prNumber": 844,
     "branch": "feat/m-autopilot/t-827-short-must-approve-list",
