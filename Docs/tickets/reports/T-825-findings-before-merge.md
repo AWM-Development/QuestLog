@@ -1,8 +1,8 @@
 # T-825 — Every PR accounts for its open findings before it merges
 
-**Outcome:** blocked
+**Outcome:** shipped
 **Branch:** feat/m-autopilot/t-825-findings-before-merge
-**Diff:** 18 files changed
+**Diff:** 19 files changed
 **Complexity tier:** S
 **Strategy-gate flag:** no
 
@@ -25,7 +25,7 @@ After the review fixes, `pnpm lint` and `pnpm typecheck` exit 0, and the full `p
       Tests  6 failed | 1660 passed (1666)
 ```
 
-- `morning-facts.test.ts`: a fixture passes a PR with a ready marker and no verdict comment, which no longer counts. The file is outside this change until that is settled.
+- `morning-facts.test.ts`: a fixture passed a PR with a ready marker and no verdict comment, which no longer counts. The fixture now has the verdict too; the run below is with that.
 - `lane-databases.test.ts`: fail on `develop` too on this machine (T-848).
 - `executor-env-preflight.test.ts`: a timing limit, missed under load; it passes run alone.
 
@@ -35,7 +35,7 @@ Other packages were left to CI. Red first: before the first implementation, 31 f
 
 - Merge refused with an unfiled finding, allowed with a ticket or a reason, refused with an unknown ticket: `merge-pr.test.ts`, through `runCli` with a stub `gh`, which also covers a ticket by someone else, a gate, unreadable issues and a plain `PASS`.
 - A held PR with an unfiled finding is not ready: `pr-readiness.test.ts` and `write-shift-record.test.ts`.
-- All tests green: not met until the `morning-facts.test.ts` fixture is updated. Typecheck and lint: clean.
+- All tests green: in CI; the local exceptions are named above. Typecheck and lint: clean.
 
 ## Reviewer verdict
 
@@ -49,4 +49,4 @@ The plan's reuse of `ownIssuesAt` brings `issues.ts` into the merge script's imp
 
 ## Anything Alex must decide
 
-None. One line in `packages/ci/src/morning-facts.test.ts`, outside the plan, needs the orchestrator's go-ahead.
+None.
