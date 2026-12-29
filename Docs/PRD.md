@@ -737,17 +737,17 @@ These features are lower priority but high everyday value. They support running 
 
 #### 4.8.1 Map Reference
 
-**What it does:** Upload an image (dungeon map, region map, battle map, any image). Annotate it with area-by-area notes. During a session, tap an area to see your notes.
+**What it does:** Upload an image (dungeon map, region map, battle map, any image). Place dots on its rooms and locations. During a session, click a dot to see what is there.
 
 **Annotation model:**
 - The user uploads an image.
-- They define **clickable regions** by drawing rectangles or polygons on the map (or, for simpler UX, placing numbered pins).
-- Each region has a note: what's here, traps, enemies, loot, environmental details, connections to other areas.
-- Notes can link to entities.
+- They place **dots** on it, each with an optional short label such as a room number.
+- Each dot opens an entity, usually a room or location. What's here, traps, enemies and loot live on that entity, not on the map, so search and session logging see them too.
+- A place with its own map can be opened from its dot: campaign map, then dungeon, then floor.
 
-**Mid-session use:** Tap a region → note pops up in an overlay. Dismiss with a tap elsewhere. No mode switching, no navigation away from the map.
+**Mid-session use:** Click a dot → its detail opens beside the map, which stays visible. Esc closes it. No navigation away from the map.
 
-**Agent integration:** The agent can reference map annotations. "What's between the party and the throne room?" → agent traces through annotated regions.
+**Agent integration:** The agent can see which maps a place is on, and the dots on each map. "What's between the party and the throne room?" needs recorded connections between rooms (`G-055`), not positions on an image.
 
 **Map Reference UX Concept:**
 
@@ -838,10 +838,10 @@ These features are lower priority but high everyday value. They support running 
 #### Acceptance Criteria
 
 ##### 4.8.1 Map Reference
-1. A user can upload an image as a map and annotate it with numbered pins or rectangular regions.
-2. Each annotated region has a freeform note that can link to entities.
-3. Tapping a region during a session shows the note as an overlay without navigating away from the map.
-4. The overlay dismisses with a single tap outside it.
+1. A user can upload an image as a map and place labelled dots on it.
+2. Each dot opens an entity. Placing one can create the entity.
+3. Opening a dot during a session shows the entity's detail beside the map without navigating away from it.
+4. Every dot can be opened and closed with the keyboard as well as the mouse.
 
 ##### 4.8.2 Combat Tracker
 1. A user can add combatants with name, initiative roll, max HP, and optional notes; the list auto-sorts by initiative.

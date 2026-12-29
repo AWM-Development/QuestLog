@@ -1,7 +1,7 @@
 # QuestLog — v2 Milestones (Deferred Web-App Scope)
 
 **Location:** `Docs/milestones/MILESTONES_V2.md`
-**Status:** v2 scope, collected for after v1.1 ships — not eligible for `ticket-writer` or nightly-executor selection until Alex explicitly opens v2 planning. No agent may select tasks from this file, and no ticket may reference it as a live source. Consult `CLAUDE.md` for the current task source.
+**Status:** v2 scope, collected for after v1.1 ships — not eligible for `ticket-writer` or nightly-executor selection until Alex explicitly opens v2 planning. No agent may select tasks from this file, and no ticket may reference it as a live source. Consult `CLAUDE.md` for the current task source. **One exception:** Alex opened Milestone 20 (maps) for ticketing on 2026-12-29.
 **Supersedes:** `MILESTONES_PT1.md` / `MILESTONES_PT2.md` (both deleted — see `Docs/tickets/gated/resolved/G-002-milestone-docs-cleanup-and-ticketing-reference-audit.md`). This file is the consolidated, re-audited replacement for the "Deferred to v2" milestone numbers those two files described; it is not a transcript of them.
 **Consolidated:** 2026-07-26, per `Docs/tickets/queue/T-044-consolidate-milestones-v2-doc.md` (now `Docs/tickets/done/`), executing `G-002`'s resolution.
 
@@ -151,16 +151,7 @@ None of this is a web tRPC router or web UI — a DM can only do these things th
 
 ### 7.1 — Map reference
 
-- Branch: `feat/at-table/map-reference`
-- 🎨 Visual spec required
-- PRD ref: §4.8.1 Map Reference
-- Work:
-  - Image upload for maps
-  - Annotation system: place pins or draw regions on the map
-  - Per-region notes with entity links
-  - Tap-to-view overlay for mid-session use
-  - Agent integration: map context available for queries
-- Tests: annotation CRUD tests, overlay rendering tests
+Replaced by [Milestone 20](#milestone-20-dungeon--campaign-maps).
 
 ### 7.2 — Combat tracker
 
@@ -243,7 +234,7 @@ None of this is a web tRPC router or web UI — a DM can only do these things th
 - Work:
   - Tablet layout: collapsed nav rail, slide-in context panel
   - Touch-friendly tap targets for mid-session use
-  - Combat tracker (Milestone 7.2) and map reference (Milestone 7.1) optimized for tablet, once those exist
+  - Combat tracker (Milestone 7.2) and maps (Milestone 20) optimized for tablet, once those exist
   - Test on actual tablet dimensions (iPad: 1024x768)
 
 ### 9.2 — Performance & optimization
@@ -621,6 +612,137 @@ None of this is a web tRPC router or web UI — a DM can only do these things th
   - Budget settings in campaign settings page: configurable thresholds, current month usage summary pulled from `llm_logs`
   - This is a warning only, not a hard cap — the user decides whether to continue
 - Tests: budget check returns correct usage totals, warning flag triggers at threshold, banner renders when warning is true, dismissal hides banner for the session
+
+---
+
+## Milestone 20: Dungeon & Campaign Maps
+
+**Opened for ticketing by Alex, 2026-12-29.** This milestone only: the rest of this file stays closed. Replaces 7.1. Checked against `develop` at `91d7837`.
+
+**PRD ref:** §4.8.1 Map Reference
+
+**Goal:** open a dungeon or campaign map, click a dot, and read what is there without losing your place or your notes.
+
+**Decided (Alex, 2026-12-29): a dot always opens an entity.** It is a position plus a link, and the text lives on the room or location. A note stored on the map would be a second copy of the room that search, session logging and `get_entity` can't see. Dropping a dot on an unrecorded spot creates the entity there, needing only a name.
+
+**Still open:**
+- Where uploaded files are kept: [G-773](https://github.com/AWM-Development/QuestLog/issues/773). Neither Fly config has a volume, so a deploy deletes uploads. An imported document's text survives that; a map has nothing but its image. Blocks 20.3.
+- What the map screens look like. No mockup exists. Blocks 20.5 to 20.7.
+
+**What exists:** rooms inside a place (`parentEntityId`; `get_entity` returns children), and a `StorageProvider` for local disk. Uploads accept PDF, Markdown, text and DOCX only, and go through text extraction. `entity_relationships` is unused. The website's Entities page is a placeholder.
+
+**Website plan.** The v2 website is being planned separately, and its tickets aren't filed. Tasks 20.5 to 20.7 build on its lookup panel, place page, undo and Play layout. They must not build their own versions.
+
+### Entity linking: first findings
+
+`entityService.detectSpans` was run over a 68-entity campaign, with the entities' own descriptions as sample text. 178 of the 299 links it marked confirmed rested only on a fuzzy match, and most of those were wrong. Session logging saves notes to the linked entity, so the false matches are fixed as a bug now: [T-832](https://github.com/AWM-Development/QuestLog/issues/832), which has the numbers.
+
+These gaps remain after that fix, and they matter for maps:
+- "Entrance Hall" in two dungeons is ambiguous even when the DM is clearly in one of them, because matching ignores parents.
+- "Ash Keep — Room 1: Entrance Hall" is never found from "the entrance hall". Entities have no other names.
+- Ambiguous mentions show in the `log_session` preview, then are dropped on confirm.
+
+### 20.1 — Entity linking review
+
+- Needs T-832
+- Work:
+  - Extend T-832's labelled sample with dungeon text: numbered rooms, repeated room names, partial names
+  - Measure wrong and missed links, and record both as the baseline
+  - Write a strategy gate for Alex that recommends on aliases, whether a room number is its own field, and what happens to ambiguous mentions after a session is saved
+  - Check `G-055` and `G-056` against what maps need
+- Done when: the baseline runs as a test, and the gate is filed with its numbers
+
+### 20.2 — Linking that knows where you are
+
+- Needs T-832. Aliases also need 20.1's gate
+- Work:
+  - `detectSpans` takes an optional parent entity. When names tie, the one inside that parent wins. With no parent, or still tied, the span stays ambiguous
+  - `log_session` gains the same optional field. The caller passes the place and QuestLog never guesses it, as `G-053` decided
+  - Aliases, if approved
+- Done when: "the entrance hall" links to the right room when the place is given, and stays ambiguous when it isn't
+
+### 20.3 — Map images
+
+- Needs `G-773`
+- Work:
+  - Upload PNG, JPEG or WebP. Refuse SVG, which can carry scripts. Proposed limit 20 MB: the server has 512 MB of memory and reads uploads whole
+  - A path of its own, not `sources`, which would try to extract text
+  - Serve an image only to a signed-in user, and only for the campaign it belongs to
+- Done when: an uploaded map is still there after a deploy to dev
+
+### 20.4 — Maps and dots: data and service
+
+- Needs 20.3
+- Work:
+  - `maps`: campaign, name, image, width and height, order, status, and an optional location. A location can have several maps, one per floor. A map with no location is a campaign map
+  - `map_pins`: map, entity, position, and a short label such as "14". One dot per entity per map. An entity can be on several maps, so stairs can show on both floors
+  - Positions are fractions of the image, so a sharper copy of the same map keeps its dots in place
+  - Archiving an entity hides its dots, and restoring it brings them back. Archiving a map leaves its entities alone
+  - One service in `packages/core`, with thin web routes over it
+- Tests: campaign isolation, archive and restore, image replacement
+
+### 20.5 — View a map (web)
+
+- 🎨 Mockup required
+- Needs 20.4, and the website plan's lookup panel and place page
+- Work:
+  - Reach maps from World, and from the page of the location they show
+  - Zoom, pan and fit to screen. Dots stay the same size at every zoom
+  - Click a dot and its detail opens beside the map: shareable text, private notes clearly separated, and who and what is inside. The map stays visible, and Esc closes the detail
+  - If the place has its own map, the detail offers "Open map". That one rule leads from campaign map to dungeon to floor
+  - A filterable list of the map's places beside it, for finding a room by name and for using the map without a mouse
+  - Dots use the entity type's color and icon. Nothing depends on hover. Targets are at least 32 px
+- Done when: every dot opens by mouse and by keyboard, and nothing is cut off at 900, 1280 and 1440 px
+
+### 20.6 — Place and edit dots (web)
+
+- 🎨 Mockup required
+- Needs 20.5, and the website plan's undo
+- Work:
+  - An edit mode, so nothing moves by accident while reading
+  - Click the map, then pick an entity or type a new name. On a location's map, a new entity is created inside that location
+  - A list of rooms not yet on the map, for working through a dungeon quickly
+  - Move, relabel and remove save at once, with undo. Removing a dot never touches the entity
+- Done when: a 30-room dungeon can be fully placed without leaving the page
+
+### 20.7 — Maps in Play (web)
+
+- 🎨 Mockup required
+- Needs 20.5, 20.2, and the website plan's Play layout and current room
+- Work:
+  - The map is one of the things the left side of Play can show. Notes don't move
+  - The current room is marked, and choosing a dot can make it the current room
+  - The current room is passed to linking (20.2), so notes taken there link to the right rooms
+- Done when: from an open map, a room's detail is one click away with notes still visible at 1280 x 720
+
+### 20.8 — Maps for the agent (MCP and chat)
+
+- Needs 20.4
+- Work:
+  - `get_entity` lists the maps a place is on. A read-only `list_maps` returns maps and their dots
+  - Dots that sit close together aren't necessarily connected, and the tool descriptions say so. "What's between us and the throne room?" needs real connections (`G-055`)
+- Done when: the MCP contract test shows only additions
+
+### Order
+
+- T-832, then 20.1 and 20.2. No website work is needed for these.
+- `G-773`, then 20.3 → 20.4 → 20.5 → 20.6. This is the smallest useful version.
+- 20.7 waits for Play. 20.8 can follow 20.4 at any time.
+
+### Related, not included
+
+- **Splitting Ash Keep into rooms.** This is content work, and the real test of the milestone. The 2,000-character limit (`G-054`) holds it up, and production doesn't yet have the tools that put one entity inside another.
+- **Connections between rooms** (`G-055`). Drawing them on the map can follow once it is decided.
+- **Entity text in search** (`G-056`). Until then, `query_lore` can't find room content by meaning.
+
+### Out of scope
+
+- Tokens, fog of war, grids, or anything players see (PRD §7)
+- Drawn regions. Dots first; shapes only if dots prove too vague
+- Generating maps, or finding rooms in an image automatically
+- Map pages inside a PDF. Export the page as an image
+- Phone and tablet layouts
+- Showing maps as cards inside Claude
 
 ---
 
