@@ -16,6 +16,7 @@ import {
 	runBudgetCheckCli,
 	shiftSpend,
 } from "./budget-guard.js";
+import { ticketOfPrompt } from "./budget-guard.js";
 import { captureUsage } from "./capture-usage.js";
 import type { ShiftFile } from "./shift-file.js";
 
@@ -97,6 +98,12 @@ function run(now = NOW, sessionId: string | undefined = "sess-1") {
 	);
 	return { exitCode, output: lines.join("\n") };
 }
+
+describe("ticketOfPrompt", () => {
+	it.each(["T-007", "S-900"])("reads %s", (id) => {
+		expect(ticketOfPrompt(`Ticket ${id}: do it`)).toBe(id);
+	});
+});
 
 describe("resolveMode", () => {
 	const passed = { ...config, trialsPassed: true };

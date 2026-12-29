@@ -5,6 +5,19 @@ import { COMMAND_TIMEOUT_MS } from "../../core/src/usage-capture/shift-record.js
 
 export const TICKET_BRANCH_RE = /^(?:feat|chore|fix|refactor)\/[^/]+\/t-(\d+)-/;
 
+/** A private security ticket's branch (TICKET_SPEC.md § "Tickets as GitHub issues"). */
+const SECURITY_BRANCH_RE = /^(?:feat|chore|fix|refactor)\/m-security\/s-(\d+)-/;
+
+export const isPrivateId = (id: string) => id.startsWith("S-");
+
+/** The ticket a branch names. */
+export function ticketInBranch(branch: string): string | undefined {
+	const id = branch.match(TICKET_BRANCH_RE)?.[1];
+	if (id !== undefined) return `T-${id}`;
+	const secret = branch.match(SECURITY_BRANCH_RE)?.[1];
+	return secret === undefined ? undefined : `S-${secret}`;
+}
+
 export interface PullRequest {
 	number: number;
 	title: string;
@@ -37,8 +50,11 @@ export function ticketInTitle(title: string): string | undefined {
 
 /** The ticket a PR belongs to, by its branch or, for a cloud branch, its title. */
 export function ticketOf(pr: PullRequest): string | undefined {
-	const id = pr.head.match(TICKET_BRANCH_RE)?.[1];
-	return id === undefined ? ticketInTitle(pr.title) : `T-${id}`;
+	return (
+		ticketInBranch(pr.head) ??
+		pr.title.match(/^(S-\d+):/)?.[1] ??
+		ticketInTitle(pr.title)
+	);
 }
 
 /** Runs a command in the repo and returns its non-empty output lines. */

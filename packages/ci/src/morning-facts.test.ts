@@ -1109,3 +1109,106 @@ describe("the real developFiles and addedReports", () => {
 		).toEqual([{ path: "Docs/b.md", content: "b" }]);
 	});
 });
+
+const privateTicket = (n: number, changes: Partial<ListedIssue> = {}) =>
+	({
+		id: `S-${n}`,
+		issueNumber: n,
+		title: "placeholder",
+		state: "open",
+		...changes,
+	}) as ListedIssue;
+
+describe("security tickets", () => {
+	const merged = (
+		number: number,
+		head: string,
+		base: string,
+		mergedAt: string,
+	) => pull({ number, head, base, mergedAt, state: "closed" });
+	const fix = merged(
+		20,
+		"fix/m-security/s-900-x",
+		"develop",
+		"2026-12-22T10:00:00Z",
+	);
+	const release = (at: string) => merged(21, "develop", "main", at);
+	const facts = (
+		tickets: ListedIssue[],
+		prs: PullDetails[] = [],
+		changes: Partial<FactsDeps> = {},
+	) =>
+		gatherFacts(
+			deps({
+				records: () => [],
+				pulls: () => prs,
+				securityTickets: () => tickets,
+				...changes,
+			}),
+			24,
+		);
+	const asks = (found: ReturnType<typeof gatherFacts>) =>
+		found.needsYou.items.filter((i) => i.text.startsWith("Release"));
+	const awaiting = privateTicket(900, { awaitingRelease: true });
+
+	it("counts the open ones", () => {
+		expect(
+			facts([
+				privateTicket(900),
+				privateTicket(901),
+				privateTicket(902, { state: "closed" }),
+			]).securityTickets,
+		).toEqual({ open: 2 });
+	});
+
+	it("asks for a release while a merged fix isn't on main", () => {
+		for (const prs of [[fix], [release("2026-12-21T10:00:00Z"), fix], []]) {
+			expect(asks(facts([awaiting], prs))).toEqual([
+				{ text: expect.stringContaining("S-900"), url: null },
+			]);
+		}
+	});
+
+	it("stops asking once a release PR merged after the fix's", () => {
+		expect(
+			asks(facts([awaiting], [fix, release("2026-12-23T10:00:00Z")])),
+		).toEqual([]);
+	});
+
+	it("asks nothing for a ticket not awaiting a release", () => {
+		expect(asks(facts([privateTicket(900)], [fix]))).toEqual([]);
+	});
+
+	it("says unknown, never none, when the repo can't be read", () => {
+		const found = facts([], [], {
+			securityTickets: () => {
+				throw new ReadError("gh: Not Found (HTTP 404)");
+			},
+		});
+		expect(found.securityTickets).toEqual({
+			unknown: "gh: Not Found (HTTP 404)",
+		});
+		expect(found.needsYou.unknown).toContain("security tickets");
+	});
+
+	it.each([
+		[null, true],
+		[2, true],
+		[0, false],
+		[false, false],
+	])("reads a record's securityFinding of %s as %s", (value, flagged) => {
+		const found = gatherFacts(
+			deps({
+				records: () => [
+					{
+						path: "r.md",
+						record: { ...record, securityFinding: value },
+						body: "",
+					},
+				],
+			}),
+			24,
+		);
+		expect(found.securityFinding).toBe(flagged);
+	});
+});

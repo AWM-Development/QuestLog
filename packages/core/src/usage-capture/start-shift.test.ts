@@ -203,6 +203,11 @@ describe("add-ticket", () => {
 		expect(run(["add-ticket", "T-4"])).toBe(0);
 	});
 
+	it("records a private ticket's id", () => {
+		run(["start"]);
+		expect(run(["add-ticket", "S-900"])).toBe(0);
+	});
+
 	it.each([[["add-ticket", "seven"]], [["add-ticket"]]])(
 		"refuses %j",
 		(args) => {

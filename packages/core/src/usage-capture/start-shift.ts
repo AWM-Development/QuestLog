@@ -3,7 +3,7 @@
 //   start               check the budget, then write the file
 //   describe            mode, limits and budget; writes nothing
 //   room                "<tickets left> <ticket cap> <tickets started>"
-//   add-ticket <T-###>  record a ticket, before its implementer launches
+//   add-ticket <id>     record a ticket, before its implementer launches
 
 import { randomBytes } from "node:crypto";
 import {
@@ -115,7 +115,7 @@ function room({ projectDir, now }: Options): string[] {
 }
 
 function addTicket({ projectDir, sessionId }: Options, ticket = ""): string[] {
-	if (!/^T-\d+$/.test(ticket))
+	if (!/^[TS]-\d+$/.test(ticket))
 		throw new Error(`"${ticket}" is not a ticket id`);
 	const path = findShiftFile(projectDir);
 	if (path === null) throw new Error("no shift is running");

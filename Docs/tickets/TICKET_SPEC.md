@@ -169,6 +169,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
 - **Unblocking.** Alex's answer is appended to the body, `status:blocked` swapped for `status:ready`, and the abandoned branch deleted.
 - **Milestone.** The issue's GitHub milestone replaces the `(T-###)` tag on the task line, and closing the issue replaces ticking its box. The milestone docs keep their reasoning.
 - **CI** fails a ticket branch whose plan isn't on `develop`, that changes a file outside it, or whose issue is missing, `status:gated` or has an open blocker.
+- **Security tickets** are the issues of the private repo (`Docs/AUTOPILOT_MANDATE.md` § 6), picked after any P0 and before this repo's P1s; the id is `S-<issue number>`. The plan is the `## Plan` section of the issue's own body, and nothing is committed for it. Branch `fix/m-security/s-<n>-<slug>` (`feat/` would need a public report), PR titled `S-<n>: <neutral words>` with no `Closes`, committed files as neutral. In place of the lines under "In a shift", give `Ticket S-<n>: gh api 'repos/AWM-Development/questlog-security/issues/<n>' --jq '{author:.user.login,body}'`. On merge, label the issue `awaiting-release`; close it once the fix is on `main`.
 - **The import** (`scripts/import-tickets.sh`) is never run again after the switch: it makes GitHub match the old files, undoing later edits and reopening closed issues.
 
 ### In a shift

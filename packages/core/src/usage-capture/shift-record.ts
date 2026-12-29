@@ -72,8 +72,12 @@ export interface ShiftRecord {
 	/** Per PR, the tickets filed for its findings, or "none: <why>". */
 	filed?: Record<string, string[]>;
 	reverts: number[];
-	/** The finding itself never goes in the repo. */
-	securityFinding: boolean;
+	/**
+	 * How many private security tickets the shift flagged; null when that
+	 * couldn't be checked. Older records hold a boolean. The finding never goes
+	 * in the repo.
+	 */
+	securityFinding: number | boolean | null;
 	stopReason: string;
 }
 

@@ -60,9 +60,9 @@ export function checkBudget({
 	return null;
 }
 
-/** The ticket an agent is launched for: the routine starts its prompt `Ticket T-###:`. */
+/** The ticket an agent is launched for: the routine starts its prompt `Ticket T-###:`, or `Ticket S-<n>:`. */
 export function ticketOfPrompt(prompt: string): string | null {
-	return prompt.match(/^Ticket (T-\d+):/)?.[1] ?? null;
+	return prompt.match(/^Ticket ([TS]-\d+):/)?.[1] ?? null;
 }
 
 function launchedFor(transcript: string): string | null {

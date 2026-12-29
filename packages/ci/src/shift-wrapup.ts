@@ -2,10 +2,13 @@
 // every open review finding has a ticket. `write-shift-record.ts` puts it in
 // the record.
 
-import type { Need } from "../../core/src/usage-capture/shift-record.js";
-import { needsSentence } from "../../core/src/usage-capture/shift-record.js";
+import {
+	type Need,
+	type ShiftRecord,
+	needsSentence,
+} from "../../core/src/usage-capture/shift-record.js";
 import { type Readiness, reviewNotes } from "./pr-readiness.js";
-import type { PullDetails } from "./pulls.js";
+import { type PullDetails, isPrivateId, ticketOf } from "./pulls.js";
 
 const SCOPE_CHECK = "Ticket Guards (Gate · Scope · Report)";
 
@@ -42,11 +45,13 @@ const held = (pr: Judged) => pr.state_.ready && pr.state_.held;
 
 /** "T-180: split the notes" as "split the notes (T-180)". */
 function what({ title }: PullDetails): string {
-	const [, id, rest] = title.match(/^(T-\d+): *(.*)$/) ?? [];
+	const [, id, rest] = title.match(/^([TS]-\d+): *(.*)$/) ?? [];
 	return id ? `${rest} (${id})` : title;
 }
 
 function rerun(pr: Judged, plans: Judged | undefined): string {
+	// A private ticket's plan isn't on the plans branch, so no check reads it.
+	if (isPrivateId(ticketOf(pr) ?? "")) return "";
 	const checked =
 		pr.scopeSha !== null && (!plans || plans.sha.startsWith(pr.scopeSha));
 	if (checked) return "";
@@ -59,13 +64,26 @@ function merge(pr: Judged, lead: string): Need {
 	return { pr: pr.number, text: `${lead}: ${how}: ${pr.url}` };
 }
 
+function securityAsk(flagged: ShiftRecord["securityFinding"]): string[] {
+	if (flagged === false || flagged === 0) return [];
+	if (typeof flagged === "number") {
+		const tickets = count(flagged, "security ticket");
+		return [`Look at the ${tickets} the shift flagged, in the private repo.`];
+	}
+	return ["Ask about the security finding the shift flagged."];
+}
+
 export function needsOfAlex(
 	found: ShiftPulls,
 	{
 		trial,
 		asks,
 		securityFinding,
-	}: { trial: boolean; asks: string[]; securityFinding: boolean },
+	}: {
+		trial: boolean;
+		asks: string[];
+		securityFinding: ShiftRecord["securityFinding"];
+	},
 ): Need[] {
 	const { plans } = found;
 	const offered = mergeable(found);
@@ -83,12 +101,9 @@ export function needsOfAlex(
 		const need = merge(pr, what(pr));
 		return [{ ...need, text: `${need.text}${rerun(pr, plans)}` }];
 	});
-	const rest = [
-		...asks,
-		...(securityFinding
-			? ["Ask about the security finding the shift flagged."]
-			: []),
-	].map((text): Need => ({ pr: null, text }));
+	const rest = [...asks, ...securityAsk(securityFinding)].map(
+		(text): Need => ({ pr: null, text }),
+	);
 	const own: Need[] = trial
 		? [{ pr: null, own: true, text: "Last, merge this report's own PR." }]
 		: [];

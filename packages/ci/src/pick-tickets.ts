@@ -13,9 +13,11 @@ import {
 } from "./guard-utils.js";
 import {
 	type IssueTicket,
+	SECURITY_REPO,
 	isGate,
 	listBlockers,
 	listIssueTickets,
+	listOwnIssues,
 	oneLine,
 	planPath,
 	sameLogin,
@@ -24,10 +26,12 @@ import {
 import { inScope, parseFilesInScope } from "./plan-scope.js";
 import {
 	type PullRequest,
-	TICKET_BRANCH_RE,
 	commandLines,
+	failureReason,
 	ghList,
+	isPrivateId,
 	listPulls,
+	ticketInBranch,
 } from "./pulls.js";
 import { parseContextFiles } from "./scope-guard.js";
 
@@ -47,6 +51,8 @@ export interface TicketDoc {
 	blockedOn?: string[];
 	/** Why this may not run at all. */
 	skip?: string;
+	/** From the private repo: nothing of its text may be printed. */
+	private?: boolean;
 }
 
 export interface PickInput {
@@ -68,6 +74,8 @@ export interface PickInput {
 	named: Set<string>;
 	/** When not empty, the only tickets to look at. */
 	only: Set<string>;
+	/** Why the private tickets couldn't be read. */
+	securityUnknown?: string;
 }
 
 export interface Pick {
@@ -77,6 +85,7 @@ export interface Pick {
 	title: string;
 	files: string[];
 	plan: string | null;
+	private?: boolean;
 }
 
 export interface PickResult {
@@ -84,6 +93,9 @@ export interface PickResult {
 	skips: { id: string; reason: string }[];
 	/** Merged tickets the bookkeeping PR still has to move to done/. */
 	toClose: string[];
+	/** Merged private tickets still to be labelled `awaiting-release`. */
+	toRelease: string[];
+	securityUnknown?: string;
 }
 
 const field = (content: string, name: string) =>
@@ -142,6 +154,7 @@ function sharedFile(files: string[], others: string[]): string | undefined {
 
 interface InFlight {
 	name: string;
+	private: boolean;
 	files: string[];
 	migration: boolean;
 }
@@ -150,16 +163,12 @@ export function pickTickets(input: PickInput): PickResult {
 	const { tickets, doneIds, named, only, started } = input;
 	const prs = input.prs.filter((pr) => pr.sameRepo && pr.base === "develop");
 	const byId = new Map(tickets.map((t) => [t.id, t]));
-	const headId = (branch: string) => {
-		const id = branch.match(TICKET_BRANCH_RE)?.[1];
-		return id === undefined ? undefined : `T-${id}`;
-	};
 	const branchOf = (t: TicketDoc) => t.content.match(/^Branch:\s*(\S+)/m)?.[1];
 	const isFor = (branch: string, t: TicketDoc) =>
-		headId(branch) === t.id || branch === branchOf(t);
+		ticketInBranch(branch) === t.id || branch === branchOf(t);
 	// The title stands in where the branch can't name the ticket (a claude/* one).
-	const titleId = (pr: PullRequest) => pr.title.match(/^(T-\d+):/)?.[1];
-	const prId = (pr: PullRequest) => headId(pr.head) ?? titleId(pr);
+	const titleId = (pr: PullRequest) => pr.title.match(/^([TS]-\d+):/)?.[1];
+	const prId = (pr: PullRequest) => ticketInBranch(pr.head) ?? titleId(pr);
 	const isPrFor = (pr: PullRequest, t: TicketDoc) =>
 		isFor(pr.head, t) || titleId(pr) === t.id;
 
@@ -180,6 +189,7 @@ export function pickTickets(input: PickInput): PickResult {
 		const content = byId.get(id ?? "")?.content ?? "";
 		return {
 			name,
+			private: isPrivateId(id ?? ""),
 			files: [...diff, ...ticketFiles(content)],
 			migration: diff.some(isMigrationPath) || isMigrationTicket(content),
 		};
@@ -209,6 +219,8 @@ export function pickTickets(input: PickInput): PickResult {
 			(s) => only.size === 0 || only.has(s.id),
 		),
 		toClose: [],
+		toRelease: [],
+		securityUnknown: input.securityUnknown,
 	};
 
 	const whyNot = (t: TicketDoc): string | null => {
@@ -216,8 +228,11 @@ export function pickTickets(input: PickInput): PickResult {
 		if (doneIds.has(t.id)) return "already in done/";
 		const done = merged.find((pr) => isPrFor(pr, t));
 		if (done) {
-			result.toClose.push(`${t.id} (PR #${done.number})`);
-			return `already merged (PR #${done.number}), still to be moved to done/`;
+			const [list, todo] = t.private
+				? [result.toRelease, "labelled awaiting-release"]
+				: [result.toClose, "moved to done/"];
+			list.push(`${t.id} (PR #${done.number})`);
+			return `already merged (PR #${done.number}), still to be ${todo}`;
 		}
 		if (input.blockedIds.has(t.id)) return "has a blocked report";
 		if (started.includes(t.id)) return "already started this shift";
@@ -255,7 +270,10 @@ export function pickTickets(input: PickInput): PickResult {
 		}
 		for (const other of inFlight) {
 			const path = sharedFile(files, other.files);
-			if (path) return `shares ${path} with ${other.name}`;
+			if (path) {
+				const shown = t.private || other.private ? "a file" : path;
+				return `shares ${shown} with ${other.name}`;
+			}
 		}
 		const migrating = inFlight.find((other) => other.migration);
 		if (migrating && isMigrationTicket(t.content)) {
@@ -270,12 +288,15 @@ export function pickTickets(input: PickInput): PickResult {
 		return null;
 	};
 
+	// Any P0, then the private tickets, then the rest by priority.
+	const rank = (t: TicketDoc) => {
+		const p = String(priority(t));
+		return p === "P0" ? "0" : `${t.private ? 1 : 2}${p}`;
+	};
 	const candidates = tickets
 		.filter((t) => only.size === 0 || only.has(t.id))
 		.sort(
-			(a, b) =>
-				String(priority(a)).localeCompare(String(priority(b))) ||
-				number(a.id) - number(b.id),
+			(a, b) => rank(a).localeCompare(rank(b)) || number(a.id) - number(b.id),
 		);
 	for (const t of candidates) {
 		const reason = whyNot(t);
@@ -291,10 +312,12 @@ export function pickTickets(input: PickInput): PickResult {
 			title: t.content.match(/^# T-\d+ — (.*)$/m)?.[1] ?? "",
 			files,
 			plan: plan(t.content),
+			private: t.private,
 		});
 		if (isCleanup(t)) selfFiled++;
 		inFlight.push({
 			name: t.id,
+			private: Boolean(t.private),
 			files,
 			migration: isMigrationTicket(t.content),
 		});
@@ -302,18 +325,34 @@ export function pickTickets(input: PickInput): PickResult {
 	return result;
 }
 
-function format({ picks, skips, toClose }: PickResult): string[] {
+function formatPick(p: Pick): string[] {
+	const head = `pick  ${p.id}  ${p.priority}  ${p.model}`;
+	if (p.private) {
+		const has = p.plan ? "in the private issue" : "none yet";
+		return [`${head}  plan: ${has}`];
+	}
 	return [
-		...picks.flatMap((p) => [
-			`pick  ${p.id}  ${p.priority}  ${p.model}  ${p.title}`,
-			`      files: ${p.files.join(", ") || "none listed"}`,
-			p.plan
-				? p.plan.replace(/^/gm, "      ")
-				: "      plan: none yet, write it before launching",
-		]),
+		`${head}  ${p.title}`,
+		`      files: ${p.files.join(", ") || "none listed"}`,
+		p.plan
+			? p.plan.replace(/^/gm, "      ")
+			: "      plan: none yet, write it before launching",
+	];
+}
+
+function format(result: PickResult): string[] {
+	const { picks, skips, toClose, toRelease, securityUnknown } = result;
+	return [
+		...(securityUnknown
+			? [`security tickets: unknown: ${securityUnknown}`]
+			: []),
+		...picks.flatMap(formatPick),
 		...(picks.length === 0 ? ["no ticket to pick"] : []),
 		...skips.map((s) => `skip  ${s.id}  ${s.reason}`),
 		...(toClose.length > 0 ? [`to move to done/: ${toClose.join(", ")}`] : []),
+		...(toRelease.length > 0
+			? [`to label awaiting-release: ${toRelease.join(", ")}`]
+			: []),
 	];
 }
 
@@ -338,6 +377,81 @@ function issuePriority(
 	const labelled = label?.toUpperCase();
 	if (planned === null || (labelled && !/^P[0-2]$/.test(labelled))) return null;
 	return planned === "P0" ? planned : (labelled ?? planned);
+}
+
+interface PrivateTickets {
+	tickets: TicketDoc[];
+	doneIds: string[];
+	blockedIds: string[];
+}
+
+/** A private ticket, plan and all, is its issue: nothing of it is committed. */
+function privateTicket(
+	repoRoot: string,
+	issue: IssueTicket,
+	ticketAuthor: string,
+): TicketDoc {
+	const header = [
+		`# ${issue.id} — `,
+		...(issue.model ? [`Model: ${issue.model}`] : []),
+	].join("\n");
+	let content = `${header}\n${issue.body.replace(/\r\n/g, "\n")}`;
+	let skip = issueSkip(issue);
+	try {
+		ticketFiles(content);
+	} catch {
+		// The parser's message quotes the plan.
+		content = header;
+		skip ??= "its plan can't be read";
+	}
+	return {
+		id: issue.id,
+		dir: "queue",
+		content,
+		priority: issuePriority(issue.priority, null),
+		blockedOn:
+			!skip && issue.status === "ready"
+				? listBlockers(repoRoot, issue.issueNumber, ticketAuthor, SECURITY_REPO)
+				: [],
+		skip,
+		private: true,
+	};
+}
+
+function securityTickets(
+	repoRoot: string,
+	ticketAuthor: string,
+): PrivateTickets {
+	const own = listOwnIssues(repoRoot, ticketAuthor, SECURITY_REPO);
+	const finished = (issue: IssueTicket) =>
+		issue.state === "closed" || Boolean(issue.awaitingRelease);
+	const open = own.filter((issue) => !finished(issue));
+	return {
+		tickets: open.map((issue) => privateTicket(repoRoot, issue, ticketAuthor)),
+		doneIds: own.filter(finished).map((issue) => issue.id),
+		blockedIds: open
+			.filter((issue) => issue.status === "blocked")
+			.map((issue) => issue.id),
+	};
+}
+
+/** This repo's tickets still pick when the private ones can't be read. */
+function withSecurityTickets(
+	repoRoot: string,
+	ticketAuthor: string,
+	found: Omit<Repo, "prs" | "branches" | "prFiles" | "branchFiles">,
+): typeof found {
+	try {
+		const secret = securityTickets(repoRoot, ticketAuthor);
+		return {
+			...found,
+			tickets: [...found.tickets, ...secret.tickets],
+			doneIds: new Set([...found.doneIds, ...secret.doneIds]),
+			blockedIds: new Set([...found.blockedIds, ...secret.blockedIds]),
+		};
+	} catch (error) {
+		return { ...found, securityUnknown: failureReason(error) };
+	}
 }
 
 /** The ticket fields of `Repo`, from issues and their committed plans. */
@@ -425,7 +539,11 @@ export function realDeps(repoRoot: string): (ref: string) => Repo {
 		const { ticketSource, ticketAuthor } = ticketConfigAt(repoRoot, ref);
 		return {
 			...(ticketSource === "issues"
-				? issueTickets(repoRoot, ref, ticketAuthor)
+				? withSecurityTickets(
+						repoRoot,
+						ticketAuthor,
+						issueTickets(repoRoot, ref, ticketAuthor),
+					)
 				: fileTickets(ref)),
 			prs: listPulls(repoRoot),
 			branches: run("git", ["ls-remote", "--heads", "origin"]).map((line) =>

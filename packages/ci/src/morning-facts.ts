@@ -21,6 +21,7 @@ import { isEntryPoint, readFileAtRef, resolveRepoRoot } from "./guard-utils.js";
 import {
 	BLOCKED_UNKNOWN,
 	type ListedIssue,
+	SECURITY_REPO,
 	isGate,
 	ownIssuesAt,
 } from "./issues.js";
@@ -65,6 +66,8 @@ export interface FactsDeps extends ReviewSources {
 	shiftBranches: () => string[];
 	/** The ticket author's issues; absent or null where tickets are files. */
 	ownIssues?: () => ListedIssue[] | null;
+	/** The private repo's tickets; absent or null as `ownIssues` is. */
+	securityTickets?: () => ListedIssue[] | null;
 }
 
 const WAITING = [
@@ -214,6 +217,30 @@ function readOnce<T>(read: () => T): () => T {
 	}
 }
 
+/**
+ * The open private tickets whose merged fix no release has taken to `main`. One
+ * whose PR can't be found counts.
+ */
+function awaitingRelease(open: ListedIssue[], pulls: PullDetails[]): string[] {
+	const merged = pulls.filter((pr) => pr.sameRepo && pr.mergedAt);
+	const at = (pr: PullDetails) => Date.parse(pr.mergedAt as string);
+	const releases = merged.filter(
+		(pr) => pr.head === "develop" && pr.base === "main",
+	);
+	return open
+		.filter((ticket) => ticket.awaitingRelease)
+		.filter((ticket) => {
+			const fixed = merged
+				.filter((pr) => pr.base === "develop" && ticketOf(pr) === ticket.id)
+				.map(at);
+			return (
+				fixed.length === 0 ||
+				!releases.some((pr) => at(pr) > Math.max(...fixed))
+			);
+		})
+		.map((ticket) => ticket.id);
+}
+
 /** The one list of what Alex is asked for, so its count and the report agree. */
 function needsYouItems({
 	shifts,
@@ -223,6 +250,7 @@ function needsYouItems({
 	waiting,
 	decision,
 	waitingDocs,
+	unreleased,
 }: {
 	shifts: StoredRecord[];
 	/** Null when they couldn't be listed: nothing is struck off. */
@@ -237,6 +265,7 @@ function needsYouItems({
 	}[];
 	decision: { id: string; title: string; url: string } | undefined;
 	waitingDocs: number;
+	unreleased: string[];
 }): { text: string; url: string | null }[] {
 	const items: { text: string; url: string | null }[] = [];
 	const listed = new Set<number>();
@@ -280,6 +309,13 @@ function needsYouItems({
 		items.push({
 			text: `${pr.title ?? `PR #${pr.number}`}: ${pr.waiting}`,
 			url: pr.url,
+		});
+	}
+
+	if (unreleased.length > 0) {
+		items.push({
+			text: `Release develop to main: a merged security fix is waiting (${unreleased.join(", ")})`,
+			url: null,
 		});
 	}
 
@@ -435,6 +471,20 @@ export function gatherFacts(
 		},
 		{ needed: false },
 	);
+	let securityUnknown = "";
+	const securityOpen = attempt<ListedIssue[] | null>(
+		"security tickets",
+		null,
+		() => {
+			try {
+				const all = deps.securityTickets?.() ?? [];
+				return all.filter((t) => t.state === "open");
+			} catch (error) {
+				securityUnknown = failureReason(error);
+				throw error;
+			}
+		},
+	);
 	const items = needsYouItems({
 		shifts: recent,
 		pulls: listed === null ? null : pulls,
@@ -443,6 +493,7 @@ export function gatherFacts(
 		waiting,
 		decision: docs.top[0],
 		waitingDocs: Math.max(0, docs.top.length + docs.more - 1),
+		unreleased: awaitingRelease(securityOpen ?? [], listed ?? []),
 	});
 
 	const shipped = (pr: PullDetails) => {
@@ -543,7 +594,13 @@ export function gatherFacts(
 			// Null is unknown, never "none".
 			blocked: unlisted.length && !blocked.length ? null : blocked,
 		},
-		securityFinding: shifts.some((s) => s.securityFinding),
+		// Null is a finding that couldn't be counted, not none.
+		securityFinding: shifts.some(
+			(s) => s.securityFinding !== false && s.securityFinding !== 0,
+		),
+		securityTickets: securityOpen
+			? { open: securityOpen.length }
+			: { unknown: securityUnknown },
 		numbers: {
 			shifts: shifts.filter((s) => s.started).length,
 			ticketsStarted: tickets.length,
@@ -626,6 +683,7 @@ export function realDeps(repoRoot: string): FactsDeps {
 			addedSince(since, "Docs/tickets/queue", "Docs/tickets/backlog").map(read),
 		addedReports: (since) => addedSince(since, REPORTS_DIR),
 		ownIssues: () => ownIssuesAt(repoRoot, BASE),
+		securityTickets: () => ownIssuesAt(repoRoot, BASE, SECURITY_REPO),
 		shiftBranches: () =>
 			run("git", ["ls-remote", "--heads", "origin", "chore/shift-*"]).map(
 				(line) => line.replace(/^.*refs\/heads\//, ""),
