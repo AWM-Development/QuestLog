@@ -1038,6 +1038,12 @@
     "mergedAt": "2026-12-29T19:53:43Z"
   },
   {
+    "ticketId": "T-832",
+    "prNumber": 974,
+    "branch": "fix/m-bug/t-832-wrong-entity-links",
+    "mergedAt": "2026-12-30T14:43:50Z"
+  },
+  {
     "ticketId": "T-910",
     "prNumber": 970,
     "branch": "feat/m-autopilot/t-910-review-approves-pr",
