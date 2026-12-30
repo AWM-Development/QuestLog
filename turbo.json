@@ -9,19 +9,26 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
     "test": {
+      "dependsOn": ["transit"],
       "passThroughEnv": ["QUESTLOG_PG_PORT", "CLAUDE_CODE_REMOTE"]
     },
     "@questlog/core#test": {
+      "dependsOn": ["transit"],
       "passThroughEnv": ["QUESTLOG_PG_PORT", "CLAUDE_CODE_REMOTE"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/test-db-names.sh",
         "$TURBO_ROOT$/Docs/tickets/budget.json",
-        "$TURBO_ROOT$/packages/ci/src/test-setup.ts"
+        "$TURBO_ROOT$/packages/ci/src/test-setup.ts",
+        "$TURBO_ROOT$/turbo.json"
       ]
     },
     "@questlog/ci#test": {
+      "dependsOn": ["transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/**",
@@ -31,8 +38,8 @@
         "$TURBO_ROOT$/.github/workflows/human-list.yml",
         "$TURBO_ROOT$/.github/actions/checkout-guard-base/**",
         "$TURBO_ROOT$/docker-compose.yml",
-        "$TURBO_ROOT$/packages/core/src/db/migrate.ts",
-        "$TURBO_ROOT$/packages/core/src/usage-capture/**"
+        "$TURBO_ROOT$/packages/core/src/**",
+        "$TURBO_ROOT$/packages/shared/src/**"
       ]
     },
     "test:e2e": {
@@ -45,6 +52,38 @@
       ]
     },
     "lint": {},
-    "typecheck": {}
+    "typecheck": {
+      "dependsOn": ["transit"]
+    },
+    "@questlog/ci#typecheck": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/core/src/**",
+        "$TURBO_ROOT$/packages/shared/src/**"
+      ]
+    },
+    "@questlog/core#typecheck": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/ci/src/test-setup.ts"
+      ]
+    },
+    "@questlog/mcp-stdio#typecheck": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/server/src/**",
+        "$TURBO_ROOT$/packages/observability/src/**"
+      ]
+    },
+    "@questlog/shared#typecheck": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/mcp/src/contract/tools.snapshot.json"
+      ]
+    }
   }
 }
