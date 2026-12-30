@@ -1,7 +1,13 @@
 import type { SourceStatus } from "@questlog/shared";
-import { and, desc, eq } from "drizzle-orm";
-import type { Database } from "../db/index.js";
-import { chunks, sources } from "../db/schema/index.js";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { Database, Transaction } from "../db/index.js";
+import {
+	chunkCorrections,
+	chunks,
+	entities,
+	sources,
+	writeRequests,
+} from "../db/schema/index.js";
 import { NotFoundError, ValidationError } from "../lib/errors.js";
 import { first } from "../lib/utils.js";
 import { liveCampaignChunks } from "./search.service.js";
@@ -15,12 +21,119 @@ export interface CreateSourceInput {
 	hash: string | null;
 }
 
+const PROCESSING_STATUSES = ["extracting", "chunking", "embedding"];
+// An older processing status means the ingest crashed, so it can be cleaned up.
+const STUCK_AFTER_MS = 60 * 60 * 1000;
+
+const inCampaign = (campaignId: string, id: string) =>
+	and(eq(sources.id, id), eq(sources.campaignId, campaignId));
+
+function assertNotProcessing(source: typeof sources.$inferSelect) {
+	if (
+		PROCESSING_STATUSES.includes(source.status) &&
+		Date.now() - source.updatedAt.getTime() < STUCK_AFTER_MS
+	) {
+		throw new ValidationError(
+			`Source ${source.id} is still being processed (status: ${source.status}); try again once it finishes`,
+		);
+	}
+}
+
+/**
+ * Corrections whose replacement text is in this source. One that only
+ * superseded chunks here is not among them.
+ */
+function findCorrections(
+	db: Database | Transaction,
+	source: { id: string; campaignId: string },
+) {
+	return db
+		.select({
+			id: chunkCorrections.id,
+			correctionText: chunkCorrections.correctionText,
+			createdAt: chunkCorrections.createdAt,
+		})
+		.from(chunkCorrections)
+		.where(
+			and(
+				eq(chunkCorrections.campaignId, source.campaignId),
+				sql`exists (select 1 from ${chunks} where ${chunks.sourceId} = ${source.id} and ${chunkCorrections.createdChunkIds} @> jsonb_build_array(${chunks.id}))`,
+			),
+		)
+		.orderBy(asc(chunkCorrections.createdAt));
+}
+
+/** The one deletion routine; returns undefined when nothing matches `where`. */
+async function deleteSource(
+	db: Database | Transaction,
+	where: ReturnType<typeof inCampaign>,
+	expectedCorrectionIds?: string[],
+) {
+	return db.transaction(async (tx) => {
+		// The lock holds off new chunks and entities naming this source (their
+		// FK check waits on it), so the reads below stay complete.
+		const [source] = await tx.select().from(sources).where(where).for("update");
+		if (!source) return undefined;
+		assertNotProcessing(source);
+
+		const corrections = await findCorrections(tx, source);
+		const removedCorrectionIds = corrections.map((c) => c.id);
+		if (
+			expectedCorrectionIds &&
+			removedCorrectionIds.some((id) => !expectedCorrectionIds.includes(id))
+		) {
+			throw new ValidationError(
+				"A correction was added to this source after the preview. Run delete_source again to see it.",
+			);
+		}
+		if (removedCorrectionIds.length > 0) {
+			await tx
+				.delete(chunkCorrections)
+				.where(inArray(chunkCorrections.id, removedCorrectionIds));
+		}
+
+		const unlinked = await tx
+			.update(entities)
+			// Keeps $onUpdate from touching updatedAt: only the link changes.
+			.set({ sourceId: null, updatedAt: sql`${entities.updatedAt}` })
+			.where(eq(entities.sourceId, source.id))
+			.returning({ id: entities.id });
+
+		await tx
+			.update(writeRequests)
+			.set({ expiresAt: new Date() })
+			.where(
+				and(
+					eq(writeRequests.campaignId, source.campaignId),
+					isNull(writeRequests.claimedAt),
+					isNull(writeRequests.confirmedAt),
+					sql`${writeRequests.payload}->>'sourceId' = ${source.id}`,
+				),
+			);
+
+		const deletedChunks = await tx
+			.delete(chunks)
+			.where(eq(chunks.sourceId, source.id))
+			.returning({ id: chunks.id });
+		await tx.delete(sources).where(eq(sources.id, source.id));
+
+		return {
+			id: source.id,
+			name: source.name,
+			storageKey: source.storageKey,
+			chunkCount: deletedChunks.length,
+			unlinkedEntityIds: unlinked.map((e) => e.id),
+			removedCorrectionIds,
+		};
+	});
+}
+
 export const sourceService = {
 	/**
 	 * Create a source record when a file is uploaded.
 	 * The upload route populates hash from the file content (SHA-256).
 	 */
-	async create(db: Database, input: CreateSourceInput) {
+	async create(db: Database | Transaction, input: CreateSourceInput) {
 		const rows = await db
 			.insert(sources)
 			.values({
@@ -119,7 +232,7 @@ export const sourceService = {
 		const rows = await db
 			.select()
 			.from(sources)
-			.where(and(eq(sources.id, id), eq(sources.campaignId, campaignId)));
+			.where(inCampaign(campaignId, id));
 		if (rows.length === 0) {
 			throw new NotFoundError("Source", id);
 		}
@@ -186,13 +299,64 @@ export const sourceService = {
 	},
 
 	/**
-	 * Delete a source and its associated chunks.
-	 * Idempotent — does not throw if source does not exist.
+	 * Permanently delete a source with its chunks and the corrections attached
+	 * to them. Entities stay, unlinked. The stored file is the caller's to
+	 * remove, after commit. With `expectedCorrectionIds`, throws rather than
+	 * remove a correction the caller has not seen.
 	 */
-	async delete(db: Database, id: string) {
-		// Remove associated chunks first (FK constraint)
-		await db.delete(chunks).where(eq(chunks.sourceId, id));
-		await db.delete(sources).where(eq(sources.id, id));
+	async delete(
+		db: Database | Transaction,
+		input: {
+			campaignId: string;
+			id: string;
+			expectedCorrectionIds?: string[];
+		},
+	) {
+		const deleted = await deleteSource(
+			db,
+			inCampaign(input.campaignId, input.id),
+			input.expectedCorrectionIds,
+		);
+		if (!deleted) throw new NotFoundError("Source", input.id);
+		return deleted;
+	},
+
+	/** {@link delete} for trusted-internal callers; a missing source is a no-op. */
+	async deleteUnscoped(db: Database | Transaction, id: string) {
+		await deleteSource(db, eq(sources.id, id));
+	},
+
+	/** What {@link delete} would remove, throwing as it would. Writes nothing. */
+	async previewDelete(db: Database, input: { campaignId: string; id: string }) {
+		const source = await this.getByIdForCampaign(
+			db,
+			input.campaignId,
+			input.id,
+		);
+		assertNotProcessing(source);
+
+		const [chunkRows] = await db
+			.select({ count: count() })
+			.from(chunks)
+			.where(eq(chunks.sourceId, source.id));
+		const linked = await db
+			.select({ id: entities.id, name: entities.name, type: entities.type })
+			.from(entities)
+			.where(eq(entities.sourceId, source.id))
+			.orderBy(asc(entities.name));
+
+		return {
+			source: {
+				id: source.id,
+				name: source.name,
+				type: source.type,
+				status: source.status,
+				createdAt: source.createdAt,
+			},
+			chunkCount: chunkRows?.count ?? 0,
+			entities: linked,
+			corrections: await findCorrections(db, source),
+		};
 	},
 
 	/**
@@ -200,7 +364,9 @@ export const sourceService = {
 	 * Deletes the old record and creates the new one atomically.
 	 */
 	async replace(db: Database, oldId: string, newInput: CreateSourceInput) {
-		await this.delete(db, oldId);
-		return this.create(db, newInput);
+		return db.transaction(async (tx) => {
+			await this.deleteUnscoped(tx, oldId);
+			return this.create(tx, newInput);
+		});
 	},
 };
