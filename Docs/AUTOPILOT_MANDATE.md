@@ -98,9 +98,21 @@ If the `planner` can't fill in the reuse map, it has not looked hard enough, or 
 **Checks and re-plans.** In a shift the `planner` changes plans and the orchestrator never does.
 
 - **`check`,** for picks marked `check first`: a ticket starts only once the `planner` has answered for it. If the `planner` can't launch or doesn't answer, the ticket doesn't start. It runs on the shift worktree. With no plans PR, the new `Checked:` lines go in the record PR.
-- **`re-plan`,** when an implementer reports a gap in its plan, or a ticket has failed two review rounds. Give the `planner` the ticket, and the gap or the PR's open findings, on a new worktree from `origin/develop`, branch `chore/<shiftId>-plans-2` (then `-3`). First discard any uncommitted `Checked:` line for that ticket in the shift worktree, or the two edits conflict at the closing rebase.
-  - Corrected: open its plans PR (routine § 4), have a `reviewer` merge it, then resume the implementer. Never close a ticket whose plan was just corrected. If the PR hasn't merged by the close, name it in the record and in the ticket PR's handoff note.
-  - `unchanged`: escalate it to Alex or close it with a reason.
+- **`re-plan`,** when an implementer reports a gap in its plan, or a ticket has failed two review rounds. A ticket is re-planned once. The corrected plan gets one more round (one fix and its re-check), and a `FAIL` on that is escalated or closed, never re-planned again. First discard any uncommitted `Checked:` line for that ticket in the shift worktree, or the two edits conflict at the closing rebase. Then, from the primary checkout, make a worktree for it (the next re-plan of the shift, for another ticket, uses `-plans-3`):
+  ```bash
+  git fetch origin develop
+  git worktree add --no-track tmp/worktrees/<shiftId>-plans-2 -b chore/<shiftId>-plans-2 origin/develop
+  ```
+  Give the `planner` that worktree, the ticket, and the gap or the PR's open findings.
+  - Corrected: put the plan in its own PR.
+    ```bash
+    git -C tmp/worktrees/<shiftId>-plans-2 add -A
+    git -C tmp/worktrees/<shiftId>-plans-2 commit -m 'tickets: re-plan T-###'
+    git -C tmp/worktrees/<shiftId>-plans-2 push origin HEAD:refs/heads/chore/<shiftId>-plans-2
+    gh api 'repos/{owner}/{repo}/pulls' -f title='tickets: re-plan T-###' -f head=chore/<shiftId>-plans-2 -f base=develop -f body='<what was wrong>' --jq .number
+    ```
+    The title never starts with a ticket id. Launch a `reviewer`: `Plans PR #n, branch chore/<shiftId>-plans-2: post your verdict, then merge.` Once it has merged, `bash scripts/reap-worktree.sh <shiftId>-plans-2` and resume the implementer. In a trial the PR doesn't merge: resume it, and review its PR against the plan on that branch. The routine § 4 steps for the shift's own plans PR (`--pick --ref`, `shift-record.sh --title plans`, the switch to the record branch) don't apply. Never close a ticket whose plan was just corrected. If the PR hasn't merged by the close, leave the worktree, and name the PR in the record and in the ticket PR's handoff note. A private ticket's plan is in its issue: no PR.
+  - `unchanged`, so the plan isn't corrected: escalate it to Alex or close it with a reason.
   - If the `planner` can't launch, write the handoff note.
 - **Needs a decision:** file a gate (`GATE_SPEC.md`), label the ticket `status:gated` with its `Gated on:` line, and drop it. After a `check`, the `planner` has deleted the plan: merge the removal (in the plans PR), so `/plan-next` plans the ticket again after `/ungate`. After a `re-plan` the plan stays, as CI reads it for the open PR: the handoff note says to re-plan once the gate is resolved.
 
@@ -130,7 +142,7 @@ Each `/plan-next` run, a `planner` reads up to two merged diffs for pattern drif
 1. The reviewer gets the ticket, plan and diff. It does not get the implementer's reasoning.
 2. It posts findings as PR comments: blocking or note, with `file:line`.
 3. The implementer fixes blocking findings and replies with the commit.
-4. The reviewer re-checks. Two rounds maximum, then the orchestrator decides: re-plan, escalate or close. A re-plan is the `planner`'s (§ 4) and happens once: the corrected plan gets one more round (one fix and its re-check), and a `FAIL` on that is escalated or closed. A plan found wrong during the build goes to the `planner` too.
+4. The reviewer re-checks. Two rounds maximum, then the `planner` re-plans first, and the orchestrator escalates or closes if it doesn't correct the plan. A ticket is re-planned once, gets one more round, and a `FAIL` on that is escalated or closed, never re-planned again (§ 4, "Checks and re-plans"). A plan found wrong during the build goes to the `planner` too, within the same limit.
 5. The reviewer squash-merges when CI is green **on the exact commit it reviewed**, no blocking findings remain, and the PR isn't on the human list.
 6. After each merge, watch the dev smoke test. If it fails, revert first, then file a bug ticket.
 

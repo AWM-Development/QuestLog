@@ -22,7 +22,7 @@ With ids, add `--only T-###` for each and make `<n>` the number of ids: otherwis
 
 The `pick` lines are the list. On `PICK_FAILED`, say why and stop. On `security tickets: unknown`, report it.
 
-In normal mode (the script prints the mode), split an `M` ticket before planning it: edit the original down to the first part, file the rest as new tickets `blocked by` it, and add the new parts as blockers of whatever waited on the original. The original is then `S` or smaller, so the next run doesn't split it again. With `ticketSource: files`, "blocked by" is a `Blocked on:` line.
+In normal mode (the script prints the mode), split an `M` ticket before planning it: edit the original down to the first part, file the rest as new tickets `blocked by` it, each with a `status:` label and its other labels (`TICKET_SPEC.md`), and add the new parts as blockers of whatever waited on the original. Change the original's `tier:` label to its new size, `S` or smaller, so the next run doesn't split it again. With `ticketSource: files`, "blocked by" is a `Blocked on:` line.
 
 ## 2. Plan
 

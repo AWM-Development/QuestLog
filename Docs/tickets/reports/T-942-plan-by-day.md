@@ -349,7 +349,7 @@ Departures from the plan:
 
 - The pick line `plan: none yet, write it before launching` is now `plan: none yet`, as a shift no longer writes plans.
 - The changed-files diff runs with `--no-renames`, so a listed file that was moved is still named.
-- `/plan-next` runs its worktree commands from the primary checkout, as `/ungate` calls it from a worktree of its own.
+- `/plan-next` runs everything from a new worktree of its own, cut from `origin/develop`, as the primary checkout may be behind.
 - `ungate`'s report step is now step 10, and the one reference to it moved with it.
 - No implementation note: the reasoning is on the wiki page `Night-shift.md`.
 - The detail of checks and re-plans is in the mandate § 4 rather than the routine.

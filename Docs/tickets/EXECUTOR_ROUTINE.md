@@ -74,8 +74,8 @@ Ticket T-###: git show chore/<shiftId>:Docs/tickets/<dir>/T-###-slug.md
 Stop and hand off by <time of minute 105>. [Resume PR #n.]
 ```
 When it ends, launch a fresh `reviewer`: that `git show` line, PR, head SHA. After each review, at once file a ticket in the shift worktree (`backlog/`, `queue/`) for each finding the PR won't fix. Send a waiting reviewer `Filed: T-###` or `Not filed: <why>` per open one. From minute 105 none can be sent: that reviewer writes `Not filed:` where no ticket is needed, and merges only if that covers all. An agent reporting nothing: read its branch; resume once with a fresh agent or write the handoff note.
-- `FAIL`: its implementer fixes the blocking findings, then a re-check. Two rounds, then re-plan, escalate or close with a reason.
-- A plan gap, or those two rounds: first a `planner`, job `re-plan`, with the gap or findings. Corrected: merge its plans PR, resume the implementer; never close it. Else gate, escalate or close.
+- `FAIL`: its implementer fixes the blocking findings, then a re-check. Two rounds, then re-plan (next), else escalate or close with a reason.
+- Re-plan (those rounds or a plan gap), once a ticket: a `planner`, job `re-plan`, with the gap or findings. Corrected: merge its PR, resume for one round. Else gate, escalate, close.
 - Red CI: back to its implementer once, as a round; a known infrastructure failure instead gets one re-run (`gh run rerun <run-id> --failed`). Still red: note it in the handoff.
 - Pass: the reviewer merges through `scripts/merge-pr.sh`, which refuses until `trialsPassed`; in a trial it leaves `Ready to merge: <sha>` on the PR. A PR on the must-approve list is Alex's.
 - After a merge, dev is healthy only if `scripts/watch-dev.sh` exited 0; else record it unverified. On exit 1 follow its revert steps, get the revert its own reviewer and file a bug ticket.
