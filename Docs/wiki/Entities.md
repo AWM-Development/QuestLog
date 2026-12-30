@@ -20,7 +20,19 @@ The earlier cue-based guesser (`T-078`) is still in the code, used only by tests
 
 `get_entity` by name reports whether the match is `exact` or `fuzzy`. Exact means equal after ignoring case and extra spaces, never a trigram score of 1, since two different names can share a trigram set. When any exact row exists, only exact rows compete (`T-188`). A fuzzy match is a suggestion.
 
-Text is scanned for known entities by trigram matching. `log_session` does that through a detector registry, so other kinds of detector can be added (`G-041`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md); `T-200`). The entity detector is registered inside the registry module, so importing the registry is enough.
+Text is scanned for known entities in two passes (`T-832`). First, whole-word exact matches: "Ash" matches in "Ash's", not in "flash" or "Ash-grey". These settle first, so a close match never takes their words. Then, only for an entity with no exact match, close ones, ignoring a leading "the", "a" or "an", outer punctuation and a possessive ending; any numbers must be equal. A close match is only a suggestion (`ambiguous`, even with one candidate): it is never linked or written. A lower-case common word equal to a name ("ash" for Ash) still matches.
+
+The close-match threshold, 0.75, was chosen on the labelled sample in `packages/core/src/services/__fixtures__/session-mentions.ts` (9 typos):
+
+| Threshold | Typos offered | Wrong suggestions |
+|---|---|---|
+| 0.5 | 9 | 8 |
+| 0.65, 0.7 | 8 | 3 |
+| 0.72 | 7 | 2 |
+| 0.75 | 6 | 1 |
+| 0.78, 0.8 | 5 | 0 |
+
+Name lookups use a lower threshold of their own. `log_session` does the scan through a detector registry, so other kinds of detector can be added (`G-041`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md); `T-200`). The entity detector is registered inside the registry module, so importing the registry is enough.
 
 ## Parents
 

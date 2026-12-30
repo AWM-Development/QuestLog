@@ -114,7 +114,7 @@ const CAPITALIZED_STOPWORDS = new Set([
 	"Without",
 ]);
 
-function tokenCore(word: string): {
+export function tokenCore(word: string): {
 	core: string;
 	leading: number;
 	trailing: number;

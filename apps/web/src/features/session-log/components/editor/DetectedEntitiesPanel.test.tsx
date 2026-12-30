@@ -95,6 +95,18 @@ describe("DetectedEntitiesPanel", () => {
 		expect(getByText(/2 matches/i)).toBeTruthy();
 	});
 
+	it("says 1 match for a lone close match", () => {
+		const { getByText } = render(
+			<DetectedEntitiesPanel
+				{...defaultProps}
+				detectedSpans={[
+					{ ...ambiguousSpan, candidates: [{ id: "e2", name: "Guard" }] },
+				]}
+			/>,
+		);
+		expect(getByText("1 match")).toBeTruthy();
+	});
+
 	it("renders no footer", () => {
 		const { queryByRole } = render(
 			<DetectedEntitiesPanel {...defaultProps} detectedSpans={[npcSpan]} />,

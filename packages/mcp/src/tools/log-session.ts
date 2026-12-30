@@ -40,17 +40,28 @@ export function registerLogSession(server: McpServer, { db }: ToolDeps) {
 					campaignId,
 				});
 
-				const entityConsolidation = confirmed.map((span) => ({
-					entityId: span.entityId,
-					appendedNote: extractExcerpt(content, {
-						startIndex: span.startIndex,
-						endIndex: span.endIndex,
+				// Keyed by entity and excerpt: a sentence that names an entity
+				// twice is still written to it once.
+				const consolidations = new Map(
+					confirmed.map((span) => {
+						const appendedNote = extractExcerpt(content, {
+							startIndex: span.startIndex,
+							endIndex: span.endIndex,
+						});
+						return [
+							JSON.stringify([span.entityId, appendedNote]),
+							{
+								entityId: span.entityId,
+								appendedNote,
+								attribution: {
+									sessionId: null as string | null,
+									sessionNumber: sessionNumber ?? null,
+								},
+							},
+						];
 					}),
-					attribution: {
-						sessionId: null as string | null,
-						sessionNumber: sessionNumber ?? null,
-					},
-				}));
+				);
+				const entityConsolidation = [...consolidations.values()];
 
 				const payload = {
 					campaignId,

@@ -25,6 +25,10 @@ import {
 	NotFoundError,
 	ValidationError,
 } from "../lib/errors.js";
+import {
+	SESSION_CAST,
+	SESSION_MENTIONS,
+} from "./__fixtures__/session-mentions.js";
 import { campaignService } from "./campaign.service.js";
 import { entityService, extractExcerpt } from "./entity.service.js";
 import type { LlmService } from "./llm.service.js";
@@ -139,6 +143,8 @@ describe("entityService.detectSpans", () => {
 		expect(spans).toHaveLength(1);
 		expect(spans[0]?.entityId).toBe(entity.id);
 		expect(spans[0]?.entityName).toBe("Strahd");
+		expect(spans[0]?.matchType).toBe("ambiguous");
+		expect(spans[0]?.candidates).toEqual([{ id: entity.id, name: "Strahd" }]);
 	});
 
 	it("detects multiple non-overlapping entities", async () => {
@@ -234,6 +240,117 @@ describe("entityService.detectSpans", () => {
 			dismissedEntityTexts: [],
 		});
 		expect(spans).toEqual([]);
+	});
+
+	async function spansFor(text: string) {
+		const spans = await entityService.detectSpans(db, { campaignId, text });
+		return spans.map((s) => ({
+			written: text.slice(s.startIndex, s.endIndex),
+			name: s.entityName,
+			matchType: s.matchType,
+		}));
+	}
+
+	it.each([
+		"A flash of light",
+		"Ashes everywhere",
+		"Ash-grey clouds",
+		"They wore half-Ash masks",
+		"Ash2 is a password",
+		"O'Ash was there",
+		"Ash'ka bowed",
+	])("does not find a name inside another word: %s", async (text) => {
+		await insertEntity(campaignId, "Ash");
+		expect(await spansFor(text)).toEqual([]);
+	});
+
+	it.each([
+		"Ash's knife",
+		"Ash’d gone",
+		"Ash'll know",
+		"'Ash' she said",
+		"Then Ash- nobody else",
+	])("finds a whole-word name, covering the name only: %s", async (text) => {
+		await insertEntity(campaignId, "Ash");
+		expect(await spansFor(text)).toEqual([
+			{ written: "Ash", name: "Ash", matchType: "confirmed" },
+		]);
+	});
+
+	it("accepts any run of spaces, either apostrophe, and accented letters", async () => {
+		await insertEntity(campaignId, "Ysolde's Rest");
+		await insertEntity(campaignId, "Ren");
+		expect(await spansFor("At Ysolde’s \n Rest, René slept.")).toEqual([
+			{
+				written: "Ysolde’s \n Rest",
+				name: "Ysolde's Rest",
+				matchType: "confirmed",
+			},
+		]);
+	});
+
+	it("skips an entity with an empty name", async () => {
+		await insertEntity(campaignId, "");
+		expect(await spansFor("Strahd waits")).toEqual([]);
+	});
+
+	it("keeps an exact name over a longer close match that overlaps it", async () => {
+		await insertEntity(campaignId, "Guard");
+		await insertEntity(campaignId, "Guard Captain");
+		expect(await spansFor("The Guard Captains left")).toEqual([
+			{ written: "Guard", name: "Guard", matchType: "confirmed" },
+		]);
+	});
+
+	it("never offers a name that differs only by its number", async () => {
+		await insertEntity(campaignId, "Room 2");
+		expect(await spansFor("from room 12")).toEqual([]);
+	});
+
+	it("labelled sample: confirms every exact mention and nothing else", async () => {
+		const ids = new Map<string, number>();
+		for (const name of SESSION_CAST) {
+			await insertEntity(campaignId, name);
+			ids.set(name, (ids.get(name) ?? 0) + 1);
+		}
+		const close = { found: 0, missed: 0, wrong: 0 };
+
+		for (const sample of SESSION_MENTIONS) {
+			const spans = await entityService.detectSpans(db, {
+				campaignId,
+				text: sample.text,
+			});
+			const exact = sample.exact ?? [];
+			expect(
+				spans
+					.filter((s) => s.matchType === "confirmed")
+					.map((s) => s.entityName),
+				sample.text,
+			).toEqual(exact.filter((name) => ids.get(name) === 1));
+			for (const name of exact.filter((n) => (ids.get(n) ?? 0) > 1)) {
+				const span = spans.find((s) => s.entityName === name);
+				expect(span?.matchType, sample.text).toBe("ambiguous");
+				expect(span?.candidates.map((c) => c.name)).toEqual([name, name]);
+			}
+
+			const suggested = spans
+				.filter((s) => !exact.includes(s.entityName))
+				.map((s) => ({
+					written: sample.text.slice(s.startIndex, s.endIndex),
+					name: s.entityName,
+				}));
+			const typos = sample.typos ?? [];
+			const found = typos.filter(([written, name]) =>
+				suggested.some((s) => s.written === written && s.name === name),
+			).length;
+			close.found += found;
+			close.missed += typos.length - found;
+			close.wrong += suggested.length - found;
+		}
+
+		expect(SESSION_MENTIONS.length).toBeGreaterThanOrEqual(40);
+		// The counts the threshold was chosen on — see Docs/wiki/Entities.md.
+		expect(close).toEqual({ found: 6, missed: 3, wrong: 1 });
 	});
 });
 

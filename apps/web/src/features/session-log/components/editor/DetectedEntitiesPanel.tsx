@@ -343,7 +343,9 @@ function EntityRow({
 			</span>
 			{span.matchType === "ambiguous" && (
 				<span style={{ fontSize: "0.5625rem", color: "var(--status-warning)" }}>
-					{span.candidates.length} matches
+					{span.candidates.length === 1
+						? "1 match"
+						: `${span.candidates.length} matches`}
 				</span>
 			)}
 			{span.matchType === "unlinked" && (
