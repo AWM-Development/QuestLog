@@ -558,6 +558,12 @@
     "mergedAt": "2026-12-29T06:50:21Z"
   },
   {
+    "ticketId": "T-203",
+    "prNumber": 963,
+    "branch": "feat/m-bug/t-203-delete-source-mcp-tool",
+    "mergedAt": "2026-12-30T06:22:25Z"
+  },
+  {
     "ticketId": "T-204",
     "prNumber": 361,
     "branch": "feat/m-autopilot/t-204-replace-gh-pr-with-rest",
