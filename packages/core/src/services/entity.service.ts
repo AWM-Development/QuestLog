@@ -19,6 +19,7 @@ import { CONTEXT_CONFIG, contextService } from "./context.service.js";
 import type { ContextCitation } from "./context.service.js";
 import {
 	rangesOverlap,
+	tokenCore,
 	tokenizeWords,
 } from "./entity-candidate-detection.service.js";
 import { llmService as defaultLlmService } from "./llm.service.js";
@@ -177,25 +178,51 @@ function wordSimilarityCandidateFilter(
 	);
 }
 
+interface SpanHit {
+	start: number;
+	end: number;
+	score: number;
+	entity: EntityCandidate;
+}
+
+/** Hits on the same words, best entity first; longest span first, then earliest. */
+function groupByPosition(
+	hits: SpanHit[],
+): Array<{ start: number; end: number; entities: EntityCandidate[] }> {
+	const groups = new Map<string, SpanHit[]>();
+	for (const hit of [...hits].sort((a, b) => b.score - a.score)) {
+		const key = `${hit.start}:${hit.end}`;
+		groups.set(key, [...(groups.get(key) ?? []), hit]);
+	}
+	return Array.from(groups.values(), (group) => ({
+		start: group[0]?.start ?? 0,
+		end: group[0]?.end ?? 0,
+		entities: group.map((hit) => hit.entity),
+	})).sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
+}
+
 function escapeRegex(s: string): string {
 	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Whole words only: "Ash" is in "Ash's" but not in "flash", "Ash-grey" or "O'Ash". */
 function findExactPositions(
 	entityName: string,
 	text: string,
 ): Array<{ start: number; end: number }> {
-	const pattern = new RegExp(escapeRegex(entityName), "gi");
-	const results: Array<{ start: number; end: number }> = [];
-	let result = pattern.exec(text);
-	while (result !== null) {
-		results.push({
-			start: result.index,
-			end: result.index + entityName.length,
-		});
-		result = pattern.exec(text);
-	}
-	return results;
+	const words = entityName.trim().split(/\s+/);
+	if (!words[0]) return [];
+	const name = words
+		.map((word) => escapeRegex(word).replace(/['’]/g, "['’]"))
+		.join("\\s+");
+	const before = "(?<![\\p{L}\\p{M}\\p{N}-]|\\p{L}['’])";
+	const after =
+		"(?![\\p{L}\\p{M}\\p{N}]|-\\p{L}|['’](?!(?:s|d|ll|re|ve|m)(?!\\p{L}))\\p{L})";
+	const pattern = new RegExp(`${before}${name}${after}`, "giu");
+	return Array.from(text.matchAll(pattern), (match) => ({
+		start: match.index,
+		end: match.index + match[0].length,
+	}));
 }
 
 // Pure-JS trigram similarity — same algorithm as pg_trgm similarity().
@@ -221,37 +248,53 @@ function trigramSimilarity(a: string, b: string): number {
 	return (2 * intersection) / (setA.size + setB.size);
 }
 
-// Confirmation threshold for pure-JS trigram similarity, shared by detectSpans'
-// fuzzy span matching and getByNameWithMatch's fuzzy name lookup.
+// Cutoff for the fuzzy name lookups (getByNameWithMatch, findByNameAndType).
 const FUZZY_THRESHOLD = 0.4;
+
+// Cutoff for offering a close match in free text, where 0.4 lets a shared "the"
+// through. How it was chosen: Docs/wiki/Entities.md, "Name matching".
+const SPAN_MATCH_THRESHOLD = 0.75;
+
+/** A name as close matching compares it: no outer punctuation, leading article or possessive. */
+function comparedName(name: string): string {
+	return tokenCore(name.trim())
+		.core.replace(/^(?:the|an|a)\s+/i, "")
+		.replace(/['’]s$/i, "")
+		.replace(/\s+/g, " ")
+		.replace(/’/g, "'")
+		.toLowerCase();
+}
+
+function numbersIn(s: string): string {
+	return (s.match(/\p{N}+/gu) ?? []).join(",");
+}
 
 function findFuzzyPositions(
 	entityName: string,
 	text: string,
-): Array<{ start: number; end: number }> {
-	const entityWordCount = entityName.trim().split(/\s+/).length;
+): Array<{ start: number; end: number; score: number }> {
+	const wordCount = entityName.trim().split(/\s+/).length;
+	const target = comparedName(entityName);
+	if (!target) return [];
 	const tokens = tokenizeWords(text);
-	if (tokens.length === 0) return [];
+	const results: Array<{ start: number; end: number; score: number }> = [];
 
-	const results: Array<{ start: number; end: number }> = [];
+	for (let i = 0; i <= tokens.length - wordCount; i++) {
+		const firstToken = tokens[i];
+		const lastToken = tokens[i + wordCount - 1];
+		if (!firstToken || !lastToken) continue;
+		const head = tokenCore(firstToken.word);
+		const tail = tokenCore(lastToken.word);
+		if (!head.core || !tail.core) continue;
 
-	if (entityWordCount === 1) {
-		for (const token of tokens) {
-			if (trigramSimilarity(entityName, token.word) >= FUZZY_THRESHOLD) {
-				results.push({ start: token.start, end: token.end });
-			}
-		}
-	} else {
-		for (let i = 0; i <= tokens.length - entityWordCount; i++) {
-			const window = tokens.slice(i, i + entityWordCount);
-			const first = window[0];
-			const last = window[window.length - 1];
-			if (!first || !last) continue;
-			const windowText = text.slice(first.start, last.end);
-			if (trigramSimilarity(entityName, windowText) >= FUZZY_THRESHOLD) {
-				results.push({ start: first.start, end: last.end });
-			}
-		}
+		const start = firstToken.start + head.leading;
+		let end = lastToken.end - tail.trailing;
+		if (/['’]s$/i.test(tail.core)) end -= 2;
+		const written = comparedName(text.slice(start, end));
+		if (!written || numbersIn(written) !== numbersIn(target)) continue;
+
+		const score = trigramSimilarity(target, written);
+		if (score >= SPAN_MATCH_THRESHOLD) results.push({ start, end, score });
 	}
 
 	return results;
@@ -411,7 +454,8 @@ export const entityService = {
 
 		if (candidateRows.length === 0) return [];
 
-		const positionMap = new Map<string, EntityCandidate[]>();
+		const exactHits: SpanHit[] = [];
+		const closeHits: SpanHit[] = [];
 
 		for (const row of candidateRows) {
 			const entity: EntityCandidate = {
@@ -419,76 +463,47 @@ export const entityService = {
 				name: row.name,
 				type: row.type,
 			};
-			let positions = findExactPositions(entity.name, text);
-			if (positions.length === 0) {
-				positions = findFuzzyPositions(entity.name, text);
-			}
-			for (const pos of positions) {
-				const key = `${pos.start}:${pos.end}`;
-				const existing = positionMap.get(key) ?? [];
-				existing.push(entity);
-				positionMap.set(key, existing);
+			const exact = findExactPositions(entity.name, text);
+			if (exact.length > 0) {
+				for (const pos of exact) {
+					exactHits.push({ ...pos, entity, score: 1 });
+				}
+			} else {
+				for (const pos of findFuzzyPositions(entity.name, text)) {
+					closeHits.push({ ...pos, entity });
+				}
 			}
 		}
 
-		if (positionMap.size === 0) return [];
-
-		const candidates = Array.from(positionMap.entries()).map(
-			([key, entityList]) => {
-				const [startStr, endStr] = key.split(":");
-				return {
-					start: Number(startStr),
-					end: Number(endStr),
-					entities: entityList,
-				};
-			},
-		);
-
-		candidates.sort((a, b) => {
-			const lenDiff = b.end - b.start - (a.end - a.start);
-			if (lenDiff !== 0) return lenDiff;
-			return a.start - b.start;
-		});
-
 		const spans: EntitySpan[] = [];
-		const coveredRanges: Array<[number, number]> = [];
+		const covered: Array<{ start: number; end: number }> = [];
 
-		for (const candidate of candidates) {
-			const overlaps = coveredRanges.some(
-				([s, e]) => candidate.start < e && candidate.end > s,
-			);
-			if (overlaps) continue;
+		// Exact names settle first, so no close match can take their words.
+		for (const [hits, isExact] of [
+			[exactHits, true],
+			[closeHits, false],
+		] as const) {
+			for (const group of groupByPosition(hits)) {
+				if (covered.some((c) => rangesOverlap(c, group))) continue;
 
-			const matchedText = text.slice(candidate.start, candidate.end);
-			if (dismissed.has(matchedText.toLowerCase())) continue;
+				const matchedText = text.slice(group.start, group.end);
+				if (dismissed.has(matchedText.toLowerCase())) continue;
 
-			coveredRanges.push([candidate.start, candidate.end]);
+				const [best] = group.entities;
+				if (!best) continue;
+				covered.push({ start: group.start, end: group.end });
 
-			const first = candidate.entities[0];
-			if (!first) continue;
-
-			if (candidate.entities.length === 1) {
+				const confirmed = isExact && group.entities.length === 1;
 				spans.push({
-					entityId: first.id,
-					entityName: first.name,
-					entityType: first.type,
-					startIndex: candidate.start,
-					endIndex: candidate.end,
-					matchType: "confirmed",
-					candidates: [],
-				});
-			} else {
-				spans.push({
-					entityId: first.id,
-					entityName: first.name,
-					entityType: first.type,
-					startIndex: candidate.start,
-					endIndex: candidate.end,
-					matchType: "ambiguous",
-					candidates: candidate.entities.map((e) => ({
-						id: e.id,
-						name: e.name,
-					})),
+					entityId: best.id,
+					entityName: best.name,
+					entityType: best.type,
+					startIndex: group.start,
+					endIndex: group.end,
+					matchType: confirmed ? "confirmed" : "ambiguous",
+					candidates: confirmed
+						? []
+						: group.entities.map((e) => ({ id: e.id, name: e.name })),
 				});
 			}
 		}

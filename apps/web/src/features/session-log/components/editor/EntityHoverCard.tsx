@@ -109,6 +109,7 @@ export function EntityHoverCard({
 	onSkip,
 }: EntityHoverCardProps) {
 	const [selectedIdx, setSelectedIdx] = useState(0);
+	const isSingle = span.candidates.length === 1;
 	const entityType = span.entityType as EntityType;
 	const typeLabel = TYPE_LABELS[entityType];
 	const entColor = `var(--ent-${entityType})`;
@@ -126,7 +127,8 @@ export function EntityHoverCard({
 					data-testid="hover-card-kicker"
 					style={{ ...kickerTextStyle, color: entColor }}
 				>
-					{typeLabel} · {span.candidates.length} CANDIDATES
+					{typeLabel} · {span.candidates.length}{" "}
+					{isSingle ? "CANDIDATE" : "CANDIDATES"}
 				</span>
 				<span style={ambiguousBadgeStyle}>AMBIGUOUS</span>
 			</div>
@@ -135,7 +137,9 @@ export function EntityHoverCard({
 					"{span.entityName}"
 				</p>
 				<p style={clarifyStyle}>
-					Multiple matches found. Select the correct entity or create a new one.
+					{isSingle
+						? "One possible match. Select it if it is right, or create a new entity."
+						: "Multiple matches found. Select the correct entity or create a new one."}
 				</p>
 				{/* biome-ignore lint/a11y/useSemanticElements: custom-styled listbox, native <select> can't host rich clickable rows */}
 				<div role="listbox" aria-label="Candidates" tabIndex={0}>

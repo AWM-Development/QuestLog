@@ -392,4 +392,87 @@ describe("log_session + confirm_log_session tools", () => {
 			JSON.stringify({ confirmed, ambiguous }),
 		);
 	});
+
+	async function logAndConfirm(content: string) {
+		const client = await connectedClient(createMockFetch(basisVector(0)));
+		const parse = (result: unknown) =>
+			JSON.parse(
+				(result as { content: Array<{ text: string }> }).content[0]?.text ??
+					"{}",
+			);
+		const { token, preview } = parse(
+			await client.callTool({
+				name: "log_session",
+				arguments: { campaignId, content },
+			}),
+		);
+		await client.callTool({
+			name: "confirm_log_session",
+			arguments: { token },
+		});
+		return preview;
+	}
+
+	async function linksAndDescription(entityId: string) {
+		const links = await db
+			.select()
+			.from(sessionEntities)
+			.where(eq(sessionEntities.entityId, entityId));
+		const [row] = await db
+			.select()
+			.from(entities)
+			.where(eq(entities.id, entityId));
+		return { links: links.length, description: row?.description };
+	}
+
+	async function createNpc(name: string) {
+		return entityService.create(db, {
+			campaignId,
+			name,
+			type: "npc",
+			description: "Before.",
+		});
+	}
+
+	it("links nothing for a word that only contains a name", async () => {
+		const ash = await createNpc("Ash");
+
+		const preview = await logAndConfirm("A flash lit the cellar.");
+
+		expect(preview.entityLinks).toEqual({ confirmed: [], ambiguous: [] });
+		expect(await linksAndDescription(ash.id)).toEqual({
+			links: 0,
+			description: "Before.",
+		});
+	});
+
+	it("offers a typo without linking or writing it", async () => {
+		const strahd = await createNpc("Strahd");
+
+		const preview = await logAndConfirm("Straahd walked through the mist.");
+
+		expect(preview.entityLinks.ambiguous).toEqual([
+			expect.objectContaining({
+				candidates: [{ id: strahd.id, name: "Strahd" }],
+			}),
+		]);
+		expect(preview.entityConsolidation).toEqual([]);
+		expect(await linksAndDescription(strahd.id)).toEqual({
+			links: 0,
+			description: "Before.",
+		});
+	});
+
+	it("writes a sentence once for an entity it names three times", async () => {
+		const doran = await createNpc("Doran");
+		const content = "Doran said Doran's debt was Doran's own.";
+
+		const preview = await logAndConfirm(content);
+
+		expect(preview.entityConsolidation).toHaveLength(1);
+		expect(await linksAndDescription(doran.id)).toEqual({
+			links: 1,
+			description: `Before.\n\n${content}`,
+		});
+	});
 });

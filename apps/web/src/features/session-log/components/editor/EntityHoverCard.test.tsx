@@ -32,6 +32,23 @@ describe("EntityHoverCard", () => {
 		expect(kicker?.textContent).toContain("2");
 	});
 
+	it("words a single possible match in the singular", () => {
+		const { getByTestId, getByText, queryByText } = render(
+			<EntityHoverCard
+				{...defaultProps}
+				span={{
+					...ambiguousSpan,
+					candidates: [{ id: "e1", name: "Guard Captain" }],
+				}}
+			/>,
+		);
+		expect(getByTestId("hover-card-kicker").textContent).toBe(
+			"NPC · 1 CANDIDATE",
+		);
+		expect(getByText(/one possible match/i)).toBeTruthy();
+		expect(queryByText(/multiple matches/i)).toBeNull();
+	});
+
 	it("renders the ambiguous span text as heading", () => {
 		const { getByTestId } = render(<EntityHoverCard {...defaultProps} />);
 		expect(getByTestId("hover-card-heading").textContent).toContain("Guard");
