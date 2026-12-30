@@ -1012,5 +1012,11 @@
     "prNumber": 921,
     "branch": "fix/m-autopilot/t-829-release-check-passes",
     "mergedAt": "2026-12-29T19:53:43Z"
+  },
+  {
+    "ticketId": "T-942",
+    "prNumber": 956,
+    "branch": "feat/m-autopilot/t-942-plan-by-day",
+    "mergedAt": "2026-12-30T04:37:20Z"
   }
 ]
