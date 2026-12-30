@@ -12,6 +12,16 @@ These pages are written in the repository under `Docs/wiki/` and copied here. Ed
 - [CI checks](CI-checks): the guards, changelog, notes and wiki
 - [Reports and the Sunday audit](Reports-and-audit)
 
+## Backend: the API, its services and the MCP tools
+
+- [MCP tools](MCP-tools): descriptions, schemas, preview and confirm, scoping and the contract
+- [Entities](Entities): seeding, extraction, name matching, DM notes and the party
+- [Lore and corrections](Lore-and-corrections): corrections, contradiction checks and uploaded files
+- [Encounters and items](Encounters-and-items): encounters, combat, stat blocks and inventory
+- [Backend packages](Backend-packages): what each package is for and how it starts
+- [Website sign-in](Website-sign-in): sessions, serving the site and the OAuth check
+- [Board and observability](Board-and-observability): the ticket board and run figures
+
 ## Areas with older notes
 
 The pages above don't yet cover the older pipeline notes. Until an area has its pages, its notes are in the repository:
@@ -20,7 +30,6 @@ The pages above don't yet cover the older pipeline notes. Until an area has its 
 | --- | --- |
 | Database: schema, migrations, search, test databases | `Docs/implementation-notes/database.md` |
 | Pipeline, older notes not yet in the pages above | `Docs/implementation-notes/pipeline-executor.md` |
-| Backend services, shared packages and MCP tools | `Docs/implementation-notes/backend-services.md` |
 | Web apps | `Docs/implementation-notes/frontend.md` |
 | Build, TypeScript, tests, CI and session setup | `Docs/implementation-notes/tooling-infra.md` |
 

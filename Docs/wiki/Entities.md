@@ -1,0 +1,47 @@
+# Entities
+
+An entity is a named thing in a campaign, stored as one row. Its type is one of `npc`, `location`, `faction`, `item`, `arc`, `pc`, `monster` or `rule`. `rule` is for campaign mechanics, house rules and effects of an environment (`T-190`). The candidate extraction prompt lists the kinds twice, once in prose: a new type needs that prose edited by hand, and a typed test fails until it is.
+
+A description or DM note given to a tool is at most 2,000 characters. `G-054` (note `g-054`, [issue](https://github.com/AWM-Development/QuestLog/issues/664)) decided on one limit of 4,000 for every type, where longer text can still be made shorter. That is not built yet.
+
+## Seeding from lore
+
+`create_entity` first searches ingested lore for the name, with the type added as a hint (`T-083`, `G-016`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-016-lore-seeded-entity-creation-design.md)). The confidence is the highest raw score of any result, not the first result's, because results are ordered with recency mixed in. At 0.7 or more, every passage that clears the line goes into a drafted description, grouped by source so that sources that disagree stay visible. A description the caller supplied is kept, and the draft is added after it. The passages used are recorded in the entity's `attributes`. Citations come back either way.
+
+## Extraction and candidates
+
+`ingest_text` asks the model for new named things in the text (`T-079`, `T-119`, `G-021`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-021-entity-extraction-algorithm-quality.md)), using the [shared structured call](Lore-and-corrections). Spans that match a known entity are dropped, and a repeated name is proposed once. This runs before the tool answers, and a failure is logged without hiding the new source.
+
+The candidates are staged, not created. `confirm_ingest_entities` creates all or the chosen ones (`T-080`). A candidate marked `unclassified` needs a type override, or it alone is rejected and the rest are created. Each new entity links to its source, both in `sourceId` and as `attributes.extractedFrom` (`T-081`).
+
+The earlier cue-based guesser (`T-078`) is still in the code, used only by tests.
+
+## Name matching
+
+`get_entity` by name reports whether the match is `exact` or `fuzzy`. Exact means equal after ignoring case and extra spaces, never a trigram score of 1, since two different names can share a trigram set. When any exact row exists, only exact rows compete (`T-188`). A fuzzy match is a suggestion.
+
+Text is scanned for known entities by trigram matching. `log_session` does that through a detector registry, so other kinds of detector can be added (`G-041`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md); `T-200`). The entity detector is registered inside the registry module, so importing the registry is enough.
+
+## Parents
+
+An entity can sit inside another through `parentEntityId`, such as a room in a dungeon (`G-053`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-053-composable-sub-entities.md); `T-183`, `T-184`). If the best name matches are under different parents, the lookup returns `AMBIGUOUS_ENTITY` and the model asks the user, because QuestLog stores no current location.
+
+A move is checked for loops at preview and again at confirm, as the tree may have changed (`T-189`). The check locks no rows, so two confirms at the same instant could still make a loop, which is accepted for one user.
+
+## DM notes
+
+`dmNotes` is written only by hand and is never seeded (`G-032`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-032-party-knowledge-epistemic-state.md)). Lore queries tag each entity line `[PARTY]` or `[DM]`, and tool descriptions say never to read DM notes to players.
+
+## Borrowing
+
+`borrow_entity` copies an entity into another campaign, once, with no link back (`G-033`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-033-cross-campaign-entity-borrowing.md)). It copies name, type, description and DM notes, with a line saying where it came from. Stat block fields, lore, items and session links are not copied. The old seeding record is replaced by `borrowedFrom`, since it pointed at another campaign's passages. Both campaign ids are given, so each read and write stays scoped.
+
+## The party
+
+`campaigns.partyId` is a shared value with no `parties` table (`T-150`, `G-024`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-024-campaign-source-party-conceptual-model.md)). Campaigns with the same value are one party. Reads stay scoped to one campaign, and sharing lore across them is not built.
+
+A roster of which `pc` joined and left, and when, is kept in `party_memberships` (`T-201`, [G-044](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-044-party-roster-concept.md)). Archiving a member closes their open stint, and the archive preview says so. No MCP tool manages the roster yet.
+
+## History and undo
+
+`G-057` (note `g-057`, [issue](https://github.com/AWM-Development/QuestLog/issues/667)) decided that website and chat changes share one history, and that undo refuses when anything it would change is newer. That is not built yet.
