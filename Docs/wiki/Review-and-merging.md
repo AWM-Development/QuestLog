@@ -2,6 +2,19 @@
 
 A reviewer with no memory of the implementation judges each PR by [REVIEW.md](https://github.com/AWM-Development/QuestLog/blob/develop/REVIEW.md) and merges it through `scripts/merge-pr.sh`. The merge conditions and the list of PRs that wait for Alex are in the [mandate](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/AUTOPILOT_MANDATE.md) § 6.
 
+## The approval
+
+(`T-910`) When the head's verdict passes, with no blocking finding and a ticket or reason for every other open one, `github-actions[bot]` approves that commit. Every PR is opened as Alex's user, which GitHub won't let approve its own PR, so the workflow `review-approval.yml` does it, from `develop`'s copy of the code, by the same two checks the merge script uses.
+
+- It means the review passed on that commit, nothing more. It is not CI, and it doesn't clear the must-approve list: such a PR is approved too and still waits for Alex.
+- Nothing requires it. Branch protection asks for no approval, and `scripts/merge-pr.sh` doesn't look for one.
+- A push dismisses it, and the new head is unapproved until reviewed. A person's review is never touched.
+- Without an approval after a verdict, one bot comment says why, edited in place.
+- It covers only open PRs into `develop`, from this repository, by the `ticketAuthor` in `budget.json`, whose comments alone hold verdicts.
+- It runs on a comment naming a `Reviewed commit:` and on a push. The run stays green when something fails, since a failed check on the head would stop a merge; the reason is a warning on the run.
+
+One-time setting, by Alex: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests". While it is off the bot comment says so, and merging works as before.
+
 ## The review worktree
 
 (`T-801`) A reviewer runs a PR's head in a worktree of its own, on `develop`'s agent files, and reads the PR's own agent files with `git show`. The reviewer checks the worktree's agent files match develop's. If preparing the worktree fails at the commit of those files or just before it, the block puts it back to the head, so the next review can reap it. Screenshot copies from earlier runs are cleared first. The steps are in [reviewer.md](https://github.com/AWM-Development/QuestLog/blob/develop/.claude/agents/reviewer.md) item 4.
