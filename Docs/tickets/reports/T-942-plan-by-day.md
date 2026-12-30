@@ -326,7 +326,7 @@ skip  T-952  shares packages/ci/src/pick-tickets.ts with PR #956
 - Tests, typecheck, lint: above.
 - A ticket with no plan is skipped and is what `--plan missing` lists; a changed listed file is marked and an unchanged one isn't; unknown history says unknown: `pick-tickets.test.ts`, "a ticket with no plan", "a plan older than a change to its files" and "a plan's age".
 - At the ticket cap a `planner` launches and another agent doesn't; the spend cap, minute 85 and a full lane refuse it: `shift-limits.test.ts`, "new agent launches".
-- `EXECUTOR_ROUTINE.md` is 112 lines and 9,520 bytes, within the tested 112 and 9,524. Neither limit moved.
+- `EXECUTOR_ROUTINE.md` is 112 lines and 9,522 bytes, within the tested 112 and 9,524. Neither limit moved.
 - The trial (deferred): see "How to run the trial".
 
 Searches before writing: `parseArgs` and `whyNot` for the option and skip, `inScope` for the list match, `commandLines` and `readFileAtRef` for git, `planPath` for the plan's path, `underCap` for the cap exception, `reviewer.md` and `quality-audit.md` for the new agent and command. No deepening helper exists (T-809 hasn't merged), so the picker fetches `--unshallow` itself.
@@ -337,7 +337,7 @@ Pending: reviewed on the PR
 
 ## Efficiency notes
 
-Most of the time went into fitting the routine under its byte limit: the new rules needed about 400 bytes more than section 4 gave back, so other sentences in it are shorter now. No agent definition, command or routine step was exercised by running it.
+Fitting the routine under its byte limit took care: the first version shortened unrelated sentences and lost meaning. After review those are restored, and the detail on checks and re-plans is in the mandate § 4, which the routine points to. No agent definition, command or routine step was exercised by running it.
 
 **Retry log:** 1 retry, genuine_bug_caught_by_test (test fixtures: a private-ticket fixture kept its old path in the new default plan, and one test reused a ticket number with a claimed branch).
 
@@ -352,7 +352,8 @@ Departures from the plan:
 - `/plan-next` runs its worktree commands from the primary checkout, as `/ungate` calls it from a worktree of its own.
 - `ungate`'s report step is now step 10, and the one reference to it moved with it.
 - No implementation note: the reasoning is on the wiki page `Night-shift.md`.
-- Sentences elsewhere in `EXECUTOR_ROUTINE.md` were shortened to fit. Worth reading that diff closely.
+- The detail of checks and re-plans is in the mandate § 4 rather than the routine.
+- After review, `planner` has a fourth job, `re-plan`, and a plan that needs a decision is removed (kept when a PR is open).
 
 Worth knowing: without a plan a ticket's files are its Context files, so one `/plan-next` run plans only one of several tickets that read the same file, and none that shares one with an open PR.
 

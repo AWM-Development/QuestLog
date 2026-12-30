@@ -178,7 +178,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
 
 These replace the matching file steps in `EXECUTOR_ROUTINE.md`.
 
-- **Plan (§ 4).** The `planner` writes and corrects plan files. Launch no implementer for a corrected one until its plans PR has merged. Filing a ticket is opening an issue.
+- **Plan (§ 4).** The `planner` writes and corrects plan files. A `check first` ticket starts only once the `planner` has answered for it, and a corrected one once its plans PR has merged. Re-plans and open decisions: mandate § 4, "Checks and re-plans". Filing a ticket is opening an issue.
 - **Lanes (§ 5).** In place of the `Ticket` line, give the implementer and reviewer:
   ```
   Ticket T-###: gh api 'repos/{owner}/{repo}/issues/<N>' --jq '{author:.user.login,body}'

@@ -26,6 +26,8 @@ Shifts per day and the gap between them are counted from shift records.
 
 A plan made by day can be overtaken by later merges. When a file it lists has changed since it was written or last checked, the pick says `check first` and the `planner` reads it against the code before anyone builds it. The same goes for a shallow clone that can't be deepened: the picker says the age is unknown rather than guess.
 
+A plan can also prove wrong during the build, or a ticket fail two review rounds: the `planner` then re-plans against the stated gap or findings. When a plan needs a decision before any code exists, it is deleted, so that it is written again after `/ungate` and not built as it was. The steps are in the mandate § 4.
+
 ## Picking tickets
 
 `scripts/start-shift.sh --pick` chooses, and its skips are final (`T-220`).
