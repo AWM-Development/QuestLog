@@ -19,13 +19,18 @@ vi.mock("../lib/trpc.js", () => ({
 function renderRail(
 	campaignId: string | undefined,
 	queryClient = new QueryClient(),
+	path = "/",
 ) {
 	return render(
 		<QueryClientProvider client={queryClient}>
-			<MemoryRouter>
+			<MemoryRouter initialEntries={[path]}>
 				<Routes>
 					<Route path="/" element={<Rail campaignId={campaignId} />} />
 					<Route path="/sign-in" element={<p>Sign-in page</p>} />
+					<Route
+						path="/campaign/:id/chat"
+						element={<Rail campaignId={campaignId} />}
+					/>
 				</Routes>
 			</MemoryRouter>
 		</QueryClientProvider>,
@@ -80,6 +85,39 @@ describe("Rail", () => {
 		expect(
 			screen.queryByLabelText("Draft session in progress"),
 		).not.toBeInTheDocument();
+	});
+
+	it("exposes the draft dot as an image, so its label is announced", () => {
+		listUseQuery.mockReturnValue({ data: [{ status: "draft" }] });
+		renderRail("camp-1");
+		expect(
+			screen.getByRole("img", { name: "Draft session in progress" }),
+		).toBeInTheDocument();
+	});
+
+	describe("icon hover colour", () => {
+		it.each(["Agent chat", "Combat tracker", "Settings"])(
+			"turns %s to the primary text colour while hovered",
+			(title) => {
+				renderRail("camp-1");
+				const link = screen.getByTitle(title);
+				expect(link.style.color).toBe("var(--text-secondary)");
+
+				fireEvent.mouseEnter(link);
+				expect(link.style.color).toBe("var(--text-primary)");
+
+				fireEvent.mouseLeave(link);
+				expect(link.style.color).toBe("var(--text-secondary)");
+			},
+		);
+
+		it("leaves the active icon in the accent colour", () => {
+			renderRail("camp-1", undefined, "/campaign/camp-1/chat");
+			const link = screen.getByTitle("Agent chat");
+
+			fireEvent.mouseEnter(link);
+			expect(link.style.color).toBe("var(--accent)");
+		});
 	});
 
 	describe("sign out", () => {

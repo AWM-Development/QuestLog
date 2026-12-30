@@ -1,7 +1,7 @@
 import { Button } from "@questlog/ui/buttons/Button.js";
 import { Modal } from "@questlog/ui/overlays/Modal.js";
 import { useQueryClient } from "@tanstack/react-query";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { IconButton } from "../components/buttons/IconButton.js";
 import { Alert } from "../components/feedback/Alert.js";
@@ -100,6 +100,33 @@ const mascotStyle: CSSProperties = {
 	transition: "background 0.2s",
 };
 
+function RailLink({
+	to,
+	title,
+	children,
+}: { to: string; title: string; children: ReactNode }) {
+	const [hovered, setHovered] = useState(false);
+	return (
+		<NavLink
+			to={to}
+			title={title}
+			style={({ isActive }) => ({
+				...iconBaseStyle,
+				color: isActive
+					? "var(--accent)"
+					: hovered
+						? "var(--text-primary)"
+						: "var(--text-secondary)",
+				backgroundColor: isActive ? "var(--accent-muted)" : "transparent",
+			})}
+			onMouseEnter={() => setHovered(true)}
+			onMouseLeave={() => setHovered(false)}
+		>
+			{children}
+		</NavLink>
+	);
+}
+
 export function Rail({ campaignId }: RailProps) {
 	const listQuery = trpc.session.list.useQuery(
 		{ campaignId: campaignId ?? "" },
@@ -149,21 +176,15 @@ export function Rail({ campaignId }: RailProps) {
 								key={item.to}
 								style={{ position: "relative", display: "inline-flex" }}
 							>
-								<NavLink
+								<RailLink
 									to={`/campaign/${campaignId}/${item.to}`}
 									title={item.label}
-									style={({ isActive }) => ({
-										...iconBaseStyle,
-										color: isActive ? "var(--accent)" : "var(--text-secondary)",
-										backgroundColor: isActive
-											? "var(--accent-muted)"
-											: "transparent",
-									})}
 								>
 									{item.icon}
-								</NavLink>
+								</RailLink>
 								{showDraftDot ? (
 									<span
+										role="img"
 										style={draftSessionDot}
 										aria-label="Draft session in progress"
 									/>
@@ -178,17 +199,9 @@ export function Rail({ campaignId }: RailProps) {
 
 			{/* Combat tracker (only with campaign) */}
 			{campaignId && (
-				<NavLink
-					to={`/campaign/${campaignId}/combat`}
-					title="Combat tracker"
-					style={({ isActive }) => ({
-						...iconBaseStyle,
-						color: isActive ? "var(--accent)" : "var(--text-secondary)",
-						backgroundColor: isActive ? "var(--accent-muted)" : "transparent",
-					})}
-				>
+				<RailLink to={`/campaign/${campaignId}/combat`} title="Combat tracker">
 					⚔️
-				</NavLink>
+				</RailLink>
 			)}
 
 			{/* Bottom section */}
@@ -203,20 +216,13 @@ export function Rail({ campaignId }: RailProps) {
 			>
 				{campaignId
 					? bottomItems.map((item) => (
-							<NavLink
+							<RailLink
 								key={item.to}
 								to={`/campaign/${campaignId}/${item.to}`}
 								title={item.label}
-								style={({ isActive }) => ({
-									...iconBaseStyle,
-									color: isActive ? "var(--accent)" : "var(--text-secondary)",
-									backgroundColor: isActive
-										? "var(--accent-muted)"
-										: "transparent",
-								})}
 							>
 								{item.icon}
-							</NavLink>
+							</RailLink>
 						))
 					: null}
 

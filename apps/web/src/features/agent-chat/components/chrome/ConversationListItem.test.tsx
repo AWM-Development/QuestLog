@@ -53,6 +53,21 @@ describe("ConversationListItem", () => {
 		expect(screen.getByText("npc")).toBeInTheDocument();
 	});
 
+	it("names the row after its visible title, time and tags", () => {
+		render(
+			<ConversationListItem
+				conversation={makeConversation()}
+				isActive={false}
+				onSelect={vi.fn()}
+				onArchive={vi.fn()}
+				onEditTitle={vi.fn()}
+			/>,
+		);
+		expect(screen.getByRole("button")).toHaveAccessibleName(
+			/Test Conversation.*Just now.*lore.*npc/,
+		);
+	});
+
 	it("calls onSelect when clicked", () => {
 		const onSelect = vi.fn();
 		render(
@@ -80,7 +95,7 @@ describe("ConversationListItem", () => {
 			/>,
 		);
 
-		const row = screen.getByRole("button", { name: "Test Conversation" });
+		const row = screen.getByRole("button", { name: /Test Conversation/ });
 		fireEvent.keyDown(row, { key: "Enter" });
 		expect(onSelect).toHaveBeenCalledWith("conv-1");
 	});
