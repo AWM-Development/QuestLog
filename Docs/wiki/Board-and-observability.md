@@ -41,4 +41,4 @@ The router's tests replace the service, because the router holds no logic. The q
 
 ## Test databases
 
-Tests that open the observability database from another package share tables with that package's own tests, which empty them between cases. A new test of that kind has to allow for this. How test databases are set up is in the [database rules](https://github.com/AWM-Development/QuestLog/blob/develop/.claude/rules/db.md).
+`apps/server` has its own copy of the observability database, `questlog_test_server_observability`, apart from the `questlog_test_observability` that `packages/observability` uses (`T-205`). So neither package's tests can empty the other's tables, and the two can run together. A server test that needs this store opens the server's copy. How test databases are set up is in the [database rules](https://github.com/AWM-Development/QuestLog/blob/develop/.claude/rules/db.md).

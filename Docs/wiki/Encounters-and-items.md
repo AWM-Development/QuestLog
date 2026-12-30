@@ -22,7 +22,7 @@ There is no stored fight (`G-037`, [resolution](https://github.com/AWM-Developme
 
 ## Stat blocks and templates
 
-An entity has 19 nullable stat block fields of its own, from armor class to languages (`G-036`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-036-stat-block-template-system.md); `T-175`). Fixed values have columns, lists and maps are JSON. Nothing limits them to monsters. `get_entity` and `list_entities` return them for every entity. A new field goes in the shared field list, the table and the two tool descriptions. An npc can be paired both ways with its monster entity through `linkedEntityId`.
+An entity has 19 nullable stat block fields of its own, from armor class to languages (`G-036`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-036-stat-block-template-system.md); `T-175`). Fixed values have columns, lists and maps are JSON. Nothing limits them to monsters. `get_entity` and `list_entities` return them for every entity. A new field goes in the shared field list, the table, the two tool descriptions and `buildRenderContext` in `stat-block-render.service.ts`, which picks fields one by one: a template can't show a field missing there. An npc can be paired both ways with its monster entity through `linkedEntityId`.
 
 Templates are HTML and CSS with placeholders, shared by all campaigns, and each campaign picks one (`T-176`). Because they are global, a test deletes the ones it creates. `list_stat_block_templates` leaves the body out to save the model's context.
 
@@ -39,6 +39,6 @@ Templates are HTML and CSS with placeholders, shared by all campaigns, and each 
 
 ## Inventory and wealth
 
-`add_item`, `transfer_item`, `adjust_wealth` and `list_inventory` write at once, with no preview and no write record (`G-023`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-023-inventory-management-design.md); `T-143`). Any entity can own an item, and an item with no owner is in the party pool. Owners and items are looked up within the campaign. Wealth is one amount per denomination and can't go below zero.
+`add_item`, `transfer_item` and `adjust_wealth` write at once, with no preview and no write record, and `list_inventory` only reads (`G-023`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-023-inventory-management-design.md); `T-143`). Any entity can own an item, and an item with no owner is in the party pool. Owners and items are looked up within the campaign. Wealth is one amount per denomination and can't go below zero.
 
 Item templates are one library for all campaigns (`G-042`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-042-item-template-system.md); `T-185`). Adding an item from a template copies its values once, so later changes to the template don't reach the item (`T-186`). The name is optional in the published schema and required by the service when there is no template, because a schema rule would hide every argument. Numbers are capped at what the column holds.

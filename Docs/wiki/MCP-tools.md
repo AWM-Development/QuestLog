@@ -22,7 +22,7 @@ The schema comes from `@questlog/shared`, whose validator barrel needs each name
 
 ## Preview and confirm, or one call
 
-`G-001` decides by what a call does to data that already exists ([resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-001-write-tool-preview-confirm-scope.md)). Creating a new row, or appending a note, is written at once. Changing or removing a record takes a preview, which returns a token and writes nothing to the campaign, and a `confirm_*` call that applies it in a transaction.
+`G-001` decides by what a call does to data that already exists ([resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-001-write-tool-preview-confirm-scope.md)). Creating a new row, or appending a note, is usually written at once. Some creations are staged first: `generate_encounter` previews an encounter and its new monsters for `confirm_generate_encounter`, and the entities `ingest_text` finds wait for `confirm_ingest_entities` (the source itself is written at once). Changing or removing a record takes a preview, which returns a token and writes nothing to the campaign, and a `confirm_*` call that applies it in a transaction.
 
 A token lasts 15 minutes, works once, and only for the confirm tool that matches the preview. Another confirm tool is refused with a message naming the right one, and never claims the token (`T-231`). So a new pair must keep the `x` and `confirm_x` naming. If applying fails, the token can be used again.
 
