@@ -9,6 +9,8 @@ A number is how many tickets to plan (default 8). Ticket ids plan those tickets 
 
 ## 1. Worktree and list
 
+From the primary checkout (the first path `git worktree list` prints):
+
 ```bash
 git fetch origin develop
 git worktree add --no-track tmp/worktrees/plans-<slug> -b tickets/plans-<slug> origin/develop
