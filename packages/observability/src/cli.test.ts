@@ -106,7 +106,8 @@ describe("runIngestCli — graceful degradation (T-095)", () => {
 });
 
 // A child process, because the .env load is a side effect of running cli.ts.
-describe("ingest script — repo-root .env (T-182)", () => {
+// Its startup takes several seconds when CI runs every package at once.
+describe("ingest script — repo-root .env (T-182)", { timeout: 20_000 }, () => {
 	it("still warns and exits 0 when neither the shell nor .env sets it", () => {
 		const result = runScriptInTempRepo("./cli.ts", [
 			`${fixturesDir}/T-999.usage.json`,
