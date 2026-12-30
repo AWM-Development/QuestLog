@@ -27,6 +27,8 @@ const DAILY_HOURS = 26;
 const AUDIT_DAYS = 8;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
+/** How far ahead of this clock a time may be and still be believed. */
+const DRIFT_MS = HOUR_MS;
 
 interface Issue {
 	number: number;
@@ -56,18 +58,48 @@ function reasonFor(error: unknown): string {
 	return said.replace(/[@`]/g, "").slice(0, 200) || NO_REASON;
 }
 
+interface Dated {
+	/** When it says it happened, in epoch milliseconds. */
+	at: number;
+	/** What to call it in a reason. */
+	name: string;
+}
+
+/**
+ * The latest entry that isn't dated in the future, and a sentence naming those
+ * that are: one mistyped date must neither count as a run nor hide a real one.
+ */
+function latest<T extends Dated>(now: Date, entries: T[]) {
+	const limit = now.getTime() + DRIFT_MS;
+	const future = entries.filter(({ at }) => at > limit);
+	return {
+		newest: entries
+			.filter(({ at }) => at <= limit)
+			.sort((a, b) => b.at - a.at)[0],
+		ignored: future.length
+			? ` Ignored as dated in the future: ${future.map(({ name }) => name).join(", ")}.`
+			: "",
+	};
+}
+
 function shiftMissing(deps: WatchdogDeps): string | null {
-	const newest = deps
-		.records()
-		.map(({ record }) => record.endedAt)
-		.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-	if (newest === undefined) {
-		return "there is no shift record on develop, none at all.";
-	}
-	if (deps.now.getTime() - Date.parse(newest) <= DAILY_HOURS * HOUR_MS) {
+	const { newest, ignored } = latest(
+		deps.now,
+		deps.records().map(({ path, record: { endedAt } }) => ({
+			at: Date.parse(endedAt),
+			name: `${path} (ended ${endedAt})`,
+			endedAt,
+		})),
+	);
+	if (newest && deps.now.getTime() - newest.at <= DAILY_HOURS * HOUR_MS) {
 		return null;
 	}
-	return `no shift record on develop has ended in the last ${DAILY_HOURS} hours. The newest ended ${newest}.`;
+	if (!newest) {
+		return ignored
+			? `there is no shift record on develop to count.${ignored}`
+			: "there is no shift record on develop, none at all.";
+	}
+	return `no shift record on develop has ended in the last ${DAILY_HOURS} hours. The newest ended ${newest.endedAt}.${ignored}`;
 }
 
 function emailMissing(deps: WatchdogDeps): string | null {
@@ -86,22 +118,23 @@ function emailMissing(deps: WatchdogDeps): string | null {
 		: Number.NaN;
 	if (Number.isNaN(sent)) return `${log} holds no time it can be read by.`;
 	const age = deps.now.getTime() - sent;
-	if (age < -HOUR_MS) return `${log} gives a time in the future, ${value}.`;
+	if (age < -DRIFT_MS) return `${log} gives a time in the future, ${value}.`;
 	if (age <= DAILY_HOURS * HOUR_MS) return null;
 	return `${log} says it was last sent ${value}, more than ${DAILY_HOURS} hours ago.`;
 }
 
 function auditMissing(deps: WatchdogDeps): string | null {
-	const newest = deps
-		.reportNames()
-		.flatMap((name) => name.match(AUDIT_REPORT_RE)?.[1] ?? [])
-		.sort()
-		.at(-1);
+	const reports = deps.reportNames().flatMap((name) => {
+		const date = name.match(AUDIT_REPORT_RE)?.[1];
+		return date ? [{ at: Date.parse(date), name, date }] : [];
+	});
 	// Nothing is expected before the first audit.
-	if (newest === undefined) return null;
+	if (reports.length === 0) return null;
+	const { newest, ignored } = latest(deps.now, reports);
 	const today = Date.parse(deps.now.toISOString().slice(0, 10));
-	if ((today - Date.parse(newest)) / DAY_MS <= AUDIT_DAYS) return null;
-	return `no report on develop is dated within the last ${AUDIT_DAYS} days. The newest is dated ${newest}.`;
+	if (newest && (today - newest.at) / DAY_MS <= AUDIT_DAYS) return null;
+	const dated = newest ? ` The newest is dated ${newest.date}.` : "";
+	return `no report on develop is dated within the last ${AUDIT_DAYS} days.${dated}${ignored}`;
 }
 
 const CHECKS = [

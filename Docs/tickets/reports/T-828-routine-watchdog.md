@@ -17,17 +17,17 @@ pnpm lint        Tasks: 9 successful, 10 total, then packages/ci after a format 
 pnpm typecheck   packages/ci tsc --noEmit clean after a test type fix
 pnpm build       Tasks: 4 successful, 4 total
 
- ✓ src/routine-watchdog.test.ts (24 tests) 1859ms
-   ✓ realDeps > reads only the records and reports that are on develop  1600ms
+ ✓ src/routine-watchdog.test.ts (30 tests) 1849ms
+   ✓ realDeps > reads only the records and reports that are on develop  1592ms
  Test Files  1 passed (1)
-      Tests  24 passed (24)
+      Tests  30 passed (30)
 packages/ci                Test Files 2 failed | 37 passed (39)
                            Tests 3 failed | 1801 passed (1804)
 ```
 
 The three failures are the ones `T-826`'s report lists: two "keeps a pruned worktree's stack" tests in `lane-databases.test.ts` (`T-848`) and `measure-performance.test.ts` "a search slowed on purpose", which needs Postgres. Other packages are untouched and were left to CI.
 
-Red: the test file was committed first and failed because `routine-watchdog.ts` did not exist. Green: 24 passed.
+Red: the test file was committed first and failed because `routine-watchdog.ts` did not exist. Green: 24 passed. After review, four future-date tests failed, then 30 of 30 passed. The `packages/ci` totals below the watchdog run are from before the review fix.
 
 ## Exit condition check
 
@@ -41,7 +41,7 @@ Pending: reviewed on the PR.
 
 ## Efficiency notes
 
-A small ticket with a complete plan. **Retry log:** 1 retry: 1 mechanical_lint_typecheck (mock types in the test helper, and formatting).
+A small ticket with a complete plan. **Retry log:** 3 retries: 1 mechanical_lint_typecheck (mock types in the test helper, and formatting), 1 mechanical_lint_typecheck (CI's dead-code check failed on an export only its own file used; not run locally before the push), 1 genuine_bug_found_in_review (a future-dated shift record or audit counted as recent).
 
 ## Anything Alex must decide
 

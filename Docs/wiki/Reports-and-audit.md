@@ -15,7 +15,7 @@ Each shift writes a record, and a separate routine emails Alex from it, so a cra
 
 ## Watchdog
 
-A daily GitHub Actions run, apart from Claude's scheduler, checks that the routines ran (`T-828`): a shift record on `develop` and a sent email, each from the last 26 hours, and, once there has been an audit, an audit report dated within 8 days. A check that can't be read counts as missing, with its reason. A refused shift's record counts, as the morning report covers it.
+A daily GitHub Actions run, apart from Claude's scheduler, checks that the routines ran (`T-828`): a shift record on `develop` and a sent email, each from the last 26 hours, and, once there has been an audit, an audit report dated within 8 days. A check that can't be read counts as missing, with its reason. A refused shift's record counts, as the morning report covers it. A record, report or send dated more than an hour ahead never counts and doesn't hide a real one; when nothing else is recent, the reason names it.
 
 - While something is missing the run fails, which GitHub emails about, and one issue is opened or commented on. The issue is closed on recovery. Only an issue with its title and opened by `github-actions[bot]` counts as that one.
 - The email leaves its trace in the closed issue "Morning email log" (#953): one line, `Last sent: <UTC time>`, overwritten after a confirmed send. It says nothing about the report, and is trusted only when the ticket author opened it.

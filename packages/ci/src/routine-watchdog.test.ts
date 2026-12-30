@@ -138,6 +138,36 @@ describe("runWatchdog", () => {
 			/Sunday audit: .*8 days.*2026-12-20/,
 		],
 		[
+			"only a future-dated shift record",
+			{ records: () => [stored("2027-12-29T07:00:00Z")] },
+			/Night shift: .*in the future: r\.md \(ended 2027-12-29T07:00:00Z\)/,
+		],
+		[
+			"an old shift record beside a future-dated one",
+			{
+				records: () => [
+					stored("2027-12-29T07:00:00Z"),
+					stored("2026-12-28T15:00:00Z"),
+				],
+			},
+			/Night shift: .*newest ended 2026-12-28T15:00:00Z\..*r\.md \(ended 2027/,
+		],
+		[
+			"only a future-dated audit",
+			{ reportNames: () => ["quality-audit-2027-12-27.md"] },
+			/Sunday audit: .*8 days.*in the future: quality-audit-2027-12-27\.md/,
+		],
+		[
+			"an old audit beside a future-dated one",
+			{
+				reportNames: () => [
+					"quality-audit-2027-12-27.md",
+					"quality-audit-2026-12-20.md",
+				],
+			},
+			/Sunday audit: .*dated 2026-12-20\..*quality-audit-2027-12-27\.md/,
+		],
+		[
 			"an unreadable shift record",
 			{ records: failing("bad record") },
 			/Night shift: could not be checked: bad record/,
@@ -190,6 +220,25 @@ describe("runWatchdog", () => {
 				"quality-audit-2026-12-21-2.md",
 			],
 		});
+		expect(runWatchdog(all).code).toBe(0);
+	});
+
+	it("passes on a real recent shift and audit beside future-dated ones", () => {
+		const all = deps({
+			records: () => [
+				stored("2027-12-29T07:00:00Z"),
+				stored("2026-12-29T07:00:00Z"),
+			],
+			reportNames: () => [
+				"quality-audit-2027-12-27.md",
+				"quality-audit-2026-12-27.md",
+			],
+		});
+		expect(runWatchdog(all).code).toBe(0);
+	});
+
+	it("allows a clock an hour ahead", () => {
+		const all = deps({ records: () => [stored("2026-12-29T18:00:00Z")] });
 		expect(runWatchdog(all).code).toBe(0);
 	});
 
