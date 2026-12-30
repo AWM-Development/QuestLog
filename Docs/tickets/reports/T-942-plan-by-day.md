@@ -29,6 +29,8 @@ shift-limits.test.ts     Tests  283 passed (283)
 pnpm lint                Tasks: 10 successful, 10 total
 pnpm typecheck           Tasks: 10 successful, 10 total
 pnpm build               Tasks: 4 successful, 4 total
+ ✓ src/pick-tickets.test.ts (116 tests) 174275ms
+ ✓ src/write-shift-record.test.ts (107 tests) 44641ms
 packages/ci pnpm test    Test Files  2 failed | 37 passed (39)
                          Tests  3 failed | 1832 passed (1835)
 ```
