@@ -44,6 +44,17 @@ A move is checked for loops at preview and again at confirm, as the tree may hav
 
 `dmNotes` is written only by hand and is never seeded (`G-032`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-032-party-knowledge-epistemic-state.md)). Lore queries tag each entity line `[PARTY]` or `[DM]`, and tool descriptions say never to read DM notes to players.
 
+## Finding entities by their text
+
+`query_lore` searches ingested lore and session logs, not entity text. It lists the campaign's entities beside the results, in no particular order and archived ones included, with a summary and DM notes but no description, until that section's space runs out.
+
+`G-056` ([issue](https://github.com/AWM-Development/QuestLog/issues/666)) decided how that changes. It is not built yet:
+
+- Entity text gets a search index of its own, apart from lore. In the lore index, a correction could retire a passage that the entity still says, and new entities could be seeded from other entities' text. The index is only a copy, so it can be rebuilt.
+- It is updated just after a save, or after a whole change set, never inside its transaction. A failed update doesn't fail the save, and word search reads the entity itself, so it is never behind (`T-988`).
+- DM notes are searched too, indexed apart from shareable text and still tagged `[DM]`. Only matching entities are listed, and archived ones are left out (`T-989`).
+- An option on `query_lore` includes archived entities, marked as such (`T-990`).
+
 ## Borrowing
 
 `borrow_entity` copies an entity into another campaign, once, with no link back (`G-033`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-033-cross-campaign-entity-borrowing.md)). It copies name, type, description and DM notes, with a line saying where it came from. Stat block fields, lore, items and session links are not copied. The old seeding record is replaced by `borrowedFrom`, since it pointed at another campaign's passages. Both campaign ids are given, so each read and write stays scoped.

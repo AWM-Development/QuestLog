@@ -735,7 +735,7 @@ These gaps remain after that fix, and they matter for maps:
 
 - **Splitting Ash Keep into rooms.** This is content work, and the real test of the milestone. The 2,000-character limit (`G-054`) holds it up, and production doesn't yet have the tools that put one entity inside another.
 - **Connections between rooms** (`G-055`). Drawing them on the map can follow once it is decided.
-- **Entity text in search** (`G-056`). Until then, `query_lore` can't find room content by meaning.
+- **Entity text in search** (`G-056`, decided; `T-988` and `T-989`). Until those ship, `query_lore` can't find room content by meaning.
 
 ### Out of scope
 
