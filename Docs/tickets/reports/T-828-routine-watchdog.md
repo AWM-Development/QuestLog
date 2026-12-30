@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-autopilot/t-828-routine-watchdog
-**Diff:** 11 files changed
+**Diff:** 10 files changed
 **Complexity tier:** S
 **Strategy-gate flag:** no
 
@@ -17,7 +17,10 @@ pnpm lint        Tasks: 9 successful, 10 total, then packages/ci after a format 
 pnpm typecheck   packages/ci tsc --noEmit clean after a test type fix
 pnpm build       Tasks: 4 successful, 4 total
 
-routine-watchdog.test.ts   Test Files 1 passed (1)      Tests 24 passed (24)
+ ✓ src/routine-watchdog.test.ts (24 tests) 1859ms
+   ✓ realDeps > reads only the records and reports that are on develop  1600ms
+ Test Files  1 passed (1)
+      Tests  24 passed (24)
 packages/ci                Test Files 2 failed | 37 passed (39)
                            Tests 3 failed | 1801 passed (1804)
 ```
