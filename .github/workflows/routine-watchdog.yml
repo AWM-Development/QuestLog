@@ -1,0 +1,42 @@
+name: Routine watchdog
+
+# Checks from outside Claude's scheduler that the routines ran (T-828). A failed
+# run is what GitHub emails about. The time is after the latest a shift, audit or
+# email should finish on an ordinary day.
+
+on:
+  schedule:
+    - cron: "23 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# Two runs at once could open two issues.
+concurrency:
+  group: routine-watchdog
+
+jobs:
+  routine-watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: develop
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --filter "@questlog/ci..."
+
+      - name: Check that the routines ran
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/routine-watchdog.sh

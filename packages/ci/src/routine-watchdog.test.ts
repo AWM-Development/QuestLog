@@ -65,8 +65,8 @@ function deps(changes: Partial<WatchdogDeps> = {}) {
 		ticketAuthor: () => "alex",
 		reportNames: () => ["quality-audit-2026-12-27.md"],
 		openIssues: () => [] as ReturnType<WatchdogDeps["openIssues"]>,
-		...written,
 		...changes,
+		...written,
 	};
 }
 
@@ -309,9 +309,7 @@ esac
 		const { repo, calls } = fixture();
 		const real = realDeps(repo.dir);
 		expect(real.emailLog()).toEqual(log("Last sent: never"));
-		expect(real.openIssues()).toEqual([
-			{ number: 7, title: "t", author: "a" },
-		]);
+		expect(real.openIssues()).toEqual([{ number: 7, title: "t", author: "a" }]);
 		real.open("a title", "@/etc/hosts $(exit 1)");
 		real.comment(7, "a comment");
 		real.close(7);

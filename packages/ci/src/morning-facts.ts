@@ -52,8 +52,8 @@ const BLOB_URL = `${REPO_URL}/blob/develop`;
 const RELEASE_CHECK = "Real-API E2E Tests";
 const DOCS_SHOWN = 3;
 const HOUR_MS = 3_600_000;
-const REPORTS_DIR = "Docs/tickets/reports";
-const AUDIT_REPORT_RE = /^quality-audit-(\d{4}-\d\d-\d\d)(-\d+)?\.md$/;
+export const REPORTS_DIR = "Docs/tickets/reports";
+export const AUDIT_REPORT_RE = /^quality-audit-(\d{4}-\d\d-\d\d)(-\d+)?\.md$/;
 /** Noon Pacific, by when a Sunday morning's audit is over. */
 const AUDIT_DUE_UTC_HOUR = 20;
 const SHIFT_BRANCH_RE = /^chore\/(shift-(\d{8})T(\d{6})Z-[0-9a-f]+)/;
