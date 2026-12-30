@@ -1,8 +1,11 @@
-import { createTestDb } from "@questlog/core/db/test-helpers.js";
+import {
+	createTestDb,
+	deleteCampaignTree,
+} from "@questlog/core/db/test-helpers.js";
 import { campaignService } from "@questlog/core/services/campaign.service.js";
+import { entityService } from "@questlog/core/services/entity.service.js";
 import { sourceService } from "@questlog/core/services/source.service.js";
 import { createMemoryStorage } from "@questlog/core/services/storage.service.js";
-import { sql } from "drizzle-orm";
 import {
 	afterAll,
 	afterEach,
@@ -33,7 +36,6 @@ describe("source router", () => {
 	let campaignId: string;
 
 	beforeEach(async () => {
-		await db.execute(sql`BEGIN`);
 		const campaign = await campaignService.create(db, {
 			name: "Source Test Campaign",
 			theme: "fantasy",
@@ -42,8 +44,25 @@ describe("source router", () => {
 	});
 
 	afterEach(async () => {
-		await db.execute(sql`ROLLBACK`);
+		await deleteCampaignTree(db, campaignId);
 	});
+
+	async function createSourceWithEntity() {
+		const source = await sourceService.create(db, {
+			campaignId,
+			name: "primer.txt",
+			type: "text",
+			sizeBytes: 10,
+			hash: null,
+		});
+		const entity = await entityService.create(db, {
+			campaignId,
+			name: "Duke Aldric",
+			type: "npc",
+			sourceId: source.id,
+		});
+		return { source, entity };
+	}
 
 	describe("source.list", () => {
 		it("returns an empty array when no sources exist", async () => {
@@ -188,6 +207,22 @@ describe("source router", () => {
 			expect(response.statusCode).toBe(200);
 		});
 
+		it("deletes a source that has an entity attached", async () => {
+			const { source, entity } = await createSourceWithEntity();
+
+			const response = await app.inject({
+				method: "POST",
+				url: "/trpc/source.delete",
+				headers: { "content-type": "application/json" },
+				payload: { json: { id: source.id } },
+			});
+
+			expect(response.statusCode).toBe(200);
+			expect(await sourceService.listByCampaign(db, campaignId)).toEqual([]);
+			const after = await entityService.getById(db, campaignId, entity.id);
+			expect(after.sourceId).toBeNull();
+		});
+
 		it("rejects non-UUID id", async () => {
 			const response = await app.inject({
 				method: "POST",
@@ -255,6 +290,33 @@ describe("source router", () => {
 			const data = response.json().result.data.json;
 			expect(data.hash).toBe("new-hash");
 			expect(data.id).not.toBe(existing.id);
+		});
+
+		it("replace action works on a source that has an entity attached", async () => {
+			const { source } = await createSourceWithEntity();
+
+			const response = await app.inject({
+				method: "POST",
+				url: "/trpc/source.resolveDuplicate",
+				headers: { "content-type": "application/json" },
+				payload: {
+					json: {
+						action: "replace",
+						existingSourceId: source.id,
+						newFile: {
+							campaignId,
+							name: "original.txt",
+							type: "text",
+							sizeBytes: 200,
+							hash: "new-hash",
+						},
+					},
+				},
+			});
+
+			expect(response.statusCode).toBe(200);
+			const list = await sourceService.listByCampaign(db, campaignId);
+			expect(list.map((s) => s.hash)).toEqual(["new-hash"]);
 		});
 
 		it("keep_both action creates new source alongside existing one", async () => {

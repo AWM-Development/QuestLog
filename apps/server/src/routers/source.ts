@@ -93,6 +93,6 @@ export const sourceRouter = router({
 	delete: procedure
 		.input(z.object({ id: z.string().uuid() }))
 		.mutation(({ ctx, input }) =>
-			withErrorHandling(() => sourceService.delete(ctx.db, input.id)),
+			withErrorHandling(() => sourceService.deleteUnscoped(ctx.db, input.id)),
 		),
 });

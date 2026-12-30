@@ -6,6 +6,7 @@ import {
 	ARCHIVE_ENTITY_DESCRIPTION,
 	CONFIRM_ARCHIVE_ENTITY_DESCRIPTION,
 	CONFIRM_CORRECT_LORE_DESCRIPTION,
+	CONFIRM_DELETE_SOURCE_DESCRIPTION,
 	CONFIRM_INGEST_ENTITIES_DESCRIPTION,
 	CONFIRM_LOG_SESSION_DESCRIPTION,
 	CONFIRM_UNARCHIVE_ENTITY_DESCRIPTION,
@@ -13,6 +14,7 @@ import {
 	CORRECT_LORE_DESCRIPTION,
 	CREATE_CAMPAIGN_DESCRIPTION,
 	CREATE_ENTITY_DESCRIPTION,
+	DELETE_SOURCE_DESCRIPTION,
 	GET_ENTITY_DESCRIPTION,
 	GET_SOURCE_STATUS_DESCRIPTION,
 	HELP_DESCRIPTION,
@@ -46,6 +48,15 @@ describe("tool-descriptions narrate-before-confirm language (T-101)", () => {
 
 	it("correct_lore instructs summarizing the change to the user before confirming", () => {
 		expect(CORRECT_LORE_DESCRIPTION).toMatch(NARRATE_BEFORE_CONFIRM);
+	});
+
+	it("delete_source says it is permanent, keeps entities and narrates lost corrections", () => {
+		expect(DELETE_SOURCE_DESCRIPTION).toMatch(NARRATE_BEFORE_CONFIRM);
+		expect(DELETE_SOURCE_DESCRIPTION).toMatch(/permanent/i);
+		expect(DELETE_SOURCE_DESCRIPTION).toMatch(/entities.{0,40}kept/i);
+		expect(DELETE_SOURCE_DESCRIPTION).toMatch(/correction text/i);
+		expect(DELETE_SOURCE_DESCRIPTION).toMatch(/confirm_delete_source/);
+		expect(DELETE_SOURCE_DESCRIPTION).toMatch(/token/);
 	});
 
 	it("preview/confirm mechanics language survives the narration additions", () => {
@@ -126,6 +137,7 @@ describe("tool-descriptions Returns-clause presence (T-139)", () => {
 		],
 		["GET_SOURCE_STATUS_DESCRIPTION", GET_SOURCE_STATUS_DESCRIPTION],
 		["CONFIRM_CORRECT_LORE_DESCRIPTION", CONFIRM_CORRECT_LORE_DESCRIPTION],
+		["CONFIRM_DELETE_SOURCE_DESCRIPTION", CONFIRM_DELETE_SOURCE_DESCRIPTION],
 		["HELP_DESCRIPTION", HELP_DESCRIPTION],
 		["ADD_ITEM_DESCRIPTION", ADD_ITEM_DESCRIPTION],
 		["TRANSFER_ITEM_DESCRIPTION", TRANSFER_ITEM_DESCRIPTION],
@@ -146,6 +158,7 @@ describe("tool-descriptions Returns-clause presence (T-139)", () => {
 		["UNARCHIVE_ENTITY_DESCRIPTION", UNARCHIVE_ENTITY_DESCRIPTION],
 		["LOG_SESSION_DESCRIPTION", LOG_SESSION_DESCRIPTION],
 		["CORRECT_LORE_DESCRIPTION", CORRECT_LORE_DESCRIPTION],
+		["DELETE_SOURCE_DESCRIPTION", DELETE_SOURCE_DESCRIPTION],
 	];
 
 	it.each(previewOnlyDescriptions)(

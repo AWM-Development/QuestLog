@@ -11,7 +11,10 @@ import {
 } from "@questlog/core/services/entity.service.js";
 import type { LlmService } from "@questlog/core/services/llm.service.js";
 import { sourceService } from "@questlog/core/services/source.service.js";
-import { createMemoryStorage } from "@questlog/core/services/storage.service.js";
+import {
+	type StorageProvider,
+	createMemoryStorage,
+} from "@questlog/core/services/storage.service.js";
 import type { FetchFn } from "@questlog/core/services/voyage.client.js";
 import { afterAll, vi } from "vitest";
 import { createMcpServer } from "./server.js";
@@ -103,13 +106,16 @@ export async function connectedClient(
 		LlmService,
 		"callClaudeStructured"
 	> = createFixtureLlmService(),
-	{ testCard }: { testCard?: boolean } = {},
+	{
+		testCard,
+		storage = createMemoryStorage(),
+	}: { testCard?: boolean; storage?: StorageProvider } = {},
 ) {
 	const server = createMcpServer({
 		testCard,
 		db,
 		fetchFn,
-		storage: createMemoryStorage(),
+		storage,
 		llmService,
 	});
 	const client = new Client({ name: "test-client", version: "0.0.0" });
