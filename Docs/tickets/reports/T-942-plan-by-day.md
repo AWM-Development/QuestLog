@@ -37,7 +37,7 @@ packages/ci pnpm test    Test Files  2 failed | 37 passed (39)
 
 The three failures are the known local ones: two in `lane-databases.test.ts` (T-848) and `measure-performance.test.ts` "a search slowed on purpose" without Postgres. `shift-limits.test.ts` ran with a throwaway Vitest config without `packages/core`'s database setup, as no Postgres could start here. The rest of `packages/core` is left to CI. The gate, scope, duplicate, boundary and dead-code guards pass.
 
-`bash scripts/start-shift.sh --dry-run`, run on this branch with its draft PR open:
+`bash scripts/start-shift.sh --dry-run`, run on this branch with its draft PR open. Private tickets are left out of both outputs:
 
 ```
 mode: holiday
@@ -45,8 +45,6 @@ limits: 2 lanes, 30 USD, 8 tickets, 120 minutes (2 shifts a day, 5h apart)
 BUDGET_OK 0.00/30 USD, 0/8 tickets, mode holiday
 no ticket to pick
 skip  T-955  opened by github-actions[bot], not the ticket author
-skip  S-4  not labelled status:ready
-skip  S-8  has a blocked report
 skip  T-039  marked not eligible for unattended runs
 skip  T-040  only Alex can do it
 skip  T-178  blocked on T-772
@@ -147,7 +145,7 @@ skip  T-870  blocked on T-707, T-946
 skip  T-871  blocked on T-707
 skip  T-897  blocked on T-896
 skip  T-898  blocked on T-897, T-895
-no plan yet: S-6, S-7, S-9, T-203, T-675, T-676, T-677, T-779, T-804, T-832, T-845, T-852, T-880, T-900, T-910, T-916, T-946, T-202, T-226, T-232, T-238, T-243, T-254, T-256, T-703, T-707, T-708, T-718, T-720, T-730, T-731, T-732, T-734, T-740, T-745, T-752, T-754, T-755, T-767, T-768, T-770, T-780, T-782, T-795, T-798, T-802, T-807, T-809, T-812, T-817, T-818, T-819, T-848, T-864, T-872, T-873, T-952
+no plan yet: T-203, T-675, T-676, T-677, T-779, T-804, T-832, T-845, T-852, T-880, T-900, T-910, T-916, T-946, T-202, T-226, T-232, T-238, T-243, T-254, T-256, T-703, T-707, T-708, T-718, T-720, T-730, T-731, T-732, T-734, T-740, T-745, T-752, T-754, T-755, T-767, T-768, T-770, T-780, T-782, T-795, T-798, T-802, T-807, T-809, T-812, T-817, T-818, T-819, T-848, T-864, T-872, T-873, T-952
 ```
 
 `bash scripts/start-shift.sh --dry-run --plan missing`:
@@ -156,9 +154,6 @@ no plan yet: S-6, S-7, S-9, T-203, T-675, T-676, T-677, T-779, T-804, T-832, T-8
 mode: holiday
 limits: 2 lanes, 30 USD, 8 tickets, 120 minutes (2 shifts a day, 5h apart)
 BUDGET_OK 0.00/30 USD, 0/8 tickets, mode holiday
-pick  S-6  P2  sonnet  plan: none yet
-pick  S-7  P2  sonnet  plan: none yet
-pick  S-9  P2  sonnet  plan: none yet
 pick  T-203  P1  sonnet  delete_source MCP tool (permanent, preview/confirm)
       files: packages/core/src/services/source.service.ts, packages/core/src/db/schema/tables.ts, packages/core/src/services/write-request.service.ts, packages/core/src/services/chunk-history.service.ts, packages/core/src/services/import.service.ts, packages/core/src/services/storage.service.ts, packages/mcp/src/tools/archive-entity.ts, packages/mcp/src/tools/confirm-ingest-entities.ts, apps/server/src/routers/source.ts, packages/shared/src/validators/mcp.ts, packages/mcp/src/server.ts, packages/mcp/src/tools/campaign-scoping.test.ts
       plan: none yet
@@ -175,8 +170,6 @@ pick  T-254  P2  sonnet  Labels on the chat and session screens match what they 
       files: apps/web/e2e/page-checks.ts, apps/web/e2e/campaigns.e2e.ts, apps/web/e2e/seed.ts, apps/web/src/features/session-log/components/editor/SessionEmptyState.tsx, apps/web/src/layouts/Rail.tsx
       plan: none yet
 skip  T-955  opened by github-actions[bot], not the ticket author
-skip  S-4  not labelled status:ready
-skip  S-8  has a blocked report
 skip  T-039  marked not eligible for unattended runs
 skip  T-040  only Alex can do it
 skip  T-178  blocked on T-772
