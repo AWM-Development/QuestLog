@@ -94,6 +94,8 @@ End with exactly one verdict line:
 
 Without a PR number, return this and stop. With one, post it as one comment (`gh api repos/AWM-Development/QuestLog/issues/<n>/comments -F body=@<file>`), leaving out anything `REVIEW.md` keeps off the PR. You never fix findings yourself. On a re-check, diff from the SHA you last reviewed to the new head.
 
+After a passing verdict with every open finding accounted for, GitHub's approval appears by itself, from the Actions bot (`.github/workflows/review-approval.yml`). Never approve or label a PR yourself. When there is no approval, a bot comment says why; with none, look at the workflow run. The approval is not needed to merge and clears nothing on the must-approve list.
+
 ## Merge
 
 With open findings and no `FAIL`, every finding needs its line first, on a PR Alex merges too. If any needs a ticket, post the verdict, don't merge, and return the findings. Whoever launched you files the tickets and sends back the list; post a new verdict on the same commit with the lines, then merge. Write `Not filed:` yourself where a finding needs no ticket. In a shift from minute 105 no list can reach you: merge only if your own lines cover every finding, and otherwise leave the PR unmerged. Only the latest verdict on the head counts. `merge-pr.sh` refuses a PR with fewer lines than open findings, or naming a ticket the ticket author has no issue for.

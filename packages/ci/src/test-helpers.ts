@@ -17,6 +17,7 @@ export function gitFixture() {
 	git("init", "-q");
 	return {
 		dir,
+		git,
 		commit(files: Record<string, string | null>): string {
 			for (const [path, content] of Object.entries(files)) {
 				if (content === null) {

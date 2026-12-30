@@ -1,0 +1,54 @@
+name: Review approval
+
+# Gives a PR whose review passed a real approval from the Actions bot, and takes
+# it back when the PR changes (T-910). Both triggers run develop's copy, and the
+# PR's code is never checked out. No concurrency group: a cancelled run counts
+# as a failed check, which would make the merge script refuse.
+
+on:
+  issue_comment:
+    types: [created, edited]
+  pull_request_target:
+    types: [synchronize]
+    branches: [develop]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+jobs:
+  review-approval:
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request && github.event.issue.state == 'open' &&
+      github.event.comment.user.login == github.event.issue.user.login &&
+      contains(github.event.comment.body, 'Reviewed commit:'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Every step goes on past a failure, so the job ends green.
+    steps:
+      - uses: actions/checkout@v5
+        continue-on-error: true
+        with:
+          ref: develop
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5
+        continue-on-error: true
+
+      - uses: actions/setup-node@v5
+        continue-on-error: true
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --filter "@questlog/ci..."
+        continue-on-error: true
+
+      - name: Bring the approval in line with the review
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+        run: bash scripts/review-approval.sh "$PR_NUMBER"

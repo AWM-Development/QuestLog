@@ -147,10 +147,24 @@ export function ghList<T>(repoRoot: string, path: string, jq: string): T[] {
 	]).map((line) => JSON.parse(line) as T);
 }
 
+/** The jq object that makes a REST pull request a `PullDetails`. */
+const PULL_FIELDS =
+	"{number,title,head:.head.ref,base:.base.ref,state,mergedAt:.merged_at,sameRepo:(.head.repo.full_name == .base.repo.full_name),draft,author:.user.login,createdAt:.created_at,sha:.head.sha,url:.html_url,labels:[.labels[]?.name],headRepo:.head.repo.full_name}";
+
 export function listPulls(repoRoot: string): PullDetails[] {
 	return ghList(
 		repoRoot,
 		"repos/{owner}/{repo}/pulls?state=all&per_page=100",
-		".[] | {number,title,head:.head.ref,base:.base.ref,state,mergedAt:.merged_at,sameRepo:(.head.repo.full_name == .base.repo.full_name),draft,author:.user.login,createdAt:.created_at,sha:.head.sha,url:.html_url,labels:[.labels[]?.name],headRepo:.head.repo.full_name}",
+		`.[] | ${PULL_FIELDS}`,
 	);
+}
+
+export function readPull(repoRoot: string, number: number): PullDetails {
+	const [pr] = ghList<PullDetails>(
+		repoRoot,
+		`repos/{owner}/{repo}/pulls/${number}`,
+		PULL_FIELDS,
+	);
+	if (!pr) throw new ReadError("gh returned no pull request");
+	return pr;
 }

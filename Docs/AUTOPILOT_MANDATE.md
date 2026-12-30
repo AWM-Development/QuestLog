@@ -146,6 +146,8 @@ Each `/plan-next` run, a `planner` reads up to two merged diffs for pattern drif
 5. The reviewer squash-merges when CI is green **on the exact commit it reviewed**, no blocking findings remain, and the PR isn't on the human list.
 6. After each merge, watch the dev smoke test. If it fails, revert first, then file a bug ticket.
 
+Once a verdict passes and every open finding is accounted for, `github-actions[bot]` approves that commit (`Docs/wiki/Review-and-merging.md`, "The approval"). No approval is required to merge, and it doesn't clear the list below.
+
 ### PRs that wait for Alex
 
 Confirmed by Alex on 2026-12-24. The orchestrator can escalate anything. It cannot remove an item from this list, which CI enforces by path or content (`packages/ci/src/human-list-guard.ts`):
@@ -332,7 +334,7 @@ You are the QuestLog quality auditor. Follow that file exactly.
 **One-time setup by Alex**
 
 - Make `develop` the GitHub default branch. Prod stays on `main`.
-- Branch protection on `develop` and `main`: require CI checks and no force pushes. On `develop`, don't require approvals or resolved conversations: agents act as Alex's GitHub user, which can't approve its own PRs.
+- Branch protection on `develop` and `main`: require CI checks and no force pushes. On `develop`, don't require approvals or resolved conversations: agents act as Alex's GitHub user, which can't approve its own PRs. The bot's approval of a reviewed PR is not required either.
 - Decide how escalated PRs are held. A required CI check that passes only once Alex adds an approval label is simplest, but agents share his GitHub identity, so a hook must also deny them that label.
 - Remove every connector the night shift doesn't need.
 - Confirm the prod Neon database is on a plan with adequate restore history.
