@@ -26,7 +26,7 @@ A correction made with `chunkIds` alone belongs to no source, so a source-limite
 
 `G-031` ([resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-031-continuity-inconsistency-detection.md)) asked for contradictions to be found without being asked for (`T-163`, `T-164`). The known entities mentioned in a text are matched. For each, the description and up to five chunks that mention the name by plain text are gathered, and one model call compares them all with the text. Results below a confidence of 0.6 are dropped, and so are ids the model was not given. A direct lookup was chosen over embedding search because it only asks whether a chunk mentions the entity.
 
-It runs inside `ingest_text`, where a failure gives an empty list, and on demand as `detect_contradictions`: for one source, one session, or else the latest of each. A source not yet processed is read from the text stored when it was created. Nothing is changed by the check. A real contradiction is fixed with `correct_lore`.
+It runs inside `ingest_text`, where a failure gives an empty list, and on demand as `detect_contradictions`: for one source, one session, or else the latest of each. A pasted source not yet processed is read from the text stored when it was created. Nothing is changed by the check. A real contradiction is fixed with `correct_lore`.
 
 ## The structured model call
 
