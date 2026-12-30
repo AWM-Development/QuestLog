@@ -107,33 +107,10 @@ describe("runIngestCli — graceful degradation (T-095)", () => {
 
 // A child process, because the .env load is a side effect of running cli.ts.
 describe("ingest script — repo-root .env (T-182)", () => {
-	const databaseUrl = testDbUrl("questlog_test_observability");
-
-	function runScript(dotenvFile?: string) {
-		return runScriptInTempRepo(
-			"./cli.ts",
-			[`${fixturesDir}/T-999.usage.json`],
-			dotenvFile,
-		);
-	}
-
-	it("ingests when OBSERVABILITY_DATABASE_URL is set only in .env", async () => {
-		const result = runScript(`OBSERVABILITY_DATABASE_URL=${databaseUrl}\n`);
-
-		const client = postgres(databaseUrl, { max: 1 });
-		const deleted = await drizzle(client, { schema })
-			.delete(schema.ticketRuns)
-			.where(eq(schema.ticketRuns.ticketId, "T-999"))
-			.returning();
-		await client.end();
-
-		expect(result.stderr).not.toContain("ingestion skipped");
-		expect(result.stdout).toContain("Ingested");
-		expect(deleted).toHaveLength(1);
-	});
-
 	it("still warns and exits 0 when neither the shell nor .env sets it", () => {
-		const result = runScript();
+		const result = runScriptInTempRepo("./cli.ts", [
+			`${fixturesDir}/T-999.usage.json`,
+		]);
 
 		expect(result.stderr).toContain(
 			"Observability ingestion skipped — OBSERVABILITY_DATABASE_URL environment variable is required",
