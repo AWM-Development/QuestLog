@@ -73,6 +73,17 @@ export const ConfirmCorrectLoreInput = z.object({
 });
 export type ConfirmCorrectLoreInput = z.infer<typeof ConfirmCorrectLoreInput>;
 
+export const DeleteSourceInput = z.object({
+	campaignId: z.string().uuid(),
+	sourceId: z.string().uuid(),
+});
+export type DeleteSourceInput = z.infer<typeof DeleteSourceInput>;
+
+export const ConfirmDeleteSourceInput = z.object({
+	token: z.string().uuid(),
+});
+export type ConfirmDeleteSourceInput = z.infer<typeof ConfirmDeleteSourceInput>;
+
 export const GetChunkHistoryInput = z.object({
 	campaignId: z.string().uuid(),
 	chunkId: z.string().uuid(),

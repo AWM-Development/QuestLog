@@ -122,6 +122,12 @@ export const DELETE_ENCOUNTER_DESCRIPTION =
 export const CONFIRM_DELETE_ENCOUNTER_DESCRIPTION =
 	"Confirm a delete_encounter preview: permanently removes the encounter and its roster. Returns the deleted encounter.";
 
+export const DELETE_SOURCE_DESCRIPTION =
+	"Preview permanently deleting an uploaded source document. Takes campaignId and sourceId (from list_sources). Persists nothing — returns a token and a preview of what would be removed: the source { id, name, type, status, createdAt }, chunkCount, the entities [{ id, name, type }] linked to it, and the corrections [{ id, correctionText, createdAt }] that would be lost with it. The entities are kept; only their link to the source is cleared. Deletion cannot be undone, so summarize the preview to the user in plain language, including any correction text that would be lost, before calling confirm_delete_source (separate tool) with the token.";
+
+export const CONFIRM_DELETE_SOURCE_DESCRIPTION =
+	"Confirm a delete_source preview: permanently removes the source, its lore chunks, the corrections the preview listed, and its uploaded file. Fails if a correction was added since the preview; run delete_source again. Returns { id, name, chunkCount, unlinkedEntityIds, removedCorrectionIds }.";
+
 export const ENCOUNTER_DESCRIPTION =
 	'Stateless combat utility actions — no persisted encounter state, no dice rolling. Two actions: "roll_initiative" takes a list of combatants (each with an already-decided initiative value) and returns them sorted descending by initiative, ties broken by input order. "apply_hp_delta" takes a current/max hp pair and a delta (negative for damage, positive for healing) and returns the clamped newHp (never below 0 or above max) plus a status of "healthy", "bloodied" (at or below 50% of max), or "down" (at 0).';
 
