@@ -960,6 +960,12 @@
     "mergedAt": "2026-12-28T14:13:15Z"
   },
   {
+    "ticketId": "T-779",
+    "prNumber": 962,
+    "branch": "fix/m-autopilot/t-779-turbo-source-hashes",
+    "mergedAt": "2026-12-30T06:28:58Z"
+  },
+  {
     "ticketId": "T-787",
     "prNumber": 808,
     "branch": "fix/m-autopilot/t-787-last-ticket-of-a-shift",
