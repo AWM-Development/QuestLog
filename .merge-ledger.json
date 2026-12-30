@@ -990,6 +990,12 @@
     "mergedAt": "2026-12-29T20:37:40Z"
   },
   {
+    "ticketId": "T-826",
+    "prNumber": 948,
+    "branch": "feat/m-autopilot/t-826-no-silent-stalls",
+    "mergedAt": "2026-12-30T01:01:50Z"
+  },
+  {
     "ticketId": "T-827",
     "prNumber": 844,
     "branch": "feat/m-autopilot/t-827-short-must-approve-list",
