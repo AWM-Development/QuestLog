@@ -105,7 +105,6 @@ export function SessionEmptyState({
 			<div style={gridStyle}>
 				<button
 					type="button"
-					aria-label="Pull recap from prior session"
 					style={onPullRecap ? actionBtnStyle : actionBtnDisabledStyle}
 					disabled={!onPullRecap}
 					onClick={onPullRecap}
@@ -115,7 +114,6 @@ export function SessionEmptyState({
 				</button>
 				<button
 					type="button"
-					aria-label="Start from prep brief (Coming in M5)"
 					style={actionBtnDisabledStyle}
 					disabled
 					title="Coming in M5"
@@ -125,19 +123,13 @@ export function SessionEmptyState({
 				</button>
 				<button
 					type="button"
-					aria-label="Paste from clipboard"
 					style={actionBtnStyle}
 					onClick={() => onPasteFromClipboard?.()}
 				>
 					<span style={actionLabelStyle}>Paste from clipboard</span>
 					<span style={actionHintStyle}>Import your existing notes</span>
 				</button>
-				<button
-					type="button"
-					aria-label="Begin blank"
-					style={actionBtnStyle}
-					onClick={onDismiss}
-				>
+				<button type="button" style={actionBtnStyle} onClick={onDismiss}>
 					<span style={actionLabelStyle}>Begin blank</span>
 					<span style={actionHintStyle}>Start with an empty page</span>
 				</button>

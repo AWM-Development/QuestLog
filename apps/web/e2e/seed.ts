@@ -13,6 +13,9 @@ import {
 	createTestDb,
 } from "@questlog/core/db/test-helpers.ts";
 import { campaignService } from "@questlog/core/services/campaign.service.ts";
+import { conversationService } from "@questlog/core/services/conversation.service.ts";
+import { entityService } from "@questlog/core/services/entity.service.ts";
+import { sessionService } from "@questlog/core/services/session.service.ts";
 import { sourceService } from "@questlog/core/services/source.service.ts";
 
 // Its own database, recreated on every run: the API processes any pending source
@@ -39,6 +42,9 @@ process.env.QUESTLOG_UI_PASSPHRASE ??= randomUUID();
 export const passphrase = process.env.QUESTLOG_UI_PASSPHRASE;
 
 const SOURCE_TITLES = ["Ashfall primer.md", "Session zero notes"];
+const CONVERSATION_TITLE = "Planning the gate assault";
+const SESSION_TITLE = "The road to Ashfall";
+const SESSION_TEXT = "The party set out before dawn.";
 
 export async function seed() {
 	process.env.DATABASE_URL = databaseUrl;
@@ -58,9 +64,33 @@ export async function seed() {
 			});
 			await sourceService.updateStatus(db, source.id, "done");
 		}
+		await entityService.create(db, {
+			campaignId: campaign.id,
+			name: "Mira Voss",
+			type: "npc",
+		});
+		const session = await sessionService.create(db, {
+			campaignId: campaign.id,
+			title: SESSION_TITLE,
+			content: SESSION_TEXT,
+		});
+		const emptySession = await sessionService.create(db, {
+			campaignId: campaign.id,
+		});
+		// No tags: their colours fail axe's color-contrast rule, a separate fault.
+		const conversation = await conversationService.create(db, {
+			campaignId: campaign.id,
+			title: CONVERSATION_TITLE,
+		});
 		return {
 			campaignId: campaign.id,
 			titles: SOURCE_TITLES,
+			conversationId: conversation.id,
+			conversationTitle: CONVERSATION_TITLE,
+			sessionId: session.id,
+			sessionTitle: SESSION_TITLE,
+			sessionText: SESSION_TEXT,
+			emptySessionId: emptySession.id,
 			accessToken: await createAccessToken(db),
 		};
 	} finally {

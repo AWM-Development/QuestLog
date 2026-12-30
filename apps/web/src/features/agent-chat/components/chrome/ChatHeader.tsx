@@ -126,6 +126,8 @@ export function ChatHeader({
 		}
 	}, [conversationTitle, editingTitle]);
 
+	const shownTitle = conversationTitle || "New conversation";
+
 	const handleTitleSave = () => {
 		const trimmed = titleValue.trim();
 		if (trimmed && trimmed !== conversationTitle) {
@@ -186,7 +188,7 @@ export function ChatHeader({
 			) : (
 				<button
 					type="button"
-					aria-label="Edit conversation title"
+					aria-label={`Edit conversation title: ${shownTitle}`}
 					style={{
 						...titleStyle,
 						background: "none",
@@ -206,7 +208,7 @@ export function ChatHeader({
 						setEditingTitle(true);
 					}}
 				>
-					{conversationTitle || "New conversation"}
+					{shownTitle}
 				</button>
 			)}
 

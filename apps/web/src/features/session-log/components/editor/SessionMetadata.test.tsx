@@ -45,8 +45,9 @@ describe("SessionMetadata", () => {
 
 	it("exposes a click-to-edit date control", () => {
 		render(<SessionMetadata {...baseProps} />);
-		const dateButton = screen.getByLabelText("Edit session date");
-		expect(dateButton).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: "Edit session date: MAR 15, 2026" }),
+		).toHaveTextContent("MAR 15, 2026");
 	});
 
 	it("does not render an inline session-number input", () => {

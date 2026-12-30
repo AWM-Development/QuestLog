@@ -11,6 +11,18 @@ describe("SessionEmptyState", () => {
 		expect(getByRole("button", { name: /prep brief/i })).toBeTruthy();
 	});
 
+	it("names each button after its two visible lines", () => {
+		const { getAllByRole } = render(<SessionEmptyState onDismiss={vi.fn()} />);
+		for (const button of getAllByRole("button")) {
+			expect(button).not.toHaveAttribute("aria-label");
+			for (const line of button.querySelectorAll("span")) {
+				expect(button).toHaveAccessibleName(
+					expect.stringContaining(line.textContent ?? ""),
+				);
+			}
+		}
+	});
+
 	it('"Begin blank" calls onDismiss', () => {
 		const onDismiss = vi.fn();
 		const { getByRole } = render(<SessionEmptyState onDismiss={onDismiss} />);

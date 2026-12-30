@@ -156,7 +156,6 @@ export function ConversationListItem({
 							onSelect(conversation.id);
 						}
 					}}
-					aria-label={conversation.title ?? "Untitled conversation"}
 				>
 					<p style={titleStyle}>
 						{conversation.title || (

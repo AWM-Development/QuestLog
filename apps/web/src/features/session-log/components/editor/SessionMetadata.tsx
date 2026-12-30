@@ -99,6 +99,7 @@ export function SessionMetadata({
 	};
 
 	const finalized = status === "finalized";
+	const shownDate = formatOverlineDate(date);
 
 	return (
 		<div>
@@ -111,11 +112,11 @@ export function SessionMetadata({
 				<span style={{ position: "relative", display: "inline-block" }}>
 					<button
 						type="button"
-						aria-label="Edit session date"
+						aria-label={`Edit session date: ${shownDate}`}
 						onClick={openDatePicker}
 						style={dateButtonStyle}
 					>
-						{formatOverlineDate(date)}
+						{shownDate}
 					</button>
 					<input
 						ref={dateInputRef}
