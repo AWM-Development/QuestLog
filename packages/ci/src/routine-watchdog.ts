@@ -20,7 +20,7 @@ import {
 
 const BASE = "origin/develop";
 /** "Morning email log": closed, holding one `Last sent: <UTC time>` line. */
-export const EMAIL_LOG_ISSUE = 953;
+const EMAIL_LOG_ISSUE = 953;
 export const ALARM_TITLE = "Routine watchdog: a routine is missing";
 export const ALARM_AUTHOR = "github-actions[bot]";
 const DAILY_HOURS = 26;
