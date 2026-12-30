@@ -1054,5 +1054,11 @@
     "prNumber": 956,
     "branch": "feat/m-autopilot/t-942-plan-by-day",
     "mergedAt": "2026-12-30T04:37:20Z"
+  },
+  {
+    "ticketId": "T-979",
+    "prNumber": 985,
+    "branch": "fix/m-bug/t-979-observability-cli-timeout",
+    "mergedAt": "2026-12-30T14:44:02Z"
   }
 ]
