@@ -3,7 +3,7 @@
 **Open work:** [the v1.9 milestone on GitHub](https://github.com/AWM-Development/QuestLog/milestone/11). The items below without a checkbox are open there; this file keeps the reasoning (G-059).
 
 **Location:** `Docs/milestones/MILESTONES_V1_9_MCP.md`
-**Status:** Placeholder — `M-DETECT` (`T-200`) and `M-ITEMTEMPLATE` (`T-185`, `T-186`, `T-187`) have task lists; the other three milestones below are still fully gated. Not yet a task source `CLAUDE.md` points to; gets added there once at least one milestone below has real tasks (mirrors `MILESTONES_V1_5/6/7/8_MCP.md`'s own Status line). Takes the next free version slot after `v1.8` (encounter tracking, unrelated scope).
+**Status:** Placeholder — `M-DETECT` (`T-200`) and `M-ITEMTEMPLATE` (`T-185`, `T-186`, `T-187`) have task lists; `M-ENTITYSEARCH` and `M-CHANGESET` have tickets; `M-ENTITYGRAPH` is still gated. Not yet a task source `CLAUDE.md` points to; gets added there once at least one milestone below has real tasks (mirrors `MILESTONES_V1_5/6/7/8_MCP.md`'s own Status line). Takes the next free version slot after `v1.8` (encounter tracking, unrelated scope).
 **Created:** 2026-08-07, reserved during `G-023`'s `/ungate` resolution — two pieces of future scope Alex raised in that same conversation both needed a home, per the same "bundle unrelated future gates under one version slot" convention `v1.5` and `v1.7` already use.
 
 ## Why v1.9 exists
@@ -25,9 +25,9 @@ These two are otherwise unconnected — bundled into one version number only bec
 
 **Open gates:**
 - [G-055](https://github.com/AWM-Development/QuestLog/issues/665) — blocks M-ENTITYGRAPH below.
-- [G-056](https://github.com/AWM-Development/QuestLog/issues/666) — blocks M-ENTITYSEARCH below.
 
 **Resolved gates going into this milestone:**
+- [G-056](https://github.com/AWM-Development/QuestLog/issues/666) — resolved 2026-12-30 via `/ungate`, together with Alex. Entity text gets a search index of its own, private notes included and tagged, and `query_lore` shows only matching entities.
 - [G-057](https://github.com/AWM-Development/QuestLog/issues/667) — resolved 2026-12-29 via `/ungate`, together with Alex. One history for website and chat changes, undo that never overwrites newer work, phrase edits, and change sets.
 - `G-041` (`Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md`) — resolved 2026-08-25 via `/ungate`, together with Alex. Pluggable detector registry built now, with only `log_session` moved onto it; ticketed `T-200`.
 - `G-042` (`Docs/tickets/gated/resolved/G-042-item-template-system.md`) — resolved 2026-09-04 via `/ungate`, together with Alex. Global shared `item_templates` library (not per-campaign/per-ruleset), hybrid discrete/JSONB field shape (mirroring `G-036`'s monster-schema split), snapshot instantiation into `inventory_items` (not a live reference), and an image-rendering ambition — but with one fixed, QuestLog-built card layout rather than a DM-authorable template library, reusing `T-178`'s Satori/`StorageProvider` pipeline rather than integrating a second time. `M-ITEMTEMPLATE` drafted three tickets (`T-185`, `T-186`, `T-187`). See the resolved gate-stub for full rationale.
@@ -109,7 +109,13 @@ there's a real item catalog to draw a loot table from.
 
 ## Milestone M-ENTITYSEARCH — Entity content in `query_lore` search
 
-*Blocked on `G-056`. Task list written here once the gate resolves.*
+**Goal:** a question about something written on an entity, such as one room of a dungeon, finds it. Decision and reasoning: [G-056](https://github.com/AWM-Development/QuestLog/issues/666).
+
+### Tasks
+
+- **M-ENTITYSEARCH.1 — Keep a search index of entity text** ([T-988](https://github.com/AWM-Development/QuestLog/issues/988))
+- **M-ENTITYSEARCH.2 — `query_lore` finds what is written on entities** ([T-989](https://github.com/AWM-Development/QuestLog/issues/989), Blocked on T-988)
+- **M-ENTITYSEARCH.3 — `query_lore` can include archived entities** ([T-990](https://github.com/AWM-Development/QuestLog/issues/990), Blocked on T-989)
 
 ## Milestone M-CHANGESET — Multi-entity change sets and entity version history
 
