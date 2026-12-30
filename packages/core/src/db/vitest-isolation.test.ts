@@ -74,13 +74,18 @@ describe("T-779 a change in an imported package re-runs its importers", () => {
 		expect(turboJson.tasks[task]?.dependsOn).toContain("transit");
 	});
 
-	// Imported by path, with no dependency for transit to follow.
-	it("hashes mcp-stdio's type check with the server source it imports", () => {
-		expect(turboJson.tasks["@questlog/mcp-stdio#typecheck"]?.inputs).toEqual(
-			expect.arrayContaining([
-				"$TURBO_ROOT$/apps/server/src/**",
-				"$TURBO_ROOT$/packages/observability/src/**",
-			]),
+	it.each([
+		["core#typecheck", ["packages/ci/src/test-setup.ts"]],
+		["ci#test", ["packages/core/src/**", "packages/shared/src/**"]],
+		["ci#typecheck", ["packages/core/src/**", "packages/shared/src/**"]],
+		[
+			"mcp-stdio#typecheck",
+			["apps/server/src/**", "packages/observability/src/**"],
+		],
+		["shared#typecheck", ["packages/mcp/src/contract/tools.snapshot.json"]],
+	])("hashes @questlog/%s with what it imports by path", (task, paths) => {
+		expect(turboJson.tasks[`@questlog/${task}`]?.inputs).toEqual(
+			expect.arrayContaining(paths.map((path) => `$TURBO_ROOT$/${path}`)),
 		);
 	});
 });

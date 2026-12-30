@@ -63,6 +63,13 @@
         "$TURBO_ROOT$/packages/shared/src/**"
       ]
     },
+    "@questlog/core#typecheck": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/ci/src/test-setup.ts"
+      ]
+    },
     "@questlog/mcp-stdio#typecheck": {
       "dependsOn": ["transit"],
       "inputs": [

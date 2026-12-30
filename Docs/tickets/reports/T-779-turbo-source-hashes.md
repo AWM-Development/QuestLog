@@ -12,7 +12,7 @@
 
 ## Test evidence
 
-The new test failed first (`5 failed | 6 passed`, then `1 failed | 13 passed` for the `mcp-stdio` case) and passes now (`15 passed`).
+The new test failed first (`5 failed | 6 passed`, then `1 failed | 13 passed` for the `mcp-stdio` case) and then passed (`15 passed`). After review, `@questlog/core#typecheck` was added for its import of `packages/ci/src/test-setup.ts`: red `1 failed | 18 passed`, then `20 passed`, which counts the added input assertions.
 
 `pnpm lint`, `pnpm typecheck` and `pnpm test`, each replayed from the cache after the forced run below:
 
