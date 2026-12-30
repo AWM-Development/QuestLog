@@ -25,6 +25,9 @@ observability            Test Files 11 passed (11)   Tests   66 passed (66)
 ui                       Test Files  6 passed (6)    Tests   50 passed (50)
 mcp-stdio                Test Files  3 passed (3)    Tests    7 passed (7)
 Tasks: 9 successful, 9 total
+
+@questlog/ci:test:  ✓ src/publish-wiki.test.ts (20 tests) 1662ms
+@questlog/ci:test:  ✓ src/write-obligation.test.ts (8 tests) 153ms
 ```
 
 ## Exit condition check
