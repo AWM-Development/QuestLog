@@ -28,7 +28,7 @@ The full run preceded a formatter-only change to two `packages/core` files; `ent
 
 ## Exit condition check
 
-- Labelled sample: `__fixtures__/session-mentions.ts`, run by the "labelled sample" test in `entity.service.test.ts`. No wrong entity is confirmed, and every exact mention of a unique name is.
+- Labelled sample: `SESSION_CAST` and `SESSION_MENTIONS` in `entity.service.test.ts`, run by its "labelled sample" test. No wrong entity is confirmed, and every exact mention of a unique name is.
 - Typo: the "fuzzy match with typo" test expects `ambiguous` with one candidate.
 - `log_session` and confirm: "offers a typo without linking or writing it" in `log-session.test.ts`.
 - Three mentions, one note: "writes a sentence once for an entity it names three times".
@@ -40,7 +40,9 @@ Pending: reviewed on the PR
 
 ## Efficiency notes
 
-One pass. 1 retry: mechanical_lint_typecheck (formatting).
+2 retries: mechanical_lint_typecheck (formatting; the dead-code guard, found in review).
+
+Departure from plan step 1: the sample sits in `entity.service.test.ts`, not in its own fixture file. The dead-code guard reports a file that only a test imports as unused, and its config is outside the ticket's scope.
 
 ## Anything Alex must decide
 

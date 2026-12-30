@@ -22,7 +22,7 @@ The earlier cue-based guesser (`T-078`) is still in the code, used only by tests
 
 Text is scanned for known entities in two passes (`T-832`). First, whole-word exact matches: "Ash" matches in "Ash's", not in "flash" or "Ash-grey". These settle first, so a close match never takes their words. Then, only for an entity with no exact match, close ones, ignoring a leading "the", "a" or "an", outer punctuation and a possessive ending; any numbers must be equal. A close match is only a suggestion (`ambiguous`, even with one candidate): it is never linked or written. A lower-case common word equal to a name ("ash" for Ash) still matches.
 
-The close-match threshold, 0.75, was chosen on the labelled sample in `packages/core/src/services/__fixtures__/session-mentions.ts` (9 typos):
+The close-match threshold, 0.75, was chosen on the labelled sample in `packages/core/src/services/entity.service.test.ts` (9 typos):
 
 | Threshold | Typos offered | Wrong suggestions |
 |---|---|---|
