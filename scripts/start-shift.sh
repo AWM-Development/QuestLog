@@ -5,7 +5,8 @@
 #   start-shift.sh --dry-run [pick options] mode, limits, picks and skips; changes no file
 #   start-shift.sh --pick [pick options]    picks and skips for the running shift
 #   start-shift.sh --ticket-started <id>    before that ticket's implementer launches; fails past the cap
-# Pick options: --ref <git ref>, --named T-### (Alex named it), --only T-###.
+# Pick options: --ref <git ref>, --named T-### (Alex named it), --only T-###,
+#   --plan missing (the tickets still to be planned, for /plan-next).
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"

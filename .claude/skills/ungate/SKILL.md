@@ -32,7 +32,8 @@ With `ticketSource: issues` (`Docs/tickets/budget.json` on `origin/develop`), ga
 6. Put the outcome on the `Docs/wiki/` page the decision affects, as `GATE_SPEC.md` § "Lifecycle" says. That section also covers an area with no page yet, where a pointer goes in `Docs/implementation-notes.d/<gate-slug>.md` instead.
 7. Append `## Resolution (<date>)` to the gate-stub recording the decision and its rationale, then `git mv` it from `Docs/tickets/gated/G-###-slug.md` to `Docs/tickets/gated/resolved/G-###-slug.md`.
 8. Commit the branch's changes. Do not open a PR by hand-waving — same as `ticket-writer`, this is docs-only (plus a possible mockup) work, PR'd into `develop` (`Docs/tickets/COMMANDS.md` § "GitHub calls") through the normal review flow.
-9. Report back: the gate id and its resolution, every ticket created or promoted (and where each landed), every milestone task line whose tag was updated (`(Gated on: G-###)` → `(T-###)`, or the suffix stripped), any `Gated on:` reference the step-5 sweep caught that `Blocks:` had missed, and whether any other open gate-stub remains for a future `/ungate` run.
+9. Once the tickets are filed, run `/plan-next` for the ids of those you filed or promoted (`.claude/commands/plan-next.md`). The picker leaves out those that can't start yet; name them in the report.
+10. Report back: the gate id and its resolution, every ticket created or promoted (and where each landed), every milestone task line whose tag was updated (`(Gated on: G-###)` → `(T-###)`, or the suffix stripped), any `Gated on:` reference the step-5 sweep caught that `Blocks:` had missed, and whether any other open gate-stub remains for a future `/ungate` run.
 
 ## What this skill does not do
 

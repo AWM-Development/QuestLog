@@ -9,7 +9,8 @@ With `ticketSource: issues`, read the ticket and gate files named below as GitHu
 
 | Command | Args | What it does | Mutates? | Unattended-safe? |
 |---|---|---|---|---|
-| `/executor` | none | Runs a shift now (`EXECUTOR_ROUTINE.md`): unfinished work first, then picks, plans, implements and reviews within the shift's time and budget. | Yes — commits, pushes, opens PRs; merges once trials have passed | Yes |
+| `/executor` | none | Runs a shift now (`EXECUTOR_ROUTINE.md`): unfinished work first, then picks planned tickets, implements and reviews within the shift's time and budget. | Yes — commits, pushes, opens PRs; merges once trials have passed | Yes |
+| `/plan-next [n \| T-### …]` | optional count (default 8) or ticket ids | The `planner` (Opus) plans the next tickets that can start, a `reviewer` merges the plans PR, and the `planner` then looks for pattern drift in two merged diffs. A shift picks only planned tickets. | Yes — opens a plans PR, files gates and tickets | Yes |
 | `/promote T-### [tier]` | ticket id, optional target tier (`P0`/`P1`/`P2`, parsed leniently — `0`, `p0`, etc. all work) | Bumps a ticket's `Priority`. No tier given → one tier up (`P2→P1`, `P1→P0`). Tier given → sets it exactly, either direction. Opens a small docs PR into `develop`. | Yes — one-line field edit, PR'd | No — interactive, run by Alex |
 | `/promote-execute T-###` | ticket id | Runs a shift for that ticket alone. Refuses one that is gated, blocked, already shipped or in flight. | Yes — as `/executor`, for one ticket | Starts interactively; the run itself is unattended |
 | `/lineup` | none | Morning report: the next 3 eligible tickets (At Bat / On Deck / In the Hole), every open PR against `develop` and what it waits for, and a full backlog snapshot with priority + blockers. Read-only. Fixed output template — see `Docs/tickets/LINEUP_SAMPLE.md` for a worked example. | No | Yes — safe to schedule daily. Reads ticket files straight off `origin/develop` (`git show origin/develop:<path>`, per T-070) and never checks out or otherwise mutates the shared primary working tree, so it can't collide with a concurrent `/executor`/`/promote-execute` session the way a force-checkout would |
@@ -22,7 +23,7 @@ With `ticketSource: issues`, read the ticket and gate files named below as GitHu
 
 ## Shift script
 
-`bash scripts/start-shift.sh` starts a shift. `--dry-run` prints the mode, limits, picks and skips and changes no file; `--pick` lists picks for the running shift; `--ticket-started T-###` (or `S-<n>`, a private security ticket) records a ticket before its implementer launches, and fails past the ticket cap. Options and details: the script's header.
+`bash scripts/start-shift.sh` starts a shift. `--dry-run` prints the mode, limits, picks and skips and changes no file; `--pick` lists picks for the running shift; either takes `--plan missing`, which lists the tickets still to be planned; `--ticket-started T-###` (or `S-<n>`, a private security ticket) records a ticket before its implementer launches, and fails past the ticket cap. Options and details: the script's header.
 
 `bash scripts/shift-record.sh` writes the shift record (`EXECUTOR_ROUTINE.md` § 6); `--security-finding <n>` is repeatable and takes private issue numbers. `bash scripts/morning-facts.sh [--hours <n>]` prints what needs Alex, what merged, what is unfinished and each shift's numbers, as one line of JSON; it changes no file.
 
@@ -94,5 +95,5 @@ gh api -X DELETE 'repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by/<id>'
 - `Docs/tickets/TICKET_SPEC.md` — ticket file format, `Priority`/`Blocked on`/`Gated on` fields, lifecycle.
 - `Docs/tickets/GATE_SPEC.md` — gate-stub format, resolved by `/ungate`.
 - `Docs/tickets/EXECUTOR_ROUTINE.md` — the shift loop `/executor` and `/promote-execute` both follow.
-- `.claude/agents/` — `orchestrator`, `implementer`, `reviewer`.
+- `.claude/agents/` — `orchestrator`, `planner`, `implementer`, `reviewer`.
 - `.claude/skills/ticket-writer/SKILL.md` — turns a milestone task into ticket file(s); invoked by name in an interactive session, not a `.claude/commands/` slash command.

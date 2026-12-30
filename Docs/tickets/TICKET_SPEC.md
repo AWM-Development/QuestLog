@@ -55,7 +55,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
   Docs/wiki/ page or Docs/implementation-notes.d/T-###.md written as AGENTS.md "Wrap-up files" says,
   Docs/changelog.d/T-###.md written, morning report written.
 
-## Plan   # written by the orchestrator before any implementer starts; omitted until then
+## Plan   # written by the `planner` (`/plan-next`, `/ungate`) before a shift picks the ticket; omitted until then
 
 **Goal:** <one sentence, in user terms>
 
@@ -165,7 +165,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
   - `status:in-progress` is held by a session and not picked.
 - **No `status:` label is a fault,** not a way to park. Once a shift has started, `repair-status.ts` labels such a ticket of this repo from its body: `owner` if it has the NOT ELIGIBLE banner and says "Only Alex"; `ready` if it has a `Blocked on:` line naming tickets or PRs (with a dependency on each open one), or is complete (`Branch:`, `Scope:`, `Exit condition`). Never `ready` with that banner or any mention of `Gated on`. A mention of `Blocked on` that isn't a `Blocked on:` line of ids, with or without the suffix above, leaves it unlabelled. It leaves the rest alone, and the shift record lists those still without one.
 - **Blockers** are issue dependencies (`blocked by`). One clears when its issue closes or its PR merges.
-- **Plan.** `Docs/tickets/plans/T-###.md`: the title, a `Priority:` line, then `## Plan` in the format above. It is merged to `develop` before an implementer starts. A ticket is `P0` if its label or its plan says so. An edit to a plan never goes on the ticket's own branch, where CI rejects it: open a plans PR from a branch such as `tickets/plans-<slug>`.
+- **Plan.** `Docs/tickets/plans/T-###.md`: the title, a `Priority:` line, a `Checked: <full sha>` line, then `## Plan` in the format above. The `planner` (`.claude/agents/planner.md`) writes it, by day for tickets that can start (`/plan-next`); a shift picks no ticket without one. `Checked:` is the `develop` commit the plan was last written or checked against: when a listed file has changed since, the picker sends the plan to be checked first. Without it, the plan's last commit stands in. It is merged to `develop` before an implementer starts. A ticket is `P0` if its label or its plan says so. An edit to a plan never goes on the ticket's own branch, where CI rejects it: open a plans PR from a branch such as `tickets/plans-<slug>`.
 - **PR.** Titled `T-###: …`, on a branch that carries `t-###`, with `Closes #N` in its body, so merging closes the issue.
 - **Closing.** Shipped is closed as completed. Won't-fix is closed as `not_planned`, with the reason appended to the body and a report in `reports/`. Either counts as finished and releases whatever waited on it, so first remove any dependency that must not be released.
 - **Unblocking.** Alex's answer is appended to the body, `status:blocked` swapped for `status:ready`, and the abandoned branch deleted.
@@ -178,7 +178,7 @@ Definition of done includes: checkbox flipped in Docs/milestones/MILESTONES_V1_M
 
 These replace the matching file steps in `EXECUTOR_ROUTINE.md`.
 
-- **Plan (§ 4).** Write the plan file and `git add` it. Launch no implementer until the plans PR has merged. Filing a ticket is opening an issue.
+- **Plan (§ 4).** The `planner` writes and corrects plan files. Launch no implementer for a corrected one until its plans PR has merged. Filing a ticket is opening an issue.
 - **Lanes (§ 5).** In place of the `Ticket` line, give the implementer and reviewer:
   ```
   Ticket T-###: gh api 'repos/{owner}/{repo}/issues/<N>' --jq '{author:.user.login,body}'

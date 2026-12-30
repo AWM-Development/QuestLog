@@ -215,6 +215,30 @@ describe("new agent launches", () => {
 		expect(launch("reviewer").status).toBe(0);
 	});
 
+	const capped = { ticketsStarted: ["a", "b", "c", "d"] };
+
+	it("allow a planner at the ticket cap, as a plan may still need fixing", () => {
+		startShift(10, capped);
+		expect(launch("general-purpose").stderr).toContain("4 of 4 tickets");
+		expect(launch("planner")).toEqual({ status: 0, stderr: "" });
+	});
+
+	it("refuse a planner for the spend cap, a full lane or minute 85", () => {
+		startShift(10);
+		spend(20_000_000);
+		expect(launch("planner").stderr).toContain("USD");
+		restartShift(86);
+		rmSync(join(root, "tmp/budget-cache.json"), { force: true });
+		expect(launch("planner").stderr).toContain("minute 85");
+	});
+
+	it("refuse a planner when the lanes are full", () => {
+		startShift(10, capped);
+		expect(launch("reviewer").status).toBe(0);
+		event("SubagentStart", "r1", "reviewer");
+		expect(launch("planner").stderr).toContain("lanes full");
+	});
+
 	it("are denied when the budget can't be read", () => {
 		startShift(10);
 		writeFileSync(join(root, "Docs/tickets/budget.json"), "{");

@@ -19,6 +19,7 @@ The repository is public, so anyone can open an issue.
 
 - Labels are `<kind>:<value>`. A missing label reads as unset. Two of one kind are an error that fails the whole listing (`T-246`).
 - The picker reads a ticket as a heading with its id and title, a model line from the label, the issue body up to any `## Plan`, then the committed plan (`T-248`).
+- A plan's `Checked:` line names the `develop` commit it was last read against, so an unchanged plan isn't sent back to the `planner` every night ([Night shift](Night-shift), `T-942`).
 - A gate issue is skipped as a gate. A title without a `T-###` gets `T-<issue number>` as its id; issue numbers were already past the last ticket number, so none collides (`T-253`).
 - A blocked ticket's report goes in `Docs/tickets/reports/` and the `status:blocked` label carries the state. It doesn't go on a `feat/` branch, where CI would check it against the shipped-ticket report's headings (`T-252`).
 
