@@ -9,7 +9,7 @@ Resolves exactly one gate-stub under `Docs/tickets/gated/`. This is an interacti
 
 With `ticketSource: issues` (`Docs/tickets/budget.json` on `origin/develop`), gates and tickets are GitHub issues: follow `GATE_SPEC.md` § "Gates as GitHub issues" and `TICKET_SPEC.md` § "Tickets as GitHub issues" wherever a step below names a file, folder, number or move. The open gates are the ticket author's open issues labelled `gate:`; the step 5 sweep reads their bodies and the open tickets'. No milestone line is tagged: the issue's GitHub milestone replaces the tag.
 
-**Every ticket this run files or promotes gets a `status:` label. A shift never picks a ticket without one.** Where a step below says `queue/` or `backlog/`, the label is `status:ready`, including a ticket that waits only on another ticket (record that as a `blocked by` dependency). A ticket that waits on another open gate gets `status:gated` and its `Gated on:` line. When Alex says to hold the ticket, it gets `status:parked` instead, with the reason in its body; say so in the step 9 report. Before reporting, read back each ticket's labels from GitHub.
+**Every ticket this run files or promotes gets a `status:` label. A shift never picks a ticket without one.** Where a step below says `queue/` or `backlog/`, the label is `status:ready`, including a ticket that waits only on another ticket (record that as a `blocked by` dependency). A ticket that waits on another open gate gets `status:gated` and its `Gated on:` line. When Alex says to hold the ticket, it gets `status:parked` instead, with the reason in its body; say so in the step 10 report. Before reporting, read back each ticket's labels from GitHub.
 
 ## Inputs you need before starting
 
@@ -32,7 +32,8 @@ With `ticketSource: issues` (`Docs/tickets/budget.json` on `origin/develop`), ga
 6. Put the outcome on the `Docs/wiki/` page the decision affects, as `GATE_SPEC.md` § "Lifecycle" says. That section also covers an area with no page yet, where a pointer goes in `Docs/implementation-notes.d/<gate-slug>.md` instead.
 7. Append `## Resolution (<date>)` to the gate-stub recording the decision and its rationale, then `git mv` it from `Docs/tickets/gated/G-###-slug.md` to `Docs/tickets/gated/resolved/G-###-slug.md`.
 8. Commit the branch's changes. Do not open a PR by hand-waving — same as `ticket-writer`, this is docs-only (plus a possible mockup) work, PR'd into `develop` (`Docs/tickets/COMMANDS.md` § "GitHub calls") through the normal review flow.
-9. Report back: the gate id and its resolution, every ticket created or promoted (and where each landed), every milestone task line whose tag was updated (`(Gated on: G-###)` → `(T-###)`, or the suffix stripped), any `Gated on:` reference the step-5 sweep caught that `Blocks:` had missed, and whether any other open gate-stub remains for a future `/ungate` run.
+9. Only once the gate PR from step 8 has merged, run `/plan-next` for the ids of the tickets you filed or promoted (`.claude/commands/plan-next.md`): until then the picker skips those sharing a file with it. The picker leaves out those that can't start yet; name them in the report. If the PR hasn't merged by the end of this session, don't run it: your report gives Alex the exact command to run after the merge, `/plan-next T-### T-###`, with the ids.
+10. Report back: the gate id and its resolution, every ticket created or promoted (and where each landed), every milestone task line whose tag was updated (`(Gated on: G-###)` → `(T-###)`, or the suffix stripped), any `Gated on:` reference the step-5 sweep caught that `Blocks:` had missed, and whether any other open gate-stub remains for a future `/ungate` run.
 
 ## What this skill does not do
 

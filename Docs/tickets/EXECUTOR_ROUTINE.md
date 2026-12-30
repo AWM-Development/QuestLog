@@ -1,5 +1,5 @@
 # Executor routine: the night shift
-An Opus orchestrator runs a shift of at most 120 minutes, planning, assigning and recording; it writes no feature code and merges nothing. Rules: `Docs/AUTOPILOT_MANDATE.md`. With `ticketSource: issues`, see `TICKET_SPEC.md` § "In a shift".
+A Sonnet orchestrator runs a shift of at most 120 minutes; it writes no plan or code and merges nothing. Rules: `Docs/AUTOPILOT_MANDATE.md`. With `ticketSource: issues`, see `TICKET_SPEC.md` § "In a shift".
 
 `/executor`, `/promote-execute` and the scheduled prompt (Alex's to change) read this from `origin/develop`.
 
@@ -46,9 +46,9 @@ A head's CI: `gh api 'repos/{owner}/{repo}/commits/<sha>/check-runs' --jq '.chec
 ```bash
 bash scripts/start-shift.sh --pick
 ```
-Take picks in order; skips are final. In normal mode prefer `XS`, `S` and `D`, and split an `M` before planning. `--named T-###` is only for a ticket Alex named (reruns one whose PR closed unmerged), `--only T-###` runs it alone. On `PICK_FAILED` start nothing new: finish step 2, then 6. On `security tickets: unknown`, `add_repo` it (mandate § 6) and rerun; else report unknown.
+Take picks in order; skips are final. In normal mode prefer `XS`, `S` and `D`. If none is planned, finish step 2, close, say so in `--stop`. `--named T-###` is only for a ticket Alex named (reruns one whose PR closed unmerged), `--only T-###` runs it alone. On `PICK_FAILED` start nothing new: finish step 2, then 6. On `security tickets: unknown`, `add_repo` it (mandate § 6) and rerun; else report unknown.
 ## 4. Plan
-In `tmp/worktrees/<shiftId>`, add a `## Plan` to each pick (format: `TICKET_SPEC.md`; reuse map: `Docs/PATTERNS.md`). List every file that may change, new too, a path or glob a line. Commit, then check all plans:
+First read mandate § 4, "Checks and re-plans". Never edit a plan. One `planner`, job `check`, takes picks marked `check first`: none starts until it answers; on one lane it goes first. A plan corrected or removed: commit, check:
 ```bash
 bash scripts/start-shift.sh --pick --ref chore/<shiftId>
 ```
@@ -60,10 +60,9 @@ git -C tmp/worktrees/<shiftId> push origin HEAD:refs/heads/chore/<shiftId>
 gh api 'repos/{owner}/{repo}/pulls' -F title=@tmp/shift-title -f head=chore/<shiftId> -f base=develop -f body='<a line per plan>'
 git -C tmp/worktrees/<shiftId> switch --no-track -c chore/<shiftId>-record origin/develop
 ```
-A `reviewer` judges and merges it before any implementer launches. In a trial or failing that, each ticket PR is reviewed against the plan on `chore/<shiftId>`, and none merges before the plans.
+A `reviewer` merges it before a corrected ticket starts. In a trial or failing that, each such PR is reviewed against the plan on `chore/<shiftId>`, and none merges before the plans.
 
-A plan missing a decision: file a gate (`GATE_SPEC.md`) with the plans, drop the ticket.
-File your own bug, cleanup or missing test as P1 or P2 with a `Self-filed: bug` or `Self-filed: cleanup` line: the picker limits runs, never filing. Spare time: read up to two merged diffs for drift.
+File your own bug, cleanup or missing test as P1 or P2 with a `Self-filed: bug` or `Self-filed: cleanup` line: the picker limits runs, never filing.
 ## 5. Lanes (minute 30)
 Record each ticket first, which fails past the cap:
 ```bash
@@ -75,7 +74,8 @@ Ticket T-###: git show chore/<shiftId>:Docs/tickets/<dir>/T-###-slug.md
 Stop and hand off by <time of minute 105>. [Resume PR #n.]
 ```
 When it ends, launch a fresh `reviewer`: that `git show` line, PR, head SHA. After each review, at once file a ticket in the shift worktree (`backlog/`, `queue/`) for each finding the PR won't fix. Send a waiting reviewer `Filed: T-###` or `Not filed: <why>` per open one. From minute 105 none can be sent: that reviewer writes `Not filed:` where no ticket is needed, and merges only if that covers all. An agent reporting nothing: read its branch; resume once with a fresh agent or write the handoff note.
-- `FAIL`: its implementer fixes the blocking findings, then a re-check. Two rounds, then re-plan, escalate or close with a reason.
+- `FAIL`: its implementer fixes the blocking findings, then a re-check. Two rounds, then re-plan (next), else escalate or close with a reason.
+- Re-plan (those rounds or a plan gap), once a ticket: a `planner`, job `re-plan`, with the gap or findings. Corrected: merge its PR, resume for one round. Else gate, escalate, close.
 - Red CI: back to its implementer once, as a round; a known infrastructure failure instead gets one re-run (`gh run rerun <run-id> --failed`). Still red: note it in the handoff.
 - Pass: the reviewer merges through `scripts/merge-pr.sh`, which refuses until `trialsPassed`; in a trial it leaves `Ready to merge: <sha>` on the PR. A PR on the must-approve list is Alex's.
 - After a merge, dev is healthy only if `scripts/watch-dev.sh` exited 0; else record it unverified. On exit 1 follow its revert steps, get the revert its own reviewer and file a bug ticket.

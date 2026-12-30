@@ -1,6 +1,6 @@
 # Night shift
 
-One orchestrator session plans, assigns and records; implementers write the code and a reviewer merges it. The roles, timetable and caps are in the [mandate](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/AUTOPILOT_MANDATE.md) §§ 2 to 4, the steps in the [executor routine](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/EXECUTOR_ROUTINE.md), and the caps in force in [budget.json](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/budget.json).
+One orchestrator session, on Sonnet, assigns and records; implementers write the code and a reviewer merges it. The roles, timetable and caps are in the [mandate](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/AUTOPILOT_MANDATE.md) §§ 2 to 4, the steps in the [executor routine](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/EXECUTOR_ROUTINE.md), and the caps in force in [budget.json](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/budget.json).
 
 ## Limits are enforced by code
 
@@ -20,11 +20,19 @@ Shifts per day and the gap between them are counted from shift records.
 - A record that can't be parsed stops the next shift, because a skipped record is a limit not applied. One found only on a branch untouched for a day is warned about instead, so a leftover can't stop every later shift.
 - A shift that crashes before pushing anything leaves no trace for a later cloud session. The morning report saying there is no record is what surfaces it.
 
+## Plans are made by day
+
+`T-942`: in the first recorded shifts more than half the cost was tied to no ticket, mostly an Opus orchestrator. Scripts and hooks already pick tickets, enforce limits and control merging, so Opus is needed for the plans, not for running the night. The `planner` writes them by day (`/plan-next`, `/ungate`) and a shift picks only planned tickets.
+
+A plan made by day can be overtaken by later merges. When a file it lists has changed since it was written or last checked, the pick says `check first` and the `planner` reads it against the code before anyone builds it. The same goes for a shallow clone that can't be deepened: the picker says the age is unknown rather than guess.
+
+A plan can also prove wrong during the build, or a ticket fail two review rounds: the `planner` then re-plans against the stated gap or findings. When a plan needs a decision before any code exists, it is deleted, so that it is written again after `/ungate` and not built as it was. The steps are in the mandate § 4.
+
 ## Picking tickets
 
 `scripts/start-shift.sh --pick` chooses, and its skips are final (`T-220`).
 
-- Before a ticket has a plan, its files are taken to be its context files minus reference documents. That over-counts, so it skips too much rather than too little. `--pick --ref <plans branch>` checks again with the plan's files.
+- A ticket with no plan is skipped; `--plan missing` lists those instead. Before a ticket has a plan, its files are taken to be its context files minus reference documents. That over-counts, so it skips too much rather than too little. `--pick --ref <plans branch>` checks again with the plan's files.
 - A ticket has a migration if its files include the database schema or a migrations folder. The word "migration" in its text doesn't count.
 - A merged PR releases what waited on its ticket at once, without waiting for any bookkeeping.
 

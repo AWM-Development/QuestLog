@@ -164,9 +164,9 @@ QuestLog is also an experiment in having AI agents build a non-trivial codebase 
 
 ### The night shift
 
-Unattended shifts work through the ticket queue:
+By day, a **planner** on Opus writes the plans for the next tickets. Unattended shifts then work through them:
 
-1. An **orchestrator** finishes unfinished work first, then picks tickets that don't share files and writes their plans.
+1. An **orchestrator** finishes unfinished work first, then picks planned tickets that don't share files.
 2. **Implementers** work in parallel, each in its own git worktree, and open pull requests.
 3. A **reviewer** that never saw the implementation judges each PR against [`REVIEW.md`](REVIEW.md) and merges it into `develop`, which deploys to the dev environment.
 4. A **morning report** tells me what happened and what needs me.

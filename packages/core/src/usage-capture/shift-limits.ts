@@ -62,6 +62,7 @@ const SILENT_AGENT_MS = 30 * 60_000;
 /** How long after the deadline finished work may still be committed. */
 const SAVE_MS = 5 * 60_000;
 const REVIEWER = "reviewer";
+const PLANNER = "planner";
 const IMPLEMENTER = "implementer";
 const RECORD_SCRIPT = "scripts/shift-record.sh";
 /** What the record script runs. */
@@ -489,8 +490,10 @@ function agentDenial(
 				? new Date(Math.min(context.now.getTime(), Date.parse(shift.deadline)))
 				: context.now,
 		};
+		// A plan may need fixing once the last ticket has started, as a PR needs review.
+		const pastCap = reviewer || input.tool_input?.subagent_type === PLANNER;
 		const underCap =
-			messaging || (reviewer && AGENT_TOOLS.includes(input.tool_name ?? ""));
+			messaging || (pastCap && AGENT_TOOLS.includes(input.tool_name ?? ""));
 		const why = budgetDenial(input, shift, underCap, judged);
 		if (why === null) return reserveLane(input, shift, context, target);
 		// The one more thing the ticket cap alone allows: a recorded ticket's first implementer.

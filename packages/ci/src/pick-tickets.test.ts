@@ -25,6 +25,8 @@ interface TicketOptions {
 	files?: string[];
 	extra?: string;
 	scope?: string;
+	/** False for a ticket nobody has planned yet. */
+	planned?: boolean;
 }
 
 function ticket(
@@ -35,6 +37,7 @@ function ticket(
 		files = [`src/f${n}.ts`],
 		extra = "",
 		scope = "do it",
+		planned = true,
 	}: TicketOptions = {},
 ): TicketDoc {
 	return {
@@ -52,7 +55,7 @@ ${files.map((f) => `  - ${f}`).join("\n")}
 Model: sonnet
 
 Scope: ${scope}
-`,
+${planned ? plan(...files) : ""}`,
 	};
 }
 
@@ -88,6 +91,8 @@ const pick = (tickets: TicketDoc[], overrides: Partial<PickInput> = {}) =>
 		started: [],
 		named: new Set(),
 		only: new Set(),
+		planMissing: false,
+		planAge: () => null,
 		...overrides,
 	});
 
@@ -132,7 +137,7 @@ describe("private tickets", () => {
 	const other = "packages/core/src/db/migrations/0002.sql";
 	const secretOn = (file: string): TicketDoc => ({
 		...secret(900),
-		content: secret(900).content.replace("src/f900.ts", file),
+		content: secret(900).content.replaceAll("src/f900.ts", file),
 	});
 
 	it.each([
@@ -294,7 +299,7 @@ describe("priority spellings", () => {
 
 describe("a plan that can't be read", () => {
 	it("skips that ticket and picks the rest", () => {
-		const bad = ticket(1);
+		const bad = ticket(1, { planned: false });
 		bad.content += "\n## Plan\n\n**Files in scope:**\n  - a.ts, b.ts\n";
 		const result = pick([bad, ticket(2)]);
 		expect(picked(result)).toEqual(["T-2"]);
@@ -398,9 +403,9 @@ describe("shared files", () => {
 	});
 
 	it("uses the plan's files, not the reading list, once there is a plan", () => {
-		const one = ticket(1, { files: ["src/read.ts"] });
+		const one = ticket(1, { files: ["src/read.ts"], planned: false });
 		one.content += plan("`src/a.ts` (new)");
-		const two = ticket(2, { files: ["src/read.ts"] });
+		const two = ticket(2, { files: ["src/read.ts"], planned: false });
 		two.content += plan("src/b.ts");
 		const result = pick([one, two]);
 		expect(picked(result)).toEqual(["T-1", "T-2"]);
@@ -408,9 +413,9 @@ describe("shared files", () => {
 	});
 
 	it("matches a plan's globs, and counts one over the schema as a migration", () => {
-		const one = ticket(1);
+		const one = ticket(1, { planned: false });
 		one.content += plan("packages/core/src/db/**");
-		const two = ticket(2);
+		const two = ticket(2, { planned: false });
 		two.content += plan("packages/core/src/db/test-helpers.ts");
 		const three = ticket(3, {
 			files: ["packages/observability/src/db/schema.ts"],
@@ -425,7 +430,8 @@ describe("shared files", () => {
 			"Docs/AUTOPILOT_MANDATE.md § 4",
 			"Docs/mockups/x/index.html",
 		];
-		expect(picked(pick([ticket(1, { files }), ticket(2, { files })]))).toEqual([
+		const unplanned = [1, 2].map((n) => ticket(n, { files, planned: false }));
+		expect(picked(pick(unplanned, { planMissing: true }))).toEqual([
 			"T-1",
 			"T-2",
 		]);
@@ -500,6 +506,107 @@ describe("cap and only", () => {
 	});
 });
 
+describe("a ticket with no plan", () => {
+	const bare = (n: number, options: TicketOptions = {}) =>
+		ticket(n, { planned: false, ...options });
+	const secret: TicketDoc = {
+		...bare(900),
+		id: "S-900",
+		priority: "P1",
+		private: true,
+	};
+
+	it("is skipped, private and named ones too", () => {
+		const result = pick([bare(1), secret, bare(3), ticket(4)], {
+			named: new Set(["T-3"]),
+		});
+		expect(picked(result)).toEqual(["T-4"]);
+		expect(result.unplanned).toEqual(["S-900", "T-1", "T-3"]);
+		expect(result.skips).toEqual([]);
+	});
+
+	it("keeps its own skip line with --only", () => {
+		const result = pick([bare(1)], {
+			only: new Set(["T-1"]),
+			named: new Set(["T-1"]),
+		});
+		expect(reason(result, "T-1")).toBe("no plan yet");
+		expect(result.unplanned).toEqual([]);
+	});
+
+	it("gives its status, gates and blockers as the reason first", () => {
+		const result = pick([bare(1, { extra: "Gated on: G-004" })]);
+		expect(reason(result, "T-1")).toBe("gated on G-004");
+	});
+
+	it("is what --plan missing picks, and a planned one is skipped", () => {
+		const result = pick([bare(1), secret, ticket(2)], { planMissing: true });
+		expect(picked(result)).toEqual(["S-900", "T-1"]);
+		expect(reason(result, "T-2")).toBe("already planned");
+		expect(result.unplanned).toEqual([]);
+	});
+
+	it("isn't held by the cleanup cap under --plan missing when named", () => {
+		const cleanup = bare(1, { extra: "Self-filed: cleanup" });
+		const byName = pick([cleanup], {
+			planMissing: true,
+			cap: 1,
+			room: 1,
+			only: new Set(["T-1"]),
+			named: new Set(["T-1"]),
+		});
+		expect(picked(byName)).toEqual(["T-1"]);
+		const unnamed = pick([cleanup], { planMissing: true, cap: 1, room: 1 });
+		expect(picked(unnamed)).toEqual([]);
+		expect(reason(unnamed, "T-1")).toContain("self-filed cleanup is capped");
+	});
+
+	it("is still held by the cleanup cap, named or not, in a shift", () => {
+		const cleanup = ticket(1, { extra: "Self-filed: cleanup" });
+		const result = pick([cleanup], { cap: 1, named: new Set(["T-1"]) });
+		expect(reason(result, "T-1")).toContain("self-filed cleanup is capped");
+	});
+});
+
+describe("a plan older than a change to its files", () => {
+	const since = "0123456789abcdef0123456789abcdef01234567";
+	const planAge =
+		(...changed: string[]) =>
+		() => ({ since, changed });
+
+	it.each([
+		["by path", "src/a.ts", "src/a.ts"],
+		["by glob", "src/**/*.ts", "src/x/y.ts"],
+		["by folder", "src/c/", "src/c/d.ts"],
+	])("names a listed file that changed, %s", (_, entry, changed) => {
+		const result = pick([ticket(1, { files: [entry] })], {
+			planAge: planAge(changed, "other.md"),
+		});
+		expect(result.picks[0]?.check).toEqual({ since, changed: [changed] });
+	});
+
+	it("isn't marked for a change outside its list", () => {
+		const result = pick([ticket(1)], { planAge: planAge("other.md") });
+		expect(result.picks[0]?.check).toBeUndefined();
+	});
+
+	it("says when the history can't tell", () => {
+		const result = pick([ticket(1)], { planAge: () => "unknown" });
+		expect(result.picks[0]?.check).toBe("unknown");
+	});
+
+	it("isn't asked about a private ticket's", () => {
+		const secret: TicketDoc = {
+			...ticket(900),
+			id: "S-900",
+			priority: "P1",
+			private: true,
+		};
+		const result = pick([secret], { planAge: () => "unknown" });
+		expect(result.picks[0]?.check).toBeUndefined();
+	});
+});
+
 describe("the CLI", () => {
 	let root: string | null = null;
 	const path = process.env.PATH;
@@ -516,6 +623,7 @@ describe("the CLI", () => {
 			{ cwd, encoding: "utf-8" },
 		);
 		expect(result.status, result.stderr).toBe(0);
+		return result.stdout.trim();
 	};
 
 	/** An origin with two queued tickets, a clone of it, and a `gh` that lists one open PR. */
@@ -558,7 +666,9 @@ describe("the CLI", () => {
 		const { code, out } = run(clone, ["--room", "4", "--cap", "4"]);
 		expect(code).toBe(0);
 		expect(out).toContain("pick  T-1  P1  sonnet  title 1");
-		expect(out).toContain("plan: none yet");
+		expect(out).toContain("files: src/f1.ts");
+		// A plan in a ticket file has no age.
+		expect(out).not.toContain("check first");
 		expect(out).toContain("skip  T-2  branch feat/m-x/t-2-slug has no open PR");
 	});
 
@@ -576,6 +686,7 @@ describe("the CLI", () => {
 		[["--room", "4", "--cap", "4", "--nmaed", "T-1"]],
 		[["--room", "4", "--cap", "4", "--named"]],
 		[["--room", "4", "--cap", "4", "--ref", "nope"]],
+		[["--room", "4", "--cap", "4", "--plan", "present"]],
 	])("refuses %j", (args) => {
 		const clone = repo("exit 0");
 		expect(run(clone, args).code).toBe(1);
@@ -619,6 +730,18 @@ describe("the CLI", () => {
 		const planFile = (files: string[], header = "") =>
 			`${header}${plan(...files)}`;
 
+		type Files = Record<string, string>;
+		/** Writes and commits, and gives the commit. */
+		const commit = (cwd: string, files: Files) => {
+			for (const [path, content] of Object.entries(files)) {
+				mkdirSync(join(cwd, path, ".."), { recursive: true });
+				writeFileSync(join(cwd, path), content);
+			}
+			git(cwd, "add", "-A");
+			git(cwd, "commit", "-qm", "change");
+			return git(cwd, "rev-parse", "HEAD");
+		};
+
 		const budget = JSON.stringify({
 			trialsPassed: false,
 			holidayUntil: "2027-01-04T00:00:00Z",
@@ -647,7 +770,20 @@ describe("the CLI", () => {
 				config = budget,
 				branches = {},
 				security = [],
+				unplanned = [],
+				before,
+				after,
+				args = [],
+				clone: recloned,
 			}: {
+				/** Ids to leave without a plan; the other issues each get one. */
+				unplanned?: string[];
+				/** Committed before the plans, and after them. */
+				before?: (commit: (files: Files) => string) => Files | undefined;
+				after?: (commit: (files: Files) => string) => void;
+				args?: string[];
+				/** Runs the pick in another clone made from the finished one. */
+				clone?: (from: string) => string;
 				/** The private repo's issues; null when it can't be read. */
 				security?: ReturnType<typeof issue>[] | null;
 				plans?: Record<string, string>;
@@ -703,14 +839,27 @@ exec jq -c "$5" "$file"`);
 					writeFileSync(file(blockedBy(number)), "[]");
 				}
 			}
-			mkdirSync(join(clone, "Docs/tickets/plans"), { recursive: true });
-			writeFileSync(join(clone, "Docs/tickets/budget.json"), config);
-			for (const [id, content] of Object.entries(plans)) {
-				writeFileSync(join(clone, `Docs/tickets/plans/${id}.md`), content);
+			const committed = (files: Files) => commit(clone, files);
+			const early = before?.(committed);
+			const all: Files = {};
+			for (const { title } of issues ?? []) {
+				const id = title.match(/^T-\d+/)?.[0];
+				if (id && !unplanned.includes(id)) {
+					all[id] = planFile([`src/f${id.slice(2)}.ts`]);
+				}
 			}
-			git(clone, "add", "-A");
-			git(clone, "commit", "-qm", "issues");
-			const result = run(clone, ["--room", "9", "--cap", "9", "--ref", "HEAD"]);
+			const planFiles = Object.entries({ ...all, ...plans, ...early }).map(
+				([id, content]) => [`Docs/tickets/plans/${id}.md`, content],
+			);
+			committed({
+				"Docs/tickets/budget.json": config,
+				...Object.fromEntries(planFiles),
+			});
+			after?.(committed);
+			const result = run(recloned ? recloned(clone) : clone, [
+				...["--room", "9", "--cap", "9", "--ref", "HEAD"],
+				...args,
+			]);
 			rmSync(responses, { recursive: true, force: true });
 			return result;
 		}
@@ -862,7 +1011,10 @@ exec jq -c "$5" "$file"`);
 			["after an unclosed fence", "```\n"],
 		])("never counts a plan written in the issue body, %s", (_, before) => {
 			const body = `${before}${plan("src/body.ts")}`;
-			const without = pickIssues([issue(9, { body })]);
+			const without = pickIssues([issue(9, { body })], {
+				unplanned: ["T-9"],
+				args: ["--plan", "missing"],
+			});
 			expect(without.out).toContain("pick  T-9");
 			expect(without.out).toContain("plan: none yet");
 			expect(without.out).not.toContain("src/body.ts");
@@ -875,9 +1027,10 @@ exec jq -c "$5" "$file"`);
 		});
 
 		it("reads the rest of a body with CRLF line ends", () => {
-			const { out } = pickIssues([
-				issue(9, { body: "Context files:\r\n  - src/a.ts\r\n" }),
-			]);
+			const { out } = pickIssues(
+				[issue(9, { body: "Context files:\r\n  - src/a.ts\r\n" })],
+				{ unplanned: ["T-9"], args: ["--plan", "missing"] },
+			);
 			expect(out).toContain("files: src/a.ts");
 		});
 
@@ -915,6 +1068,195 @@ exec jq -c "$5" "$file"`);
 			expect(out).toContain("skip  T-10  blocked on T-99");
 		});
 
+		it("lists the tickets without a plan on one line, and with --plan missing", () => {
+			const tickets = [issue(7), issue(8), issue(9)];
+			const unplanned = ["T-7", "T-9"];
+			const shift = pickIssues(tickets, { unplanned });
+			expect(shift.out).toContain("no plan yet: T-7, T-9");
+			expect(shift.out).not.toContain("skip  T-7");
+			expect(shift.out).toContain("pick  T-8");
+
+			const missing = pickIssues(tickets, {
+				unplanned,
+				args: ["--plan", "missing"],
+			});
+			expect(missing.out).toContain("pick  T-7");
+			expect(missing.out).toContain("pick  T-9");
+			expect(missing.out).toContain("skip  T-8  already planned");
+		});
+
+		it("lists every --only id, past the shift's cap, given that room and cap", () => {
+			const numbers = [11, 12, 13, 14, 15, 16];
+			const { out } = pickIssues(
+				numbers.map((n) => issue(n)),
+				{
+					unplanned: numbers.map((n) => `T-${n}`),
+					args: [
+						...["--plan", "missing", "--room", "6", "--cap", "6"],
+						...numbers.flatMap((n) => ["--only", `T-${n}`]),
+					],
+				},
+			);
+			expect(out.match(/^pick /gm)).toHaveLength(6);
+		});
+
+		describe("a plan's age", () => {
+			const listed = { "T-9": planFile(["src/a.ts", "src/lib/**"]) };
+			const marked = (out: string) =>
+				out.match(/plan: check first, changed since (\w+): (.*)$/m);
+
+			it("names the listed files changed after the plan, by path and glob", () => {
+				let planned = "";
+				const { code, out } = pickIssues([issue(9)], {
+					plans: listed,
+					after: (commit) => {
+						planned = git(join(root as string, "clone"), "rev-parse", "HEAD");
+						commit({
+							"src/a.ts": "1",
+							"src/lib/deep/b.ts": "1",
+							"src/other.ts": "1",
+						});
+					},
+				});
+				expect(code, out).toBe(0);
+				expect(marked(out)?.[1]).toBe(planned.slice(0, 8));
+				expect(marked(out)?.[2]).toBe("src/a.ts, src/lib/deep/b.ts");
+			});
+
+			it("names a listed file that was renamed", () => {
+				const { out } = pickIssues([issue(9)], {
+					plans: listed,
+					before: (commit) => {
+						commit({ "src/a.ts": "one\ntwo\nthree\n" });
+						return undefined;
+					},
+					after: () => {
+						const clone = join(root as string, "clone");
+						git(clone, "mv", "src/a.ts", "src/moved.ts");
+						git(clone, "commit", "-qm", "move");
+					},
+				});
+				expect(marked(out)?.[2]).toBe("src/a.ts");
+			});
+
+			it("leaves out a change outside the list, or before the plan", () => {
+				const { out } = pickIssues([issue(9)], {
+					plans: listed,
+					before: (commit) => {
+						commit({ "src/a.ts": "1" });
+						return undefined;
+					},
+					after: (commit) => commit({ "src/other.ts": "1" }),
+				});
+				expect(out).toContain("pick  T-9");
+				expect(out).not.toContain("check first");
+			});
+
+			const checked = (sha: string) =>
+				planFile(["src/a.ts", "src/b.ts"], `Priority: P1\nChecked: ${sha}\n`);
+
+			it("counts from the Checked: commit, not the plan's last edit", () => {
+				const { out } = pickIssues([issue(9)], {
+					before: (commit) => {
+						commit({ "src/a.ts": "1" });
+						const sha = commit({ "src/other.ts": "1" });
+						commit({ "src/b.ts": "1" });
+						return { "T-9": checked(sha) };
+					},
+				});
+				expect(marked(out)?.[2]).toBe("src/b.ts");
+			});
+
+			it.each([
+				["no commit", "0".repeat(40)],
+				["not a sha", "--all"],
+			])("falls back to the last edit when Checked: is %s", (_, sha) => {
+				const { out } = pickIssues([issue(9)], {
+					plans: { "T-9": checked(sha) },
+					before: (commit) => {
+						commit({ "src/a.ts": "1" });
+						return undefined;
+					},
+					after: (commit) => commit({ "src/b.ts": "1" }),
+				});
+				expect(marked(out)?.[2]).toBe("src/b.ts");
+			});
+
+			it("falls back when Checked: isn't in the ref's history", () => {
+				const { out } = pickIssues([issue(9)], {
+					before: () => {
+						const clone = join(root as string, "clone");
+						git(clone, "checkout", "-qb", "side");
+						git(clone, "commit", "-qm", "side", "--allow-empty");
+						const sha = git(clone, "rev-parse", "HEAD");
+						git(clone, "checkout", "-q", "-");
+						return { "T-9": checked(sha) };
+					},
+					after: (commit) => commit({ "src/b.ts": "1" }),
+				});
+				expect(marked(out)?.[2]).toBe("src/b.ts");
+			});
+
+			const shallow = (from: string) => {
+				const to = join(root as string, "shallow");
+				git(
+					root as string,
+					...["clone", "-q", "--depth", "1", `file://${from}`, to],
+				);
+				return to;
+			};
+			const changedThenOther = {
+				plans: listed,
+				after: (commit: (files: Files) => string) => {
+					commit({ "src/a.ts": "1" });
+					commit({ "src/other.ts": "1" });
+				},
+				clone: shallow,
+			};
+
+			it("fetches a shallow clone's history first", () => {
+				const { out } = pickIssues([issue(9)], changedThenOther);
+				expect(marked(out)?.[2]).toBe("src/a.ts");
+			});
+
+			it("says the age is unknown when the history can't be fetched", () => {
+				const real = spawnSync("sh", ["-c", "command -v git"], {
+					encoding: "utf-8",
+				}).stdout.trim();
+				const { code, out } = pickIssues([issue(9)], {
+					...changedThenOther,
+					clone: (from) => {
+						const to = shallow(from);
+						const wrapper = join(root as string, "bin/git");
+						writeFileSync(
+							wrapper,
+							`#!/bin/sh\ncase "$*" in *--unshallow*) exit 1;; esac\nexec ${real} "$@"\n`,
+						);
+						chmodSync(wrapper, 0o755);
+						return to;
+					},
+				});
+				expect(code, out).toBe(0);
+				expect(out).toContain("plan: check first, its age is unknown");
+			});
+
+			it("adds nothing under a private pick", () => {
+				const { out } = pickIssues([], {
+					security: [
+						issue(900, {
+							title: "secret-title",
+							body: plan("src/a.ts"),
+						}),
+					],
+					after: (commit) => commit({ "src/a.ts": "1" }),
+				});
+				expect(out).toContain(
+					"pick  S-900  P1  sonnet  plan: in the private issue",
+				);
+				expect(out).not.toContain("check first");
+			});
+		});
+
 		describe("from the private repo", () => {
 			const body = `secret-finding text
 
@@ -938,7 +1280,7 @@ exec jq -c "$5" "$file"`);
 				expect(out).toContain(
 					"pick  S-900  P1  opus  plan: in the private issue",
 				);
-				expect(out).toContain("pick  S-901  P1  sonnet  plan: none yet");
+				expect(out).toContain("no plan yet: S-901");
 				expect(out.indexOf("pick  S-900")).toBeLessThan(
 					out.indexOf("pick  T-7"),
 				);
@@ -948,6 +1290,7 @@ exec jq -c "$5" "$file"`);
 			it("says when one has no plan yet", () => {
 				const { out } = pickIssues([], {
 					security: [secret(900, { body: "secret-finding text" })],
+					args: ["--plan", "missing"],
 				});
 				expect(out).toContain("pick  S-900  P1  sonnet  plan: none yet");
 				expect(out).not.toMatch(/secret/);

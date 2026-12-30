@@ -5,7 +5,7 @@
 **Written against:** `develop` at `895260d`
 **Extends:** Milestone M-AUTOPILOT in `Docs/milestones/MILESTONES_V1_6_MCP.md`
 
-This changes how QuestLog is built. An Opus orchestrator runs a time-boxed night shift of small agents that implement, review and merge. Alex works as product owner and tech lead: he decides strategy, and does not review routine code.
+This changes how QuestLog is built. Opus writes the plans by day, and a Sonnet orchestrator runs a time-boxed night shift of small agents that implement, review and merge. Alex works as product owner and tech lead: he decides strategy, and does not review routine code.
 
 Where this document conflicts with an existing pipeline rule, this document wins. Update the old rule in the same PR; never leave both standing.
 
@@ -23,7 +23,8 @@ Where this document conflicts with an existing pipeline rule, this document wins
 
 | Role | Model | Does | Never does |
 |---|---|---|---|
-| Orchestrator | Opus | Triage, plans, assignment, monitoring, escalation, tickets, strategy docs | Write feature code |
+| Orchestrator | Sonnet | Triage, assignment, monitoring, escalation, tickets, strategy docs | Write plans or feature code |
+| Planner | Opus | Writes and checks plans; looks for pattern drift | Decide an open question; commit |
 | Implementer | Sonnet; Haiku for small work | Executes one plan in one worktree, opens the PR, fixes review findings | Merge; widen its own scope |
 | Reviewer | Sonnet, fresh context | Reviews, posts comments, re-checks fixes, merges or closes | Review a PR it wrote code for |
 | Reporter | Sonnet, separate routine | Emails the morning report | Change the repo |
@@ -39,7 +40,7 @@ One routine, one session, 120 minutes maximum. Times are minutes from start.
 |---|---|
 | 0-10 | Write the absolute deadline to `tmp/shift.json`. Run the environment preflight and budget check. Stop and record why if either fails. |
 | 10-20 | **Investigate unfinished work first.** For every open PR and claimed branch: resume, hand to review, or close with a reason. |
-| 20-30 | Pick tickets, check for file overlap, write plans. |
+| 20-30 | Pick planned tickets, check for file overlap, have plans whose files changed checked. |
 | 30-85 | Implement and review in parallel lanes. Merge as PRs pass. |
 | 85 | **No new tickets start.** |
 | 105 | Implementers stop, push what they have, and leave a handoff note. |
@@ -59,7 +60,7 @@ Alex is on the **Pro** plan. Shifts share its five-hour and weekly limits with h
 | Normal | From Jan 3, 4 PM PT | 1 | 15 USD-equivalent, 4 tickets | 1 |
 
 - These are starting guesses. After a shift, Alex records how far the five-hour and weekly bars moved. Set the caps from that.
-- In normal mode, prefer `XS`, `S` and `D` tickets. Split `M` tickets before planning them.
+- In normal mode, prefer `XS`, `S` and `D` tickets. `/plan-next` splits `M` tickets before planning them.
 - **Trial mode ended on 2026-12-24.** Alex ended it after one shift: 4 tickets, all passed review, in 39 minutes for $6.49.
 - Holiday mode ends by date in the config. Nobody has to remember to switch it off.
 - Never more than 3 lanes.
@@ -79,7 +80,7 @@ The codebase audit is a routine of its own, run on Sunday mornings (`Docs/ticket
 
 ## 4. Plans
 
-The orchestrator writes a plan before any implementer starts. The plan goes in the ticket file. With `ticketSource: issues` it is `Docs/tickets/plans/T-###.md` instead, and issue labels stand in for moving files (`Docs/tickets/TICKET_SPEC.md` § "Tickets as GitHub issues"). It must be executable by a Sonnet agent that has read nothing else.
+The `planner`, on Opus, writes a ticket's plan before a shift may pick it: `/plan-next` by day, for the tickets that can start, and `/ungate` through it for those it files. A ticket later in a chain waits, as its plan would name code that doesn't exist yet. A shift has the `planner` check a plan whose listed files changed since it was written or last checked. The plan goes in the ticket file. With `ticketSource: issues` it is `Docs/tickets/plans/T-###.md` instead, and issue labels stand in for moving files (`Docs/tickets/TICKET_SPEC.md` § "Tickets as GitHub issues"). It must be executable by a Sonnet agent that has read nothing else.
 
 Required sections:
 
@@ -92,7 +93,28 @@ Required sections:
 - **Risk:** routine, or escalate with the reason.
 - **Agent:** Sonnet or Haiku.
 
-If the orchestrator can't fill in the reuse map, it has not looked hard enough, or the work needs a strategy doc.
+If the `planner` can't fill in the reuse map, it has not looked hard enough, or the work needs a strategy doc.
+
+**Checks and re-plans.** In a shift the `planner` changes plans and the orchestrator never does.
+
+- **`check`,** for picks marked `check first`: a ticket starts only once the `planner` has answered for it. If the `planner` can't launch or doesn't answer, the ticket doesn't start. It runs on the shift worktree. With no plans PR, the new `Checked:` lines go in the record PR.
+- **`re-plan`,** when an implementer reports a gap in its plan, or a ticket has failed two review rounds. A ticket is re-planned once. The corrected plan gets one more round (one fix and its re-check), and a `FAIL` on that is escalated or closed, never re-planned again. First discard any uncommitted `Checked:` line for that ticket in the shift worktree, or the two edits conflict at the closing rebase. Then, from the primary checkout, make a worktree for it (the next re-plan of the shift, for another ticket, uses `-plans-3`):
+  ```bash
+  git fetch origin develop
+  git worktree add --no-track tmp/worktrees/<shiftId>-plans-2 -b chore/<shiftId>-plans-2 origin/develop
+  ```
+  Give the `planner` that worktree, the ticket, and the gap or the PR's open findings.
+  - Corrected: put the plan in its own PR.
+    ```bash
+    git -C tmp/worktrees/<shiftId>-plans-2 add -A
+    git -C tmp/worktrees/<shiftId>-plans-2 commit -m 'tickets: re-plan T-###'
+    git -C tmp/worktrees/<shiftId>-plans-2 push origin HEAD:refs/heads/chore/<shiftId>-plans-2
+    gh api 'repos/{owner}/{repo}/pulls' -f title='tickets: re-plan T-###' -f head=chore/<shiftId>-plans-2 -f base=develop -f body='<what was wrong>' --jq .number
+    ```
+    The title never starts with a ticket id. Launch a `reviewer`: `Plans PR #n, branch chore/<shiftId>-plans-2: post your verdict, then merge.` Once it has merged, `bash scripts/reap-worktree.sh <shiftId>-plans-2` and resume the implementer. In a trial the PR doesn't merge: resume it, and review its PR against the plan on that branch. The routine § 4 steps for the shift's own plans PR (`--pick --ref`, `shift-record.sh --title plans`, the switch to the record branch) don't apply. Never close a ticket whose plan was just corrected. If the PR hasn't merged by the close, leave the worktree, and name the PR in the record and in the ticket PR's handoff note. A private ticket's plan is in its issue: no PR.
+  - `unchanged`, so the plan isn't corrected: escalate it to Alex or close it with a reason.
+  - If the `planner` can't launch, write the handoff note.
+- **Needs a decision:** file a gate (`GATE_SPEC.md`), label the ticket `status:gated` with its `Gated on:` line, and drop it. After a `check`, the `planner` has deleted the plan: merge the removal (in the plans PR), so `/plan-next` plans the ticket again after `/ungate`. After a `re-plan` the plan stays, as CI reads it for the open PR: the handoff note says to re-plan once the gate is resolved.
 
 **Parallel safety**
 
@@ -113,14 +135,14 @@ This is the main defence against sprawl. It applies to plans, code and review.
 6. Add automated checks where a tool can decide: duplicate-code detection on changed files, import boundaries between packages, and unused exports (T-136).
 7. A better pattern is proposed in a strategy doc, then applied everywhere at once. Never introduced quietly in one file.
 
-Each shift, the orchestrator reads up to two merged diffs for pattern drift and files cleanup tickets. This gives a second model's view without a second reviewer on every PR.
+Each `/plan-next` run, a `planner` reads up to two merged diffs for pattern drift and the session files cleanup tickets. This gives a stronger model's view than the reviewer's without a second reviewer on every PR.
 
 ## 6. Review and merge
 
 1. The reviewer gets the ticket, plan and diff. It does not get the implementer's reasoning.
 2. It posts findings as PR comments: blocking or note, with `file:line`.
 3. The implementer fixes blocking findings and replies with the commit.
-4. The reviewer re-checks. Two rounds maximum, then the orchestrator decides: re-plan, escalate or close.
+4. The reviewer re-checks. Two rounds maximum, then the `planner` re-plans first, and the orchestrator escalates or closes if it doesn't correct the plan. A ticket is re-planned once, gets one more round, and a `FAIL` on that is escalated or closed, never re-planned again (§ 4, "Checks and re-plans"). A plan found wrong during the build goes to the `planner` too, within the same limit.
 5. The reviewer squash-merges when CI is green **on the exact commit it reviewed**, no blocking findings remain, and the PR isn't on the human list.
 6. After each merge, watch the dev smoke test. If it fails, revert first, then file a bug ticket.
 
@@ -283,7 +305,7 @@ PRs for steps 2 to 5 change the factory's controls, so Alex merges them.
 
 The build session prompt is kept outside the repo.
 
-**Night shift routine** (Opus; no email connector)
+**Night shift routine** (Sonnet; no email connector)
 
 ```
 git fetch origin develop && git show origin/develop:Docs/tickets/EXECUTOR_ROUTINE.md

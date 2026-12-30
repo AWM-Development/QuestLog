@@ -77,9 +77,16 @@ export interface PickInput {
 	named: Set<string>;
 	/** When not empty, the only tickets to look at. */
 	only: Set<string>;
+	/** Pick the tickets with no plan, for `/plan-next`, instead of the planned ones. */
+	planMissing: boolean;
+	/** How a picked ticket's committed plan has aged; null where that can't be asked. */
+	planAge: (id: string) => PlanAge | null;
 	/** Why the private tickets couldn't be read. */
 	securityUnknown?: string;
 }
+
+/** What changed since a plan was last known to be right. */
+export type PlanAge = { since: string; changed: string[] } | "unknown";
 
 export interface Pick {
 	id: string;
@@ -88,12 +95,16 @@ export interface Pick {
 	title: string;
 	files: string[];
 	plan: string | null;
+	/** Set when the plan has to be checked against the code first. */
+	check?: PlanAge;
 	private?: boolean;
 }
 
 export interface PickResult {
 	picks: Pick[];
 	skips: { id: string; reason: string }[];
+	/** Skipped only for want of a plan: too many for a skip line each. */
+	unplanned: string[];
 	/** Merged tickets the bookkeeping PR still has to move to done/. */
 	toClose: string[];
 	/** Merged private tickets still to be labelled `awaiting-release`. */
@@ -107,6 +118,7 @@ const priority = (t: TicketDoc) =>
 	t.priority !== undefined ? t.priority : ticketPriority(t.content);
 const isCleanup = (ticket: TicketDoc) =>
 	field(ticket.content, "Self-filed") === "cleanup";
+const NO_PLAN = "no plan yet";
 const number = (id: string) => Number(id.slice(2));
 const plan = (content: string) =>
 	content.match(/^## Plan\b[\s\S]*/m)?.[0].trim() ?? null;
@@ -144,6 +156,13 @@ function mayOverlap(a: string, b: string): boolean {
 		GLOB_RE.test(x) && (GLOB_RE.test(y) || isFolder(y));
 	const [x, y] = [literalStart(a), literalStart(b)];
 	return (unsure(a, b) || unsure(b, a)) && (x.startsWith(y) || y.startsWith(x));
+}
+
+/** The listed files that changed since the plan, if any. */
+function planCheck(age: PlanAge | null, files: string[]): PlanAge | undefined {
+	if (age === null || age === "unknown") return age ?? undefined;
+	const changed = age.changed.filter((path) => inScope(path, files));
+	return changed.length > 0 ? { since: age.since, changed } : undefined;
 }
 
 /** The first path in `files` that is, holds, sits under or may match one in `others`. */
@@ -223,6 +242,7 @@ export function pickTickets(input: PickInput): PickResult {
 		skips: (input.skipped ?? []).filter(
 			(s) => only.size === 0 || only.has(s.id),
 		),
+		unplanned: [],
 		toClose: [],
 		toRelease: [],
 		securityUnknown: input.securityUnknown,
@@ -273,6 +293,9 @@ export function pickTickets(input: PickInput): PickResult {
 		} catch (error) {
 			return (error as Error).message;
 		}
+		if ((plan(t.content) === null) !== input.planMissing) {
+			return input.planMissing ? "already planned" : NO_PLAN;
+		}
 		// With a private ticket on either side, even the kind of clash says too much.
 		const held = (other: InFlight, why: string) =>
 			t.private || isPrivateId(other.id) ? `waits on ${other.id}` : why;
@@ -287,7 +310,9 @@ export function pickTickets(input: PickInput): PickResult {
 				`has a migration, and ${migrating.name} already has one`,
 			);
 		}
-		if (isCleanup(t) && selfFiled >= selfFiledCap) {
+		// The cleanup cap limits what a shift runs, not which plans Alex asks for.
+		const asked = input.planMissing && named.has(t.id);
+		if (isCleanup(t) && selfFiled >= selfFiledCap && !asked) {
 			return `self-filed cleanup is capped at ${selfFiledCap} a shift`;
 		}
 		if (result.picks.length >= input.room) {
@@ -309,17 +334,23 @@ export function pickTickets(input: PickInput): PickResult {
 	for (const t of candidates) {
 		const reason = whyNot(t);
 		if (reason !== null) {
-			result.skips.push({ id: t.id, reason });
+			if (reason === NO_PLAN && only.size === 0) result.unplanned.push(t.id);
+			else result.skips.push({ id: t.id, reason });
 			continue;
 		}
 		const files = ticketFiles(t.content);
+		const planned = plan(t.content);
 		result.picks.push({
 			id: t.id,
 			priority: priority(t) as string,
 			model: (t.private ? t.model : field(t.content, "Model")) ?? "sonnet",
 			title: t.content.match(/^# T-\d+ — (.*)$/m)?.[1] ?? "",
 			files,
-			plan: plan(t.content),
+			plan: planned,
+			check:
+				planned && !t.private
+					? planCheck(input.planAge(t.id), files)
+					: undefined,
 			private: t.private,
 		});
 		if (isCleanup(t)) selfFiled++;
@@ -342,14 +373,19 @@ function formatPick(p: Pick): string[] {
 	return [
 		`${head}  ${p.title}`,
 		`      files: ${p.files.join(", ") || "none listed"}`,
-		p.plan
-			? p.plan.replace(/^/gm, "      ")
-			: "      plan: none yet, write it before launching",
+		...(p.check ? [`      ${formatCheck(p.check)}`] : []),
+		p.plan ? p.plan.replace(/^/gm, "      ") : "      plan: none yet",
 	];
 }
 
+const formatCheck = (check: PlanAge) =>
+	check === "unknown"
+		? "plan: check first, its age is unknown"
+		: `plan: check first, changed since ${check.since.slice(0, 8)}: ${check.changed.join(", ")}`;
+
 function format(result: PickResult): string[] {
-	const { picks, skips, toClose, toRelease, securityUnknown } = result;
+	const { picks, skips, unplanned, toClose, toRelease, securityUnknown } =
+		result;
 	return [
 		...(securityUnknown
 			? [`security tickets: unknown: ${securityUnknown}`]
@@ -357,6 +393,7 @@ function format(result: PickResult): string[] {
 		...picks.flatMap(formatPick),
 		...(picks.length === 0 ? ["no ticket to pick"] : []),
 		...skips.map((s) => `skip  ${s.id}  ${s.reason}`),
+		...(unplanned.length > 0 ? [`${NO_PLAN}: ${unplanned.join(", ")}`] : []),
 		...(toClose.length > 0 ? [`to move to done/: ${toClose.join(", ")}`] : []),
 		...(toRelease.length > 0
 			? [`to label awaiting-release: ${toRelease.join(", ")}`]
@@ -364,7 +401,14 @@ function format(result: PickResult): string[] {
 	];
 }
 
-type Repo = Omit<PickInput, "room" | "cap" | "started" | "named" | "only">;
+type Repo = Omit<
+	PickInput,
+	"room" | "cap" | "started" | "named" | "only" | "planMissing"
+>;
+type Found = Omit<
+	Repo,
+	"prs" | "branches" | "prFiles" | "branchFiles" | "planAge"
+>;
 
 const NOT_READY = "not labelled status:ready";
 
@@ -457,8 +501,8 @@ function securityTickets(
 function withSecurityTickets(
 	repoRoot: string,
 	ticketAuthor: string,
-	found: Omit<Repo, "prs" | "branches" | "prFiles" | "branchFiles">,
-): typeof found {
+	found: Found,
+): Found {
 	try {
 		const secret = securityTickets(repoRoot, ticketAuthor);
 		return {
@@ -477,7 +521,7 @@ function issueTickets(
 	repoRoot: string,
 	ref: string,
 	ticketAuthor: string,
-): Omit<Repo, "prs" | "branches" | "prFiles" | "branchFiles"> {
+): Found {
 	const issues = listIssueTickets(repoRoot, ticketAuthor);
 	const byAuthor = (issue: IssueTicket) =>
 		sameLogin(issue.author, ticketAuthor);
@@ -530,6 +574,63 @@ function issueTickets(
 	};
 }
 
+const CHECKED_RE = /^Checked:\s*([0-9a-f]{7,40})\b/m;
+
+/**
+ * Reads the files changed at `ref` since a plan was written or last checked.
+ * A shallow clone dates a file to the oldest commit it has, so it is deepened
+ * first; anything that can't be read is "unknown", never "unchanged".
+ */
+function planAges(repoRoot: string, ref: string): PickInput["planAge"] {
+	const git = commandLines(repoRoot);
+	const isShallow = () =>
+		git("git", ["rev-parse", "--is-shallow-repository"])[0] === "true";
+	let whole: boolean | undefined;
+	const hasHistory = () => {
+		if (whole === undefined) {
+			try {
+				if (isShallow()) git("git", ["fetch", "-q", "--unshallow", "origin"]);
+				whole = !isShallow();
+			} catch {
+				whole = false;
+			}
+		}
+		return whole;
+	};
+	const inHistory = (commit: string) => {
+		try {
+			git("git", ["merge-base", "--is-ancestor", commit, ref]);
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	return (id) => {
+		if (!hasHistory()) return "unknown";
+		try {
+			const path = planPath(id);
+			const header = readFileAtRef(repoRoot, ref, path)?.split(
+				/^## Plan\b/m,
+			)[0];
+			const checked = header?.match(CHECKED_RE)?.[1];
+			const since =
+				checked && inHistory(checked)
+					? checked
+					: git("git", ["log", "-1", "--format=%H", ref, "--", path])[0];
+			if (!since) return "unknown";
+			// Without renames, so a listed file that moved shows under its old name.
+			const changed = git("git", [
+				...["-c", "core.quotePath=false", "diff", "--name-only"],
+				...["--no-renames", since, ref, "--"],
+			]);
+			return { since, changed };
+		} catch {
+			return "unknown";
+		}
+	};
+}
+
 export function realDeps(repoRoot: string): (ref: string) => Repo {
 	const run = commandLines(repoRoot);
 
@@ -556,6 +657,8 @@ export function realDeps(repoRoot: string): (ref: string) => Repo {
 	return (ref) => {
 		const { ticketSource, ticketAuthor } = ticketConfigAt(repoRoot, ref);
 		return {
+			// A plan in a ticket file has no age of its own.
+			planAge: ticketSource === "issues" ? planAges(repoRoot, ref) : () => null,
 			...(ticketSource === "issues"
 				? withSecurityTickets(
 						repoRoot,
@@ -593,6 +696,7 @@ function parseArgs(argv: string[]) {
 		started: [] as string[],
 		named: new Set<string>(),
 		only: new Set<string>(),
+		planMissing: false,
 	};
 	for (let i = 0; i < argv.length; i += 2) {
 		const [flag, value] = [argv[i], argv[i + 1]];
@@ -603,6 +707,8 @@ function parseArgs(argv: string[]) {
 		else if (flag === "--started")
 			options.started = value.split(",").filter(Boolean);
 		else if (flag === "--named") options.named.add(value);
+		else if (flag === "--plan" && value === "missing")
+			options.planMissing = true;
 		else if (flag === "--only") {
 			options.only.add(value);
 			options.named.add(value);

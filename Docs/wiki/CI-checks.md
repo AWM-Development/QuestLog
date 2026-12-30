@@ -8,7 +8,7 @@ A ticket branch may change only the files in its plan's "Files in scope", plus t
 
 A branch whose name looks like it names a ticket but isn't `t-###-` also fails, or a typo would drop its plan. `parseFilesInScope` and `inScope` in `packages/ci/src/plan-scope.ts` are the one reading of the list: reuse them.
 
-Because of this, a shift merges its plans before the ticket PRs, in a PR of their own, and puts its record on a second branch (`T-220`).
+Because of this, a plan is merged before its ticket's PR, in a PR of its own: usually by day, from `/plan-next` (`T-942`). A shift merges only the plans it had to correct or remove, or re-planned mid-build, before those tickets start or resume, and puts its record on a second branch (`T-220`).
 
 ## Gates, blockers and plans
 

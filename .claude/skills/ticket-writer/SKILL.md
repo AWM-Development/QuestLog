@@ -48,7 +48,7 @@ If invoked without a specific milestone task (e.g. "what's next", "what should w
    - **Mockup** — the exact `Docs/mockups/<view>/` path, or `none`.
    - **Runner** — always `claude-code` today (propose it, same confirmation discipline as `Priority`, though in practice this stays `claude-code` until a second runner is actually wired).
    - **Model** — `sonnet`, or `haiku` for an `XS` or `D` ticket (`TICKET_SPEC.md`'s field note), when `Runner: claude-code`.
-   - **Plan** — leave `## Plan` out; the orchestrator writes it before work starts.
+   - **Plan** — leave `## Plan` out; `/plan-next` writes the plan before work starts.
    - **Scope / Out of scope** — scope is concrete and buildable; out-of-scope is the anti-gold-plating fence — name the adjacent things the executor might be tempted to also fix, and tell it not to.
    - **Exit condition** — machine-checkable: tests green + typecheck/lint clean, plus at least one concrete behavioral check (e.g. "search endpoint returns ≥1 relevant chunk for query X against seeded fixture Y" — a real assertion, not "works correctly").
    - **Iteration cap** — 3 distinct approaches on any single failure, then Blocked Protocol. Lower it for small/well-understood tickets if appropriate; never raise it above 3 without asking.
