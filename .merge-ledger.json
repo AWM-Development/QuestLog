@@ -1002,6 +1002,12 @@
     "mergedAt": "2026-12-29T16:29:13Z"
   },
   {
+    "ticketId": "T-828",
+    "prNumber": 954,
+    "branch": "feat/m-autopilot/t-828-routine-watchdog",
+    "mergedAt": "2026-12-30T01:59:24Z"
+  },
+  {
     "ticketId": "T-829",
     "prNumber": 921,
     "branch": "fix/m-autopilot/t-829-release-check-passes",
