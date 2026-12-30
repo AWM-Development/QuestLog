@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	SECURITY_REPO,
 	listBlockers,
+	listBlocking,
 	listIssueTickets,
 	ownIssuesAt,
 	planPath,
@@ -226,6 +227,16 @@ describe("the private security repo", () => {
 			"S-901",
 			"T-003",
 		]);
+	});
+});
+
+describe("listBlocking", () => {
+	it("gives the address of each open issue this one blocks", () => {
+		respond("repos/{owner}/{repo}/issues/400/dependencies/blocking", [
+			{ html_url: "u/1", state: "open" },
+			{ html_url: "u/2", state: "closed" },
+		]);
+		expect(listBlocking(dir, 400)).toEqual(["u/1"]);
 	});
 });
 

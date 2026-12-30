@@ -149,4 +149,40 @@ describe("scripts/start-shift.sh", () => {
 		expect(result.stdout).toContain("primary checkout");
 		expect(existsSync(join(clone, "tmp/shift.json"))).toBe(false);
 	});
+
+	/** A stand-in for packages/ci's tsx: it prints what it was run on. */
+	function withCiStub(clone: string, exit = 0) {
+		const bin = join(clone, "packages/ci/node_modules/.bin");
+		mkdirSync(bin, { recursive: true });
+		writeFileSync(
+			join(bin, "tsx"),
+			`#!/bin/sh\necho "ran $1"\nexit ${exit}\n`,
+			{
+				mode: 0o755,
+			},
+		);
+		return clone;
+	}
+	const repair = "ran packages/ci/src/repair-status.ts";
+
+	it.each([0, 1])(
+		"repairs statuses after a shift starts, whatever that exits with: %i",
+		(exit) => {
+			const result = script(withCiStub(checkout("echo ENV_OK\n"), exit));
+			expect(result.status, result.stdout + result.stderr).toBe(0);
+			expect(result.stdout.trimEnd().endsWith(repair)).toBe(true);
+		},
+	);
+
+	it("repairs nothing when the shift doesn't start", () => {
+		const result = script(withCiStub(checkout("exit 1\n")));
+		expect(result.status).toBe(1);
+		expect(result.stdout).not.toContain(repair);
+	});
+
+	it.each(["--dry-run", "--pick"])("repairs nothing on %s", (mode) => {
+		const result = script(withCiStub(checkout("echo ENV_OK\n")), mode);
+		expect(result.stdout).toContain("ran packages/ci/src/pick-tickets.ts");
+		expect(result.stdout).not.toContain(repair);
+	});
 });

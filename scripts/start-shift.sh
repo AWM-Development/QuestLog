@@ -1,6 +1,7 @@
 #!/bin/bash
 # The night shift's one script (Docs/tickets/EXECUTOR_ROUTINE.md).
-#   start-shift.sh                          preflight, budget check, write tmp/shift.json
+#   start-shift.sh                          preflight, budget check, write tmp/shift.json,
+#                                           give unlabelled tickets a status
 #   start-shift.sh --dry-run [pick options] mode, limits, picks and skips; changes no file
 #   start-shift.sh --pick [pick options]    picks and skips for the running shift
 #   start-shift.sh --ticket-started <id>    before that ticket's implementer launches; fails past the cap
@@ -44,7 +45,9 @@ case "${1:-}" in
 		refuse "this checkout's hooks, scripts or budget differs from origin/develop: update it first"
 	preflight="$(bash scripts/executor-env-preflight.sh)" || refuse "$preflight"
 	echo "$preflight"
-	shift_cli start
+	shift_cli start || exit
+	# The shift has started: a failed repair is printed and changes nothing else.
+	packages/ci/node_modules/.bin/tsx packages/ci/src/repair-status.ts || true
 	;;
 --dry-run)
 	shift

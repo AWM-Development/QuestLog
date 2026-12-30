@@ -40,6 +40,10 @@ export interface Need {
 	/** The PR it is about, so it can be dropped once that is merged. */
 	pr: number | null;
 	text: string;
+	/** The id of the gate or `status:owner` ticket it asks about. */
+	ask?: string;
+	/** An ask that was no open gate or owner ticket, or couldn't be checked. */
+	unconfirmed?: boolean;
 	/** About the record's own PR. */
 	own?: boolean;
 }
@@ -67,7 +71,10 @@ export interface ShiftRecord {
 	mergeOrder: number[];
 	/** The "For Alex" list. Absent from records written before it was kept. */
 	needs?: Need[];
-	/** Decisions and escalations the orchestrator passed with `--ask`. */
+	/**
+	 * What the orchestrator passed with `--ask`: ids of gates and `status:owner`
+	 * tickets. Older records hold free text.
+	 */
 	asks?: string[];
 	/** Per PR, the tickets filed for its findings, or "none: <why>". */
 	filed?: Record<string, string[]>;

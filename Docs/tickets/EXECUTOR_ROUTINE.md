@@ -1,5 +1,5 @@
 # Executor routine: the night shift
-An Opus orchestrator runs a shift of at most 120 minutes: it plans, assigns and records, writing no feature code and merging nothing. Rules: `Docs/AUTOPILOT_MANDATE.md`. With `ticketSource: issues`, see `TICKET_SPEC.md` § "In a shift".
+An Opus orchestrator runs a shift of at most 120 minutes, planning, assigning and recording; it writes no feature code and merges nothing. Rules: `Docs/AUTOPILOT_MANDATE.md`. With `ticketSource: issues`, see `TICKET_SPEC.md` § "In a shift".
 
 `/executor`, `/promote-execute` and the scheduled prompt (Alex's to change) read this from `origin/develop`.
 
@@ -29,7 +29,7 @@ On `SHIFT_NOT_STARTED`:
 gh api --paginate 'repos/{owner}/{repo}/pulls?state=open&base=develop&per_page=100' --jq '.[] | {number,draft,title,head:.head.ref,fork:(.head.repo.full_name != .base.repo.full_name)}'
 bash scripts/start-shift.sh --pick
 ```
-Only ticket branches (`t-###`, `s-<n>`, or a title starting so) and `chore/shift-*` are yours. For each:
+Only ticket branches (`t-###`, `s-<n>`, or a title starting so) and `chore/shift-*` are yours:
 
 | What you find | Do |
 |---|---|
@@ -38,7 +38,7 @@ Only ticket branches (`t-###`, `s-<n>`, or a title starting so) and `chore/shift
 | CI red on its head commit, whatever the verdict | The red-CI rule (step 5) |
 | Passed, findings unaccounted for (record PR too) | File tickets, assign a reviewer |
 | Passed, CI green, waiting on Alex or `Ready to merge` | Leave it |
-| Not a trial: a `chore/shift-*` PR left unmerged | Assign a reviewer to merge it |
+| Not a trial: a `chore/shift-*` PR left unmerged | Assign it a merging reviewer |
 | Branch with no PR, or noteless draft, last commit under 6 hours old | Someone has it: leave it |
 | The same, older | Resume it, or close it with a reason |
 A head's CI: `gh api 'repos/{owner}/{repo}/commits/<sha>/check-runs' --jq '.check_runs[] | {name,conclusion}'`.
@@ -74,14 +74,14 @@ Then launch its `implementer`, backgrounded, with its `Model:`. Obey refusals on
 Ticket T-###: git show chore/<shiftId>:Docs/tickets/<dir>/T-###-slug.md
 Stop and hand off by <time of minute 105>. [Resume PR #n.]
 ```
-When it ends, launch a fresh `reviewer` with that `git show` line, PR and head SHA. After each review, at once file a ticket in the shift worktree (`backlog/`, `queue/`) for every finding the PR won't fix. Send a waiting reviewer `Filed: T-###` or `Not filed: <why>` per open one. From minute 105 none can be sent: that reviewer writes `Not filed:` where no ticket is needed, and merges only if that covers all. If an agent reports nothing, read its branch; resume once with a fresh agent or write the handoff note.
-- `FAIL`: its implementer fixes the blocking findings, then a re-check. Two rounds, then you decide: re-plan, escalate or close with a reason.
+When it ends, launch a fresh `reviewer`: that `git show` line, PR, head SHA. After each review, at once file a ticket in the shift worktree (`backlog/`, `queue/`) for each finding the PR won't fix. Send a waiting reviewer `Filed: T-###` or `Not filed: <why>` per open one. From minute 105 none can be sent: that reviewer writes `Not filed:` where no ticket is needed, and merges only if that covers all. An agent reporting nothing: read its branch; resume once with a fresh agent or write the handoff note.
+- `FAIL`: its implementer fixes the blocking findings, then a re-check. Two rounds, then re-plan, escalate or close with a reason.
 - Red CI: back to its implementer once, as a round; a known infrastructure failure instead gets one re-run (`gh run rerun <run-id> --failed`). Still red: note it in the handoff.
-- Pass: the reviewer merges through `scripts/merge-pr.sh`. That refuses until `trialsPassed`; in a trial it leaves `Ready to merge: <sha>` on the PR. A PR on the must-approve list is Alex's.
+- Pass: the reviewer merges through `scripts/merge-pr.sh`, which refuses until `trialsPassed`; in a trial it leaves `Ready to merge: <sha>` on the PR. A PR on the must-approve list is Alex's.
 - After a merge, dev is healthy only if `scripts/watch-dev.sh` exited 0; else record it unverified. On exit 1 follow its revert steps, get the revert its own reviewer and file a bug ticket.
 - A new import-boundary exception needs its own PR, merged before the ticket's.
 - A failed Haiku implementer goes to Sonnet.
-- Resume an agent only to fix its own PR, or to send a reviewer its tickets.
+- Resume an agent only to fix its own PR or to send a reviewer its tickets.
 - A blocked implementer: move its ticket to `blocked/` in the shift worktree, with `BLOCKED_TEMPLATE.md`. With issues, swap `status:ready` for `status:blocked` at once instead.
 ## 6. Close
 | Minute | Do |
@@ -91,11 +91,11 @@ When it ends, launch a fresh `reviewer` with that `git show` line, PR and head S
 | 105-115 | Reviewers already running finish green PRs. No other ticket PR merges |
 | 115-120 | Record, commit, push, PR, its reviewer, delete the shift file |
 Label what `--pick` lists `to label awaiting-release:`; close it once a release has its fix. Close as soon as nothing is left.
-From the primary checkout, run this alone (after the deadline it needs `scripts/`, `packages/ci/src` and `packages/core/src/usage-capture` unchanged since shift start). It writes the record in the shift worktree; never edit its lines.
+From the primary checkout, run alone (after the deadline it needs `scripts/`, `packages/ci/src` and `packages/core/src/usage-capture` unchanged since shift start). It writes the record in the shift worktree; never edit its lines.
 ```bash
-bash scripts/shift-record.sh --stop '<why the shift ended>' --filed <pr>=T-###,T-### --ask '<decision or escalation for Alex>'
+bash scripts/shift-record.sh --stop '<why>' --filed <pr>=T-###,T-### --ask '<id>'
 ```
-Repeat `--filed` per PR with findings lacking a verdict line (`<pr>=none:"<why>"` if one needs no ticket) and `--ask` per item. `--security-finding <n>` per private ticket filed. Under its other headings, note next command, unverified deploys, failed checks, notable skips.
+`--filed` each PR with findings lacking a verdict line (`<pr>=none:"<why>"` for no ticket, only if it has no `Filed:`/`Not filed:` line). `--ask` each gate or `status:owner` ticket to ask Alex, filed first. `--security-finding <n>` per private ticket filed. Under other headings, note next command, unverified deploys, failed checks, notable skips.
 ```bash
 git -C tmp/worktrees/<shiftId> add -A && git -C tmp/worktrees/<shiftId> commit -F "$PWD/tmp/shift-title"
 git -C tmp/worktrees/<shiftId> push origin HEAD:refs/heads/chore/<shiftId>-record
@@ -103,7 +103,7 @@ gh api 'repos/{owner}/{repo}/pulls' -F title=@tmp/shift-title -f head=chore/<shi
 rm tmp/shift.json
 ```
 If the proxy rejects the record's branch name, push to the session's `claude/*` branch as `head` (another if it won't fast-forward).
-Except in a trial, launch a `reviewer`: `Record PR #n, branch chore/<shiftId>-record: post your verdict, then merge.` (else the next shift does). Open your closing summary with the `TELL_ALEX` sentence.
+Except in a trial, launch a `reviewer`: `Record PR #n, branch chore/<shiftId>-record: post your verdict, then merge.` (else the next shift does). Open your summary with the `TELL_ALEX` sentence.
 ## Sandbox facts
 - No Docker Hub in cloud: instead of `docker build`, run the bundled `dist/*.js` under `node`, simulate `COPY` by hand, and say so.
 - Cloud rejects GraphQL (`gh pr`, `gh issue`): use REST (`COMMANDS.md`).

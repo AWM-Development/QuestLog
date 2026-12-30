@@ -6,6 +6,7 @@ One orchestrator session plans, assigns and records; implementers write the code
 
 The orchestrator's own sense of time and money is not the control (`T-220`, `T-221`).
 
+- Once the shift has started, `scripts/start-shift.sh` gives unlabelled tickets a status ([Tickets and gates](Tickets-and-gates)). A failure there is printed and the shift goes on. `--dry-run` and `--pick` never write (`T-826`).
 - `scripts/start-shift.sh` writes the shift file. It refuses a checkout whose hooks, scripts, budget or limit code differ from `develop`, because the hooks that enforce a shift run from that checkout.
 - A hook then limits lanes and spend, and stops new work and code edits as the deadline nears.
 - After the deadline the only `bash` script it runs is `scripts/shift-record.sh`: from the primary checkout, as a command of its own, and only while the record script's sources are unchanged since the shift started. The merge command is also let through for a short save window once the record exists, so the record PR can be merged.

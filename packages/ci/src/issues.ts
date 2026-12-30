@@ -115,6 +115,13 @@ export const oneLine = (text: string) =>
 /** Starts the shift record's line for issues it couldn't list. */
 export const BLOCKED_UNKNOWN = "- Blocked tickets unknown:";
 
+/** A title without the `T-###` or `G-###` it opens with. */
+export const bareTitle = (title: string) =>
+	title.replace(/^[TG]-\d+\b[\s:—-]*/, "");
+
+/** Starts the shift record's line for tickets with no `status:` label. */
+export const NO_STATUS = "- No status label:";
+
 export const isGate = ({ gate, title }: IssueTicket) =>
 	gate !== undefined || /^G-\d+\b/.test(title);
 
@@ -205,4 +212,13 @@ export function listBlockers(
 			? idOf(blocker, home)
 			: idOf({ number: blocker.number, title: "" }, home);
 	});
+}
+
+/** The addresses of the open issues this one blocks, in any repo. */
+export function listBlocking(repoRoot: string, issueNumber: number): string[] {
+	return ghList<{ url: string }>(
+		repoRoot,
+		`repos/{owner}/{repo}/issues/${issueNumber}/dependencies/blocking`,
+		'.[] | select(.state == "open") | {url:.html_url}',
+	).map((blocked) => blocked.url);
 }

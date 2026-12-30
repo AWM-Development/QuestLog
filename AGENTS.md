@@ -14,6 +14,7 @@ QuestLog is a single-user AI campaign manager for tabletop RPG DMs. v1's primary
 - **Cite, don't restate.** This "write it once" rule isn't limited to code comments. Once a piece of rationale is captured in full in an implementation note, `.claude/rules/*.md` files, `CLAUDE.md`/`AGENTS.md` itself, and future ticket files must cite it with a one-line pointer (e.g. "see `IMPLEMENTATION_NOTES.md` § T-034") instead of restating it — even at a single call site. Tickets and reports already in `Docs/tickets/done/`/`archive/`/`reports/` are exempt: they're point-in-time records of what was true when written, not living documentation (`G-013`).
 - **Never claim done without showing output.** Paste actual lint/typecheck/test output, not a description of it.
 - **Squash-merge, short-lived branches.** One ticket, one branch, one PR.
+- **Never ask Alex in chat to do a chore or to say when something merged.** File it (a `status:owner` ticket) or set a dependency.
 
 ## Commands
 

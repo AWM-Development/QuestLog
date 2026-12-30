@@ -14,6 +14,7 @@ import {
 import {
 	type IssueTicket,
 	SECURITY_REPO,
+	bareTitle,
 	isGate,
 	listBlockers,
 	listIssueTickets,
@@ -365,14 +366,25 @@ function format(result: PickResult): string[] {
 
 type Repo = Omit<PickInput, "room" | "cap" | "started" | "named" | "only">;
 
+const NOT_READY = "not labelled status:ready";
+
 /** Why an open issue may not run, whatever else is true of it. */
 function issueSkip(issue: IssueTicket): string | undefined {
 	if (isGate(issue)) return "is a gate";
-	// A blocked one gets its reason from `blockedIds`.
-	if (issue.status !== "ready" && issue.status !== "blocked") {
-		return "not labelled status:ready";
+	switch (issue.status) {
+		case "ready":
+		// A blocked one gets its reason from `blockedIds`.
+		case "blocked":
+			return undefined;
+		case "owner":
+			return "only Alex can do it";
+		case "parked":
+			return "parked";
+		case undefined:
+			return "has no status: label (a fault)";
+		default:
+			return NOT_READY;
 	}
-	return undefined;
 }
 
 /** P0 if either says so; else the label, the plan file, then P1. */
@@ -400,7 +412,8 @@ function privateTicket(
 ): TicketDoc {
 	const header = `# ${issue.id} — `;
 	let content = `${header}\n${issue.body.replace(/\r\n/g, "\n")}`;
-	let skip = issueSkip(issue);
+	// A private ticket's status is its own: only whether it may run is printed.
+	let skip = issueSkip(issue) && (isGate(issue) ? "is a gate" : NOT_READY);
 	try {
 		ticketFiles(content);
 	} catch {
@@ -476,7 +489,7 @@ function issueTickets(
 	const toTicket = (issue: IssueTicket): TicketDoc => {
 		const { id } = issue;
 		const skip = issueSkip(issue);
-		const title = oneLine(issue.title.replace(/^T-\d+\b[\s:—-]*/, ""));
+		const title = oneLine(bareTitle(issue.title));
 		const header = [
 			`# ${id} — ${title}`,
 			...(issue.model ? [`Model: ${issue.model}`] : []),
