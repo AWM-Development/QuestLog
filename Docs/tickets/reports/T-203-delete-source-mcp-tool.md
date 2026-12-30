@@ -38,6 +38,13 @@ $ pnpm test
 @questlog/core:test:  Test Files  49 passed (49)
 @questlog/core:test:       Tests  993 passed (993)
  Tasks:    9 successful, 9 total
+$ vitest run src/tools/delete-source.test.ts --reporter=verbose
+ ✓ src/tools/delete-source.test.ts > delete_source / confirm_delete_source tools > previews what would go and changes nothing 61ms
+ ✓ src/tools/delete-source.test.ts > delete_source / confirm_delete_source tools > deletes the source and its file on confirm, once 35ms
+ ✓ src/tools/delete-source.test.ts > delete_source / confirm_delete_source tools > refuses when a correction appeared after the preview, deleting nothing 26ms
+ ✓ src/tools/delete-source.test.ts > delete_source / confirm_delete_source tools > succeeds and logs when the stored file cannot be removed 22ms
+ ✓ src/tools/delete-source.test.ts > delete_source / confirm_delete_source tools > leaves a pending ingest_entities token for the source not found 26ms
+ ✓ src/tools/delete-source.test.ts > delete_source / confirm_delete_source tools > returns NOT_FOUND for another campaign's source 27ms
 ```
 
 `pnpm build`: 4 successful, 4 total.
