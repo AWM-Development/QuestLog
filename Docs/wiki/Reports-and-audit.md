@@ -13,6 +13,14 @@ Each shift writes a record, and a separate routine emails Alex from it, so a cra
 - A question for Alex stays until it is answered: `--ask` takes only the id of an open gate or `status:owner` ticket, and the report lists every open `status:owner` ticket daily, those holding up a P0 or P1 first. An asked gate is listed as the next decision; while it isn't that one, it is listed as the ask only while its shift record is inside the report's window, and then counted under "more waiting". An ask that couldn't be confirmed is marked so and still listed. After the deadline, when nothing can be filed, free text is kept and noted under Problems (`T-826`).
 - All the strategy docs waiting for a decision count as one item, or the email would rarely say "Nothing needs you".
 
+## Watchdog
+
+A daily GitHub Actions run, apart from Claude's scheduler, checks that the routines ran (`T-828`): a shift record on `develop` and a sent email, each from the last 26 hours, and, once there has been an audit, an audit report dated within 8 days. A check that can't be read counts as missing, with its reason. A refused shift's record counts, as the morning report covers it. A record, report or send dated more than an hour ahead never counts and doesn't hide a real one; when nothing else is recent, the reason names it.
+
+- While something is missing the run fails, which GitHub emails about, and one issue is opened or commented on. The issue is closed on recovery. Only an issue with its title and opened by `github-actions[bot]` counts as that one.
+- The email leaves its trace in the closed issue "Morning email log" (#953): one line, `Last sent: <UTC time>`, overwritten after a confirmed send. It says nothing about the report, and is trusted only when the ticket author opened it.
+- It doesn't restart a routine. Code: `packages/ci/src/routine-watchdog.ts`.
+
 ## Sunday audit
 
 A weekly routine that only files tickets: see the [audit routine](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/QUALITY_ROUTINE.md) and [`/quality-audit`](https://github.com/AWM-Development/QuestLog/blob/develop/.claude/commands/quality-audit.md).
