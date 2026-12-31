@@ -39,8 +39,6 @@ After `git worktree add` and `pnpm install`, `scripts/provision-lane-db.sh` crea
 
 A run starts by emptying the application tables listed in `global-setup.ts`, which clears what a crashed run left. It does not migrate. It reads the database URL from Vitest's own configuration, which is not yet in the environment at that point.
 
-`rule_sets` is not on that list. Its `homebrew` row comes from a migration, which does not run again, so the setup deletes every other rule set and keeps that one (`T-852`).
-
 After that a test keeps to its own campaign, and undoes its work one of two ways:
 
 - `BEGIN` before and `ROLLBACK` after, only when the code under test opens no transaction of its own.
