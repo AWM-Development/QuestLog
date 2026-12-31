@@ -3,7 +3,7 @@
 **Open work:** [the v1.9 milestone on GitHub](https://github.com/AWM-Development/QuestLog/milestone/11). The items below without a checkbox are open there; this file keeps the reasoning (G-059).
 
 **Location:** `Docs/milestones/MILESTONES_V1_9_MCP.md`
-**Status:** Placeholder — `M-DETECT` (`T-200`) and `M-ITEMTEMPLATE` (`T-185`, `T-186`, `T-187`) have task lists; `M-ENTITYSEARCH` and `M-CHANGESET` have tickets; `M-ENTITYGRAPH` is still gated. Not yet a task source `CLAUDE.md` points to; gets added there once at least one milestone below has real tasks (mirrors `MILESTONES_V1_5/6/7/8_MCP.md`'s own Status line). Takes the next free version slot after `v1.8` (encounter tracking, unrelated scope).
+**Status:** Placeholder — `M-DETECT` (`T-200`) and `M-ITEMTEMPLATE` (`T-185`, `T-186`, `T-187`) have task lists; `M-ENTITYSEARCH`, `M-CHANGESET` and `M-ENTITYGRAPH` have tickets. Not yet a task source `CLAUDE.md` points to; gets added there once at least one milestone below has real tasks (mirrors `MILESTONES_V1_5/6/7/8_MCP.md`'s own Status line). Takes the next free version slot after `v1.8` (encounter tracking, unrelated scope).
 **Created:** 2026-08-07, reserved during `G-023`'s `/ungate` resolution — two pieces of future scope Alex raised in that same conversation both needed a home, per the same "bundle unrelated future gates under one version slot" convention `v1.5` and `v1.7` already use.
 
 ## Why v1.9 exists
@@ -23,10 +23,8 @@ These two are otherwise unconnected — bundled into one version number only bec
 
 **Anticipated but not yet gated:** Alex has also flagged **loot-table generation** (assembling a table of possible loot, weighted/random-drawing individual items, some of which may come from `G-042`'s templates) as a future capability that likely lands in this same milestone once `G-042` (and possibly `G-041`) resolve enough to make it concretely scopable. Not filed as its own gate yet — deliberately, per `GATE_SPEC.md`'s "don't invent a decision" discipline — because its shape depends on `G-042`'s resolution (a loot table drawing from item templates needs the templates to exist first) and no open question has been articulated yet beyond "we'll want this eventually." Revisit once `G-042` resolves.
 
-**Open gates:**
-- [G-055](https://github.com/AWM-Development/QuestLog/issues/665) — blocks M-ENTITYGRAPH below.
-
 **Resolved gates going into this milestone:**
+- [G-055](https://github.com/AWM-Development/QuestLog/issues/665) — resolved 2026-12-31 via `/ungate`, together with Alex. Connections in chat without asking first, locks that link to what opens them, a layout check, and a field for a room's rule.
 - [G-056](https://github.com/AWM-Development/QuestLog/issues/666) — resolved 2026-12-30 via `/ungate`, together with Alex. Entity text gets a search index of its own, private notes included and tagged, and `query_lore` shows only matching entities.
 - [G-057](https://github.com/AWM-Development/QuestLog/issues/667) — resolved 2026-12-29 via `/ungate`, together with Alex. One history for website and chat changes, undo that never overwrites newer work, phrase edits, and change sets.
 - `G-041` (`Docs/tickets/gated/resolved/G-041-generalized-freeform-text-detection.md`) — resolved 2026-08-25 via `/ungate`, together with Alex. Pluggable detector registry built now, with only `log_session` moved onto it; ticketed `T-200`.
@@ -105,7 +103,18 @@ there's a real item catalog to draw a loot table from.
 
 ## Milestone M-ENTITYGRAPH — Typed entity relationships
 
-*Blocked on `G-055`. Task list written here once the gate resolves. Proposed acceptance case: rebuilt as a parent with child rooms, Ash Keep's four known connectivity contradictions are reported by the structural check.*
+**Goal:** Claude can enter and read how things connect, and check a dungeon's layout. Decision and reasoning: [G-055](https://github.com/AWM-Development/QuestLog/issues/665).
+
+### Tasks
+
+The connections themselves are built by website tickets [T-905](https://github.com/AWM-Development/QuestLog/issues/905) and [T-931](https://github.com/AWM-Development/QuestLog/issues/931). These build on them.
+
+- **M-ENTITYGRAPH.1 — Add and remove connections in chat** ([T-1014](https://github.com/AWM-Development/QuestLog/issues/1014), Blocked on T-905, T-931 and T-895)
+- **M-ENTITYGRAPH.2 — A locked way links to what opens it** ([T-1015](https://github.com/AWM-Development/QuestLog/issues/1015), Blocked on T-1014)
+- **M-ENTITYGRAPH.3 — Check a dungeon's layout for mistakes** ([T-1016](https://github.com/AWM-Development/QuestLog/issues/1016), Blocked on T-1014)
+- **M-ENTITYGRAPH.4 — A room can point to the rule that applies in it** ([T-1017](https://github.com/AWM-Development/QuestLog/issues/1017), Blocked on T-894)
+- **M-ENTITYGRAPH.5 — Show what opens a locked way on the website** ([T-1018](https://github.com/AWM-Development/QuestLog/issues/1018), Blocked on T-905 and T-1015)
+- **M-ENTITYGRAPH.6 — Show and edit a room's rules on the website** ([T-1019](https://github.com/AWM-Development/QuestLog/issues/1019), Blocked on T-888, T-904 and T-1017)
 
 ## Milestone M-ENTITYSEARCH — Entity content in `query_lore` search
 
