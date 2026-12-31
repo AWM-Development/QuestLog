@@ -882,6 +882,12 @@
     "mergedAt": "2026-12-30T06:39:37Z"
   },
   {
+    "ticketId": "T-676",
+    "prNumber": 1004,
+    "branch": "feat/m-autopilot/t-676-wiki-database-pages",
+    "mergedAt": "2026-12-31T06:38:03Z"
+  },
+  {
     "ticketId": "T-680",
     "prNumber": 706,
     "branch": "feat/m-autopilot/t-680-flaky-test-finder",
