@@ -902,6 +902,61 @@ snapshots:
 		]);
 	});
 
+	const DEP = "esbuild: 0.1.0";
+	it.each<[string, string, string]>([
+		["a dependency path with ..", DEP, "a/../b: 0.1.0"],
+		["a quoted dependency path with ?", DEP, "'a/b.tgz?/../c.js': 0.1.0"],
+		["a quoted dependency name with ?", DEP, "'a?b': 0.1.0"],
+		["a dependency named ..", DEP, "..: 0.1.0"],
+		["a dependency path under a scope", DEP, "'@a/b/c': 0.1.0"],
+		["an importer dependency path", "      tsx:\n", "      a/../tsx:\n"],
+		["an importer path with ..", "  packages/ci:", "  packages/../..:"],
+		[
+			"a package path",
+			"packages:\n\n  tsx@4.0.0:",
+			"packages:\n\n  a/../tsx@4.0.0:",
+		],
+		[
+			"a package without a version",
+			"packages:\n\n  tsx@4.0.0:",
+			"packages:\n\n  tsx:",
+		],
+		[
+			"a snapshot path",
+			"snapshots:\n\n  tsx@4.0.0:",
+			"snapshots:\n\n  'tsx@4.0.0?/../a':",
+		],
+		[
+			"a list item path",
+			DEP,
+			`${DEP}\n    transitivePeerDependencies:\n      - a/../b`,
+		],
+		["a path in a peer suffix", DEP, "esbuild: 0.1.0(../../a)"],
+		["a path after a peer's version", DEP, "esbuild: 0.1.0(a@1.0.0/../b)"],
+	])("holds %s", (_label, old, next) => {
+		expect(judge(swap(old, next))).toHaveLength(1);
+	});
+
+	it("releases scoped and dotted names, and nested peer suffixes", () => {
+		const suffix = "1.0.0-rc.1(@types/node@20.0.0)(b.js@2.0.0(c_d@3.0.0+e))";
+		const head = `${swap(
+			"snapshots:",
+			`  '@a-b/c.d@1.0.0-rc.1':
+    resolution: {integrity: sha512-xyz=}
+
+snapshots:`,
+		)}
+  '@a-b/c.d@${suffix}':
+    dependencies:
+      '@types/node': 20.0.0
+      lodash.merge: ${suffix}
+    transitivePeerDependencies:
+      - '@types/node'
+      - supports-color
+`;
+		expect(judge(head)).toEqual([]);
+	});
+
 	it("names the entry, cut short", () => {
 		const odd = swap(RESOLUTION, "name: a");
 		expect(judge(odd)).toEqual([

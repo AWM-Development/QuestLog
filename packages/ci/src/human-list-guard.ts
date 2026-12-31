@@ -323,35 +323,44 @@ function scriptsMatches(
 		});
 }
 
-const KEY = String.raw`(?:[\w./@()+-]+|'[^'\\]+')`;
+const quotable = (form: string) => `(?:${form}|'${form}')`;
+// One part of a name or folder path: it can't start with a dot.
+const PART = String.raw`[\w~-][\w.~-]*`;
+const NAME = `(?:@${PART}/)?${PART}`;
+const SEMVER = String.raw`\d+\.\d+\.\d+[\w.+-]*`;
+const PEERS = String.raw`(?:\(${NAME}@${SEMVER}|\))*`;
 // Starts with a version number, so it can't name another package.
-const VERSION = String.raw`\d+\.\d+\.\d+[\w.+-]*(?:\([^\s'\\]*\))?`;
+const VERSION = `${SEMVER}${PEERS}`;
+const DEPENDENCY = quotable(NAME);
+const IMPORTER = quotable(String.raw`(?:\.|${PART}(?:/${PART})*)`);
+const PACKAGE = quotable(`${NAME}@${SEMVER}`);
+const SNAPSHOT = quotable(`${NAME}@${VERSION}`);
 // The forms a line of pnpm-lock.yaml may take, by section; "" has no indent.
 const LOCKFILE_FORMS: Record<string, string[]> = {
 	"": ["lockfileVersion: '9\\.0'", "(settings|importers|packages|snapshots):"],
 	settings: [" {2}[A-Za-z]+: (true|false)"],
 	importers: [
-		` {2}${KEY}:(?: \\{\\})?`,
+		` {2}${IMPORTER}:(?: \\{\\})?`,
 		" {4}(d|devD|optionalD)ependencies:",
-		` {6}${KEY}:`,
+		` {6}${DEPENDENCY}:`,
 		" {8}specifier: \\S.*",
 		` {8}version: '?${VERSION}'?`,
 	],
 	packages: [
-		` {2}${KEY}:`,
+		` {2}${PACKAGE}:`,
 		" {4}resolution: \\{integrity: sha512-[\\w+/=]+\\}",
 		" {4}(engines|cpu|os|libc|hasBin|deprecated): \\S.*",
 		" {4}(peerDependencies|peerDependenciesMeta|bundledDependencies):",
-		` {6}${KEY}:(?: \\S.*)?`,
+		` {6}${DEPENDENCY}:(?: \\S.*)?`,
 		" {8}optional: true",
-		" {6}- \\S+",
+		` {6}- ${DEPENDENCY}`,
 	],
 	snapshots: [
-		` {2}${KEY}:(?: \\{\\})?`,
+		` {2}${SNAPSHOT}:(?: \\{\\})?`,
 		" {4}(dependencies|optionalDependencies|transitivePeerDependencies):",
 		" {4}optional: true",
-		` {6}${KEY}: '?${VERSION}'?`,
-		" {6}- \\S+",
+		` {6}${DEPENDENCY}: '?${VERSION}'?`,
+		` {6}- ${DEPENDENCY}`,
 	],
 };
 // A workspace link, allowed only under a workspace package's name.
