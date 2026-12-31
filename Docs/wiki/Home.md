@@ -22,13 +22,18 @@ These pages are written in the repository under `Docs/wiki/` and copied here. Ed
 - [Website sign-in](Website-sign-in): sessions, serving the site and the OAuth check
 - [Board and observability](Board-and-observability): the ticket board and run figures
 
+## Database: the schema, search and tests
+
+- [Database and migrations](Database-and-migrations): the driver, migrations, indexes and write requests
+- [Lore search](Lore-search): search by meaning and by wording, and their indexes
+- [Test databases](Test-databases): one per package and worktree, and cleaning up between tests
+
 ## Areas with older notes
 
 The pages above don't yet cover the older pipeline notes. Until an area has its pages, its notes are in the repository:
 
 | Area | Notes |
 | --- | --- |
-| Database: schema, migrations, search, test databases | `Docs/implementation-notes/database.md` |
 | Pipeline, older notes not yet in the pages above | `Docs/implementation-notes/pipeline-executor.md` |
 | Web apps | `Docs/implementation-notes/frontend.md` |
 | Build, TypeScript, tests, CI and session setup | `Docs/implementation-notes/tooling-infra.md` |

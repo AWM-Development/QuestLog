@@ -4,8 +4,8 @@ argument-hint: [milestone id | none]
 ---
 
 Resolve scope from `$ARGUMENTS`:
-- Empty → audit every `##` section in `Docs/implementation-notes/*.md` (`database.md`, `pipeline-executor.md`, `frontend.md`, `tooling-infra.md`).
-- A milestone id or family (e.g. "v1", "M-MCP", "Milestone 4") → limit the audit to sections tagged with that family; still read all four files for context (a section's true owner isn't always obvious from its heading alone — see step 2).
+- Empty → audit every `##` section in `Docs/implementation-notes/*.md` (`pipeline-executor.md`, `frontend.md`, `tooling-infra.md`).
+- A milestone id or family (e.g. "v1", "M-MCP", "Milestone 4") → limit the audit to sections tagged with that family; still read all three files for context (a section's true owner isn't always obvious from its heading alone — see step 2).
 
 This is an interactive-session command, run with Alex present — it proposes an audit, it does not auto-execute one. Never invoked by the nightly executor.
 
