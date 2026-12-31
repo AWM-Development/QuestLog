@@ -19,6 +19,7 @@ await build({
 	format: "esm",
 	target: "node20",
 	external: [
+		"@aws-sdk/client-s3",
 		"@modelcontextprotocol/sdk",
 		"@modelcontextprotocol/sdk/*",
 		"drizzle-orm",

@@ -42,6 +42,17 @@ Resolved decisions this checklist assumes (see `Docs/DEPLOY_READINESS.md` §2 fo
 - [x] Verify: `curl https://questlog-dev.fly.dev/health` returns `{"status":"ok"}` — confirmed. Went further than the checklist's own bar: a full `campaign.create` → `campaign.list` → delete round-trip against the real dev Neon branch confirmed the DB connection, schema, and pgvector/pg_trgm extensions all actually work, not just that the process boots.
 - [x] First deploy of **prod** — ran `flyctl deploy -c fly.prod.toml` manually once (from a `main` checkout, after `develop` → `main` merge) to confirm it works end-to-end. `curl https://questlog-prod.fly.dev/health` returned `{"status":"ok"}`. Same create/list/delete round-trip run against prod confirmed a genuinely clean start (the test campaign was the only row present) and closes T-025's previously-blocked item 2 — see that ticket's report.
 
+### 2.1 Object storage for uploaded files (T-845)
+
+Until these are done, uploads go to a folder on the machine and each deploy removes them. Files uploaded before the bucket exists don't come back.
+
+- [ ] Create the dev bucket from the repo root, under its own name: `fly storage create -c fly.dev.toml --name <dev-bucket-name>`. Keep it private (no `--public`).
+- [ ] Create the prod bucket, under a different name: `fly storage create -c fly.prod.toml --name <prod-bucket-name>`. Dev and prod never share a bucket.
+- [ ] For each app (`fly.dev.toml`, `fly.prod.toml`), check that `fly secrets list -c fly.<env>.toml` shows `BUCKET_NAME`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. With only some of them the server refuses to start.
+- [ ] Once this change is deployed to that app, check that `fly logs -c fly.<env>.toml` shows `Storage: object storage`.
+- [ ] On dev, upload a source on the site, then deploy again (`fly deploy -c fly.dev.toml`, or merge something into `develop`).
+- [ ] After that deploy, check that the file is still in the bucket: `fly storage dashboard <dev-bucket-name>` lists it under `<campaign id>/<source id>` with its extension.
+
 ## 3. Prod auto-deploy (Fly's native GitHub integration)
 
 **Decided 2026-07-21:** prod auto-deploy uses Fly's own GitHub integration (Alex connected it directly in Fly's dashboard), not a custom GitHub Actions workflow — one fewer secret to manage, and no risk of two deploy mechanisms racing each other on the same push. `.github/workflows/deploy.yml` was removed for this reason.

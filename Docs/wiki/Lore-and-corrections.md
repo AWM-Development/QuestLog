@@ -36,9 +36,9 @@ Extraction of [entity candidates](Entities), contradiction checks and [encounter
 
 ## Uploaded files
 
-Services store original files through a `StorageProvider`. The one in use writes to a folder on the server, named by campaign and source id (note `g-773`). The deployed apps have no volume, so a deploy deletes the originals. Text already read from a file stays in the database with its chunks.
+Services store original files through a `StorageProvider`, named by campaign and source id (note `g-773`). `createStorageFromEnv` picks it for the server, the import worker and `mcp-stdio` (`T-845`). With `BUCKET_NAME`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` all set, files go to that S3-compatible bucket and outlive a deploy. With none set, they go to a local folder, which a deploy of an app with no volume deletes. With only some set, the process refuses to start, so a mistake in the settings can't silently send files to the folder. Text already read from a file stays in the database with its chunks either way.
 
-`G-773` ([issue](https://github.com/AWM-Development/QuestLog/issues/773)) decided on Tigris object storage, created through Fly, with one bucket for dev and one for prod. It is not built yet: `T-845` builds it and `T-846` finishes uploads that a deploy interrupted. The buckets have no snapshots, so a deleted file won't be recoverable.
+`G-773` ([issue](https://github.com/AWM-Development/QuestLog/issues/773)) chose Tigris object storage, created through Fly, with one private bucket for dev and one for prod; `Docs/DEPLOY_SETUP_CHECKLIST.md` has the steps. `T-846` is still to come: it finishes uploads that a deploy interrupted. The buckets have no snapshots, so a deleted file can't be recovered.
 
 `delete_source` removes a source, its chunks and its file for good, after a preview (`G-045`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-045-delete-source-tool-design.md)).
 

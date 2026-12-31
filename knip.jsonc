@@ -23,7 +23,10 @@
 			"entry": [".claude/hooks/lib/*.cjs!"]
 		},
 		"apps/mcp-stdio": {
-			"entry": ["src/main.ts!", "scripts/*.{ts,mjs}!"]
+			"entry": ["src/main.ts!", "scripts/*.{ts,mjs}!"],
+			// Not imported here, but esbuild leaves it external, so it must be a
+			// runtime dependency: scripts/build.mjs.
+			"ignoreDependencies": ["@aws-sdk/client-s3"]
 		},
 		"apps/observability-dashboard": {
 			"entry": ["src/main.tsx!"]
@@ -35,6 +38,7 @@
 			// runtime dependencies: scripts/build.externals.mjs.
 			"ignoreDependencies": [
 				"@anthropic-ai/sdk",
+				"@aws-sdk/client-s3",
 				"mammoth",
 				"pdf-parse",
 				// Read by name at run time: Docs/implementation-notes.d/T-771.md.
