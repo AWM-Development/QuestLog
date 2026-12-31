@@ -123,6 +123,38 @@ describe("global-setup", () => {
 		).rejects.toThrow(RollbackForTest);
 	});
 
+	it("removes other rule sets with their entries and links, and leaves homebrew", async () => {
+		await expect(
+			client.begin(async (tx) => {
+				const setRows = await tx.unsafe<{ id: string }[]>(
+					"INSERT INTO rule_sets (key, name, kind) VALUES ($1, $2, $3) RETURNING id",
+					["cleanup-test", "Cleanup Test", "uploaded"],
+				);
+				const setId = (setRows[0] as { id: string }).id;
+				const entryRows = await tx.unsafe<{ id: string }[]>(
+					`INSERT INTO rule_entries (rule_set_id, key, kind, name, text, content_hash)
+					 VALUES ($1, 'a', 'rule', 'A', '', 'h'), ($1, 'b', 'rule', 'B', '', 'h')
+					 RETURNING id`,
+					[setId],
+				);
+				await tx.unsafe(
+					"INSERT INTO rule_entry_links (from_entry_id, to_entry_id) VALUES ($1, $2)",
+					entryRows.map((row) => row.id),
+				);
+
+				await lockTruncationTargets(tx);
+				await truncateAllTables(tx);
+
+				const sets = await tx.unsafe<{ key: string }[]>(
+					"SELECT key FROM rule_sets",
+				);
+				expect(sets.map((row) => row.key)).toEqual(["homebrew"]);
+
+				throw new RollbackForTest();
+			}),
+		).rejects.toThrow(RollbackForTest);
+	});
+
 	it("blocks (rather than races) a concurrent insert into a referencing table while truncating", async () => {
 		const race = createTestDb();
 		let racePromise: Promise<number> | undefined;

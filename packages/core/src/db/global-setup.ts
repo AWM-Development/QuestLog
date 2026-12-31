@@ -37,6 +37,8 @@ export const TABLES_IN_DELETE_ORDER = [
 	// campaigns FKs to stat_block_templates, so this clears after it.
 	"stat_block_templates",
 	"item_templates",
+	"rule_entry_links",
+	"rule_entries",
 	"web_sessions",
 ];
 
@@ -51,6 +53,8 @@ export async function truncateAllTables(sql: Pick<Sql, "unsafe">) {
 		for (const table of TABLES_IN_DELETE_ORDER) {
 			await sql.unsafe(`DELETE FROM "${table}"`);
 		}
+		// The migration adds the homebrew set once, so cleanup must spare it.
+		await sql.unsafe(`DELETE FROM "rule_sets" WHERE "key" <> 'homebrew'`);
 	} catch (error: unknown) {
 		// Skip cleanup if the test database itself doesn't exist yet — but not
 		// if a specific table is missing (an unmigrated DB), which should fail

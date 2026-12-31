@@ -10,6 +10,7 @@ import {
 	jsonb,
 	numeric,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	unique,
@@ -91,6 +92,88 @@ export const itemTemplates = pgTable("item_templates", {
 		.notNull()
 		.$onUpdate(() => new Date()),
 });
+
+// Global library with no campaignId: rule sets are shared by all campaigns.
+export const ruleSets = pgTable("rule_sets", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	key: text("key").notNull().unique(),
+	name: text("name").notNull(),
+	kind: text("kind").notNull(),
+	gameSystem: text("game_system"),
+	edition: text("edition"),
+	creditText: text("credit_text"),
+	status: text("status").notNull().default("active"),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.defaultNow()
+		.notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.defaultNow()
+		.notNull()
+		.$onUpdate(() => new Date()),
+});
+
+export const ruleEntries = pgTable(
+	"rule_entries",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		ruleSetId: uuid("rule_set_id")
+			.references(() => ruleSets.id)
+			.notNull(),
+		key: text("key").notNull(),
+		kind: text("kind").notNull(),
+		name: text("name").notNull(),
+		otherNames: jsonb("other_names").$type<string[]>().notNull().default([]),
+		text: text("text").notNull(),
+		fields: jsonb("fields")
+			.$type<Record<string, unknown>>()
+			.notNull()
+			.default({}),
+		embedding: vector("embedding", 1024),
+		contentHash: text("content_hash").notNull(),
+		status: text("status").notNull().default("active"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.defaultNow()
+			.notNull()
+			.$onUpdate(() => new Date()),
+	},
+	(table) => [
+		unique("rule_entries_rule_set_id_key_unique").on(
+			table.ruleSetId,
+			table.key,
+		),
+		index("rule_entries_name_trgm_idx").using(
+			"gin",
+			sql`${table.name} gin_trgm_ops`,
+		),
+		index("rule_entries_text_trgm_idx").using(
+			"gin",
+			sql`${table.text} gin_trgm_ops`,
+		),
+		index("rule_entries_embedding_hnsw_idx").using(
+			"hnsw",
+			table.embedding.op("vector_cosine_ops"),
+		),
+	],
+);
+
+export const ruleEntryLinks = pgTable(
+	"rule_entry_links",
+	{
+		fromEntryId: uuid("from_entry_id")
+			.references(() => ruleEntries.id)
+			.notNull(),
+		toEntryId: uuid("to_entry_id")
+			.references(() => ruleEntries.id)
+			.notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.fromEntryId, table.toEntryId] }),
+		index("rule_entry_links_to_entry_id_idx").using("btree", table.toEntryId),
+	],
+);
 
 export const campaigns = pgTable("campaigns", {
 	id: uuid("id").defaultRandom().primaryKey(),
