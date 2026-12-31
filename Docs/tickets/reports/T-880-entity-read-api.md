@@ -23,6 +23,17 @@ pnpm test       Tasks: 9 successful, 9 total
   server 399, web 330, ci 1866, mcp 275, core 1029 (all passed)
 ```
 
+The new tests, from a verbose run of the two files:
+
+```
+ ✓ src/routers/entity.test.ts > entity router > parity with the MCP tools > getById and getByName answer as get_entity does, but for statBlock 61ms
+ ✓ src/routers/entity.test.ts > entity router > parity with the MCP tools > list returns the same rows as list_entities 18ms
+      Tests  25 passed (25)
+ ✓ |core| src/services/entity-detail.service.test.ts > entityDetailService > listSessions > returns confirmed sessions newest first, without content 26ms
+ ✓ |core| src/services/entity-detail.service.test.ts > entityDetailService > listSessions > gives one row for a session linked twice and none for an ambiguous link 14ms
+      Tests  5 passed (5)
+```
+
 ## Exit condition check
 
 - Tests, typecheck, lint: above.
