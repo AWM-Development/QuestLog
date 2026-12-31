@@ -12,7 +12,7 @@ The import script that made the issues from the old files is spent (`T-247`). Ne
 
 The repository is public, so anyone can open an issue.
 
-- Only the ticket author's issues are tickets, and only their text is passed on to reports, records and the ticket board (`T-248`, `T-250`, `T-251`). Reports and records put titles on one line, because the report is emailed.
+- Only the ticket author's issues are tickets, and only their text is passed on to reports and records (`T-248`, `T-250`). Reports and records put titles on one line, because the report is emailed.
 - An open blocker holds a ticket whoever opened it, but another login's is named by its issue number, never by the id in its title (`T-251`).
 
 ## How an issue reads
@@ -43,11 +43,9 @@ The repository is public, so a finding's ticket lives in a private one and only 
 
 ## The ticket board
 
-The board is part of the observability dashboard, which Alex retired in [G-051](https://github.com/AWM-Development/QuestLog/issues/663): its data had stopped, and GitHub issues and the morning email cover its job. `T-946` removes it. Until then it works only when run locally.
+There is no ticket board. It was part of the observability dashboard, which Alex retired in [G-051](https://github.com/AWM-Development/QuestLog/issues/663): its data had stopped, and GitHub issues and the morning email cover its job. `T-946` removed it.
 
-The board reads issues too (`T-251`). It asks for blockers only of `status:ready` issues, one call each, and moves one with an open blocker to the backlog column with "blocked on" set. Issues of other statuses show none. It repeats the id and label rules of `packages/ci`, which product code may not import.
-
-The budget config parser is in its own file, `packages/core/src/usage-capture/budget-config.ts`, so the server can import it. `budget-guard.ts`, `capture-usage.ts`, `start-shift.ts` and `shift-limits.ts` beside it end in a run-as-script check that is true inside the server's single-file bundle, so importing one makes the built server exit at startup. Source-run tests don't show this: start the built `dist/main.js`.
+One thing learned from it still holds. `budget-guard.ts`, `capture-usage.ts`, `start-shift.ts` and `shift-limits.ts` in `packages/core/src/usage-capture/` end in a run-as-script check that is true inside the server's single-file bundle, so importing one makes the built server exit at startup. The budget config parser is in its own file, `budget-config.ts`, beside them, which is safe to import. Source-run tests don't show this: start the built `dist/main.js`.
 
 ## When GitHub can't be read
 

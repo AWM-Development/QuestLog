@@ -7,7 +7,7 @@ These pages are written in the repository under `Docs/wiki/` and copied here. Ed
 ## Pipeline: how tickets are picked up, checked, reviewed and merged
 
 - [Night shift](Night-shift): the shift, its limits and how it picks tickets
-- [Tickets and gates](Tickets-and-gates): GitHub issues, committed plans and the board
+- [Tickets and gates](Tickets-and-gates): GitHub issues and committed plans
 - [Review and merging](Review-and-merging): the merge script, the dev watch and what waits for Alex
 - [CI checks](CI-checks): the guards, changelog, notes and wiki
 - [Reports and the Sunday audit](Reports-and-audit)
@@ -20,7 +20,7 @@ These pages are written in the repository under `Docs/wiki/` and copied here. Ed
 - [Encounters and items](Encounters-and-items): encounters, combat, stat blocks and inventory
 - [Backend packages](Backend-packages): what each package is for and how it starts
 - [Website sign-in](Website-sign-in): sessions, serving the site and the OAuth check
-- [Board and observability](Board-and-observability): the ticket board and run figures
+- [Board and observability](Board-and-observability): the store of run figures, and the retired dashboard
 
 ## Database: the schema, search and tests
 

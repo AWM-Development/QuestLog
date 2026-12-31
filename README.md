@@ -18,17 +18,16 @@ questlog/
 │   ├── server/                  → Fastify + tRPC backend; also mounts the remote MCP
 │   │                              transport (OAuth 2.1 shim + Streamable HTTP `/mcp`)
 │   ├── mcp-stdio/               → MCP server over stdio, for a local Claude Desktop
-│   ├── web/                     → React + Vite frontend. SourcesPage (document
-│   │                              library/upload) is the only actively maintained
-│   │                              feature; chat, session editor and campaign list
-│   │                              predate the MCP pivot and wait for v2. Playwright
-│   │                              tests are in e2e/
-│   └── observability-dashboard/ → What the agent runs cost and how they went
+│   └── web/                     → React + Vite frontend. SourcesPage (document
+│                                  library/upload) is the only actively maintained
+│                                  feature; chat, session editor and campaign list
+│                                  predate the MCP pivot and wait for v2. Playwright
+│                                  tests are in e2e/
 ├── packages/
 │   ├── core/                    → Domain layer: DB, services, shared backend lib
 │   ├── mcp/                     → MCP tool definitions, shared by both transports
 │   ├── shared/                  → Shared types and Zod validators
-│   ├── ui/                      → React components shared by the web apps
+│   ├── ui/                      → React components for the web app
 │   ├── observability/           → Store for agent usage and cost records
 │   └── ci/                      → CI guards, merge and shift scripts
 └── Docs/                        → PRD, milestones, design system, wiki

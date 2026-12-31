@@ -27,12 +27,11 @@ Find your row, open the file, copy its shape. Conventions live in the rules file
 | A preview-and-confirm pair | `packages/mcp/src/tools/generate-encounter.ts` and `packages/mcp/src/tools/confirm-generate-encounter.ts` | |
 | A quick direct-write tool | `packages/mcp/src/tools/add-item.ts` | Skipping preview is a per-tool decision. |
 
-## Web — rules: `.claude/rules/frontend.md`, `.claude/rules/observability-dashboard.md`
+## Web — rules: `.claude/rules/frontend.md`
 
 | I need to… | Copy | Watch out |
 | --- | --- | --- |
 | A web page with loading and error states | `apps/web/src/features/campaigns/pages/CampaignListPage.tsx` | |
-| A dashboard page with loading and error states | `apps/observability-dashboard/src/features/board/components/BoardPage.tsx` | Its existing CSS classes are being converted (T-234 to T-236); new UI uses `@questlog/ui` and inline objects. |
 | A shared component | `packages/ui/src/buttons/Button.tsx` | One only the website uses goes in `apps/web/src/components/`, as `apps/web/src/components/feedback/Alert.tsx`. |
 | A data hook | `apps/web/src/features/sources/hooks/useSourcePolling.ts` | |
 | A modal | `apps/web/src/features/campaigns/components/modals/CampaignCreateModal.tsx`, on `packages/ui/src/overlays/Modal.tsx` | Show errors with `Alert`, not its hand-styled line. |

@@ -4,22 +4,6 @@ import { db } from "@questlog/core/db/index.js";
 import { createStorageFromEnv } from "@questlog/core/services/storage.service.js";
 import { buildApp } from "./server.js";
 
-// Lazy + graceful, not a static import — see IMPLEMENTATION_NOTES.md § T-059
-// for the full rationale (deployed Fly secrets don't include
-// OBSERVABILITY_DATABASE_URL yet, so a static import would crash server boot).
-async function loadObservabilityDb() {
-	try {
-		const mod = await import("@questlog/observability/db/index.js");
-		return mod.db;
-	} catch (err) {
-		console.warn(
-			`[observability] comment endpoints disabled — ${err instanceof Error ? err.message : String(err)}`,
-		);
-		return undefined;
-	}
-}
-
-const observabilityDb = await loadObservabilityDb();
 // Not caught: partly configured storage must stop the server from starting.
 const { storage, description } = createStorageFromEnv();
 console.log(`Storage: ${description}`);
@@ -28,7 +12,6 @@ const builtSite = fileURLToPath(new URL("./web", import.meta.url));
 const app = buildApp({
 	db,
 	storage,
-	observabilityDb,
 	autoProcessUploads: true,
 	webRoot: existsSync(builtSite) ? builtSite : undefined,
 	testCard: process.env.MCP_TEST_CARD === "true",

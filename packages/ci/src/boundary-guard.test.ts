@@ -5,7 +5,6 @@ import { gitFixture } from "./test-helpers.js";
 const manifests = Object.fromEntries(
 	[
 		"apps/web",
-		"apps/observability-dashboard",
 		"apps/server",
 		"apps/mcp-stdio",
 		"packages/core",
@@ -82,10 +81,6 @@ describe("runBoundaryGuard", () => {
 
 	it.each([
 		["apps/web/src/a.ts", `import type { AppRouter } from "${router}";`],
-		[
-			"apps/observability-dashboard/src/a.ts",
-			`import type { AppRouter } from "${router}";`,
-		],
 		[
 			"apps/mcp-stdio/src/query-lore.e2e.test.ts",
 			'import { buildApp } from "@questlog/server/server.js";',

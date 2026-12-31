@@ -12,7 +12,7 @@ Each package that touches the database has its own, so that Turbo can run their 
 | `questlog_test_server` | `apps/server` |
 | `questlog_test_mcp` | `packages/mcp` and `apps/mcp-stdio` |
 | `questlog_test_observability` | `packages/observability` |
-| `questlog_test_server_observability` | `apps/server`, for the observability schema |
+| `questlog_test_server_observability` | No test; still created |
 
 Suites that shared a database raced each other, and were split apart one at a time: the MCP tests (`T-026`), their end-to-end tier (`T-027`), then `core` and `server`, which had relied on an ordering rule in `turbo.json` (`T-071`). The two MCP packages still share one.
 
