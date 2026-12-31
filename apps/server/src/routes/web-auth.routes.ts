@@ -46,11 +46,11 @@ async function currentSession(db: Database, request: FastifyRequest) {
 }
 
 /** A missing `Origin` is refused too. */
-function hasOwnOrigin(request: FastifyRequest) {
+export function hasOwnOrigin(request: FastifyRequest) {
 	return request.headers.origin === baseUrl(request);
 }
 
-function sendForeignOrigin(reply: FastifyReply) {
+export function sendForeignOrigin(reply: FastifyReply) {
 	return reply.status(403).send({ error: "foreign_origin" });
 }
 
@@ -88,6 +88,8 @@ export function registerWebAuthRoutes(
 	{ db, accessPassphrase, signInLimiter }: WebAuthRouteOptions,
 ) {
 	app.post("/api/auth/sign-in", async (request, reply) => {
+		if (!hasOwnOrigin(request)) return sendForeignOrigin(reply);
+
 		const parsed = signInBodySchema.safeParse(request.body);
 		if (!parsed.success) {
 			return reply.status(400).send({ error: "invalid_request" });

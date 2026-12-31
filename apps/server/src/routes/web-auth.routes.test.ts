@@ -21,6 +21,8 @@ const { db, close } = createTestDb();
 const PASSPHRASE = "test-passphrase-123";
 const HOST = "questlog.test";
 const ORIGIN = `http://${HOST}`;
+// Without a `host` header, `inject` sends `localhost:80`.
+const INJECT_ORIGIN = "http://localhost:80";
 const COOKIE = "questlog_session";
 const DAY = 24 * 60 * 60 * 1000;
 const START = new Date("2030-01-01T00:00:00Z").getTime();
@@ -56,11 +58,12 @@ afterAll(async () => {
 function signIn(
 	passphrase: string = PASSPHRASE,
 	headers: Record<string, string> = {},
+	origin: string | null = ORIGIN,
 ) {
 	return app.inject({
 		method: "POST",
 		url: "/api/auth/sign-in",
-		headers: { host: HOST, ...headers },
+		headers: { host: HOST, ...(origin ? { origin } : {}), ...headers },
 		payload: { passphrase },
 	});
 }
@@ -124,9 +127,11 @@ describe("POST /api/auth/sign-in", () => {
 	});
 
 	it("marks the cookie Secure behind HTTPS", async () => {
-		const response = await signIn(PASSPHRASE, {
-			"x-forwarded-proto": "https",
-		});
+		const response = await signIn(
+			PASSPHRASE,
+			{ "x-forwarded-proto": "https" },
+			`https://${HOST}`,
+		);
 		expect(response.cookies[0]).toHaveProperty("secure", true);
 	});
 
@@ -142,6 +147,7 @@ describe("POST /api/auth/sign-in", () => {
 		const response = await app.inject({
 			method: "POST",
 			url: "/api/auth/sign-in",
+			headers: { origin: INJECT_ORIGIN },
 			payload: {},
 		});
 		expect(response.statusCode).toBe(400);
@@ -156,6 +162,7 @@ describe("POST /api/auth/sign-in", () => {
 			const response = await unconfigured.inject({
 				method: "POST",
 				url: "/api/auth/sign-in",
+				headers: { origin: INJECT_ORIGIN },
 				payload: { passphrase: "anything" },
 			});
 			expect(response.statusCode).toBe(500);
@@ -188,6 +195,23 @@ describe("POST /api/auth/sign-in", () => {
 		}
 	});
 
+	it.each([
+		["a foreign", "https://evil.example"],
+		["a missing", null],
+	])("refuses %s Origin without counting the attempt", async (_, origin) => {
+		for (let i = 0; i < 11; i++) {
+			const response = await signIn("wrong", {}, origin);
+			expect(response.statusCode).toBe(403);
+			expect(response.json()).toEqual({ error: "foreign_origin" });
+		}
+
+		const right = await signIn(PASSPHRASE, {}, origin);
+		expect(right.statusCode).toBe(403);
+		expect(right.cookies).toEqual([]);
+
+		expect((await signIn()).statusCode).toBe(200);
+	});
+
 	it("shares its count with POST /authorize", async () => {
 		for (let i = 0; i < 10; i++) await signIn("wrong");
 
@@ -196,6 +220,7 @@ describe("POST /api/auth/sign-in", () => {
 			url: "/authorize",
 			headers: {
 				host: HOST,
+				origin: ORIGIN,
 				"content-type": "application/x-www-form-urlencoded",
 			},
 			payload: new URLSearchParams({

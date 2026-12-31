@@ -16,6 +16,8 @@ The cookie is `HttpOnly` and `SameSite=Strict`, and `Secure` over HTTPS. A sessi
 
 The conversation stream writes its own headers, so it can't send a renewed cookie. The stored session is still extended, and a later ordinary request sends the cookie again.
 
+Both sign-in forms, like other changes from a browser, need an `Origin` equal to the server's own address.
+
 Website sign-in and the OAuth screen share one limit on failed attempts, so wrong passphrases count together.
 
 ## Serving the site

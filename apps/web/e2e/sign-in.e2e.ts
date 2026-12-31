@@ -8,7 +8,7 @@ import {
 	screenshotWholePage,
 	signIn,
 } from "./page-checks.js";
-import { passphrase, seed } from "./seed.js";
+import { apiUrl, passphrase, seed, webUrl } from "./seed.js";
 
 const KNOWN_A11Y_VIOLATIONS: Finding[] = [];
 
@@ -19,6 +19,31 @@ test.beforeAll(async () => {
 });
 
 guardNetwork();
+
+// A real browser, because only it shows that the form itself sends `Origin`.
+test("the OAuth sign-in form is accepted", async ({ page, request }) => {
+	const redirectUri = `${webUrl}/oauth-callback`;
+	const registered = await request.post(`${apiUrl}/register`, {
+		data: { redirect_uris: [redirectUri] },
+	});
+	const query = new URLSearchParams({
+		response_type: "code",
+		client_id: (await registered.json()).client_id,
+		redirect_uri: redirectUri,
+		code_challenge: "challenge",
+		code_challenge_method: "S256",
+		resource: `${apiUrl}/mcp`,
+	});
+
+	await page.goto(`${apiUrl}/authorize?${query}`);
+	await page.getByLabel("Passphrase").fill(passphrase);
+	await page.getByRole("button", { name: "Continue" }).click();
+
+	await page.waitForURL(
+		(url) =>
+			url.href.startsWith(`${redirectUri}?`) && url.searchParams.has("code"),
+	);
+});
 
 for (const width of WIDTHS) {
 	test(`sign in and out at ${width}px`, async ({ page, context }) => {
