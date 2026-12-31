@@ -1080,6 +1080,12 @@
     "mergedAt": "2026-12-30T04:37:20Z"
   },
   {
+    "ticketId": "T-946",
+    "prNumber": 1024,
+    "branch": "feat/m-obs/t-946-remove-observability-dashboard",
+    "mergedAt": "2026-12-31T15:45:28Z"
+  },
+  {
     "ticketId": "T-979",
     "prNumber": 985,
     "branch": "fix/m-bug/t-979-observability-cli-timeout",
