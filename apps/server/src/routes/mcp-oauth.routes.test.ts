@@ -35,7 +35,8 @@ afterEach(async () => {
 
 const REDIRECT_URI = "https://claude.ai/api/mcp/callback";
 // `inject` sends `host: localhost:80` over http.
-const RESOURCE = "http://localhost:80/mcp";
+const OWN_ORIGIN = "http://localhost:80";
+const RESOURCE = `${OWN_ORIGIN}/mcp`;
 const OTHER_RESOURCE = "https://attacker.example.com/mcp";
 
 function makePkcePair() {
@@ -82,7 +83,10 @@ async function completeAuthorization(params: {
 	return app.inject({
 		method: "POST",
 		url: "/authorize",
-		headers: { "content-type": "application/x-www-form-urlencoded" },
+		headers: {
+			"content-type": "application/x-www-form-urlencoded",
+			origin: OWN_ORIGIN,
+		},
 		payload: new URLSearchParams({
 			response_type: "code",
 			client_id: params.clientId,
@@ -454,6 +458,7 @@ describe("POST /authorize attempt limit", () => {
 		remoteAddress = "127.0.0.1",
 		id = clientId,
 		codeChallenge = makePkcePair().codeChallenge,
+		origin = OWN_ORIGIN as string | null,
 	} = {}) {
 		return limited.inject({
 			method: "POST",
@@ -461,6 +466,7 @@ describe("POST /authorize attempt limit", () => {
 			remoteAddress,
 			headers: {
 				"content-type": "application/x-www-form-urlencoded",
+				...(origin ? { origin } : {}),
 				...headers,
 			},
 			payload: new URLSearchParams({
@@ -482,6 +488,27 @@ describe("POST /authorize attempt limit", () => {
 	}
 
 	const correct = { passphrase: ACCESS_PASSPHRASE };
+
+	it.each([
+		["a foreign", "https://evil.example"],
+		["a missing", null],
+	])("refuses %s Origin without counting the attempt", async (_, origin) => {
+		for (let i = 0; i < 11; i++) {
+			const response = await attempt({ origin });
+			expect(response.statusCode).toBe(403);
+			expect(response.json()).toEqual({ error: "foreign_origin" });
+		}
+
+		const right = await attempt({ ...correct, origin });
+		expect(right.statusCode).toBe(403);
+		expect(right.headers.location).toBeUndefined();
+		const stored = await db.execute(
+			sql`SELECT 1 FROM mcp_oauth_codes WHERE client_id = ${clientId}`,
+		);
+		expect([...stored]).toHaveLength(0);
+
+		expect((await attempt(correct)).statusCode).toBe(302);
+	});
 
 	it("returns 429 with Retry-After and the form after 10 wrong passphrases, including for the right one", async () => {
 		await fail(10);

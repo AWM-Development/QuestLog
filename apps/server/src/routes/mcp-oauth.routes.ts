@@ -17,6 +17,7 @@ import {
 	mcpResourceUrl,
 	renderAuthorizeForm,
 } from "./mcp-oauth.view.js";
+import { hasOwnOrigin, sendForeignOrigin } from "./web-auth.routes.js";
 
 const WRONG_RESOURCE = new OAuthError(
 	"invalid_target",
@@ -115,6 +116,8 @@ export function registerMcpOauthRoutes(
 	});
 
 	app.post("/authorize", async (request, reply) => {
+		if (!hasOwnOrigin(request)) return sendForeignOrigin(reply);
+
 		const parsed = authorizeFormBodySchema.safeParse(request.body);
 		if (!parsed.success) {
 			return reply.status(400).send({

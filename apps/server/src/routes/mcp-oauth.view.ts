@@ -38,6 +38,7 @@ export function renderAuthorizeForm(
 ): string {
 	const hidden = (name: string, value: string) =>
 		`<input type="hidden" name="${name}" value="${escapeHtml(value)}">`;
+	// The POST needs a real `Origin`: under `Referrer-Policy: no-referrer` a browser sends `null`.
 	return `<!doctype html>
 <html>
 <head><title>QuestLog MCP — Sign in</title></head>

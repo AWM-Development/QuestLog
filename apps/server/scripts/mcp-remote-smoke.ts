@@ -83,7 +83,10 @@ async function main() {
 			authServerMetadata.authorization_endpoint,
 			{
 				method: "POST",
-				headers: { "content-type": "application/x-www-form-urlencoded" },
+				headers: {
+					"content-type": "application/x-www-form-urlencoded",
+					origin: new URL(authServerMetadata.authorization_endpoint).origin,
+				},
 				body: authorizeForm.toString(),
 				redirect: "manual",
 			},
