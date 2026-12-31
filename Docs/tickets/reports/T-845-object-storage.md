@@ -19,11 +19,26 @@ Red, `storage.service.test.ts` before the code: `Tests 20 failed | 31 passed (51
 `turbo test --force`, 9 of 9 tasks:
 
 ```
-core 1044 passed (49 files)          server 363 passed (22 files)
-mcp 275 passed (38 files)            mcp-stdio 7 passed (3 files)
-web 330 passed (48 files)            ui 50 passed (6 files)
-ci 1866 passed (40 files)            observability 65 passed (11 files)
-observability-dashboard 79 passed (16 files)
+@questlog/core:test:  ✓ |core| src/services/storage.service.test.ts (51 tests) 472ms
+@questlog/ui:test:  Test Files  6 passed (6)
+@questlog/ui:test:       Tests  50 passed (50)
+@questlog/mcp-stdio:test:  Test Files  3 passed (3)
+@questlog/mcp-stdio:test:       Tests  7 passed (7)
+@questlog/observability-dashboard:test:  Test Files  16 passed (16)
+@questlog/observability-dashboard:test:       Tests  79 passed (79)
+@questlog/observability:test:  Test Files  11 passed (11)
+@questlog/observability:test:       Tests  65 passed (65)
+@questlog/server:test:  Test Files  22 passed (22)
+@questlog/server:test:       Tests  363 passed (363)
+@questlog/web:test:  Test Files  48 passed (48)
+@questlog/web:test:       Tests  330 passed (330)
+@questlog/ci:test:  Test Files  40 passed (40)
+@questlog/ci:test:       Tests  1866 passed (1866)
+@questlog/mcp:test:  Test Files  38 passed (38)
+@questlog/mcp:test:       Tests  275 passed (275)
+@questlog/core:test:  Test Files  49 passed (49)
+@questlog/core:test:       Tests  1044 passed (1044)
+ Tasks:    9 successful, 9 total
 ```
 
 An earlier forced run failed `server` with all 363 tests passing: three uncaught `socket.destroySoon is not a function` errors from `@hono/node-server`, raised in `mcp-http.routes.test.ts`. It did not repeat.
