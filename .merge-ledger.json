@@ -1078,5 +1078,11 @@
     "prNumber": 985,
     "branch": "fix/m-bug/t-979-observability-cli-timeout",
     "mergedAt": "2026-12-30T14:44:02Z"
+  },
+  {
+    "ticketId": "T-981",
+    "prNumber": 1009,
+    "branch": "fix/m-bug/t-981-failed-replace-keeps-source",
+    "mergedAt": "2026-12-31T06:51:41Z"
   }
 ]
