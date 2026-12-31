@@ -48,7 +48,7 @@ D3, D4 and D5 each become one strategy issue. D1 and D2 belong with gates that a
 
 **Question:** Where do ways out live: which rooms join, and whether the way is a door, stairs, locked, hidden or one-way?
 
-**This is open gate [G-055](https://github.com/AWM-Development/QuestLog/issues/665). Don't file a new one.** Settle it there, with Play's needs added.
+**Decided in [G-055](https://github.com/AWM-Development/QuestLog/issues/665): A.** A locked way can also link to what opens it.
 
 **Why now:** Play's "Ways out" has nothing behind it. Rooms already belong to a place, but not to each other.
 
@@ -58,7 +58,7 @@ D3, D4 and D5 each become one strategy issue. D1 and D2 belong with gates that a
 | B. A separate table for rooms | Simplest for rooms | Two mechanisms to build and keep in step |
 | C. Text in the room's private notes | Nothing to build | Can't be clicked. One room can disagree with the other |
 
-**Recommendation: A,** which is where G-055 already leans.
+**Recommendation: A.**
 
 **If yes:** a connection between rooms has a fixed kind (doorway, up, down, locked, hidden, one-way drop), a note ("DC 16, star chart cabinet") and one-way or not. People and factions keep free-text labels. Levels need nothing new: a level is a place inside a place.
 **Hard to undo:** moderate, once dungeons are entered.
@@ -252,7 +252,7 @@ Tier is a proposal. "Needs" lists tickets and decisions. Every ticket also carri
 |---|---|---|
 | 1 | [G-937](https://github.com/AWM-Development/QuestLog/issues/937) | What an arc is made of |
 | 2 | [G-938](https://github.com/AWM-Development/QuestLog/issues/938) | How far a page can be customized |
-| 3 | [G-055](https://github.com/AWM-Development/QuestLog/issues/665), question (f) | How a connection reads from the other end |
+| 3 | [G-055](https://github.com/AWM-Development/QuestLog/issues/665), question (f) | How a connection reads from the other end. **Decided:** an optional second label |
 | 4 | [G-939](https://github.com/AWM-Development/QuestLog/issues/939) | How a prepared part reaches the table. Best decided before 7.2 is built |
 | 5 | [G-940](https://github.com/AWM-Development/QuestLog/issues/940) | The arc page. Needs a mockup |
 

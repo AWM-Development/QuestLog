@@ -40,6 +40,17 @@ An entity can sit inside another through `parentEntityId`, such as a room in a d
 
 A move is checked for loops at preview and again at confirm, as the tree may have changed (`T-189`). The check locks no rows, so two confirms at the same instant could still make a loop, which is accepted for one user.
 
+## Connections
+
+`G-055` ([issue](https://github.com/AWM-Development/QuestLog/issues/665)) decided how entities connect. It is not built yet:
+
+- One record in `entity_relationships` is one connection, read from both sides, so two rooms can't disagree about a door. Containment stays in `parentEntityId`.
+- Between rooms it has a fixed kind and a note (`T-905`). Between anything else it has the DM's own label and, optionally, how it reads from the other side. Without that, the first label shows with its direction, and QuestLog never makes one up (`T-931`).
+- In chat, Claude adds and removes connections without asking, because entering a dungeon takes dozens. Each call goes in the history and can be undone (`T-1014`).
+- A locked way can link to the entity that opens it (`T-1015`, `T-1018`).
+- A read-only check, run when asked, reports layout mistakes in one place, such as a room with no way in. It can't see a missing door in a room that has other exits (`T-1016`).
+- A rule that applies in a room, with a level such as "Exposed", is a field on the room and not a connection (`T-1017`, `T-1019`).
+
 ## DM notes
 
 `dmNotes` is written only by hand and is never seeded (`G-032`, [resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-032-party-knowledge-epistemic-state.md)). Lore queries tag each entity line `[PARTY]` or `[DM]`, and tool descriptions say never to read DM notes to players.
