@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { db } from "@questlog/core/db/index.js";
+import { createStorageFromEnv } from "@questlog/core/services/storage.service.js";
 import { buildApp } from "./server.js";
 
 // Lazy + graceful, not a static import — see IMPLEMENTATION_NOTES.md § T-059
@@ -19,10 +20,14 @@ async function loadObservabilityDb() {
 }
 
 const observabilityDb = await loadObservabilityDb();
+// Not caught: partly configured storage must stop the server from starting.
+const { storage, description } = createStorageFromEnv();
+console.log(`Storage: ${description}`);
 // The Docker image puts the built website beside this bundle; local dev has none.
 const builtSite = fileURLToPath(new URL("./web", import.meta.url));
 const app = buildApp({
 	db,
+	storage,
 	observabilityDb,
 	autoProcessUploads: true,
 	webRoot: existsSync(builtSite) ? builtSite : undefined,

@@ -36,6 +36,11 @@ export default defineConfig({
 				MCP_ACCESS_PASSPHRASE: passphrase,
 				VOYAGE_API_KEY: "dummy",
 				ANTHROPIC_API_KEY: "dummy",
+				// Empty counts as not set: a shell's own AWS keys would read as partly configured storage.
+				BUCKET_NAME: "",
+				AWS_ENDPOINT_URL_S3: "",
+				AWS_ACCESS_KEY_ID: "",
+				AWS_SECRET_ACCESS_KEY: "",
 			},
 		},
 		{

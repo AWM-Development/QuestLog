@@ -15,7 +15,7 @@ import {
 import { sourceService } from "@questlog/core/services/source.service.js";
 import {
 	type StorageProvider,
-	createLocalFilesystemStorage,
+	createStorageFromEnv,
 	sourceStorageKey,
 } from "@questlog/core/services/storage.service.js";
 import type { Database as ObservabilityDatabase } from "@questlog/observability/db/index.js";
@@ -155,11 +155,7 @@ export function buildApp({
 	webRoot,
 	testCard,
 }: BuildAppOptions) {
-	const storage =
-		storageOption ??
-		createLocalFilesystemStorage({
-			basePath: process.env.UPLOAD_PATH ?? "uploads",
-		});
+	const storage = storageOption ?? createStorageFromEnv().storage;
 	const accessPassphrase =
 		accessPassphraseOption ?? process.env.MCP_ACCESS_PASSPHRASE;
 	// trustProxy: see IMPLEMENTATION_NOTES.md § T-034 for why this is required.
@@ -202,7 +198,7 @@ export function buildApp({
 	 *   2. Accept multipart file field
 	 *   3. Validate MIME type and size (≤50 MB caught by multipart limits)
 	 *   4. Compute SHA-256 hash of file content
-	 *   5. Store file to disk (uploads/{campaignId}/{sourceId}.{ext})
+	 *   5. Store the file (key: {campaignId}/{sourceId}.{ext})
 	 *   6. Create source record via sourceService
 	 *   7. Return { source } JSON with status 'pending'
 	 */
@@ -287,7 +283,7 @@ export function buildApp({
 				hash,
 			});
 
-			// Store file: uploads/{campaignId}/{sourceId}{ext}
+			// Store file under {campaignId}/{sourceId}{ext}
 			const storageKey = sourceStorageKey(campaignId, source.id, file.filename);
 			await storage.saveFile({ storageKey, content });
 			await sourceService.setStorageKey(db, source.id, storageKey);

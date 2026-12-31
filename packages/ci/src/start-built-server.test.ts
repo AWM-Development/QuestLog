@@ -143,7 +143,7 @@ ${body}`,
 
 	// Made-up addresses, standing for a database that holds real data.
 	const ELSEWHERE = "postgresql://someone@db.example.com:7002/other";
-	const PRINTS_WHAT_IT_GOT = `for (const key of ["DATABASE_URL", "OBSERVABILITY_DATABASE_URL", "VOYAGE_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"]) {
+	const PRINTS_WHAT_IT_GOT = `for (const key of ["DATABASE_URL", "OBSERVABILITY_DATABASE_URL", "VOYAGE_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "BUCKET_NAME", "AWS_ENDPOINT_URL_S3", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]) {
 	console.log(key + "=" + process.env[key]);
 }
 process.exit(1);`;
@@ -160,6 +160,10 @@ process.exit(1);`;
 				ANTHROPIC_API_KEY: "real-anthropic",
 				ANTHROPIC_AUTH_TOKEN: "real-token",
 				ANTHROPIC_BASE_URL: "http://anthropic.example.invalid",
+				BUCKET_NAME: "real-bucket",
+				AWS_ENDPOINT_URL_S3: "http://storage.example.invalid",
+				AWS_ACCESS_KEY_ID: "real-key-id",
+				AWS_SECRET_ACCESS_KEY: "real-secret",
 			},
 		});
 
@@ -173,6 +177,14 @@ process.exit(1);`;
 		expect(result.stderr).toContain("ANTHROPIC_API_KEY=dummy\n");
 		expect(result.stderr).toContain("ANTHROPIC_AUTH_TOKEN=undefined\n");
 		expect(result.stderr).toContain("ANTHROPIC_BASE_URL=undefined\n");
+		for (const name of [
+			"BUCKET_NAME",
+			"AWS_ENDPOINT_URL_S3",
+			"AWS_ACCESS_KEY_ID",
+			"AWS_SECRET_ACCESS_KEY",
+		]) {
+			expect(result.stderr).toContain(`${name}=\n`);
+		}
 	});
 
 	it("refuses a port that would change the address", () => {

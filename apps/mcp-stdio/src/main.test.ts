@@ -8,13 +8,13 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 // Postgres/StdioServerTransport isn't needed to prove this.
 
 const {
-	mockCreateLocalFilesystemStorage,
+	mockCreateStorageFromEnv,
 	mockDbModule,
 	mockCreateMcpServer,
 	mockConnect,
 } = vi.hoisted(() => {
 	return {
-		mockCreateLocalFilesystemStorage: vi.fn(),
+		mockCreateStorageFromEnv: vi.fn(),
 		mockDbModule: vi.fn(),
 		mockCreateMcpServer: vi.fn(),
 		mockConnect: vi.fn(),
@@ -36,7 +36,7 @@ vi.mock("@questlog/core/db/index.js", () => ({
 }));
 
 vi.mock("@questlog/core/services/storage.service.js", () => ({
-	createLocalFilesystemStorage: mockCreateLocalFilesystemStorage,
+	createStorageFromEnv: mockCreateStorageFromEnv,
 }));
 
 vi.mock("@questlog/mcp/server.js", () => ({
@@ -59,7 +59,9 @@ describe("main", () => {
 		consoleErrorSpy.mockClear();
 		processExitSpy.mockClear();
 		vi.resetModules();
-		mockCreateLocalFilesystemStorage.mockReset().mockReturnValue({});
+		mockCreateStorageFromEnv
+			.mockReset()
+			.mockReturnValue({ storage: {}, description: "local folder" });
 		mockDbModule.mockReset().mockReturnValue({});
 		mockCreateMcpServer.mockReset().mockReturnValue({ connect: mockConnect });
 		mockConnect.mockReset().mockResolvedValue(undefined);
@@ -72,7 +74,7 @@ describe("main", () => {
 
 	it("logs a diagnosable message and exits 1 when storage init fails", async () => {
 		const storageError = new Error("EACCES: permission denied, uploads");
-		mockCreateLocalFilesystemStorage.mockImplementation(() => {
+		mockCreateStorageFromEnv.mockImplementation(() => {
 			throw storageError;
 		});
 

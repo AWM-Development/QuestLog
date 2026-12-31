@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { Database } from "@questlog/core/db/index.js";
-import { createLocalFilesystemStorage } from "@questlog/core/services/storage.service.js";
+import { createStorageFromEnv } from "@questlog/core/services/storage.service.js";
 import { createMcpServer } from "@questlog/mcp/server.js";
 
 function errorMessage(err: unknown): string {
@@ -10,11 +10,12 @@ function errorMessage(err: unknown): string {
 }
 
 export async function main(): Promise<void> {
-	let storage: ReturnType<typeof createLocalFilesystemStorage>;
+	let storage: ReturnType<typeof createStorageFromEnv>["storage"];
 	try {
-		storage = createLocalFilesystemStorage({
-			basePath: process.env.UPLOAD_PATH ?? "uploads",
-		});
+		const fromEnv = createStorageFromEnv();
+		storage = fromEnv.storage;
+		// stderr: stdout carries the protocol.
+		console.error(`Storage: ${fromEnv.description}`);
 	} catch (err) {
 		console.error(
 			`QuestLog MCP server failed to start — storage init failed: ${errorMessage(err)}`,

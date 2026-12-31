@@ -13,6 +13,7 @@
 // the build.
 export const EXTERNAL_PACKAGES = [
 	"@anthropic-ai/sdk",
+	"@aws-sdk/client-s3",
 	"@fastify/cookie",
 	"@fastify/cors",
 	"@fastify/multipart",
