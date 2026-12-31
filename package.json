@@ -16,5 +16,8 @@
     "turbo": "^2.9.4",
     "typescript": "^5.8.2"
   },
-  "packageManager": "pnpm@9.15.5"
+  "packageManager": "pnpm@9.15.5",
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  }
 }

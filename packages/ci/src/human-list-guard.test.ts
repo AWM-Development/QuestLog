@@ -197,6 +197,16 @@ describe("auth and secrets rule", () => {
 		expect(rules(d)).toEqual([]);
 	});
 
+	it("does not match a test file with capitals in its path", () => {
+		const path = "apps/web/src/components/WebSessionBanner.test.tsx";
+		expect(rules(deps([modified(path)]))).toEqual([]);
+	});
+
+	it("matches the file beside it", () => {
+		const path = "apps/web/src/components/WebSessionBanner.tsx";
+		expect(rules(deps([modified(path)]))).toEqual(["auth-and-secrets"]);
+	});
+
 	it("does not match game-session files", () => {
 		expect(
 			rules(
@@ -377,6 +387,10 @@ describe("factory controls rule", () => {
 		".claude/agents/new.md",
 		".claude/agents/sub/implementer.md",
 		"apps/web/.claude/agents/implementer.md",
+		".mcp.json",
+		"apps/web/.mcp.json",
+		"node_modules/tsx/dist/cli.mjs",
+		"packages/ci/node_modules/a.js",
 	])("holds %s", (path) => {
 		for (const file of [
 			modified(path),
@@ -416,6 +430,13 @@ describe("factory controls rule", () => {
 		expect(held(modified(path))).toEqual([]);
 		expect(held(added(path))).toEqual([]);
 	});
+
+	it.each(["docs", "Scripts", "packages/CI", ".claude/Hooks"])(
+		"holds a file added as %s",
+		(path) => {
+			expect(held(added(path))).toEqual(["factory-controls"]);
+		},
+	);
 
 	it("matches an added symlink or submodule", () => {
 		const linked = deps(
@@ -698,6 +719,7 @@ describe("package.json scripts", () => {
 	it.each([
 		["pnpm", { pnpm: { overrides: { a: "1" } } }],
 		["packageManager", { packageManager: "pnpm@9.0.0" }],
+		["resolutions", { resolutions: { a: "1" } }],
 	])("holds the root's %s added, changed or removed", (key, fields) => {
 		const other = root({ [key]: "other" });
 		expect(judge(root({}), root(fields))).toEqual(["factory-controls"]);
@@ -707,6 +729,45 @@ describe("package.json scripts", () => {
 		expect(judge(root({}), root(fields), "packages/mcp/package.json")).toEqual(
 			[],
 		);
+	});
+
+	const CORE = "packages/core/package.json";
+	const fields = (value: object) => JSON.stringify(value);
+
+	it("holds core's tsx added, changed, removed or moved", () => {
+		const none = fields({ devDependencies: {} });
+		const one = fields({ devDependencies: { tsx: "1" } });
+		const two = fields({ devDependencies: { tsx: "2" } });
+		const moved = fields({ dependencies: { tsx: "1" } });
+		for (const [base, head] of [
+			[none, one],
+			[one, two],
+			[one, none],
+			[one, moved],
+		] as const) {
+			expect(judge(base, head, CORE)).toEqual(["factory-controls"]);
+		}
+		for (const field of ["optionalDependencies", "peerDependencies"]) {
+			expect(judge(none, fields({ [field]: { tsx: "1" } }), CORE)).toEqual([
+				"factory-controls",
+			]);
+		}
+	});
+
+	it("releases core's other dependencies, and tsx elsewhere", () => {
+		const core = (zod: string) =>
+			fields({ devDependencies: { tsx: "1", zod } });
+		expect(judge(core("1"), core("2"), CORE)).toEqual([]);
+		const tsx = (tsx: string) => fields({ devDependencies: { tsx } });
+		expect(judge(tsx("1"), tsx("2"), "packages/mcp/package.json")).toEqual([]);
+	});
+
+	it("holds a name added to the packages that run install scripts", () => {
+		const built = (names: string[]) =>
+			root({ pnpm: { onlyBuiltDependencies: names } });
+		expect(judge(built(["a"]), built(["a", "b"]))).toEqual([
+			"factory-controls",
+		]);
 	});
 
 	it("holds any change to the guards' own package, once", () => {
@@ -735,6 +796,172 @@ describe("package.json scripts", () => {
 		["null", pkg({}), "null"],
 	])("holds a manifest it can't parse: %s", (_label, base, head) => {
 		expect(judge(base, head)).toEqual(["factory-controls"]);
+	});
+});
+
+describe("lockfile entries", () => {
+	const LOCK = "pnpm-lock.yaml";
+	const SAMPLE = `lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  packages/ci:
+    dependencies:
+      '@questlog/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      tsx:
+        specifier: ^4.0.0
+        version: 4.0.0
+
+packages:
+
+  tsx@4.0.0:
+    resolution: {integrity: sha512-abc+/w==}
+    engines: {node: '>=18.0.0'}
+    hasBin: true
+
+snapshots:
+
+  tsx@4.0.0:
+    dependencies:
+      esbuild: 0.1.0
+`;
+	const swap = (old: string, next: string, text = SAMPLE) => {
+		expect(text).toContain(old);
+		return text.replace(old, next);
+	};
+	const judge = (head: string, base: string | null = SAMPLE) =>
+		runHumanListGuard(
+			deps([modified(LOCK)], { [LOCK]: head }, { readBaseFile: () => base }),
+		).matches;
+
+	const RESOLUTION = "resolution: {integrity: sha512-abc+/w==}";
+	const TSX = "        version: 4.0.0";
+	const SNAPSHOT_DEP = "      esbuild: 0.1.0";
+
+	it.each<[string, string, string]>([
+		[
+			"a registry address",
+			RESOLUTION,
+			"resolution: {integrity: sha512-abc+/w==, tarball: https://registry.npmjs.org/a/-/a-1.0.0.tgz}",
+		],
+		[
+			"another address",
+			RESOLUTION,
+			"resolution: {tarball: https://example.test/a.tgz}",
+		],
+		[
+			"a git resolution",
+			RESOLUTION,
+			"resolution: {type: git, repo: https://example.test/a.git, commit: abc}",
+		],
+		[
+			"a directory resolution",
+			RESOLUTION,
+			"resolution: {directory: tools/a, type: directory}",
+		],
+		["a name under a package", RESOLUTION, `${RESOLUTION}\n    name: a`],
+		["another package's name", TSX, "        version: is-odd@3.0.1"],
+		["a name starting with a digit", TSX, "        version: 7zip-bin@5.2.0"],
+		["a link under another name", TSX, "        version: link:../shared"],
+		[
+			"a snapshot dependency on another name",
+			SNAPSHOT_DEP,
+			"      esbuild: is-odd@3.0.1",
+		],
+		[
+			"a resolution in snapshots",
+			SNAPSHOT_DEP,
+			`${SNAPSHOT_DEP}\n    ${RESOLUTION}`,
+		],
+		["an unknown section", "snapshots:", "overrides:\n  a: 1\n\nsnapshots:"],
+		["a tab", "    hasBin: true", "\thasBin: true"],
+		["an anchor", "  tsx@4.0.0:\n    res", "  tsx@4.0.0: &a\n    res"],
+		["a quoted key", RESOLUTION, `"resolution": {tarball: a.tgz}`],
+		[
+			"a package field two levels down",
+			`    ${RESOLUTION}\n    engines: {node: '>=18.0.0'}\n    hasBin: true`,
+			"      resolution: {tarball: https://example.test/a.tgz}",
+		],
+		["a version quote left open", TSX, "        version: '4.0.0"],
+		["a specifier quote left open", "specifier: ^4.0.0", "specifier: 'a"],
+		["a brace left open", "{node: '>=18.0.0'}", "{node: a"],
+		["a quote left open in braces", "{node: '>=18.0.0'}", "{a': 1, b: {', c}"],
+		["an alias", "{node: '>=18.0.0'}", "*a"],
+	])("holds %s", (_label, old, next) => {
+		expect(judge(swap(old, next))).toEqual([
+			expect.objectContaining({ rule: "factory-controls", file: LOCK }),
+		]);
+	});
+
+	it("names the entry, cut short", () => {
+		const odd = swap(RESOLUTION, "name: a");
+		expect(judge(odd)).toEqual([
+			{
+				rule: "factory-controls",
+				file: LOCK,
+				detail: "unusual lockfile entry: packages: > tsx@4.0.0: > name: a",
+			},
+		]);
+		const long = swap(RESOLUTION, `name: ${"a".repeat(500)}`);
+		expect(judge(long)[0]?.detail).toHaveLength(
+			"unusual lockfile entry: ".length + 200,
+		);
+	});
+
+	it.each<[string, ChangedFile]>([
+		["deleted", { path: LOCK, status: "deleted" }],
+		["spelled otherwise", added("PNPM-lock.yaml")],
+	])("holds the file %s", (_label, file) => {
+		expect(rules(deps([file], { [file.path]: SAMPLE }))).toEqual([
+			"factory-controls",
+		]);
+	});
+
+	it("releases a version bump", () => {
+		const bumped = SAMPLE.replaceAll("4.0.0", "4.0.1").replace("abc+", "def+");
+		expect(judge(bumped)).toEqual([]);
+	});
+
+	it("releases a new package with a peer suffix", () => {
+		const head = `${swap(
+			"snapshots:",
+			`  react-dom@19.0.0:
+    resolution: {integrity: sha512-xyz=}
+    peerDependencies:
+      react: ^19.0.0
+
+snapshots:`,
+		)}
+  react-dom@19.0.0(react@19.0.0):
+    dependencies:
+      react: 19.0.0(react@19.0.0)
+`;
+		expect(judge(head)).toEqual([]);
+	});
+
+	it("releases an odd line the base already has, but not the same one elsewhere", () => {
+		const base = swap(RESOLUTION, `${RESOLUTION}\n    name: a`);
+		expect(judge(base.replace("0.1.0", "0.2.0"), base)).toEqual([]);
+		const copied = swap(
+			"snapshots:",
+			"  b@1.0.0:\n    name: a\n\nsnapshots:",
+			base,
+		);
+		expect(judge(copied, base)).toHaveLength(1);
+	});
+
+	it("releases the one in this repository, judged as new", () => {
+		const real = readFileSync(resolve(__dirname, "../../..", LOCK), "utf-8");
+		expect(judge(real, null)).toEqual([]);
 	});
 });
 
