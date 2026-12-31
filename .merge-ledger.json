@@ -1050,6 +1050,12 @@
     "mergedAt": "2026-12-30T14:43:50Z"
   },
   {
+    "ticketId": "T-880",
+    "prNumber": 1007,
+    "branch": "feat/web-w2/t-880-entity-read-api",
+    "mergedAt": "2026-12-31T06:47:56Z"
+  },
+  {
     "ticketId": "T-910",
     "prNumber": 970,
     "branch": "feat/m-autopilot/t-910-review-approves-pr",
