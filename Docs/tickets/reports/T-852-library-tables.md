@@ -21,15 +21,38 @@ Red before the implementation (the three affected files):
 
 The service test file could not load (no service module); the other failures were `relation "rule_sets" does not exist` and the missing indexes. Green after: `Tests  20 passed (20)`.
 
-`pnpm lint && pnpm typecheck && pnpm build`: `Tasks: 10 successful`, `10 successful`, `4 successful`. `pnpm test`:
+Final `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test`:
 
 ```
-ui 50 passed (50)                      mcp-stdio 7 passed (7)
-observability-dashboard 79 passed (79) observability 65 passed (65)
-server 362 passed (362)                web 330 passed (330)
-mcp 275 passed (275)                   ci 1866 passed (1866)
-core 1038 passed (1038)
-Tasks: 9 successful, 9 total
+$ pnpm lint
+Tasks:    10 successful, 10 total
+$ pnpm typecheck
+Tasks:    10 successful, 10 total
+$ pnpm build
+Tasks:    4 successful, 4 total
+$ pnpm test
+@questlog/ui:test:  Test Files  6 passed (6)
+@questlog/ui:test:       Tests  50 passed (50)
+@questlog/core:test:  ✓ |truncate-lock| src/db/global-setup.test.ts (7 tests) 550ms
+@questlog/mcp-stdio:test:  Test Files  3 passed (3)
+@questlog/mcp-stdio:test:       Tests  7 passed (7)
+@questlog/observability-dashboard:test:  Test Files  16 passed (16)
+@questlog/observability-dashboard:test:       Tests  79 passed (79)
+@questlog/observability:test:  Test Files  11 passed (11)
+@questlog/observability:test:       Tests  65 passed (65)
+@questlog/core:test:  ✓ |core| src/db/schema/rule-library.test.ts (2 tests) 460ms
+@questlog/server:test:  Test Files  22 passed (22)
+@questlog/server:test:       Tests  362 passed (362)
+@questlog/core:test:  ✓ |core| src/services/rule-library.service.test.ts (11 tests) 606ms
+@questlog/web:test:  Test Files  48 passed (48)
+@questlog/web:test:       Tests  330 passed (330)
+@questlog/ci:test:  Test Files  40 passed (40)
+@questlog/ci:test:       Tests  1866 passed (1866)
+@questlog/mcp:test:  Test Files  38 passed (38)
+@questlog/mcp:test:       Tests  275 passed (275)
+@questlog/core:test:  Test Files  51 passed (51)
+@questlog/core:test:       Tests  1038 passed (1038)
+Tasks:    9 successful, 9 total
 ```
 
 ## Exit condition check
@@ -45,7 +68,7 @@ Pending: reviewed on the PR
 
 ## Efficiency notes
 
-0 retries. The plan was complete; no extra context was needed.
+0 test retries. One `mechanical_lint_typecheck` fix: the duplicate guard flagged the repeated column block, so the two new tables share a local `ruleTimestamps()` helper in `tables.ts`, which the plan did not list. `db:generate` reports no schema change from it.
 
 ## Anything Alex must decide
 

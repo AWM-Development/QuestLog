@@ -93,6 +93,17 @@ export const itemTemplates = pgTable("item_templates", {
 		.$onUpdate(() => new Date()),
 });
 
+// A function, so each table gets its own column builders.
+const ruleTimestamps = () => ({
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.defaultNow()
+		.notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.defaultNow()
+		.notNull()
+		.$onUpdate(() => new Date()),
+});
+
 // Global library with no campaignId: rule sets are shared by all campaigns.
 export const ruleSets = pgTable("rule_sets", {
 	id: uuid("id").defaultRandom().primaryKey(),
@@ -103,13 +114,7 @@ export const ruleSets = pgTable("rule_sets", {
 	edition: text("edition"),
 	creditText: text("credit_text"),
 	status: text("status").notNull().default("active"),
-	createdAt: timestamp("created_at", { withTimezone: true })
-		.defaultNow()
-		.notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true })
-		.defaultNow()
-		.notNull()
-		.$onUpdate(() => new Date()),
+	...ruleTimestamps(),
 });
 
 export const ruleEntries = pgTable(
@@ -131,13 +136,7 @@ export const ruleEntries = pgTable(
 		embedding: vector("embedding", 1024),
 		contentHash: text("content_hash").notNull(),
 		status: text("status").notNull().default("active"),
-		createdAt: timestamp("created_at", { withTimezone: true })
-			.defaultNow()
-			.notNull(),
-		updatedAt: timestamp("updated_at", { withTimezone: true })
-			.defaultNow()
-			.notNull()
-			.$onUpdate(() => new Date()),
+		...ruleTimestamps(),
 	},
 	(table) => [
 		unique("rule_entries_rule_set_id_key_unique").on(
