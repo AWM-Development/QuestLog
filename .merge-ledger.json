@@ -1050,6 +1050,12 @@
     "mergedAt": "2026-12-30T14:43:50Z"
   },
   {
+    "ticketId": "T-845",
+    "prNumber": 1002,
+    "branch": "feat/milestone-20/t-845-object-storage",
+    "mergedAt": "2026-12-31T14:29:14Z"
+  },
+  {
     "ticketId": "T-852",
     "prNumber": 1005,
     "branch": "feat/m-compendium/t-852-library-tables",
