@@ -29,6 +29,14 @@ Comments on a ticket are stored in the observability database, which is separate
 
 The server's entry point loads that connection lazily. The package throws on import when `OBSERVABILITY_DATABASE_URL` is unset, and that must not stop the whole API from starting. Without it the server logs a warning, and the comment calls fail with a message that names the missing setting. The connection is optional in the request context, so that tests of other routes need not supply one. The deploy checklist doesn't list the setting.
 
+## The observability store
+
+`G-003` ([resolution](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/gated/resolved/G-003-observability-data-storage-location.md)) put these figures in a separate Neon branch of the same project, with their own package, schema, migrations and connection in `packages/observability`. They describe the pipeline, not a campaign, and this way the store could later be taken out and reused.
+
+Its command line tool reads a ticket's usage file and report and writes them, and can safely be run again on the same pair (`T-053`). The package checks its database URL with its own copy of a short check, because importing the one in `core` would also open `core`'s connection.
+
+A run's `runner` may be empty in the schema. Ingestion writes `claude-code` when the usage file names none, so that a database default can't hide an adapter that forgot to set it (`T-108`).
+
 ## Observability endpoints
 
 Three reads exist (`T-054`): one ticket's run with its reports, trends over a date range, and a paged feed of reports, newest first.
@@ -41,4 +49,4 @@ The router's tests replace the service, because the router holds no logic. The q
 
 ## Test databases
 
-`apps/server` has its own copy of the observability database, `questlog_test_server_observability`, apart from the `questlog_test_observability` that `packages/observability` uses (`T-205`). So neither package's tests can empty the other's tables, and the two can run together. A server test that needs this store opens the server's copy. How test databases are set up is in the [database rules](https://github.com/AWM-Development/QuestLog/blob/develop/.claude/rules/db.md).
+`apps/server` has its own copy of the observability database, `questlog_test_server_observability`, apart from the `questlog_test_observability` that `packages/observability` uses (`T-205`). So neither package's tests can empty the other's tables, and the two can run together. A server test that needs this store opens the server's copy. How test databases are set up is in [Test databases](Test-databases).
