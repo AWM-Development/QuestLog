@@ -73,8 +73,6 @@ Sessions use `book-open` and sources use `file-text`, both in `--text-secondary`
 
 The new entity colors stay apart for full-color vision (15.7 at the closest pair, up from 6.7) and in simulated red-green (9.8, up from 1.6) and blue (8.8, up from 4.0) color blindness. Text and entity colors reach at least 4.5:1 and control outlines 3:1 on all four background planes.
 
-`design-tokens.css` is shared with the observability dashboard, so its accent and small text change too. Check its screens in the same ticket.
-
 ## 3. Type
 
 | Size | Use |

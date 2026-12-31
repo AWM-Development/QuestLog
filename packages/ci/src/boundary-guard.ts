@@ -24,7 +24,6 @@ const APP_ROUTER = {
 /** Every import allowed across a boundary. */
 const EXCEPTIONS: Exception[] = [
 	{ from: "apps/web/", ...APP_ROUTER },
-	{ from: "apps/observability-dashboard/", ...APP_ROUTER },
 	// Boots the real server to test against it (§ T-027).
 	{
 		from: "apps/mcp-stdio/src/query-lore.e2e.test.ts",

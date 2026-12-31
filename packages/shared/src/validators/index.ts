@@ -57,11 +57,6 @@ export {
 	QueryLoreInput,
 } from "./mcp.js";
 export {
-	AddCommentInput,
-	CommentSchema,
-	ListCommentsInput,
-} from "./comment.js";
-export {
 	AddItemInput,
 	AdjustWealthInput,
 	ListInventoryInput,
@@ -87,17 +82,6 @@ export {
 	ListEncountersInput,
 	SaveEncounterInput,
 } from "./encounter.js";
-export {
-	GetTicketRunInput,
-	ListReportsInput,
-	ListTrendsInput,
-} from "./observability.js";
-export {
-	BoardListOutput,
-	TicketCardSchema,
-	TicketStatusSchema,
-} from "./board.js";
-export type { TicketCard, TicketStatus } from "./board.js";
 export {
 	ItemFields,
 	MonsterFields,

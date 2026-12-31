@@ -2,7 +2,6 @@ import {
 	createAccessToken,
 	createTestDb,
 } from "@questlog/core/db/test-helpers.js";
-import { boardService } from "@questlog/core/services/board.service.js";
 import { conversationService } from "@questlog/core/services/conversation.service.js";
 import { createMemoryStorage } from "@questlog/core/services/storage.service.js";
 import { webSessionService } from "@questlog/core/services/web-session.service.js";
@@ -56,8 +55,6 @@ let sessionCookie: string;
 
 beforeAll(async () => {
 	await app.ready();
-	// The one procedure that would reach GitHub once let through.
-	vi.spyOn(boardService, "list").mockResolvedValue([] as never);
 	({ secret: sessionSecret } = await webSessionService.create(db));
 	sessionCookie = `questlog_session=${sessionSecret}`;
 });
@@ -118,7 +115,7 @@ describe("/trpc credentials", () => {
 	});
 
 	it("rejects a batch long enough to reach the path length limit", async () => {
-		const path = Array(100).fill("comment.list").join(",");
+		const path = Array(100).fill("session.list").join(",");
 		const response = await app.inject({
 			method: "GET",
 			url: `/trpc/${path}?batch=1`,

@@ -28,9 +28,6 @@
 			// runtime dependency: scripts/build.mjs.
 			"ignoreDependencies": ["@aws-sdk/client-s3"]
 		},
-		"apps/observability-dashboard": {
-			"entry": ["src/main.tsx!"]
-		},
 		"apps/server": {
 			// scripts/ also holds verification and smoke scripts run by hand.
 			"entry": ["src/{main,process-imports}.ts!", "scripts/{*.ts,build.mjs}!"],

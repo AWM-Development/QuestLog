@@ -1,7 +1,7 @@
 /*
  * Shared base tokens (Docs/DESIGN_SYSTEM.md §2-5), used verbatim by
- * apps/web and apps/observability-dashboard. Entity colors, campaign
- * themes, and mascot tokens (§6/§10/§11) stay apps/web-only.
+ * apps/web. Entity colors, campaign themes, and mascot tokens
+ * (§6/§10/§11) stay out of this file.
  */
 :root {
 	/* Depth planes (§2) */

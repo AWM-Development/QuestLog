@@ -32,7 +32,6 @@ export default defineConfig({
 			env: {
 				PORT: String(apiPort),
 				DATABASE_URL: databaseUrl,
-				OBSERVABILITY_DATABASE_URL: databaseUrl,
 				MCP_ACCESS_PASSPHRASE: passphrase,
 				VOYAGE_API_KEY: "dummy",
 				ANTHROPIC_API_KEY: "dummy",
