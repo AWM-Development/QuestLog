@@ -22,6 +22,15 @@ An index written only as SQL in a migration is unknown to the next `drizzle-kit 
 
 `chunks.embedding` is `vector(1024)`, the size the Voyage model (`voyage-4-lite`) returns. Drizzle has no vector column of its own here, so `tables.ts` defines one. pgvector can't resize a column in place: a different size needs a migration that drops the column and creates it again, and every chunk must then be embedded again.
 
+## Rules library
+
+`rule_sets`, `rule_entries` and `rule_entry_links` hold rules, spells, monsters and items that every campaign shares, so none has a `campaign_id` (`T-852`). `rule-library.service.ts` writes and reads them. Nothing loads, searches or exposes the library yet.
+
+- It is separate from `entities`, `sources` and `chunks`, and lore search and name detection don't read it. Rule names such as Light, Sleep and Guard would be detected in session notes, and rules text would compete with campaign lore.
+- An entry is unique on its set and key, not its name: the 2014 data has two items called Potion of Healing.
+- An upsert keeps the entry's id. A changed `content_hash` clears `embedding`, so a vector never describes older text.
+- The migration adds the one `homebrew` set, so it always exists.
+
 ## Imported sources
 
 There is no job queue table. A source's `status` says what is left to do. The running server processes an uploaded file at once, and `process-imports` in `apps/server` picks up sources still pending. What processing learns goes into the source's `metadata`, not into columns of its own: the extracted text as `extractedText`, a failure as `errorReason`.

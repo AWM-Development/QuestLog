@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/m-compendium/t-852-library-tables
-**Diff:** 17 files changed, mostly the generated migration snapshot
+**Diff:** 18 files changed, mostly the generated migration snapshot
 **Complexity tier:** not set on the ticket
 **Strategy-gate flag:** yes
 
@@ -68,7 +68,7 @@ Pending: reviewed on the PR
 
 ## Efficiency notes
 
-0 test retries. One `mechanical_lint_typecheck` fix: the duplicate guard flagged the repeated column block, so the two new tables share a local `ruleTimestamps()` helper in `tables.ts`, which the plan did not list. `db:generate` reports no schema change from it.
+0 test retries. One `mechanical_lint_typecheck` fix: the duplicate guard flagged the repeated column block, so the two new tables share a local `ruleTimestamps()` helper in `tables.ts`, which the plan did not list. `db:generate` reports no schema change from it. The database area gained wiki pages on `develop` during the run (T-676), so the decisions plan step 8 puts in an implementation note are in `Docs/wiki/Database-and-migrations.md` and `Test-databases.md` instead.
 
 ## Anything Alex must decide
 
