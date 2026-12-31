@@ -20,6 +20,11 @@ export default defineConfig({
 		exclude: [...configDefaults.exclude, "**/*.e2e.test.ts"],
 		env: {
 			DATABASE_URL: testDbUrl("questlog_test_server"),
+			// Empty counts as not set: a shell's own AWS keys would read as partly configured storage.
+			BUCKET_NAME: "",
+			AWS_ENDPOINT_URL_S3: "",
+			AWS_ACCESS_KEY_ID: "",
+			AWS_SECRET_ACCESS_KEY: "",
 		},
 	},
 });

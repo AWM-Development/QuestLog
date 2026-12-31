@@ -2,7 +2,7 @@
 
 **Outcome:** shipped
 **Branch:** feat/milestone-20/t-845-object-storage
-**Diff:** 20 files changed, the lockfile and this report included
+**Diff:** 25 files changed, the lockfile and this report included
 **Complexity tier:** M
 **Strategy-gate flag:** yes (decided in G-773)
 
@@ -14,12 +14,13 @@ A third `StorageProvider` keeps uploaded files in an S3-compatible bucket. `crea
 
 Red, `storage.service.test.ts` before the code: `Tests 20 failed | 31 passed (51)`. After: `Tests 51 passed (51)`.
 
+Review fixes. `start-built-server.test.ts` before the script blanked the settings: `Tests 1 failed | 12 passed (13)`, then `Tests 13 passed (13)`. With `createLocalFilesystemStorage` swapped into the all-four branch, "uses the bucket when all four are set" fails (`expected "send" to be called 1 times, but got 0 times`, `1 failed | 50 passed (51)`); swapped back, 51 pass.
+
 `pnpm lint` 10 of 10 tasks, `pnpm typecheck` 10 of 10, `pnpm build` 4 of 4. `pnpm dead-code:check` passed with no new findings.
 
-`turbo test --force`, 9 of 9 tasks:
+`turbo test --force`, 9 of 9 tasks, after the review fixes:
 
 ```
-@questlog/core:test:  ✓ |core| src/services/storage.service.test.ts (51 tests) 472ms
 @questlog/ui:test:  Test Files  6 passed (6)
 @questlog/ui:test:       Tests  50 passed (50)
 @questlog/mcp-stdio:test:  Test Files  3 passed (3)
@@ -39,6 +40,27 @@ Red, `storage.service.test.ts` before the code: `Tests 20 failed | 31 passed (51
 @questlog/core:test:  Test Files  49 passed (49)
 @questlog/core:test:       Tests  1044 passed (1044)
  Tasks:    9 successful, 9 total
+```
+
+In a cloud session, which has the two `AWS_*` keys set and the other two not:
+
+```
+## shell
+BUCKET_NAME unset
+AWS_ENDPOINT_URL_S3 unset
+AWS_ACCESS_KEY_ID set
+AWS_SECRET_ACCESS_KEY set
+## apps/server: pnpm exec vitest run
+ Test Files  22 passed (22)
+      Tests  363 passed (363)
+## apps/mcp-stdio: pnpm exec vitest run
+ Test Files  3 passed (3)
+      Tests  7 passed (7)
+## pnpm build && scripts/ci-start-server.sh
+ci-start-server: apps/server/dist/main.js answered /health
+## pnpm --filter @questlog/web test:ui
+  ✓  35 e2e/sources.e2e.ts:62:1 › production bundle holds no passphrase or access token (3.9s)
+  35 passed (1.2m)
 ```
 
 An earlier forced run failed `server` with all 363 tests passing: three uncaught `socket.destroySoon is not a function` errors from `@hono/node-server`, raised in `mcp-http.routes.test.ts`. It did not repeat.
@@ -66,7 +88,7 @@ QuestLog MCP server failed to start — storage init failed: Object storage is o
 - Tests, typecheck, lint: above.
 - Existing provider tests against the new one, no network: the `bucket` row in `providers`, on a stand-in client.
 - The three environments: the `createStorageFromEnv` tests, including that a refusal names only the missing settings and holds no value.
-- Built server with no storage settings: `scripts/ci-start-server.sh` answered `/health`, with no `AWS_*` variable in the shell (see below).
+- Built server with no storage settings: `scripts/ci-start-server.sh` answered `/health`, in a shell with the two `AWS_*` keys set.
 - Real bucket: not verified. Deferred to Alex.
 
 ## For Alex: create the buckets and check on dev
@@ -89,8 +111,10 @@ Pending: reviewed on the PR
 
 One extra round to work out why the built server refused to start locally: the shell already exported two of the four names.
 
-**Retry log:** 1 retry: 1 environment_setup.
+**Retry log:** 1 retry: 1 environment_setup. A review round followed: the tests and start checks now blank the settings, and the all-four test proves the bucket is used.
 
 ## Anything Alex must decide
 
-A shell that exports `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for another purpose, as cloud sessions do, now counts as partly configured. There the server refuses to start, and `pnpm exec vitest run` in `apps/server` fails the tests that build the app without a storage. `pnpm test` is not affected, because turbo does not pass those variables through, and neither is a shell without them. The code follows the ticket's rule. The alternative is to treat storage as configured only when `BUCKET_NAME` or `AWS_ENDPOINT_URL_S3` is set.
+Nothing. One thing to know: in a shell that exports only `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, as a cloud session does, the `dev`, `process-imports` and `smoke:mcp-remote` scripts refuse to start until the two are unset. The tests, `test:ui` and `scripts/ci-start-server.sh` set all four to empty. No `*.e2e.ts` check was added: the `apps/web` change is Playwright configuration only.
+
+The review's note that a failed bucket write leaves a source row behind was not changed.

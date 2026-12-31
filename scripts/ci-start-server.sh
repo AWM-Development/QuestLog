@@ -39,6 +39,8 @@ export OBSERVABILITY_DATABASE_URL="$db_server/$obs_dbname"
 # Never a paid service.
 export VOYAGE_API_KEY=dummy ANTHROPIC_API_KEY=dummy
 unset ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN
+# Empty counts as not set: a shell's own AWS keys would read as partly configured storage.
+export BUCKET_NAME="" AWS_ENDPOINT_URL_S3="" AWS_ACCESS_KEY_ID="" AWS_SECRET_ACCESS_KEY=""
 
 PORT="$(node -e 'const s = require("node:net").createServer(); s.listen(0, () => { console.log(s.address().port); s.close(); });')" || exit 1
 export PORT

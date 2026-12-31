@@ -27,6 +27,11 @@ export default defineConfig({
 			// unsafe here. See Docs/IMPLEMENTATION_NOTES.md § T-018 / T-026 /
 			// T-071.
 			DATABASE_URL: testDbUrl("questlog_test_mcp"),
+			// Empty counts as not set: a shell's own AWS keys would read as partly configured storage.
+			BUCKET_NAME: "",
+			AWS_ENDPOINT_URL_S3: "",
+			AWS_ACCESS_KEY_ID: "",
+			AWS_SECRET_ACCESS_KEY: "",
 		},
 	},
 });

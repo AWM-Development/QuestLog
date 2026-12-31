@@ -5,6 +5,7 @@ import {
 	DeleteObjectCommand,
 	GetObjectCommand,
 	PutObjectCommand,
+	S3Client,
 } from "@aws-sdk/client-s3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ValidationError } from "../lib/errors.js";
@@ -210,8 +211,36 @@ describe("createStorageFromEnv", () => {
 		}
 	};
 
-	it("uses the bucket when all four are set", () => {
-		expect(createStorageFromEnv(settings).description).toBe("object storage");
+	it("uses the bucket when all four are set", async () => {
+		const send = vi
+			.spyOn(S3Client.prototype, "send")
+			.mockImplementation(async () => ({}));
+		try {
+			const { storage, description } = createStorageFromEnv(settings);
+			await storage.saveFile({
+				storageKey: "camp/src.txt",
+				content: Buffer.from("body"),
+			});
+
+			expect(description).toBe("object storage");
+			expect(send).toHaveBeenCalledTimes(1);
+			const [command] = send.mock.calls[0] as unknown as [PutObjectCommand];
+			expect(command).toBeInstanceOf(PutObjectCommand);
+			expect(command.input).toMatchObject({
+				Bucket: settings.BUCKET_NAME,
+				Key: "camp/src.txt",
+			});
+			const { config } = send.mock.contexts[0] as S3Client;
+			expect((await config.endpoint?.())?.hostname).toBe(
+				new URL(settings.AWS_ENDPOINT_URL_S3).hostname,
+			);
+			expect(await config.credentials()).toMatchObject({
+				accessKeyId: settings.AWS_ACCESS_KEY_ID,
+				secretAccessKey: settings.AWS_SECRET_ACCESS_KEY,
+			});
+		} finally {
+			send.mockRestore();
+		}
 	});
 
 	it("uses the local folder under UPLOAD_PATH when none are set", async () => {
