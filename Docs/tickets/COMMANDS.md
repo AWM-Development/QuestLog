@@ -1,7 +1,7 @@
 # Pipeline Commands
 
 **Location:** `Docs/tickets/COMMANDS.md`
-**Last Updated:** 2026-12-28
+**Last Updated:** 2026-12-31
 **Purpose:** Quick-read index of every slash command in the ticket pipeline (`.claude/commands/*.md`). Read this when you just need "what commands exist and what do they do" without opening each command file. Full behavior always lives in the command's own `.claude/commands/<name>.md` — this is a summary, not a spec; if the two disagree, the command file wins.
 **Keeping this in sync:** adding, removing, or materially changing a command's behavior means updating its row here in the same PR. This file is a genuine second copy of information that lives authoritatively in `.claude/commands/*.md`, so it can drift; `/command-help` cross-checks the two and flags it when it does. (`EXECUTOR_ROUTINE.md` used to be cited here as the same kind of discipline — that was based on a since-corrected claim in its header that the scheduler held a copy of it. It doesn't: the scheduler reads that file directly, so it has no sync obligation. This table still does.)
 
@@ -10,16 +10,25 @@ With `ticketSource: issues`, read the ticket and gate files named below as GitHu
 | Command | Args | What it does | Mutates? | Unattended-safe? |
 |---|---|---|---|---|
 | `/executor` | none | Runs a shift now (`EXECUTOR_ROUTINE.md`): unfinished work first, then picks planned tickets, implements and reviews within the shift's time and budget. | Yes — commits, pushes, opens PRs; merges once trials have passed | Yes |
-| `/plan-next [n \| T-### …]` | optional count (default 8) or ticket ids | The `planner` (Opus) plans the next tickets that can start, a `reviewer` merges the plans PR, and the `planner` then looks for pattern drift in two merged diffs. A shift picks only planned tickets. | Yes — opens a plans PR, files gates and tickets | Yes |
+| `/plan-next [n \| T-### …]` | optional count (default 8) or ticket ids | The `planner` (Opus) plans the next tickets that can start, a `reviewer` merges the plans PR, and the `planner` then looks for pattern drift in two merged diffs. A shift picks only planned tickets. `/ungate`, `ticket-writer` and the daily planning run call it. | Yes — opens a plans PR, files gates and tickets | Yes |
 | `/promote T-### [tier]` | ticket id, optional target tier (`P0`/`P1`/`P2`, parsed leniently — `0`, `p0`, etc. all work) | Bumps a ticket's `Priority`. No tier given → one tier up (`P2→P1`, `P1→P0`). Tier given → sets it exactly, either direction. Opens a small docs PR into `develop`. | Yes — one-line field edit, PR'd | No — interactive, run by Alex |
 | `/promote-execute T-###` | ticket id | Runs a shift for that ticket alone. Refuses one that is gated, blocked, already shipped or in flight. | Yes — as `/executor`, for one ticket | Starts interactively; the run itself is unattended |
 | `/lineup` | none | Morning report: the next 3 eligible tickets (At Bat / On Deck / In the Hole), every open PR against `develop` and what it waits for, and a full backlog snapshot with priority + blockers. Read-only. Fixed output template — see `Docs/tickets/LINEUP_SAMPLE.md` for a worked example. | No | Yes — safe to schedule daily. Reads ticket files straight off `origin/develop` (`git show origin/develop:<path>`, per T-070) and never checks out or otherwise mutates the shared primary working tree, so it can't collide with a concurrent `/executor`/`/promote-execute` session the way a force-checkout would |
-| `/ungate [G-###]` | optional gate id | Resolves the named gate-stub, or the one with the lowest `Rank:` (`Docs/tickets/gated/*.md`) — the 🎨/🧠 decision session with Alex — then drafts/unblocks whatever tickets were waiting on it. | Yes — docs + possibly a mockup, PR'd | No — needs Alex to make the actual decision |
+| `/ungate [G-###]` | optional gate id | Resolves the named gate-stub, or the one with the lowest `Rank:` (`Docs/tickets/gated/*.md`) — the 🎨/🧠 decision session with Alex — then drafts/unblocks whatever tickets were waiting on it, and runs `/plan-next` for them. | Yes — docs + possibly a mockup, PR'd | No — needs Alex to make the actual decision |
 | `/archive-implementation-notes [milestone id]` | optional milestone id/family to scope the audit | Audits `Docs/IMPLEMENTATION_NOTES.md` section by section, proposes what's safe to retire (shipped milestone or dead surface), moves confirmed entries to `IMPLEMENTATION_NOTES_ARCHIVE.md` on Alex's confirmation. | Yes — on confirmation only | No — proposes, waits for a yes |
 | `/morning-review [T-### \| PR # \| branch]` | optional ticket/PR/branch, defaults to latest PR against `develop` | Checks out and reviews a PR: morning-report recap, independent code review, plain-English explanation for Alex. | No (review only) | No — meant to be read by Alex |
 | `/repo-audit [--clean]` | optional `--clean` | Runs `scripts/repo-audit.sh`: reports `.turbo/` and `dist/` sizes, worktrees under `tmp/worktrees/` whose branch is finished (with the `reap-worktree.sh` command for each), and tracked generated files. | Only with `--clean`, which deletes ignored `.turbo/` and `dist/` folders | Yes without `--clean` |
 | `/quality-audit [--dry-run [--since <sha>]]` | optional `--dry-run`, and with it a start commit | Audits what merged since the commit in `DRIFT_AUDIT_STATE.md` (`/simplify`, patterns and rules, flaky tests, speed), files the findings as issues and records the run in a PR. Changes no code. | Yes — opens issues and a PR. With `--dry-run`, only files under `tmp/quality-audit/` | Yes — Sundays, `QUALITY_ROUTINE.md` |
 | `/command-help` | none | Prints this table (condensed) plus a one-line reminder of where to find the full spec for each command. | No | Yes |
+
+## Daily planning run
+
+A scheduled task, "QuestLog daily planning", runs `/plan-next` with no arguments every day at 8:38 AM America/Denver, in a new session. It plans what can start and files a gate for each ticket that needs a decision. Its prompt, kept with the scheduler:
+
+```
+git fetch origin develop && git show origin/develop:.claude/commands/plan-next.md
+You are the QuestLog daily planner. Follow that file exactly, with no arguments.
+```
 
 ## Shift script
 
@@ -96,4 +105,4 @@ gh api -X DELETE 'repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by/<id>'
 - `Docs/tickets/GATE_SPEC.md` — gate-stub format, resolved by `/ungate`.
 - `Docs/tickets/EXECUTOR_ROUTINE.md` — the shift loop `/executor` and `/promote-execute` both follow.
 - `.claude/agents/` — `orchestrator`, `planner`, `implementer`, `reviewer`.
-- `.claude/skills/ticket-writer/SKILL.md` — turns a milestone task into ticket file(s); invoked by name in an interactive session, not a `.claude/commands/` slash command.
+- `.claude/skills/ticket-writer/SKILL.md` — turns a milestone task into tickets and runs `/plan-next` for them; invoked by name in an interactive session, not a `.claude/commands/` slash command.
