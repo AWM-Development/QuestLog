@@ -25,7 +25,7 @@ observability            Test Files 11 passed (11)   Tests   65 passed (65)
 ui                       Test Files  6 passed (6)    Tests   50 passed (50)
 mcp-stdio                Test Files  3 passed (3)    Tests    7 passed (7)
 Tasks: 9 successful, 9 total
-src/publish-wiki.test.ts (20 tests) passed
+✓ src/publish-wiki.test.ts (20 tests) 7272ms
 ```
 
 No failing test came first: a docs-only ticket.
