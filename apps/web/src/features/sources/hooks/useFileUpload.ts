@@ -87,7 +87,8 @@ export function useFileUpload(campaignId: string) {
 		await doUpload(file, key);
 	}
 
-	async function doUpload(file: File, key: string): Promise<void> {
+	/** Resolves `true` only when the server accepted the file. */
+	async function doUpload(file: File, key: string): Promise<boolean> {
 		updateItem(key, { state: "uploading" });
 
 		const uploadUrl = `/api/campaigns/${campaignId}/sources/upload`;
@@ -109,15 +110,17 @@ export function useFileUpload(campaignId: string) {
 					state: "error",
 					errorMessage: body.error ?? `Upload failed (${response.status})`,
 				});
-				return;
+				return false;
 			}
-
-			// Success: remove from local queue, let DB polling take over
-			removeItem(key);
-			await utils.source.list.invalidate({ campaignId });
 		} catch {
 			updateItem(key, { state: "error", errorMessage: "Network error" });
+			return false;
 		}
+
+		// Success: remove from local queue, let DB polling take over
+		removeItem(key);
+		await utils.source.list.invalidate({ campaignId });
+		return true;
 	}
 
 	async function uploadFiles(files: File[]): Promise<void> {
@@ -158,7 +161,7 @@ export function useFileUpload(campaignId: string) {
 
 		if (action === "replace" && existingSource) {
 			// Upload new file, then delete old source
-			await doUpload(file, key);
+			if (!(await doUpload(file, key))) return;
 			try {
 				await utils.client.source.delete.mutate({ id: existingSource.id });
 			} catch {

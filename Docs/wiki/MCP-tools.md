@@ -36,6 +36,10 @@ An id passed in by a model is untrusted. A service method that a tool reaches wi
 
 `withToolErrors` turns a missing record, a validation failure and an ambiguous name into an error result with `{ error: { code, message } }`: `NOT_FOUND`, `VALIDATION_ERROR` or `AMBIGUOUS_ENTITY`, the last with the candidates (`T-183`). Other errors are thrown on.
 
+## Answers shared with the website
+
+`get_entity` and the website's entity page both read from `entityDetailService` in `packages/core`, so they give the same entity, carried items, linked entity and children (`T-880`). Only the rendered `statBlock` text is the tool's own, because the website draws stats from the fields. A name that fits entities under different parents is a normal answer on the web, listing the candidates so the page can ask which one, but the `AMBIGUOUS_ENTITY` error for a tool.
+
 ## Contract snapshot
 
 `packages/mcp/src/contract/tools.snapshot.json` records the tools and schemas that are served, and tests compare it with what each transport returns (`T-211`). After an intended change, run `pnpm --filter @questlog/mcp contract:update`.
