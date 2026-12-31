@@ -178,7 +178,7 @@ const FACTORY_PATHS: RegExp[] = [
 	/(^|\/)\.git(attributes|modules)$/,
 	/(^|\/)node_modules(\/|$)/,
 	/(^|\/)\.mcp\.json$/,
-	// A file where a folder of held files is, on a disk that ignores case.
+	// A file named like a folder that holds listed files.
 	/^(docs(\/tickets)?|scripts|\.claude(\/(agents|hooks(\/lib)?))?|packages(\/(ci|core|mcp)(\/src(\/(contract|usage-capture))?)?)?)$/,
 ];
 
@@ -362,7 +362,7 @@ const LINE_VALUE_RE = /^ *(?:- |(?:'[^']*'|[^' ]+): )(.*)$/;
 const QUOTED = "'(?:[^']|'')*'";
 const FLOW_ITEM = `(?:${QUOTED}|[^\\s'"{}\\[\\]#&*!,][^'"{}\\[\\]#,]*)`;
 const FLOW_PAIR = `[\\w-]+: ${FLOW_ITEM}`;
-// A value that ends on its own line: else YAML reads the next lines into it.
+// A value that ends on its own line.
 const CLOSED_VALUE_RE = new RegExp(
 	`^(?:${QUOTED}|\\{(?:${FLOW_PAIR}(?:, ${FLOW_PAIR})*)?\\}|\\[(?:${FLOW_ITEM}(?:, ${FLOW_ITEM})*)?\\]|[^'"{}\\[\\]&*!|>].*)$`,
 );
@@ -386,7 +386,7 @@ function oddLines(content: string): string[][] {
 		}
 		const value = line.match(LINE_VALUE_RE)?.[1];
 		if (
-			// A level skipped: YAML would give the line to a key further up.
+			// Not exactly one level below its parent.
 			indent !== (parent ? parent.indent + 2 : 0) ||
 			(value !== undefined && !CLOSED_VALUE_RE.test(value)) ||
 			!forms.some((form) => new RegExp(`^${form}$`).test(line))
