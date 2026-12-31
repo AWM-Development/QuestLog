@@ -20,3 +20,9 @@
 - [Backend packages](Backend-packages)
 - [Website sign-in](Website-sign-in)
 - [Board and observability](Board-and-observability)
+
+**Database**
+
+- [Database and migrations](Database-and-migrations)
+- [Lore search](Lore-search)
+- [Test databases](Test-databases)
