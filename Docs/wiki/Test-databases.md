@@ -31,7 +31,7 @@ The tests get their connection string from `testDbUrl()`, which works it out fro
 - **Locally**, each worktree has its own Postgres container, on a port hashed from the worktree's name. A separate container means restarting one doesn't take the others down. A port collision stops provisioning with a message.
 - **In a cloud session** there is one Postgres on port 5433, so a worktree's test databases get a `_lane_<hash>` suffix instead (`T-205`). Development databases stay shared.
 
-`QUESTLOG_PG_PORT` overrides the port. `turbo.json` passes it and `CLAUDE_CODE_REMOTE` through to tests, since Turbo drops variables it doesn't list (`T-099`). The same rules are written again in bash in `test-db-names.sh`: change both together.
+`QUESTLOG_PG_PORT` overrides the port the tests connect to. Local worktree provisioning ignores it and starts the container on the hashed port, so setting it there points the tests away from that container. `turbo.json` passes it and `CLAUDE_CODE_REMOTE` through to tests, since Turbo drops variables it doesn't list (`T-099`). The same rules are written again in bash in `test-db-names.sh`: change both together.
 
 After `git worktree add` and `pnpm install`, `scripts/provision-lane-db.sh` creates and migrates the worktree's databases. `scripts/reap-worktree.sh` removes them.
 

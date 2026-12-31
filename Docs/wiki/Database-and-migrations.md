@@ -24,11 +24,11 @@ An index written only as SQL in a migration is unknown to the next `drizzle-kit 
 
 ## Imported sources
 
-There is no job queue table. A source's `status` says what is left to do, and `process-imports` in `apps/server` picks up the pending ones. What processing learns goes into the source's `metadata`, not into columns of its own: the extracted text as `extractedText`, a failure as `errorReason`.
+There is no job queue table. A source's `status` says what is left to do. The running server processes an uploaded file at once, and `process-imports` in `apps/server` picks up sources still pending. What processing learns goes into the source's `metadata`, not into columns of its own: the extracted text as `extractedText`, a failure as `errorReason`.
 
 ## Write requests
 
-Most MCP writes are a preview and then a confirmation, both through `write-request.service.ts` (`T-002`; [MCP tools](MCP-tools) has the exceptions). The service knows nothing about sessions or entities.
+An MCP write that changes or removes a record takes a preview and then a confirmation, both through `write-request.service.ts` (`T-002`). So do some creations: a logged session, a generated encounter and the entities found in ingested text. Other new rows and appended notes are usually written at once, as are the quick actions such as inventory changes ([MCP tools](MCP-tools)). The service knows nothing about sessions or entities.
 
 - A preview stores the proposed change in `write_requests` and returns the row's id as the token. It expires after 15 minutes unless the caller says otherwise.
 - Confirming takes the token, the tool's name and a function that applies the change. A token from another tool is refused, with a message naming the right confirm tool (`T-231`).

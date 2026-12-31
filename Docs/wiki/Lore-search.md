@@ -30,7 +30,7 @@ Before making a trigram filter indexable, check which argument is the column and
 
 ## Campaign indexes
 
-Tables with a `campaign_id` have a btree index on it (`T-014`), checked by a test in `packages/core/src/db/schema/schema.test.ts`. Campaign data is read one campaign at a time, so without one each query would read the whole table to find one campaign's rows. The indexes are also why the name filter above is cheap enough: it runs over one campaign's entities only.
+Tables with a `campaign_id` have a btree index on it (`T-014`). A test in `packages/core/src/db/schema/schema.test.ts` checks a hand-written list of them, which leaves out `party_memberships` and `chunk_corrections`. Campaign data is read one campaign at a time, so without one each query would read the whole table to find one campaign's rows. The indexes are also why the name filter above is cheap enough: it runs over one campaign's entities only.
 
 ## Why campaign filtering matters here
 
