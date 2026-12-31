@@ -26,6 +26,8 @@ pnpm typecheck      # tsc -b, all packages
 pnpm test           # Vitest, all packages (needs Postgres on :5433, migrated)
 ```
 
+Run a tool through the package that has it, for example `pnpm --filter @questlog/core exec biome check .` (the root doesn't have Biome, so `pnpm exec biome` fails there); never use a bare `npx`, `npx -y` or `pnpm dlx` for a repo tool.
+
 ## Session isolation — work in your own worktree
 
 This applies to **every local session, not just the nightly executor.**
