@@ -166,7 +166,11 @@ Confirmed by Alex on 2026-12-24. The orchestrator can escalate anything. It cann
   - Claude Code's settings files (`.claude/settings*.json`), at the root or in any folder, and hooks in a nested `.claude/`
   - `tsconfig.json`, `tsconfig.base.json` and `packages/ci/tsconfig.json`
   - `.npmrc`, `.pnpmfile.*`, `pnpm-workspace.yaml`, `package.yaml`, `package.json5` and `binding.gyp`, in any folder
-  - `pnpm` and `packageManager` in the root's `package.json`
+  - `.mcp.json`, and anything under a `node_modules/`, in any folder
+  - `pnpm`, `packageManager` and `resolutions` in the root's `package.json`
+  - `tsx` in `packages/core/package.json`
+  - a `pnpm-lock.yaml` entry in an unusual form
+  - a file named like a folder that holds listed files
 - The shift budget and its limits: `Docs/tickets/budget.json` and `packages/core/src/usage-capture/`
 - What proves an MCP change isn't breaking: the contract tests and their two Vitest configs. Not a contract test change that only lists new tools without input
 - In the root's, an app's or a package's `package.json`: the `human-list-guard` script, and every script pnpm runs by itself (`install`, `prepare` and any name starting `pre`, `post` or `pnpm:`, except `preview`). Also a `package.json` the guard can't parse

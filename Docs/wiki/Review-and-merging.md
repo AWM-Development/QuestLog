@@ -47,6 +47,8 @@ Alex is asked to approve only PRs that can lose data, open access, break an MCP 
 
 - Paths are listed one by one, so a new file waits only if a pattern there names it. Patterns are written in lower case and match a path without regard to case. A test walks the imports of `human-list-guard.ts` and `merge-pr.ts` and fails when one of them isn't listed, so a new import is added to the list in the same PR.
 - Settings the merge and approval steps load are held too: Claude Code's, `tsx`'s and pnpm's.
-- `packages/ci/package.json` is held whole. In any other `package.json` only some scripts count: the guard's own, and those pnpm runs without being asked. In the root's, `pnpm` and `packageManager` count too. The other scripts, and dependencies, merge on their own.
+- `packages/ci/package.json` is held whole. In any other `package.json` only some scripts count: the guard's own, and those pnpm runs without being asked. In the root's, `pnpm`, `packageManager` and `resolutions` count too, and in `packages/core/package.json` its `tsx` entry. The other scripts, and the other dependencies, merge on their own.
+- Only packages in the root's `pnpm.onlyBuiltDependencies` run install scripts. pnpm doesn't say when it skips one. Adding a name waits for Alex.
+- A `pnpm-lock.yaml` entry waits when it isn't in the form the guard expects and the base doesn't already have it. That includes one indented a level too far, or with a quote or bracket left open. A test reads the repo's own lockfile, so it shows when a new pnpm writes a new form (`S-9`).
 - The scope guard, not this list, holds a ticket branch to its committed plan.
 - The MCP contract test clears only when it gains new tools that publish no input. That they take none is checked by the test itself, by asking the running server.

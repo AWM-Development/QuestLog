@@ -143,7 +143,7 @@ const AUTH_PATHS: RegExp[] = [
 const TEST_ONLY_RE =
 	/\.(test|spec)\.[tj]sx?$|(^|\/)(__tests__|__fixtures__|test-fixtures)\/|(^|\/)test-helpers\.ts$/;
 
-const isTestFile = (path: string) => isSpelled(path) && TEST_ONLY_RE.test(path);
+const isTestFile = (path: string) => TEST_ONLY_RE.test(path);
 
 // These files hold too much else to list by path: only their access-control
 // lines count.
@@ -176,6 +176,10 @@ const FACTORY_PATHS: RegExp[] = [
 	/(^|\/)(\.npmrc|\.pnpmfile\.[^/]*|pnpm-workspace\.yaml|package\.(yaml|json5)|binding\.gyp)$/,
 	// These change what git shows of a PR.
 	/(^|\/)\.git(attributes|modules)$/,
+	/(^|\/)node_modules(\/|$)/,
+	/(^|\/)\.mcp\.json$/,
+	// A file named like a folder that holds listed files.
+	/^(docs(\/tickets)?|scripts|\.claude(\/(agents|hooks(\/lib)?))?|packages(\/(ci|core|mcp)(\/src(\/(contract|usage-capture))?)?)?)$/,
 ];
 
 // Left out of the contract tests: the contract check itself judges what changes
@@ -256,9 +260,16 @@ const MANIFEST_RE = /^((apps|packages)\/[^/]+\/)?package\.json$/;
 const HELD_SCRIPT_RE =
 	/^(human-list-guard$|install$|prepare$|pre(?!view$)|post|pnpm:)/;
 
+const DEPENDENCY_FIELDS = [
+	"dependencies",
+	"devDependencies",
+	"optionalDependencies",
+	"peerDependencies",
+];
+
 /**
- * The held parts of a manifest: scripts, and in the root's also what pnpm reads.
- * Empty if there is no file, null if unreadable.
+ * The held parts of a manifest: scripts, in the root's also what pnpm reads, and
+ * in core's its `tsx`. Empty if there is no file, null if unreadable.
  */
 function heldParts(path: string, content: string | null): object | null {
 	try {
@@ -268,10 +279,15 @@ function heldParts(path: string, content: string | null): object | null {
 				HELD_SCRIPT_RE.test(name),
 			),
 		);
-		const { pnpm, packageManager } = manifest;
-		return spelled(path) === "package.json"
-			? { scripts, pnpm, packageManager }
-			: { scripts };
+		if (spelled(path) === "package.json") {
+			const { pnpm, packageManager, resolutions } = manifest;
+			return { scripts, pnpm, packageManager, resolutions };
+		}
+		if (spelled(path) === "packages/core/package.json") {
+			const tsx = DEPENDENCY_FIELDS.map((field) => manifest[field]?.tsx);
+			return { scripts, tsx };
+		}
+		return { scripts };
 	} catch {
 		return null;
 	}
@@ -304,6 +320,114 @@ function scriptsMatches(
 					detail: "held script or setting changed",
 				},
 			];
+		});
+}
+
+const quotable = (form: string) => `(?:${form}|'${form}')`;
+// One part of a name or folder path: it can't start with a dot.
+const PART = String.raw`[\w~-][\w.~-]*`;
+const NAME = `(?:@${PART}/)?${PART}`;
+const SEMVER = String.raw`\d+\.\d+\.\d+[\w.+-]*`;
+const PEERS = String.raw`(?:\(${NAME}@${SEMVER}|\))*`;
+// Starts with a version number, so it can't name another package.
+const VERSION = `${SEMVER}${PEERS}`;
+const DEPENDENCY = quotable(NAME);
+const IMPORTER = quotable(String.raw`(?:\.|${PART}(?:/${PART})*)`);
+const PACKAGE = quotable(`${NAME}@${SEMVER}`);
+const SNAPSHOT = quotable(`${NAME}@${VERSION}`);
+// The forms a line of pnpm-lock.yaml may take, by section; "" has no indent.
+const LOCKFILE_FORMS: Record<string, string[]> = {
+	"": ["lockfileVersion: '9\\.0'", "(settings|importers|packages|snapshots):"],
+	settings: [" {2}[A-Za-z]+: (true|false)"],
+	importers: [
+		` {2}${IMPORTER}:(?: \\{\\})?`,
+		" {4}(d|devD|optionalD)ependencies:",
+		` {6}${DEPENDENCY}:`,
+		" {8}specifier: \\S.*",
+		` {8}version: '?${VERSION}'?`,
+	],
+	packages: [
+		` {2}${PACKAGE}:`,
+		" {4}resolution: \\{integrity: sha512-[\\w+/=]+\\}",
+		" {4}(engines|cpu|os|libc|hasBin|deprecated): \\S.*",
+		" {4}(peerDependencies|peerDependenciesMeta|bundledDependencies):",
+		` {6}${DEPENDENCY}:(?: \\S.*)?`,
+		" {8}optional: true",
+		` {6}- ${DEPENDENCY}`,
+	],
+	snapshots: [
+		` {2}${SNAPSHOT}:(?: \\{\\})?`,
+		" {4}(dependencies|optionalDependencies|transitivePeerDependencies):",
+		" {4}optional: true",
+		` {6}${DEPENDENCY}: '?${VERSION}'?`,
+		` {6}- ${DEPENDENCY}`,
+	],
+};
+// A workspace link, allowed only under a workspace package's name.
+const LINK_FORM = String.raw` {8}version: link:(\.\.\/)+((packages|apps)\/)?[\w-]+`;
+const LINK_PARENT_RE = /^ {6}'@questlog\/[\w-]+':$/;
+
+const LINE_VALUE_RE = /^ *(?:- |(?:'[^']*'|[^' ]+): )(.*)$/;
+const QUOTED = "'(?:[^']|'')*'";
+const FLOW_ITEM = `(?:${QUOTED}|[^\\s'"{}\\[\\]#&*!,][^'"{}\\[\\]#,]*)`;
+const FLOW_PAIR = `[\\w-]+: ${FLOW_ITEM}`;
+// A value that ends on its own line.
+const CLOSED_VALUE_RE = new RegExp(
+	`^(?:${QUOTED}|\\{(?:${FLOW_PAIR}(?:, ${FLOW_PAIR})*)?\\}|\\[(?:${FLOW_ITEM}(?:, ${FLOW_ITEM})*)?\\]|[^'"{}\\[\\]&*!|>].*)$`,
+);
+
+/** The lines of a lockfile in no expected form, each as its path of keys. */
+function oddLines(content: string): string[][] {
+	const open: { indent: number; line: string }[] = [];
+	const odd: string[][] = [];
+	for (const line of content.split("\n")) {
+		if (!line) continue;
+		const indent = line.length - line.trimStart().length;
+		while ((open.at(-1)?.indent ?? -1) >= indent) open.pop();
+		const parent = open.at(-1);
+		open.push({ indent, line });
+		const section = indent ? (open[0]?.line.replace(/:$/, "") ?? "") : "";
+		const forms = Object.hasOwn(LOCKFILE_FORMS, section)
+			? [...(LOCKFILE_FORMS[section] as string[])]
+			: [];
+		if (section === "importers" && LINK_PARENT_RE.test(parent?.line ?? "")) {
+			forms.push(LINK_FORM);
+		}
+		const value = line.match(LINE_VALUE_RE)?.[1];
+		if (
+			// Not exactly one level below its parent.
+			indent !== (parent ? parent.indent + 2 : 0) ||
+			(value !== undefined && !CLOSED_VALUE_RE.test(value)) ||
+			!forms.some((form) => new RegExp(`^${form}$`).test(line))
+		) {
+			odd.push(open.map((entry) => entry.line));
+		}
+	}
+	return odd;
+}
+
+// Odd lines the base already has don't count, so an approved one holds no later PR.
+function lockfileMatches(
+	changed: ChangedFile[],
+	deps: HumanListDeps,
+): RuleMatch[] {
+	return changed
+		.filter((f) => spelled(f.path) === "pnpm-lock.yaml")
+		.flatMap(({ path: file, status }): RuleMatch[] => {
+			const match = (detail: string): RuleMatch[] => [
+				{ rule: "factory-controls", file, detail },
+			];
+			const head = deps.readFile(file);
+			if (status === "deleted" || !isSpelled(file) || head === null) {
+				return match(status);
+			}
+			const known = new Set(
+				oddLines(deps.readBaseFile(file) ?? "").map((keys) => keys.join("\n")),
+			);
+			const found = oddLines(head).find((keys) => !known.has(keys.join("\n")));
+			if (!found) return [];
+			const keys = found.map((line) => line.trim()).join(" > ");
+			return match(`unusual lockfile entry: ${keys.slice(0, 200)}`);
 		});
 }
 
@@ -478,6 +602,7 @@ export function runHumanListGuard(deps: HumanListDeps): HumanListResult {
 		...deps.mcpContractBreakingChanges(),
 		...factoryMatches(changed, deps),
 		...scriptsMatches(changed, deps),
+		...lockfileMatches(changed, deps),
 		...changed
 			.filter((f) => UNUSUAL_PATH_RE.test(f.path))
 			.map((f): RuleMatch => {
