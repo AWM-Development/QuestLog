@@ -21,24 +21,25 @@ Review fixes. `start-built-server.test.ts` before the script blanked the setting
 `turbo test --force`, 9 of 9 tasks, after the review fixes:
 
 ```
-@questlog/ui:test:  Test Files  6 passed (6)
-@questlog/ui:test:       Tests  50 passed (50)
+@questlog/core:test:  ✓ |core| src/services/storage.service.test.ts (51 tests) 146ms
 @questlog/mcp-stdio:test:  Test Files  3 passed (3)
 @questlog/mcp-stdio:test:       Tests  7 passed (7)
+@questlog/ui:test:  Test Files  6 passed (6)
+@questlog/ui:test:       Tests  50 passed (50)
 @questlog/observability-dashboard:test:  Test Files  16 passed (16)
 @questlog/observability-dashboard:test:       Tests  79 passed (79)
 @questlog/observability:test:  Test Files  11 passed (11)
 @questlog/observability:test:       Tests  65 passed (65)
 @questlog/server:test:  Test Files  22 passed (22)
-@questlog/server:test:       Tests  363 passed (363)
-@questlog/web:test:  Test Files  48 passed (48)
-@questlog/web:test:       Tests  330 passed (330)
+@questlog/server:test:       Tests  400 passed (400)
+@questlog/web:test:  Test Files  49 passed (49)
+@questlog/web:test:       Tests  333 passed (333)
 @questlog/ci:test:  Test Files  40 passed (40)
 @questlog/ci:test:       Tests  1866 passed (1866)
 @questlog/mcp:test:  Test Files  38 passed (38)
 @questlog/mcp:test:       Tests  275 passed (275)
-@questlog/core:test:  Test Files  49 passed (49)
-@questlog/core:test:       Tests  1044 passed (1044)
+@questlog/core:test:  Test Files  52 passed (52)
+@questlog/core:test:       Tests  1063 passed (1063)
  Tasks:    9 successful, 9 total
 ```
 
@@ -52,15 +53,15 @@ AWS_ACCESS_KEY_ID set
 AWS_SECRET_ACCESS_KEY set
 ## apps/server: pnpm exec vitest run
  Test Files  22 passed (22)
-      Tests  363 passed (363)
+      Tests  400 passed (400)
 ## apps/mcp-stdio: pnpm exec vitest run
  Test Files  3 passed (3)
       Tests  7 passed (7)
 ## pnpm build && scripts/ci-start-server.sh
 ci-start-server: apps/server/dist/main.js answered /health
 ## pnpm --filter @questlog/web test:ui
-  ✓  35 e2e/sources.e2e.ts:62:1 › production bundle holds no passphrase or access token (3.9s)
-  35 passed (1.2m)
+  ✓  35 e2e/sources.e2e.ts:62:1 › production bundle holds no passphrase or access token (3.7s)
+  35 passed (1.1m)
 ```
 
 An earlier forced run failed `server` with all 363 tests passing: three uncaught `socket.destroySoon is not a function` errors from `@hono/node-server`, raised in `mcp-http.routes.test.ts`. It did not repeat.
