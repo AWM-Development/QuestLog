@@ -1072,7 +1072,9 @@ describe("ticket priority", () => {
 });
 
 describe("approval and scope", () => {
-	const changed = [modified("REVIEW.md")];
+	const review = "REVIEW.md";
+	const changed = [modified(review)];
+	const approvalPaths = [review, ...CODEX_CONTROLS];
 
 	it("passes a clean PR", () => {
 		expect(runHumanListGuard(deps([modified("apps/web/src/App.tsx")])).ok).toBe(
@@ -1080,7 +1082,7 @@ describe("approval and scope", () => {
 		);
 	});
 
-	it.each(["REVIEW.md", ...CODEX_CONTROLS])(
+	it.each(approvalPaths)(
 		"is cleared by the approval label, still reporting %s",
 		(path) => {
 			const result = runHumanListGuard(
@@ -1094,7 +1096,7 @@ describe("approval and scope", () => {
 		},
 	);
 
-	it.each(["REVIEW.md", ...CODEX_CONTROLS])(
+	it.each(approvalPaths)(
 		"waits for fresh approval of %s after the head moves",
 		(path) => {
 			const result = runHumanListGuard(
@@ -1339,11 +1341,9 @@ esac
 			repo = mkdtempSync(join(tmpdir(), "human-list-"));
 			git("init", "-q");
 			write(".bin/output", "");
-			const moves = CODEX_CONTROLS.map((path, i) => {
-				const source = `ordinary-${i}.txt`;
-				return status === "added"
-					? ([source, path] as const)
-					: ([path, source] as const);
+			const moves = CODEX_CONTROLS.map<[string, string]>((path, i) => {
+				const ordinary = `ordinary-${i}.txt`;
+				return status === "added" ? [ordinary, path] : [path, ordinary];
 			});
 			for (const [from] of moves) write(from, `${from}\n`);
 			commit();
