@@ -1063,19 +1063,94 @@ exec jq -rc "$5" "$file"`);
 				);
 			});
 
-			it("defers when the declared branch carries another ticket's id", () => {
-				const other = "feat/m-x/t-31-slug";
+			const onlyOverlapping = {
+				plans: { "T-6": planFile(["src/f30.ts"]) },
+				args: ["--only", "T-6"],
+			};
+
+			it.each([true, false])(
+				"reserves a mismatched claim's scope (PR: %s)",
+				(withPr) => {
+					const other = "feat/m-codex-pilot/t-31-claim";
+					const { out } = pickIssues(
+						[claim({ body: `${banner}\nBranch: ${other}` }), issue(6)],
+						{
+							...onlyOverlapping,
+							branches: { [other]: "src/f8.ts" },
+							pulls: withPr ? [pull(other, { draft: false })] : [],
+						},
+					);
+					const target = withPr ? "PR #44" : `branch ${other}`;
+					expect(out.split("\n")[0]).toBe(
+						`recovery  T-31  ${target}  defer  ticket id mismatch`,
+					);
+					expect(out).toContain("skip  T-6  shares src/f30.ts with T-30");
+				},
+			);
+
+			it("reserves both claims on a disputed origin branch", () => {
 				const { out } = pickIssues(
-					[claim({ body: `${banner}\nBranch: ${other}` })],
+					[claim(), issue(31, { body: declaration }), issue(6), issue(9)],
 					{
-						branches: { [other]: "src/f8.ts" },
-						pulls: [pull(other, { draft: false })],
+						branches,
+						plans: {
+							...onlyOverlapping.plans,
+							"T-9": planFile(["src/f31.ts"]),
+						},
+						args: [...onlyOverlapping.args, "--only", "T-9"],
+					},
+				);
+				expect(out).toContain("skip  T-6  shares src/f30.ts with T-30");
+				expect(out).toContain("skip  T-9  shares src/f31.ts with T-31");
+			});
+
+			const cloudBranch = "claude/t-30-claim";
+			it("defers a declared cloud fallback without a verifiable id", () => {
+				const head = "claude/unknown";
+				const { out } = pickIssues(
+					[claim({ body: `${banner}\nBranch: ${head}` }), issue(6)],
+					{
+						...onlyOverlapping,
+						branches: { [head]: "src/f8.ts" },
+						pulls: [pull(head, { title: "T-30: example", draft: false })],
 					},
 				);
 				expect(out.split("\n")[0]).toBe(
-					"recovery  T-31  PR #44  defer  ticket id mismatch",
+					`${pullLine}  defer  branch ticket id unknown`,
 				);
+				expect(out).toContain("skip  T-6  shares src/f30.ts with PR #44");
 			});
+
+			it("holds a declared cloud fallback draft", () => {
+				const { out } = pickIssues(
+					[claim({ body: `${banner}\nBranch: ${cloudBranch}` }), issue(6)],
+					{
+						...onlyOverlapping,
+						branches: { [cloudBranch]: "src/f8.ts" },
+						pulls: [pull(cloudBranch)],
+					},
+				);
+				expect(out.split("\n")[0]).toBe(`${pullLine}  hold  supervised draft`);
+				expect(out).toContain("skip  T-6  shares src/f30.ts with T-30");
+			});
+
+			it.each([true, false])(
+				"defers a cloud fallback branch without relying on the PR title (PR: %s)",
+				(withPr) => {
+					const { out } = pickIssues([claim(), issue(6)], {
+						...onlyOverlapping,
+						branches: { [cloudBranch]: "src/f8.ts" },
+						pulls: withPr
+							? [pull(cloudBranch, { title: "Unrelated words" })]
+							: [],
+					});
+					const target = withPr ? "PR #44" : `branch ${cloudBranch}`;
+					expect(out.split("\n")[0]).toBe(
+						`recovery  T-30  ${target}  defer  branch declaration missing or mismatched`,
+					);
+					expect(out).toContain("skip  T-6  shares src/f30.ts with T-30");
+				},
+			);
 
 			it("defers conflicting branches and keeps both diffs in flight", () => {
 				const other = "fix/m-x/t-30-other";
@@ -1092,28 +1167,33 @@ exec jq -rc "$5" "$file"`);
 				expect(out).toContain("skip  T-8  shares src/f8.ts with T-30");
 			});
 
-			it("leaves ordinary work to normal recovery despite a pilot title or prose", () => {
-				const head = "feat/m-x/t-9-ordinary";
-				const { code, out } = pickIssues(
-					[
-						claim(),
-						issue(9, { milestone: "M-X", body: `${banner}\nBranch: ${head}` }),
-					],
-					{
-						branches: { [head]: "src/f9.ts" },
-						pulls: [
-							pull(head, {
-								title: "T-30: supervised",
-								body: banner,
-								draft: false,
+			it.each(["feat/m-x/t-9-ordinary", "claude/t-9-ordinary"])(
+				"leaves ordinary work on %s to normal recovery despite a pilot title or prose",
+				(head) => {
+					const { code, out } = pickIssues(
+						[
+							claim(),
+							issue(9, {
+								milestone: "M-X",
+								body: `${banner}\nBranch: ${head}`,
 							}),
 						],
-					},
-				);
-				expect(code, out).toBe(0);
-				expect(out).not.toContain("recovery");
-				expect(out).toContain("skip  T-9  open PR #44: unfinished work");
-			});
+						{
+							branches: { [head]: "src/f9.ts" },
+							pulls: [
+								pull(head, {
+									title: "T-30: supervised",
+									body: banner,
+									draft: false,
+								}),
+							],
+						},
+					);
+					expect(code, out).toBe(0);
+					expect(out).not.toContain("recovery");
+					expect(out).toContain("skip  T-9  open PR #44: unfinished work");
+				},
+			);
 
 			it("prints no decisions when the PR files read fails", () => {
 				const { code, out } = pickIssues([claim()], {

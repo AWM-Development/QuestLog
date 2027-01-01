@@ -131,8 +131,11 @@ const branchOf = (ticket: TicketDoc | IssueTicket) => {
 		? undefined
 		: ticket.content.match(/^Branch:\s*(\S+)/m)?.[1];
 };
-const isFor = (branch: string, ticket: TicketDoc | IssueTicket) =>
-	ticketInBranch(branch) === ticket.id || branch === branchOf(ticket);
+const isFor = (
+	branch: string,
+	ticket: TicketDoc | IssueTicket,
+	id = ticketInBranch(branch),
+) => id === ticket.id || branch === branchOf(ticket);
 const number = (id: string) => Number(id.slice(2));
 const plan = (content: string) =>
 	content.match(/^## Plan\b[\s\S]*/m)?.[0].trim() ?? null;
@@ -198,6 +201,7 @@ interface InFlight {
 
 interface Recovery {
 	id: string;
+	claimants: string[];
 	branch: string;
 	pr?: number;
 	action: "hold" | "review-only" | "defer";
@@ -209,22 +213,36 @@ function recoveryDecisions(
 	open: PickInput["prs"],
 ): Recovery[] {
 	if (!openIssues) return [];
+	const recoveryId = (branch: string) => {
+		const cloud = branch.match(/^claude\/t-(\d+)-/)?.[1];
+		return cloud ? `T-${cloud}` : ticketInBranch(branch);
+	};
 	const heads = [...new Set([...branches, ...open.map((pr) => pr.head)])];
 	const decisions: Recovery[] = [];
 	for (const branch of heads) {
-		const id = ticketInBranch(branch);
-		if (!id || isPrivateId(id)) continue;
-		const issues = openIssues.filter((issue) => isFor(branch, issue));
+		const branchId = recoveryId(branch);
+		if (branchId && isPrivateId(branchId)) continue;
+		const issues = openIssues.filter((issue) => isFor(branch, issue, branchId));
 		const pilot = issues.find((issue) => issue.milestone === "M-CODEX-PILOT");
-		if (!pilot && !branch.includes("/m-codex-pilot/")) continue;
+		const id = branchId ?? pilot?.id;
+		if (!id || (!pilot && !branch.includes("/m-codex-pilot/"))) continue;
+		const claimants = issues.map((issue) => issue.id);
 		const pulls = open.filter((pr) => pr.head === branch);
 		for (const pr of pulls.length ? pulls : [undefined]) {
 			const decide = (action: Recovery["action"], reason: string) =>
-				decisions.push({ id, branch, pr: pr?.number, action, reason });
+				decisions.push({
+					id,
+					claimants,
+					branch,
+					pr: pr?.number,
+					action,
+					reason,
+				});
 			const defer = (reason: string) => decide("defer", reason);
 			if (!issues.length) defer("no trusted open ticket");
 			else if (issues.length > 1) defer("conflicting tickets");
 			else if (!pilot) defer("pilot milestone missing");
+			else if (!branchId) defer("branch ticket id unknown");
 			else if (pilot.id !== id) defer("ticket id mismatch");
 			else if (pilot.status !== "in-progress")
 				defer("missing status:in-progress");
@@ -236,7 +254,7 @@ function recoveryDecisions(
 				defer("branch declaration missing or mismatched");
 			else if (!branches.includes(branch)) defer("origin branch missing");
 			else if (
-				heads.some((other) => other !== branch && ticketInBranch(other) === id)
+				heads.some((other) => other !== branch && recoveryId(other) === id)
 			)
 				defer("conflicting branches");
 			else if (!pr) decide("hold", "supervised branch");
@@ -291,6 +309,9 @@ export function pickTickets(input: PickInput): PickResult {
 		...started.map((id) => flight(id, id, [])),
 		...recovery.flatMap(({ id, branch, pr }) =>
 			pr === undefined ? flight(id, id, input.branchFiles(branch)) : [],
+		),
+		...recovery.flatMap(({ claimants }) =>
+			claimants.map((id) => flight(id, id, [])),
 		),
 		...tickets.flatMap((t) => {
 			const branch = claimedBranch(t);
