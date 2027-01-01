@@ -2,7 +2,7 @@
 
 **Outcome:** implemented, pending review and approval
 **Branch:** feat/m-codex-pilot/t-1050-ownership
-**Diff:** 5 files changed, +386/-30 before this report
+**Diff:** 5 files changed, +485/-31 before this report
 **Complexity tier:** M
 **Strategy-gate flag:** no
 
@@ -12,15 +12,21 @@ The picker reports supervised ownership before ordinary recovery. A ready PR per
 
 ## Test evidence
 
-Node 20.19.3, frozen install, isolated Postgres on port 6141. The first picker run lacked the decisions. A focused test then exposed a second branch omitted from overlap checks. A later pair of failing cases caught ambiguous ticket declarations.
+Node 20.19.3, frozen install, isolated Postgres on port 6141. The first picker run lacked the decisions. Later red cases exposed a second branch omitted from overlap checks and ambiguous ticket declarations.
 
 ```text
 $ pnpm --filter @questlog/ci exec vitest run src/pick-tickets.test.ts
       Tests  19 failed | 118 passed (137)
       Tests  138 passed (138)
+$ pnpm --filter @questlog/ci exec vitest run src/pick-tickets.test.ts -t "reserves a mismatched|reserves both claims|cloud fallback"
+      Tests  6 failed | 140 skipped (146)
+$ pnpm --filter @questlog/ci exec vitest run src/pick-tickets.test.ts -t "declared cloud fallback|ordinary work on"
+      Tests  2 failed | 2 passed | 144 skipped (148)
+$ pnpm --filter @questlog/ci exec vitest run src/pick-tickets.test.ts -t "reserves a mismatched|reserves both claims|cloud fallback|ordinary work on"
+      Tests  9 passed | 139 skipped (148)
 $ pnpm --filter @questlog/ci exec vitest run src/pick-tickets.test.ts src/gate-guard.test.ts src/scope-guard.test.ts src/plan-scope.test.ts src/write-shift-record.test.ts
  Test Files  5 passed (5)
-      Tests  391 passed (391)
+      Tests  398 passed (398)
 $ pnpm lint
  Tasks:    9 successful, 9 total
 Cached:    8 cached, 9 total
@@ -41,12 +47,12 @@ $ pnpm run test --concurrency=2 --continue
 @questlog/ci:test:  FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that tmp/worktrees/t-900 uses
 @questlog/ci:test:  FAIL  src/lane-databases.test.ts > scripts that act on a lane's databases > reap-worktree.sh > keeps a pruned worktree's stack that .claude/worktrees/t-900 uses
 @questlog/ci:test:  ❯ src/lane-databases.test.ts:474:27
-@questlog/ci:test:       Tests  2 failed | 1945 passed (1947)
+@questlog/ci:test:       Tests  2 failed | 1952 passed (1954)
  Tasks:    7 successful, 8 total
 Cached:    7 cached, 8 total
 ```
 
-The macOS run had 4,062 passes and two failures. Both match [#848](https://github.com/AWM-Development/QuestLog/issues/848), independently reproduced on `develop` at `8ccfd1e3`. The seven unaffected suites were cached. The test-cleanup return type was corrected during the run and the old-branch test rerun successfully.
+The macOS run had 4,069 passes and two failures. Both match [#848](https://github.com/AWM-Development/QuestLog/issues/848), independently reproduced on `develop` at `8ccfd1e3`. The seven unaffected suites were cached. All 53 lane tests passed in [Linux CI on the first reviewed head](https://github.com/AWM-Development/QuestLog/actions/runs/53202307629).
 
 A read-only diagnostic while this PR was a draft produced the following lines.
 
@@ -66,6 +72,16 @@ skip  T-1051  not labelled status:ready
 - Reuse searches covered `recovery`, `M-CODEX-PILOT`, `NOT ELIGIBLE FOR AUTONOMOUS`, `sameLogin` and `ticketInBranch` under `packages/ci/src`. Reused the issue reader, PR metadata, branch matcher, overlap logic and CLI fixture.
 
 ## Reviewer verdict
+
+[FAIL on d1eec049](https://github.com/AWM-Development/QuestLog/pull/1085#issuecomment-8291419386). Both findings reproduced in the CLI fixture.
+
+> Blocking — packages/ci/src/pick-tickets.ts:292–300. A conflicting branch ID drops the declared owner's planned files from overlap checking.
+
+The updated picker reserves every claimant's plan, including disputed branches with and without a PR. The competing ticket now waits under `--only`.
+
+> Blocking — packages/ci/src/pick-tickets.ts:216. The early return for an unparsed ID skips the trusted branch declaration.
+
+The picker now checks a trusted declaration even on a cloud branch. The declared `claude/t-30-claim` draft stays held with an unrelated title. An unverifiable ID defers recovery. Ordinary cloud work keeps the original path.
 
 Pending: reviewed on the PR
 
