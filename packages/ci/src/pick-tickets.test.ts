@@ -929,6 +929,10 @@ exec jq -rc "$5" "$file"`);
 			const branches = { [pilotBranch]: "src/f7.ts" };
 			const pullLine = "recovery  T-30  PR #44";
 			const branchLine = `recovery  T-30  branch ${pilotBranch}`;
+			const onlyOverlapping = {
+				plans: { "T-6": planFile(["src/f30.ts"]) },
+				args: ["--only", "T-6"],
+			};
 
 			it.each([
 				["draft without notes", {}, "hold  supervised draft"],
@@ -953,8 +957,8 @@ exec jq -rc "$5" "$file"`);
 							branches,
 							pulls: [pull(pilotBranch, metadata)],
 							prFiles: ["src/f7.ts"],
-							plans: { "T-6": planFile(["src/f30.ts"]) },
-							args: ["--only", "T-6", "--only", "T-7", "--only", "T-8"],
+							plans: onlyOverlapping.plans,
+							args: [...onlyOverlapping.args, "--only", "T-7", "--only", "T-8"],
 						},
 					);
 					expect(code, out).toBe(0);
@@ -1063,22 +1067,28 @@ exec jq -rc "$5" "$file"`);
 				);
 			});
 
-			const onlyOverlapping = {
-				plans: { "T-6": planFile(["src/f30.ts"]) },
-				args: ["--only", "T-6"],
-			};
+			const checkClaim = (
+				head: string,
+				pulls: ReturnType<typeof pull>[],
+				declared = head,
+			) =>
+				pickIssues(
+					[claim({ body: `${banner}\nBranch: ${declared}` }), issue(6)],
+					{
+						...onlyOverlapping,
+						branches: { [head]: "src/f8.ts" },
+						pulls,
+						prFiles: ["src/f8.ts"],
+					},
+				);
 
 			it.each([true, false])(
 				"reserves a mismatched claim's scope (PR: %s)",
 				(withPr) => {
 					const other = "feat/m-codex-pilot/t-31-claim";
-					const { out } = pickIssues(
-						[claim({ body: `${banner}\nBranch: ${other}` }), issue(6)],
-						{
-							...onlyOverlapping,
-							branches: { [other]: "src/f8.ts" },
-							pulls: withPr ? [pull(other, { draft: false })] : [],
-						},
+					const { out } = checkClaim(
+						other,
+						withPr ? [pull(other, { draft: false })] : [],
 					);
 					const target = withPr ? "PR #44" : `branch ${other}`;
 					expect(out.split("\n")[0]).toBe(
@@ -1107,14 +1117,9 @@ exec jq -rc "$5" "$file"`);
 			const cloudBranch = "claude/t-30-claim";
 			it("defers a declared cloud fallback without a verifiable id", () => {
 				const head = "claude/unknown";
-				const { out } = pickIssues(
-					[claim({ body: `${banner}\nBranch: ${head}` }), issue(6)],
-					{
-						...onlyOverlapping,
-						branches: { [head]: "src/f8.ts" },
-						pulls: [pull(head, { title: "T-30: example", draft: false })],
-					},
-				);
+				const { out } = checkClaim(head, [
+					pull(head, { title: "T-30: example", draft: false }),
+				]);
 				expect(out.split("\n")[0]).toBe(
 					`${pullLine}  defer  branch ticket id unknown`,
 				);
@@ -1122,14 +1127,7 @@ exec jq -rc "$5" "$file"`);
 			});
 
 			it("holds a declared cloud fallback draft", () => {
-				const { out } = pickIssues(
-					[claim({ body: `${banner}\nBranch: ${cloudBranch}` }), issue(6)],
-					{
-						...onlyOverlapping,
-						branches: { [cloudBranch]: "src/f8.ts" },
-						pulls: [pull(cloudBranch)],
-					},
-				);
+				const { out } = checkClaim(cloudBranch, [pull(cloudBranch)]);
 				expect(out.split("\n")[0]).toBe(`${pullLine}  hold  supervised draft`);
 				expect(out).toContain("skip  T-6  shares src/f30.ts with T-30");
 			});
@@ -1137,13 +1135,11 @@ exec jq -rc "$5" "$file"`);
 			it.each([true, false])(
 				"defers a cloud fallback branch without relying on the PR title (PR: %s)",
 				(withPr) => {
-					const { out } = pickIssues([claim(), issue(6)], {
-						...onlyOverlapping,
-						branches: { [cloudBranch]: "src/f8.ts" },
-						pulls: withPr
-							? [pull(cloudBranch, { title: "Unrelated words" })]
-							: [],
-					});
+					const { out } = checkClaim(
+						cloudBranch,
+						withPr ? [pull(cloudBranch)] : [],
+						pilotBranch,
+					);
 					const target = withPr ? "PR #44" : `branch ${cloudBranch}`;
 					expect(out.split("\n")[0]).toBe(
 						`recovery  T-30  ${target}  defer  branch declaration missing or mismatched`,

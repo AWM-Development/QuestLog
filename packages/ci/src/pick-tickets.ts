@@ -302,16 +302,17 @@ export function pickTickets(input: PickInput): PickResult {
 			migration: diff.some(isMigrationPath) || isMigrationTicket(content),
 		};
 	};
+	const reserved = new Set([
+		...started,
+		...recovery.flatMap((r) => r.claimants),
+	]);
 	const inFlight: InFlight[] = [
 		...open.map((pr) =>
 			flight(`PR #${pr.number}`, prId(pr), input.prFiles(pr.number)),
 		),
-		...started.map((id) => flight(id, id, [])),
+		...Array.from(reserved, (id) => flight(id, id, [])),
 		...recovery.flatMap(({ id, branch, pr }) =>
 			pr === undefined ? flight(id, id, input.branchFiles(branch)) : [],
-		),
-		...recovery.flatMap(({ claimants }) =>
-			claimants.map((id) => flight(id, id, [])),
 		),
 		...tickets.flatMap((t) => {
 			const branch = claimedBranch(t);
