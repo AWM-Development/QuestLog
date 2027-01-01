@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SECURITY_REPO } from "./issues.js";
 import {
 	type PickInput,
@@ -330,7 +330,7 @@ describe("overlapping globs", () => {
 });
 
 describe("unfinished work", () => {
-	it("keeps held work in flight even when --only names other tickets", () => {
+	it("keeps file-mode overlap checks without issuing pilot decisions", () => {
 		const held = ticket(30, { extra: banner });
 		held.content = held.content.replace("feat/m-x/t-30-slug", pilotBranch);
 		const result = pick(
@@ -636,11 +636,7 @@ describe("the CLI", () => {
 		const result = spawnSync(
 			"git",
 			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
-			{
-				cwd,
-				encoding: "utf-8",
-				env: { ...process.env, GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z" },
-			},
+			{ cwd, encoding: "utf-8" },
 		);
 		expect(result.status, result.stderr).toBe(0);
 		return result.stdout.trim();
@@ -969,7 +965,13 @@ exec jq -rc "$5" "$file"`);
 				},
 			);
 
-			it("holds an old origin branch even when a fork claims its name", () => {
+			it("holds an old origin branch even when a fork claims its name", ({
+				onTestFinished,
+			}) => {
+				vi.stubEnv("GIT_COMMITTER_DATE", "2001-01-01T00:00:00Z");
+				onTestFinished(() => {
+					vi.unstubAllEnvs();
+				});
 				const { out } = pickIssues([claim(), issue(7)], {
 					branches,
 					pulls: [pull(pilotBranch, { draft: false, sameRepo: false })],

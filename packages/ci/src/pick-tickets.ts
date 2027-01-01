@@ -125,8 +125,14 @@ const isCleanup = (ticket: TicketDoc) =>
 const NO_PLAN = "no plan yet";
 const interactive = (text: string) =>
 	text.includes("NOT ELIGIBLE FOR AUTONOMOUS");
-const declaredBranch = (text: string) =>
-	text.match(/^Branch:[ \t]*(\S+)/m)?.[1];
+const branchOf = (ticket: TicketDoc | IssueTicket) => {
+	if ("body" in ticket) return ticket.body.match(/^Branch:[ \t]*(\S+)/m)?.[1];
+	return ticket.private
+		? undefined
+		: ticket.content.match(/^Branch:\s*(\S+)/m)?.[1];
+};
+const isFor = (branch: string, ticket: TicketDoc | IssueTicket) =>
+	ticketInBranch(branch) === ticket.id || branch === branchOf(ticket);
 const number = (id: string) => Number(id.slice(2));
 const plan = (content: string) =>
 	content.match(/^## Plan\b[\s\S]*/m)?.[0].trim() ?? null;
@@ -203,14 +209,12 @@ function recoveryDecisions(
 	open: PickInput["prs"],
 ): Recovery[] {
 	if (!openIssues) return [];
-	const heads = new Set([...branches, ...open.map((pr) => pr.head)]);
+	const heads = [...new Set([...branches, ...open.map((pr) => pr.head)])];
 	const decisions: Recovery[] = [];
 	for (const branch of heads) {
 		const id = ticketInBranch(branch);
 		if (!id || isPrivateId(id)) continue;
-		const issues = openIssues.filter(
-			(issue) => issue.id === id || declaredBranch(issue.body) === branch,
-		);
+		const issues = openIssues.filter((issue) => isFor(branch, issue));
 		const pilot = issues.find((issue) => issue.milestone === "M-CODEX-PILOT");
 		if (!pilot && !branch.includes("/m-codex-pilot/")) continue;
 		const pulls = open.filter((pr) => pr.head === branch);
@@ -226,15 +230,13 @@ function recoveryDecisions(
 				defer("missing status:in-progress");
 			else if (!interactive(pilot.body)) defer("interactive banner missing");
 			else if (
-				declaredBranch(pilot.body) !== branch ||
+				branchOf(pilot) !== branch ||
 				(pilot.body.match(/^Branch:/gm)?.length ?? 0) !== 1
 			)
 				defer("branch declaration missing or mismatched");
 			else if (!branches.includes(branch)) defer("origin branch missing");
 			else if (
-				[...heads].some(
-					(other) => other !== branch && ticketInBranch(other) === id,
-				)
+				heads.some((other) => other !== branch && ticketInBranch(other) === id)
 			)
 				defer("conflicting branches");
 			else if (!pr) decide("hold", "supervised branch");
@@ -253,10 +255,6 @@ export function pickTickets(input: PickInput): PickResult {
 	const { tickets, doneIds, named, only, started } = input;
 	const prs = input.prs.filter((pr) => pr.sameRepo && pr.base === "develop");
 	const byId = new Map(tickets.map((t) => [t.id, t]));
-	const branchOf = (t: TicketDoc) =>
-		t.private ? undefined : declaredBranch(t.content);
-	const isFor = (branch: string, t: TicketDoc) =>
-		ticketInBranch(branch) === t.id || branch === branchOf(t);
 	// The title stands in where the branch can't name the ticket (a claude/* one).
 	const titleId = (pr: PullRequest) => pr.title.match(/^([TS]-\d+):/)?.[1];
 	const prId = (pr: PullRequest) => ticketInBranch(pr.head) ?? titleId(pr);
