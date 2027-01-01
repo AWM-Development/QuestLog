@@ -86,7 +86,7 @@ $ pnpm run test --concurrency=2 --continue
 
 Pending: reviewed on the PR
 
-Independent Claude review of the exact head of [PR #1079](https://github.com/AWM-Development/QuestLog/pull/1079) comes next.
+A fresh Codex reviewer subagent will review the exact head of [PR #1079](https://github.com/AWM-Development/QuestLog/pull/1079) under the existing reviewer procedure for this run.
 
 ## Efficiency notes
 
