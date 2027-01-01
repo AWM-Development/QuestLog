@@ -26,6 +26,7 @@ import {
 } from "./issues.js";
 import { inScope, parseFilesInScope } from "./plan-scope.js";
 import {
+	type PullDetails,
 	type PullRequest,
 	commandLines,
 	failureReason,
@@ -64,7 +65,9 @@ export interface PickInput {
 	skipped?: PickResult["skips"];
 	doneIds: Set<string>;
 	blockedIds: Set<string>;
-	prs: PullRequest[];
+	prs: (PullRequest & Partial<PullDetails>)[];
+	/** Trusted, open public issues before the plan is appended. Absent in file mode. */
+	openIssues?: IssueTicket[];
 	/** Branch names on origin. */
 	branches: string[];
 	prFiles: (number: number) => string[];
@@ -101,6 +104,7 @@ export interface Pick {
 }
 
 export interface PickResult {
+	recovery: Recovery[];
 	picks: Pick[];
 	skips: { id: string; reason: string }[];
 	/** Skipped only for want of a plan: too many for a skip line each. */
@@ -119,6 +123,10 @@ const priority = (t: TicketDoc) =>
 const isCleanup = (ticket: TicketDoc) =>
 	field(ticket.content, "Self-filed") === "cleanup";
 const NO_PLAN = "no plan yet";
+const interactive = (text: string) =>
+	text.includes("NOT ELIGIBLE FOR AUTONOMOUS");
+const declaredBranch = (text: string) =>
+	text.match(/^Branch:[ \t]*(\S+)/m)?.[1];
 const number = (id: string) => Number(id.slice(2));
 const plan = (content: string) =>
 	content.match(/^## Plan\b[\s\S]*/m)?.[0].trim() ?? null;
@@ -182,12 +190,68 @@ interface InFlight {
 	migration: boolean;
 }
 
+interface Recovery {
+	id: string;
+	branch: string;
+	pr?: number;
+	action: "hold" | "review-only" | "defer";
+	reason: string;
+}
+
+function recoveryDecisions(
+	{ openIssues, branches }: PickInput,
+	open: PickInput["prs"],
+): Recovery[] {
+	if (!openIssues) return [];
+	const heads = new Set([...branches, ...open.map((pr) => pr.head)]);
+	const decisions: Recovery[] = [];
+	for (const branch of heads) {
+		const id = ticketInBranch(branch);
+		if (!id || isPrivateId(id)) continue;
+		const issues = openIssues.filter((issue) => issue.id === id);
+		const pilot = issues.find((issue) => issue.milestone === "M-CODEX-PILOT");
+		if (!pilot && !branch.includes("/m-codex-pilot/")) continue;
+		const pulls = open.filter((pr) => pr.head === branch);
+		for (const pr of pulls.length ? pulls : [undefined]) {
+			const decide = (action: Recovery["action"], reason: string) =>
+				decisions.push({ id, branch, pr: pr?.number, action, reason });
+			const defer = (reason: string) => decide("defer", reason);
+			if (!issues.length) defer("no trusted open ticket");
+			else if (issues.length > 1) defer("conflicting tickets");
+			else if (!pilot) defer("pilot milestone missing");
+			else if (pilot.status !== "in-progress")
+				defer("missing status:in-progress");
+			else if (!interactive(pilot.body)) defer("interactive banner missing");
+			else if (
+				declaredBranch(pilot.body) !== branch ||
+				(pilot.body.match(/^Branch:/gm)?.length ?? 0) !== 1
+			)
+				defer("branch declaration missing or mismatched");
+			else if (!branches.includes(branch)) defer("origin branch missing");
+			else if (
+				[...heads].some(
+					(other) => other !== branch && ticketInBranch(other) === id,
+				)
+			)
+				defer("conflicting branches");
+			else if (!pr) decide("hold", "supervised branch");
+			else if (pulls.length > 1) defer("conflicting PRs");
+			else if (!pr.author || !sameLogin(pr.author, pilot.author))
+				defer("PR author unverified");
+			else if (typeof pr.draft !== "boolean") defer("draft state unknown");
+			else if (pr.draft) decide("hold", "supervised draft");
+			else decide("review-only", "supervised handoff");
+		}
+	}
+	return decisions;
+}
+
 export function pickTickets(input: PickInput): PickResult {
 	const { tickets, doneIds, named, only, started } = input;
 	const prs = input.prs.filter((pr) => pr.sameRepo && pr.base === "develop");
 	const byId = new Map(tickets.map((t) => [t.id, t]));
 	const branchOf = (t: TicketDoc) =>
-		t.private ? undefined : t.content.match(/^Branch:\s*(\S+)/m)?.[1];
+		t.private ? undefined : declaredBranch(t.content);
 	const isFor = (branch: string, t: TicketDoc) =>
 		ticketInBranch(branch) === t.id || branch === branchOf(t);
 	// The title stands in where the branch can't name the ticket (a claude/* one).
@@ -198,6 +262,7 @@ export function pickTickets(input: PickInput): PickResult {
 
 	const merged = prs.filter((pr) => pr.mergedAt);
 	const open = prs.filter((pr) => pr.state === "open");
+	const recovery = recoveryDecisions(input, open);
 	const cleared = new Set([
 		...doneIds,
 		...merged.flatMap((pr) => prId(pr) ?? []),
@@ -223,9 +288,15 @@ export function pickTickets(input: PickInput): PickResult {
 			flight(`PR #${pr.number}`, prId(pr), input.prFiles(pr.number)),
 		),
 		...started.map((id) => flight(id, id, [])),
+		...recovery.flatMap(({ id, branch, pr }) =>
+			pr === undefined ? flight(id, id, input.branchFiles(branch)) : [],
+		),
 		...tickets.flatMap((t) => {
 			const branch = claimedBranch(t);
-			return branch && !openFor(t) && !cleared.has(t.id)
+			return branch &&
+				!openFor(t) &&
+				!cleared.has(t.id) &&
+				!recovery.some((r) => r.branch === branch)
 				? flight(t.id, t.id, input.branchFiles(branch))
 				: [];
 		}),
@@ -238,6 +309,7 @@ export function pickTickets(input: PickInput): PickResult {
 	}).length;
 
 	const result: PickResult = {
+		recovery,
 		picks: [],
 		skips: (input.skipped ?? []).filter(
 			(s) => only.size === 0 || only.has(s.id),
@@ -271,7 +343,7 @@ export function pickTickets(input: PickInput): PickResult {
 		if (branch && !closed) {
 			return `branch ${branch} has no open PR: unfinished work`;
 		}
-		if (t.content.includes("NOT ELIGIBLE FOR AUTONOMOUS")) {
+		if (interactive(t.content)) {
 			return "marked not eligible for unattended runs";
 		}
 		if (field(t.content, "Runner") === "devin") return "its runner is devin";
@@ -387,6 +459,10 @@ function format(result: PickResult): string[] {
 	const { picks, skips, unplanned, toClose, toRelease, securityUnknown } =
 		result;
 	return [
+		...result.recovery.map(
+			({ id, branch, pr, action, reason }) =>
+				`recovery  ${id}  ${pr === undefined ? `branch ${branch}` : `PR #${pr}`}  ${action}  ${reason}`,
+		),
 		...(securityUnknown
 			? [`security tickets: unknown: ${securityUnknown}`]
 			: []),
@@ -527,7 +603,12 @@ function issueTickets(
 		sameLogin(issue.author, ticketAuthor);
 	// Anyone can open an issue: only the ticket author's become tickets.
 	const own = issues.filter(byAuthor);
-	const open = own.filter((issue) => issue.state === "open");
+	const open = own
+		.filter((issue) => issue.state === "open")
+		.map((issue) => ({
+			...issue,
+			body: issue.body.replace(/\r\n/g, "\n").split(/^## Plan\b/m)[0] ?? "",
+		}));
 	const ids = (list: IssueTicket[]) => new Set(list.map((issue) => issue.id));
 
 	const toTicket = (issue: IssueTicket): TicketDoc => {
@@ -538,8 +619,7 @@ function issueTickets(
 			`# ${id} — ${title}`,
 			...(issue.model ? [`Model: ${issue.model}`] : []),
 		];
-		const body = issue.body.replace(/\r\n/g, "\n");
-		const head = body.split(/^## Plan\b/m)[0] as string;
+		const head = issue.body;
 		// An open fence would hide the plan file's section that follows.
 		const openFence = (head.match(/^\s*```/gm)?.length ?? 0) % 2 === 1;
 		const planFile = readFileAtRef(repoRoot, ref, planPath(id));
@@ -562,6 +642,7 @@ function issueTickets(
 	};
 
 	return {
+		openIssues: open,
 		tickets: open.map(toTicket),
 		skipped: issues
 			.filter((issue) => issue.state === "open" && !byAuthor(issue))

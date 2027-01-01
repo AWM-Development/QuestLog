@@ -100,6 +100,8 @@ const picked = (result: ReturnType<typeof pickTickets>) =>
 	result.picks.map((p) => p.id);
 const reason = (result: ReturnType<typeof pickTickets>, id: string) =>
 	result.skips.find((s) => s.id === id)?.reason ?? "";
+const banner = "**⚠️ NOT ELIGIBLE FOR AUTONOMOUS NIGHTLY EXECUTION.**";
+const pilotBranch = "feat/m-codex-pilot/t-30-claim";
 
 describe("order", () => {
 	it("is priority, then number, with a missing priority as P1", () => {
@@ -189,10 +191,7 @@ describe("eligibility", () => {
 	it.each([
 		["Gated on: G-004 — decide first", "gated on G-004"],
 		["Blocked on: T-1, T-2 — merged first (T-2 adds it)", "blocked on T-2"],
-		[
-			"**⚠️ NOT ELIGIBLE FOR AUTONOMOUS NIGHTLY EXECUTION.** Alex runs it.",
-			"not eligible",
-		],
+		[`${banner} Alex runs it.`, "not eligible"],
 		["Runner: devin", "devin"],
 	])("skips a ticket with %s", (extra, why) => {
 		const result = pick([ticket(9, { dir: "backlog", extra })], {
@@ -331,6 +330,23 @@ describe("overlapping globs", () => {
 });
 
 describe("unfinished work", () => {
+	it("keeps held work in flight even when --only names other tickets", () => {
+		const held = ticket(30, { extra: banner });
+		held.content = held.content.replace("feat/m-x/t-30-slug", pilotBranch);
+		const result = pick(
+			[held, ticket(6, { files: ["src/f30.ts"] }), ticket(7), ticket(8)],
+			{
+				only: new Set(["T-6", "T-7", "T-8"]),
+				branches: [pilotBranch],
+				branchFiles: () => ["src/f7.ts"],
+			},
+		);
+		expect(picked(result)).toEqual(["T-8"]);
+		expect(reason(result, "T-6")).toBe("shares src/f30.ts with T-30");
+		expect(reason(result, "T-7")).toBe("shares src/f7.ts with T-30");
+		expect(result.recovery).toEqual([]);
+	});
+
 	it.each([
 		["an open PR", { prs: [pr(4, "feat/m-x/t-2-slug")] }, "open PR #4"],
 		[
@@ -620,7 +636,11 @@ describe("the CLI", () => {
 		const result = spawnSync(
 			"git",
 			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
-			{ cwd, encoding: "utf-8" },
+			{
+				cwd,
+				encoding: "utf-8",
+				env: { ...process.env, GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z" },
+			},
 		);
 		expect(result.status, result.stderr).toBe(0);
 		return result.stdout.trim();
@@ -705,6 +725,7 @@ describe("the CLI", () => {
 			labels?: string[];
 			state?: string;
 			body?: string;
+			milestone?: string;
 		}
 
 		const issue = (
@@ -715,13 +736,14 @@ describe("the CLI", () => {
 				labels = [ready],
 				state = "open",
 				body = "",
+				milestone,
 			}: IssueOptions = {},
 		) => ({
 			number,
 			title,
 			user: { login },
 			labels: labels.map((name) => ({ name })),
-			milestone: null,
+			milestone: milestone ? { title: milestone } : null,
 			state,
 			state_reason: null,
 			body,
@@ -729,6 +751,29 @@ describe("the CLI", () => {
 
 		const planFile = (files: string[], header = "") =>
 			`${header}${plan(...files)}`;
+
+		const pull = (
+			head: string,
+			overrides: Partial<PullRequest> & {
+				draft?: boolean | null;
+				author?: string;
+				body?: string;
+				ci?: string;
+			} = {},
+		) => {
+			const p = pr(44, head, overrides);
+			const repo = { full_name: "owner/project" };
+			return {
+				...p,
+				head: {
+					ref: head,
+					repo: p.sameRepo ? repo : { full_name: "fork/project" },
+				},
+				base: { ref: p.base, repo },
+				user: { login: overrides.author ?? "ALEX" },
+				draft: overrides.draft === undefined ? true : overrides.draft,
+			};
+		};
 
 		type Files = Record<string, string>;
 		/** Writes and commits, and gives the commit. */
@@ -769,6 +814,8 @@ describe("the CLI", () => {
 				blockers = {},
 				config = budget,
 				branches = {},
+				pulls = [],
+				prFiles = [],
 				security = [],
 				unplanned = [],
 				before,
@@ -794,6 +841,8 @@ describe("the CLI", () => {
 				config?: string;
 				/** Branches on origin, each changing one file. */
 				branches?: Record<string, string>;
+				pulls?: ReturnType<typeof pull>[];
+				prFiles?: string[] | null;
 			} = {},
 		) {
 			const responses = mkdtempSync(join(tmpdir(), "pick-gh-"));
@@ -802,9 +851,17 @@ describe("the CLI", () => {
 			const clone =
 				repo(`file="${responses}/$(printf %s "$3" | tr -c 'a-zA-Z0-9' _)"
 [ -f "$file" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
-exec jq -c "$5" "$file"`);
+exec jq -rc "$5" "$file"`);
 			if (issues) writeFileSync(file(LIST), JSON.stringify(issues));
-			writeFileSync(file(PULLS), "[]");
+			writeFileSync(file(PULLS), JSON.stringify(pulls));
+			if (prFiles) {
+				for (const { number } of pulls) {
+					writeFileSync(
+						file(`repos/{owner}/{repo}/pulls/${number}/files?per_page=100`),
+						JSON.stringify(prFiles.map((filename) => ({ filename }))),
+					);
+				}
+			}
 			const origin = join(clone, "../origin");
 			for (const [branch, changed] of Object.entries(branches)) {
 				git(origin, "checkout", "-qb", branch, "develop");
@@ -863,6 +920,186 @@ exec jq -c "$5" "$file"`);
 			rmSync(responses, { recursive: true, force: true });
 			return result;
 		}
+
+		describe("supervised recovery", () => {
+			const declaration = `Branch: ${pilotBranch}`;
+			const claim = (overrides: IssueOptions = {}) =>
+				issue(30, {
+					labels: ["status:in-progress"],
+					milestone: "M-CODEX-PILOT",
+					body: `${banner}\r\n${declaration}`,
+					...overrides,
+				});
+			const branches = { [pilotBranch]: "src/f7.ts" };
+			const pullLine = "recovery  T-30  PR #44";
+			const branchLine = `recovery  T-30  branch ${pilotBranch}`;
+
+			it.each([
+				["draft without notes", {}, "hold  supervised draft"],
+				[
+					"draft with notes",
+					{ body: "Done. Ready for review." },
+					"hold  supervised draft",
+				],
+				["red draft", { ci: "failure" }, "hold  supervised draft"],
+				["ready PR", { draft: false }, "review-only  supervised handoff"],
+				[
+					"red ready PR",
+					{ draft: false, ci: "failure" },
+					"review-only  supervised handoff",
+				],
+			] as const)(
+				"reports a %s before ordinary picks",
+				(_, metadata, expected) => {
+					const { code, out } = pickIssues(
+						[claim(), issue(6), issue(7), issue(8)],
+						{
+							branches,
+							pulls: [pull(pilotBranch, metadata)],
+							prFiles: ["src/f7.ts"],
+							plans: { "T-6": planFile(["src/f30.ts"]) },
+							args: ["--only", "T-6", "--only", "T-7", "--only", "T-8"],
+						},
+					);
+					expect(code, out).toBe(0);
+					expect(out.split("\n")[0]).toBe(`${pullLine}  ${expected}`);
+					expect(out).toContain("skip  T-6  shares src/f30.ts with PR #44");
+					expect(out).toContain("skip  T-7  shares src/f7.ts with PR #44");
+					expect(out).toContain("pick  T-8");
+				},
+			);
+
+			it("holds an old origin branch even when a fork claims its name", () => {
+				const { out } = pickIssues([claim(), issue(7)], {
+					branches,
+					pulls: [pull(pilotBranch, { draft: false, sameRepo: false })],
+					prFiles: null,
+				});
+				expect(out.split("\n")[0]).toBe(
+					`${branchLine}  hold  supervised branch`,
+				);
+				expect(out).not.toContain("PR #44");
+				expect(out).toContain("skip  T-30  not labelled status:ready");
+				expect(out).toContain("skip  T-7  shares src/f7.ts with T-30");
+			});
+
+			it.each([
+				["missing issue", [], "no trusted open ticket"],
+				[
+					"closed issue",
+					[claim({ state: "closed" })],
+					"no trusted open ticket",
+				],
+				[
+					"untrusted issue",
+					[claim({ login: "other" })],
+					"no trusted open ticket",
+				],
+				[
+					"wrong milestone",
+					[claim({ milestone: "M-X" })],
+					"pilot milestone missing",
+				],
+				["no status", [claim({ labels: [] })], "missing status:in-progress"],
+				[
+					"ready status",
+					[claim({ labels: [ready] })],
+					"missing status:in-progress",
+				],
+				[
+					"banner only in plan",
+					[claim({ body: `${declaration}\n## Plan\n${banner}` })],
+					"interactive banner missing",
+				],
+				[
+					"no declared branch",
+					[claim({ body: banner })],
+					"branch declaration missing or mismatched",
+				],
+				[
+					"wrong branch",
+					[claim({ body: `${banner}\n${declaration}-other` })],
+					"branch declaration missing or mismatched",
+				],
+			] as const)("defers a pilot branch with %s", (_, issues, why) => {
+				const { code, out } = pickIssues([...issues], { branches });
+				expect(code, out).toBe(0);
+				expect(out.split("\n")[0]).toBe(`${branchLine}  defer  ${why}`);
+			});
+
+			it.each([
+				[
+					"another author",
+					{ draft: false, author: "other" },
+					"PR author unverified",
+				],
+				["unknown draft state", { draft: null }, "draft state unknown"],
+			] as const)("defers a PR with %s", (_, metadata, why) => {
+				const { out } = pickIssues([claim()], {
+					branches,
+					pulls: [pull(pilotBranch, metadata)],
+				});
+				expect(out.split("\n")[0]).toBe(`${pullLine}  defer  ${why}`);
+			});
+
+			it("requires a matching origin branch before review", () => {
+				const { out } = pickIssues([claim()], {
+					pulls: [pull(pilotBranch, { draft: false })],
+				});
+				expect(out.split("\n")[0]).toBe(
+					`${pullLine}  defer  origin branch missing`,
+				);
+			});
+
+			it("defers conflicting branches and keeps both diffs in flight", () => {
+				const other = "fix/m-x/t-30-other";
+				const { out } = pickIssues([claim(), issue(7), issue(8)], {
+					branches: { ...branches, [other]: "src/f8.ts" },
+					pulls: [pull(pilotBranch, { draft: false })],
+					prFiles: ["src/f7.ts"],
+				});
+				expect(out).toContain(`${pullLine}  defer  conflicting branches`);
+				expect(out).toContain(
+					`branch ${other}  defer  branch declaration missing or mismatched`,
+				);
+				expect(out).toContain("skip  T-7  shares src/f7.ts with PR #44");
+				expect(out).toContain("skip  T-8  shares src/f8.ts with T-30");
+			});
+
+			it("leaves ordinary work to normal recovery despite a pilot title or prose", () => {
+				const head = "feat/m-x/t-9-ordinary";
+				const { code, out } = pickIssues(
+					[
+						claim(),
+						issue(9, { milestone: "M-X", body: `${banner}\nBranch: ${head}` }),
+					],
+					{
+						branches: { [head]: "src/f9.ts" },
+						pulls: [
+							pull(head, {
+								title: "T-30: supervised",
+								body: banner,
+								draft: false,
+							}),
+						],
+					},
+				);
+				expect(code, out).toBe(0);
+				expect(out).not.toContain("recovery");
+				expect(out).toContain("skip  T-9  open PR #44: unfinished work");
+			});
+
+			it("prints no decisions when the PR files read fails", () => {
+				const { code, out } = pickIssues([claim()], {
+					branches,
+					pulls: [pull(pilotBranch)],
+					prFiles: null,
+				});
+				expect(code).toBe(1);
+				expect(out).toMatch(/^PICK_FAILED:/);
+				expect(out).not.toContain("recovery");
+			});
+		});
 
 		it("takes its tickets and their titles from issues, not the files", () => {
 			const { code, out } = pickIssues(
