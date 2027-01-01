@@ -43,7 +43,7 @@ The morning facts and the shift record don't read that status. Like the merge sc
 
 ## What the list holds back
 
-Alex is asked to approve only PRs that can lose data, open access, break an MCP tool or change the rules for merging (`T-827`). The list itself is in the mandate. Everything else merges on a passing review, including the other guards and scripts, commands, skills, the ticket and gate specs, and build and dead-code config.
+Alex is asked to approve only PRs that can lose data, open access, break an MCP tool or change the rules for merging (`T-827`). The [mandate § 6](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/AUTOPILOT_MANDATE.md#prs-that-wait-for-alex) lists the protected paths, including Codex controls and project skills (`T-1051`). Everything else merges on a passing review, including the other guards and scripts, Claude commands and skills, the ticket and gate specs, and build and dead-code config.
 
 - Paths are listed one by one, so a new file waits only if a pattern there names it. Patterns are written in lower case and match a path without regard to case. A test walks the imports of `human-list-guard.ts` and `merge-pr.ts` and fails when one of them isn't listed, so a new import is added to the list in the same PR.
 - Settings the merge and approval steps load are held too: Claude Code's, `tsx`'s and pnpm's.

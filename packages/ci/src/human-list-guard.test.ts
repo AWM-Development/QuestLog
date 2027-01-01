@@ -317,8 +317,39 @@ describe("MCP contract snapshot rule", () => {
 	});
 });
 
+const CODEX_CONTROLS = ["", "sample/pkg/"].flatMap((prefix) =>
+	[
+		".codex/config.toml",
+		".codex/hooks.json",
+		".codex/hooks/check.sh",
+		".codex/agents/example.toml",
+		".agents/skills/example/SKILL.md",
+		".agents/skills/example/references/guide.md",
+		"AGENTS.override.md",
+	].map((path) => prefix + path),
+);
+
 describe("factory controls rule", () => {
 	const held = (file: ChangedFile) => rules(deps([file]));
+
+	it.each([
+		...CODEX_CONTROLS,
+		".CoDeX/other.txt",
+		"sample/pkg/.Agents/Skills/example/data.txt",
+		"sample/pkg/agents.OVERRIDE.md",
+		...[".codex", ".agents", ".agents/skills"].flatMap((path) => [
+			path,
+			`sample/pkg/${path}`,
+		]),
+	])("waits for Alex on %s", (path) => {
+		for (const status of ["added", "modified", "deleted"] as const) {
+			expect.soft(runHumanListGuard(deps([{ path, status }]))).toMatchObject({
+				outcome: "waiting",
+				ok: false,
+				matches: [{ rule: "factory-controls", file: path, detail: status }],
+			});
+		}
+	});
 
 	it.each([
 		".github/workflows/human-list.yml",
@@ -402,6 +433,16 @@ describe("factory controls rule", () => {
 	});
 
 	it.each([
+		".codex-example/config.toml",
+		"sample/pkg/lib.codex/hooks.json",
+		".agents/skills-old/example/SKILL.md",
+		"sample/pkg/.agents/example.md",
+		"sample/pkg/my.agents/skills/example/SKILL.md",
+		"AGENTS.override.md.bak",
+		"sample/pkg/myAGENTS.override.md",
+		"sample/pkg/AGENTS.md",
+		"sample/pkg/CLAUDE.md",
+		"sample/pkg/src/example.ts",
 		"packages/ci/src/scope-guard.ts",
 		"packages/ci/src/scope-guard.test.ts",
 		"packages/ci/src/human-list-guard.test.ts",
@@ -1039,24 +1080,37 @@ describe("approval and scope", () => {
 		);
 	});
 
-	it("is cleared by the approval label, still reporting matches", () => {
-		const result = runHumanListGuard(
-			deps(changed, {}, { labels: ["bug", APPROVAL_LABEL] }),
-		);
-		expect(result.ok).toBe(true);
-		expect(result.approved).toBe(true);
-		expect(result.matches).toHaveLength(1);
-	});
+	it.each(["REVIEW.md", ...CODEX_CONTROLS])(
+		"is cleared by the approval label, still reporting %s",
+		(path) => {
+			const result = runHumanListGuard(
+				deps([modified(path)], {}, { labels: ["bug", APPROVAL_LABEL] }),
+			);
+			expect(result.ok).toBe(true);
+			expect(result.approved).toBe(true);
+			expect(result.matches).toMatchObject([
+				{ rule: "factory-controls", file: path },
+			]);
+		},
+	);
 
-	it("fails a labeled PR whose head moved since approval", () => {
-		const result = runHumanListGuard(
-			deps(changed, {}, { labels: [APPROVAL_LABEL], headSha: "newer" }),
-		);
-		expect(result.ok).toBe(false);
-		expect(result.approvalProblem).toContain(
-			"remove the label and add it again",
-		);
-	});
+	it.each(["REVIEW.md", ...CODEX_CONTROLS])(
+		"waits for fresh approval of %s after the head moves",
+		(path) => {
+			const result = runHumanListGuard(
+				deps(
+					[modified(path)],
+					{},
+					{ labels: [APPROVAL_LABEL], headSha: "newer" },
+				),
+			);
+			expect(result.outcome).toBe("waiting");
+			expect(result.ok).toBe(false);
+			expect(result.approvalProblem).toContain(
+				"remove the label and add it again",
+			);
+		},
+	);
 
 	it("says passed only when the guard is satisfied", () => {
 		expect(
@@ -1278,6 +1332,39 @@ esac
 				...env,
 			},
 		});
+
+	it.each(["added", "deleted"])(
+		"reports each Codex control %s by a rename",
+		(status) => {
+			repo = mkdtempSync(join(tmpdir(), "human-list-"));
+			git("init", "-q");
+			write(".bin/output", "");
+			const moves = CODEX_CONTROLS.map((path, i) => {
+				const source = `ordinary-${i}.txt`;
+				return status === "added"
+					? ([source, path] as const)
+					: ([path, source] as const);
+			});
+			for (const [from] of moves) write(from, `${from}\n`);
+			commit();
+			git("branch", "base");
+			for (const [from, to] of moves) {
+				mkdirSync(dirname(join(repo, to)), { recursive: true });
+				git("mv", from, to);
+			}
+			commit();
+
+			const blocked = runCli("[]");
+			expect(blocked.status).toBe(1);
+			expect(outputs()).toBe("outcome=waiting\n");
+			for (const path of CODEX_CONTROLS) {
+				expect(blocked.stderr).toContain(
+					`factory-controls: ${path} (${status})`,
+				);
+			}
+		},
+		30_000,
+	);
 
 	it("reads changed lines whatever .gitattributes says about the file", () => {
 		repo = mkdtempSync(join(tmpdir(), "human-list-"));
