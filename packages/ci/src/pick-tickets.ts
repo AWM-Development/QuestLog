@@ -208,7 +208,9 @@ function recoveryDecisions(
 	for (const branch of heads) {
 		const id = ticketInBranch(branch);
 		if (!id || isPrivateId(id)) continue;
-		const issues = openIssues.filter((issue) => issue.id === id);
+		const issues = openIssues.filter(
+			(issue) => issue.id === id || declaredBranch(issue.body) === branch,
+		);
 		const pilot = issues.find((issue) => issue.milestone === "M-CODEX-PILOT");
 		if (!pilot && !branch.includes("/m-codex-pilot/")) continue;
 		const pulls = open.filter((pr) => pr.head === branch);
@@ -219,6 +221,7 @@ function recoveryDecisions(
 			if (!issues.length) defer("no trusted open ticket");
 			else if (issues.length > 1) defer("conflicting tickets");
 			else if (!pilot) defer("pilot milestone missing");
+			else if (pilot.id !== id) defer("ticket id mismatch");
 			else if (pilot.status !== "in-progress")
 				defer("missing status:in-progress");
 			else if (!interactive(pilot.body)) defer("interactive banner missing");

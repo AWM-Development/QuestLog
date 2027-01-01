@@ -32,6 +32,8 @@ A plan can also prove wrong during the build, or a ticket fail two review rounds
 
 The interactive banner keeps a ticket out of new picks. A separate `recovery` line protects unfinished pilot work from the usual draft and red-CI rules (`T-1050`). The picker reads the open ticket author's issue, its `M-CODEX-PILOT` milestone, banner, `status:in-progress` and declared branch. It checks origin and open same-repository PRs into `develop`. A note, age or CI result cannot transfer ownership.
 
+If two tickets name the same branch or the branch carries a different ticket ID, the picker reports `defer`. Leave the work with the owner until the conflict is resolved.
+
 - **Resume** only your session's verified claim. Compare the live issue and its `Branch:` with the last handoff, fetch the branch and compare the remote head SHA with the handoff and local worktree. If a draft exists, also verify its number, author, repository, branch, base, draft state and head SHA. If any evidence is missing or conflicts, defer to the owner. Never infer consent from a stale draft.
 - **Review** starts when the owner marks the matching PR ready. Hand the exact head to an independent Claude reviewer. Keep the claim through review and return fixes, including red CI, to the owner. Verify the new head after each push. The [usual approval and merge rules](Review-and-merging) still apply.
 - **Finish** by verifying the PR merged into `develop` and its `Closes #N` issue closed as completed. Follow [the issue closing procedure](https://github.com/AWM-Development/QuestLog/blob/develop/Docs/tickets/TICKET_SPEC.md#tickets-as-github-issues) if it remains open.

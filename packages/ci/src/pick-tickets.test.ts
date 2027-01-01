@@ -986,6 +986,16 @@ exec jq -rc "$5" "$file"`);
 			it.each([
 				["missing issue", [], "no trusted open ticket"],
 				[
+					"a second ticket declaring the same branch",
+					[claim(), issue(31, { body: declaration })],
+					"conflicting tickets",
+				],
+				[
+					"conflicting branch declarations",
+					[claim({ body: `${banner}\n${declaration}\n${declaration}-other` })],
+					"branch declaration missing or mismatched",
+				],
+				[
 					"closed issue",
 					[claim({ state: "closed" })],
 					"no trusted open ticket",
@@ -1048,6 +1058,20 @@ exec jq -rc "$5" "$file"`);
 				});
 				expect(out.split("\n")[0]).toBe(
 					`${pullLine}  defer  origin branch missing`,
+				);
+			});
+
+			it("defers when the declared branch carries another ticket's id", () => {
+				const other = "feat/m-x/t-31-slug";
+				const { out } = pickIssues(
+					[claim({ body: `${banner}\nBranch: ${other}` })],
+					{
+						branches: { [other]: "src/f8.ts" },
+						pulls: [pull(other, { draft: false })],
+					},
+				);
+				expect(out.split("\n")[0]).toBe(
+					"recovery  T-31  PR #44  defer  ticket id mismatch",
 				);
 			});
 
