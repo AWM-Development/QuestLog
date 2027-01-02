@@ -34,7 +34,7 @@ async function registerAndAuthorize(overrides?: { resource?: string }) {
 	});
 	const { codeVerifier, codeChallenge } = makePkcePair();
 	const resource = overrides?.resource ?? "https://questlog.example.com/mcp";
-	const { code } = await mcpOauthService.createAuthorizationCode(db, {
+	const { code } = await mcpOauthService.createAuthorizationCode(db, 1, {
 		clientId: client.clientId,
 		codeChallenge,
 		resource,
@@ -87,7 +87,7 @@ describe("mcpOauthService", () => {
 			const { client, code, codeVerifier, resource } =
 				await registerAndAuthorize();
 
-			const tokens = await mcpOauthService.exchangeAuthorizationCode(db, {
+			const tokens = await mcpOauthService.exchangeAuthorizationCode(db, 1, {
 				code,
 				clientId: client.clientId,
 				codeVerifier,
@@ -104,7 +104,7 @@ describe("mcpOauthService", () => {
 			const { client, code, resource } = await registerAndAuthorize();
 
 			await expect(
-				mcpOauthService.exchangeAuthorizationCode(db, {
+				mcpOauthService.exchangeAuthorizationCode(db, 1, {
 					code,
 					clientId: client.clientId,
 					codeVerifier: "wrong-verifier",
@@ -117,7 +117,7 @@ describe("mcpOauthService", () => {
 			const { client, code, codeVerifier, resource } =
 				await registerAndAuthorize();
 
-			await mcpOauthService.exchangeAuthorizationCode(db, {
+			await mcpOauthService.exchangeAuthorizationCode(db, 1, {
 				code,
 				clientId: client.clientId,
 				codeVerifier,
@@ -125,7 +125,7 @@ describe("mcpOauthService", () => {
 			});
 
 			await expect(
-				mcpOauthService.exchangeAuthorizationCode(db, {
+				mcpOauthService.exchangeAuthorizationCode(db, 1, {
 					code,
 					clientId: client.clientId,
 					codeVerifier,
@@ -148,7 +148,7 @@ describe("mcpOauthService", () => {
 			`);
 
 			await expect(
-				mcpOauthService.exchangeAuthorizationCode(db, {
+				mcpOauthService.exchangeAuthorizationCode(db, 1, {
 					code: rawCode,
 					clientId: client.clientId,
 					codeVerifier,
@@ -164,7 +164,7 @@ describe("mcpOauthService", () => {
 			});
 
 			await expect(
-				mcpOauthService.exchangeAuthorizationCode(db, {
+				mcpOauthService.exchangeAuthorizationCode(db, 1, {
 					code,
 					clientId: otherClient.clientId,
 					codeVerifier,
@@ -177,7 +177,7 @@ describe("mcpOauthService", () => {
 			const { client, code, codeVerifier } = await registerAndAuthorize();
 
 			await expect(
-				mcpOauthService.exchangeAuthorizationCode(db, {
+				mcpOauthService.exchangeAuthorizationCode(db, 1, {
 					code,
 					clientId: client.clientId,
 					codeVerifier,
@@ -191,14 +191,14 @@ describe("mcpOauthService", () => {
 		it("issues a new access token and rotates the refresh token", async () => {
 			const { client, code, codeVerifier, resource } =
 				await registerAndAuthorize();
-			const first = await mcpOauthService.exchangeAuthorizationCode(db, {
+			const first = await mcpOauthService.exchangeAuthorizationCode(db, 1, {
 				code,
 				clientId: client.clientId,
 				codeVerifier,
 				resource,
 			});
 
-			const second = await mcpOauthService.refreshAccessToken(db, {
+			const second = await mcpOauthService.refreshAccessToken(db, 1, {
 				refreshToken: first.refreshToken,
 				clientId: client.clientId,
 			});
@@ -212,19 +212,19 @@ describe("mcpOauthService", () => {
 		it("rejects the old refresh token once it has been rotated", async () => {
 			const { client, code, codeVerifier, resource } =
 				await registerAndAuthorize();
-			const first = await mcpOauthService.exchangeAuthorizationCode(db, {
+			const first = await mcpOauthService.exchangeAuthorizationCode(db, 1, {
 				code,
 				clientId: client.clientId,
 				codeVerifier,
 				resource,
 			});
-			await mcpOauthService.refreshAccessToken(db, {
+			await mcpOauthService.refreshAccessToken(db, 1, {
 				refreshToken: first.refreshToken,
 				clientId: client.clientId,
 			});
 
 			await expect(
-				mcpOauthService.refreshAccessToken(db, {
+				mcpOauthService.refreshAccessToken(db, 1, {
 					refreshToken: first.refreshToken,
 					clientId: client.clientId,
 				}),
@@ -237,7 +237,7 @@ describe("mcpOauthService", () => {
 			});
 
 			await expect(
-				mcpOauthService.refreshAccessToken(db, {
+				mcpOauthService.refreshAccessToken(db, 1, {
 					refreshToken: "nonexistent-refresh-token",
 					clientId: client.clientId,
 				}),
@@ -249,7 +249,7 @@ describe("mcpOauthService", () => {
 		it("returns the owning clientId for a valid access token", async () => {
 			const { client, code, codeVerifier, resource } =
 				await registerAndAuthorize();
-			const tokens = await mcpOauthService.exchangeAuthorizationCode(db, {
+			const tokens = await mcpOauthService.exchangeAuthorizationCode(db, 1, {
 				code,
 				clientId: client.clientId,
 				codeVerifier,
@@ -258,6 +258,7 @@ describe("mcpOauthService", () => {
 
 			const result = await mcpOauthService.validateAccessToken(
 				db,
+				1,
 				tokens.accessToken,
 			);
 			expect(result?.clientId).toBe(client.clientId);
@@ -266,9 +267,46 @@ describe("mcpOauthService", () => {
 		it("returns null for an unknown access token", async () => {
 			const result = await mcpOauthService.validateAccessToken(
 				db,
+				1,
 				"nonexistent-access-token",
 			);
 			expect(result).toBeNull();
+		});
+	});
+
+	describe("passphrase number", () => {
+		it("honours a code, access token and refresh token only under their own", async () => {
+			const { client, code, codeVerifier, resource } =
+				await registerAndAuthorize();
+			const grant = {
+				code,
+				clientId: client.clientId,
+				codeVerifier,
+				resource,
+			};
+			await expect(
+				mcpOauthService.exchangeAuthorizationCode(db, 2, grant),
+			).rejects.toThrow(OAuthError);
+
+			const tokens = await mcpOauthService.exchangeAuthorizationCode(
+				db,
+				1,
+				grant,
+			);
+			const refresh = {
+				refreshToken: tokens.refreshToken,
+				clientId: client.clientId,
+			};
+
+			expect(
+				await mcpOauthService.validateAccessToken(db, 2, tokens.accessToken),
+			).toBeNull();
+			await expect(
+				mcpOauthService.refreshAccessToken(db, 2, refresh),
+			).rejects.toThrow(OAuthError);
+			await expect(
+				mcpOauthService.refreshAccessToken(db, 1, refresh),
+			).resolves.toBeDefined();
 		});
 	});
 });

@@ -89,7 +89,7 @@ describe("POST /api/campaigns/:campaignId/sources/upload", () => {
 
 	it("accepts a session cookie in place of a token", async () => {
 		const form = makeTextPayload("hello world");
-		const { secret } = await webSessionService.create(db);
+		const { secret } = await webSessionService.create(db, 1);
 
 		const response = await app.inject({
 			method: "POST",

@@ -25,6 +25,8 @@ export default defineConfig({
 			AWS_ENDPOINT_URL_S3: "",
 			AWS_ACCESS_KEY_ID: "",
 			AWS_SECRET_ACCESS_KEY: "",
+			// A developer's own would change the passphrase number under other files.
+			MCP_ACCESS_PASSPHRASE: "",
 		},
 	},
 });

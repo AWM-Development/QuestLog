@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { sep } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import formbody from "@fastify/formbody";
@@ -12,6 +13,10 @@ import {
 	type ProcessOptions,
 	importService,
 } from "@questlog/core/services/import.service.js";
+import {
+	type PassphraseGeneration,
+	oauthPassphraseService,
+} from "@questlog/core/services/oauth-passphrase.service.js";
 import { sourceService } from "@questlog/core/services/source.service.js";
 import {
 	type StorageProvider,
@@ -45,6 +50,9 @@ const ACCEPTED_MIME_TYPES = new Set([
 	"text/plain",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ]);
+
+/** How long a start waits for the passphrase to be recorded. */
+const RECORD_PASSPHRASE_WAIT_MS = 5000;
 
 /** Map MIME type to a short source type string stored in sources.type */
 function mimeToSourceType(mime: string): string {
@@ -177,9 +185,23 @@ export function buildApp({
 
 	// Shared by both sign-ins: Docs/implementation-notes.d/T-223.md.
 	const signInLimiter = createAttemptLimiter({ now: signInClock });
-	registerMcpOauthRoutes(app, { db, accessPassphrase, signInLimiter });
-	registerWebAuthRoutes(app, { db, accessPassphrase, signInLimiter });
-	registerMcpHttpRoutes(app, { db, storage, testCard });
+
+	let recorded: Promise<number> | undefined;
+	// Asked once per start. A failure isn't kept, so the next request tries again.
+	const passphraseGeneration: PassphraseGeneration = () => {
+		recorded ??= oauthPassphraseService
+			.currentGeneration(db, accessPassphrase)
+			.catch((error: unknown) => {
+				recorded = undefined;
+				throw error;
+			});
+		return recorded;
+	};
+
+	const auth = { db, accessPassphrase, signInLimiter, passphraseGeneration };
+	registerMcpOauthRoutes(app, auth);
+	registerWebAuthRoutes(app, auth);
+	registerMcpHttpRoutes(app, { db, storage, testCard, passphraseGeneration });
 
 	// BUILD_COMMIT is replaced with a literal by scripts/build.mjs.
 	app.get("/health", async () => {
@@ -202,7 +224,10 @@ export function buildApp({
 		"/api/campaigns/:campaignId/sources/upload",
 		// Closes the gap flagged by T-038's security review, resolved via G-017:
 		// this write path needs a bearer token or a website session.
-		{ preHandler: (request, reply) => requireSignIn(db, request, reply) },
+		{
+			preHandler: (request, reply) =>
+				requireSignIn(db, passphraseGeneration, request, reply),
+		},
 		async (request, reply) => {
 			const { campaignId } = request.params;
 
@@ -317,7 +342,10 @@ export function buildApp({
 	}>(
 		"/api/conversation/:conversationId/stream",
 		// Same auth gap/fix as the upload route above — see its comment.
-		{ preHandler: (request, reply) => requireSignIn(db, request, reply) },
+		{
+			preHandler: (request, reply) =>
+				requireSignIn(db, passphraseGeneration, request, reply),
+		},
 		async (request, reply) => {
 			const paramsResult = conversationStreamParamsSchema.safeParse(
 				request.params,
@@ -374,7 +402,7 @@ export function buildApp({
 	// Own scope, so the hook applies to every /trpc route and nothing else.
 	app.register(async (scope) => {
 		scope.addHook("preHandler", (request, reply) =>
-			requireSignIn(db, request, reply),
+			requireSignIn(db, passphraseGeneration, request, reply),
 		);
 
 		scope.register(fastifyTRPCPlugin, {
@@ -384,6 +412,18 @@ export function buildApp({
 				createContext: createContextFactory(db, storage),
 			} satisfies FastifyTRPCPluginOptions<AppRouter>["trpcOptions"],
 		});
+	});
+
+	// So that the number is normally recorded once `/health` answers.
+	app.addHook("onReady", async () => {
+		if (!accessPassphrase) return;
+		const attempt = passphraseGeneration().catch((error: unknown) => {
+			console.error("[sign-in] Could not record the passphrase:", error);
+		});
+		await Promise.race([
+			attempt,
+			delay(RECORD_PASSPHRASE_WAIT_MS, undefined, { ref: false }),
+		]);
 	});
 
 	// Drain pending import queue on server startup (fire-and-forget)

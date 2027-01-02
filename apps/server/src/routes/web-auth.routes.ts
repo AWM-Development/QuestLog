@@ -1,5 +1,6 @@
 import type { CookieSerializeOptions } from "@fastify/cookie";
 import type { Database } from "@questlog/core/db/index.js";
+import type { PassphraseGeneration } from "@questlog/core/services/oauth-passphrase.service.js";
 import {
 	WEB_SESSION_TTL_MS,
 	webSessionService,
@@ -38,10 +39,18 @@ function setSessionCookie(
 }
 
 /** The request's live session and its secret, or null. */
-async function currentSession(db: Database, request: FastifyRequest) {
+async function currentSession(
+	db: Database,
+	passphraseGeneration: PassphraseGeneration,
+	request: FastifyRequest,
+) {
 	const secret = request.cookies[SESSION_COOKIE];
 	if (!secret) return null;
-	const session = await webSessionService.check(db, secret);
+	const session = await webSessionService.check(
+		db,
+		await passphraseGeneration(),
+		secret,
+	);
 	return session && { ...session, secret };
 }
 
@@ -61,15 +70,17 @@ export function sendForeignOrigin(reply: FastifyReply) {
  */
 export async function requireSignIn(
 	db: Database,
+	passphraseGeneration: PassphraseGeneration,
 	request: FastifyRequest,
 	reply: FastifyReply,
 ) {
 	if (request.headers.authorization !== undefined) {
-		return requireBearerToken(db, request, reply);
+		return requireBearerToken(db, passphraseGeneration, request, reply);
 	}
-	const session = await currentSession(db, request);
+	const session = await currentSession(db, passphraseGeneration, request);
 	// No credentials at all from here: this sends the bearer scheme's 401.
-	if (!session) return requireBearerToken(db, request, reply);
+	if (!session)
+		return requireBearerToken(db, passphraseGeneration, request, reply);
 	if (!READ_METHODS.has(request.method) && !hasOwnOrigin(request)) {
 		return sendForeignOrigin(reply);
 	}
@@ -81,11 +92,17 @@ export interface WebAuthRouteOptions {
 	/** Falsy = server misconfigured; sign-in answers 500. */
 	accessPassphrase?: string;
 	signInLimiter: AttemptLimiter;
+	passphraseGeneration: PassphraseGeneration;
 }
 
 export function registerWebAuthRoutes(
 	app: FastifyInstance,
-	{ db, accessPassphrase, signInLimiter }: WebAuthRouteOptions,
+	{
+		db,
+		accessPassphrase,
+		signInLimiter,
+		passphraseGeneration,
+	}: WebAuthRouteOptions,
 ) {
 	app.post("/api/auth/sign-in", async (request, reply) => {
 		if (!hasOwnOrigin(request)) return sendForeignOrigin(reply);
@@ -113,7 +130,10 @@ export function registerWebAuthRoutes(
 		}
 
 		signInLimiter.clear(client);
-		const { secret } = await webSessionService.create(db);
+		const { secret } = await webSessionService.create(
+			db,
+			await passphraseGeneration(),
+		);
 		setSessionCookie(request, reply, secret);
 		return { signedIn: true };
 	});
@@ -128,7 +148,7 @@ export function registerWebAuthRoutes(
 	});
 
 	app.get("/api/auth/session", async (request, reply) => {
-		const session = await currentSession(db, request);
+		const session = await currentSession(db, passphraseGeneration, request);
 		if (session?.renewed) setSessionCookie(request, reply, session.secret);
 		return { signedIn: session !== null };
 	});

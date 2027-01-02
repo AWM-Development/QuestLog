@@ -25,7 +25,7 @@ afterAll(async () => {
 
 describe("webSessionService", () => {
 	it("creates a 30-day session and stores only a hash of its secret", async () => {
-		const { secret, expiresAt } = await webSessionService.create(db, start);
+		const { secret, expiresAt } = await webSessionService.create(db, 1, start);
 
 		expect(expiresAt).toEqual(later(30 * DAY));
 		const rows = await db.select().from(webSessions);
@@ -33,54 +33,66 @@ describe("webSessionService", () => {
 	});
 
 	it("rejects an unknown secret", async () => {
-		await webSessionService.create(db, start);
-		expect(await webSessionService.check(db, "unknown", start)).toBeNull();
+		await webSessionService.create(db, 1, start);
+		expect(await webSessionService.check(db, 1, "unknown", start)).toBeNull();
+	});
+
+	it("knows a session only under the number it was created under", async () => {
+		const { secret } = await webSessionService.create(db, 2, start);
+
+		expect(await webSessionService.check(db, 1, secret, start)).toBeNull();
+		expect(await webSessionService.check(db, 3, secret, start)).toBeNull();
+		expect(await webSessionService.check(db, 2, secret, start)).not.toBeNull();
 	});
 
 	it("expires at 30 days", async () => {
-		const first = await webSessionService.create(db, start);
-		const second = await webSessionService.create(db, start);
+		const first = await webSessionService.create(db, 1, start);
+		const second = await webSessionService.create(db, 1, start);
 
 		expect(
-			await webSessionService.check(db, first.secret, later(30 * DAY - 1)),
+			await webSessionService.check(db, 1, first.secret, later(30 * DAY - 1)),
 		).not.toBeNull();
 		expect(
-			await webSessionService.check(db, second.secret, later(30 * DAY)),
+			await webSessionService.check(db, 1, second.secret, later(30 * DAY)),
 		).toBeNull();
 	});
 
 	it("renews on use at most once a day", async () => {
-		const { secret } = await webSessionService.create(db, start);
+		const { secret } = await webSessionService.create(db, 1, start);
 
-		expect(await webSessionService.check(db, secret, later(DAY))).toEqual({
+		expect(await webSessionService.check(db, 1, secret, later(DAY))).toEqual({
 			expiresAt: later(30 * DAY),
 			renewed: false,
 		});
-		expect(await webSessionService.check(db, secret, later(DAY + 1))).toEqual({
+		expect(
+			await webSessionService.check(db, 1, secret, later(DAY + 1)),
+		).toEqual({
 			expiresAt: later(31 * DAY + 1),
 			renewed: true,
 		});
-		expect(await webSessionService.check(db, secret, later(2 * DAY))).toEqual({
+		expect(
+			await webSessionService.check(db, 1, secret, later(2 * DAY)),
+		).toEqual({
 			expiresAt: later(31 * DAY + 1),
 			renewed: false,
 		});
 	});
 
 	it("deletes one session and leaves the others", async () => {
-		const gone = await webSessionService.create(db, start);
-		const kept = await webSessionService.create(db, start);
+		const gone = await webSessionService.create(db, 1, start);
+		const kept = await webSessionService.create(db, 1, start);
 
 		await webSessionService.delete(db, gone.secret);
 
-		expect(await webSessionService.check(db, gone.secret, start)).toBeNull();
+		expect(await webSessionService.check(db, 1, gone.secret, start)).toBeNull();
 		expect(
-			await webSessionService.check(db, kept.secret, start),
+			await webSessionService.check(db, 1, kept.secret, start),
 		).not.toBeNull();
 	});
 
 	it("deletes expired rows when a session is created", async () => {
-		await webSessionService.create(db, start);
-		const { secret } = await webSessionService.create(db, later(30 * DAY));
+		await webSessionService.create(db, 1, start);
+		const { secret } = await webSessionService.create(db, 1, later(30 * DAY));
 
 		const rows = await db.select().from(webSessions);
 		expect(rows.map((row) => row.secretHash)).toEqual([hashSecret(secret)]);

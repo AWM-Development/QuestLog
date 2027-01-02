@@ -55,7 +55,7 @@ let sessionCookie: string;
 
 beforeAll(async () => {
 	await app.ready();
-	({ secret: sessionSecret } = await webSessionService.create(db));
+	({ secret: sessionSecret } = await webSessionService.create(db, 1));
 	sessionCookie = `questlog_session=${sessionSecret}`;
 });
 

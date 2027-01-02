@@ -44,6 +44,7 @@ export const mcpOauthService = {
 
 	async createAuthorizationCode(
 		db: Database,
+		generation: number,
 		input: { clientId: string; codeChallenge: string; resource: string },
 	) {
 		const code = generateOpaqueToken();
@@ -54,12 +55,14 @@ export const mcpOauthService = {
 			codeChallenge: input.codeChallenge,
 			resource: input.resource,
 			expiresAt,
+			passphraseGeneration: generation,
 		});
 		return { code, expiresAt };
 	},
 
 	async exchangeAuthorizationCode(
 		db: Database,
+		generation: number,
 		input: {
 			code: string;
 			clientId: string;
@@ -78,6 +81,7 @@ export const mcpOauthService = {
 					eq(mcpOauthCodes.code, hashSecret(input.code)),
 					eq(mcpOauthCodes.clientId, input.clientId),
 					eq(mcpOauthCodes.used, false),
+					eq(mcpOauthCodes.passphraseGeneration, generation),
 					gt(mcpOauthCodes.expiresAt, new Date()),
 				),
 			)
@@ -104,11 +108,12 @@ export const mcpOauthService = {
 			);
 		}
 
-		return issueTokenPair(db, input.clientId);
+		return issueTokenPair(db, generation, input.clientId);
 	},
 
 	async refreshAccessToken(
 		db: Database,
+		generation: number,
 		input: { refreshToken: string; clientId: string },
 	) {
 		// Rotation: the old row is deleted (not just read) atomically, so the
@@ -119,6 +124,7 @@ export const mcpOauthService = {
 				and(
 					eq(mcpOauthTokens.refreshToken, hashSecret(input.refreshToken)),
 					eq(mcpOauthTokens.clientId, input.clientId),
+					eq(mcpOauthTokens.passphraseGeneration, generation),
 				),
 			)
 			.returning();
@@ -129,16 +135,21 @@ export const mcpOauthService = {
 			);
 		}
 
-		return issueTokenPair(db, input.clientId);
+		return issueTokenPair(db, generation, input.clientId);
 	},
 
-	async validateAccessToken(db: Database, accessToken: string) {
+	async validateAccessToken(
+		db: Database,
+		generation: number,
+		accessToken: string,
+	) {
 		const rows = await db
 			.select({ clientId: mcpOauthTokens.clientId })
 			.from(mcpOauthTokens)
 			.where(
 				and(
 					eq(mcpOauthTokens.accessToken, hashSecret(accessToken)),
+					eq(mcpOauthTokens.passphraseGeneration, generation),
 					gt(mcpOauthTokens.expiresAt, new Date()),
 				),
 			);
@@ -146,7 +157,11 @@ export const mcpOauthService = {
 	},
 };
 
-async function issueTokenPair(db: Database, clientId: string) {
+async function issueTokenPair(
+	db: Database,
+	generation: number,
+	clientId: string,
+) {
 	const accessToken = generateOpaqueToken();
 	const refreshToken = generateOpaqueToken();
 	const expiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
@@ -155,6 +170,7 @@ async function issueTokenPair(db: Database, clientId: string) {
 		refreshToken: hashSecret(refreshToken),
 		clientId,
 		expiresAt,
+		passphraseGeneration: generation,
 	});
 	return { accessToken, refreshToken, expiresAt };
 }

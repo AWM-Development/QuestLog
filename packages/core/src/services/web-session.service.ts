@@ -12,18 +12,28 @@ const expiryFrom = (now: Date) => new Date(now.getTime() + WEB_SESSION_TTL_MS);
 
 export const webSessionService = {
 	/** The returned secret is stored nowhere: only its hash is. */
-	async create(db: Database, now = new Date()) {
+	async create(db: Database, generation: number, now = new Date()) {
 		await db.delete(webSessions).where(lte(webSessions.expiresAt, now));
 		const secret = generateOpaqueToken();
 		const expiresAt = expiryFrom(now);
-		await db
-			.insert(webSessions)
-			.values({ secretHash: hashSecret(secret), expiresAt });
+		await db.insert(webSessions).values({
+			secretHash: hashSecret(secret),
+			expiresAt,
+			passphraseGeneration: generation,
+		});
 		return { secret, expiresAt };
 	},
 
-	/** Null if the session is unknown or expired. Using a session can extend it. */
-	async check(db: Database, secret: string, now = new Date()) {
+	/**
+	 * Null if the session is unknown, expired or from another passphrase. Using a
+	 * session can extend it.
+	 */
+	async check(
+		db: Database,
+		generation: number,
+		secret: string,
+		now = new Date(),
+	) {
 		const secretHash = hashSecret(secret);
 		const rows = await db
 			.select({ expiresAt: webSessions.expiresAt })
@@ -31,6 +41,7 @@ export const webSessionService = {
 			.where(
 				and(
 					eq(webSessions.secretHash, secretHash),
+					eq(webSessions.passphraseGeneration, generation),
 					gt(webSessions.expiresAt, now),
 				),
 			);

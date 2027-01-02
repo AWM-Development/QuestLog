@@ -3,7 +3,9 @@ import {
 	createAccessToken,
 	createTestDb,
 } from "@questlog/core/db/test-helpers.js";
+import { hashSecret } from "@questlog/core/lib/secrets.js";
 import { createMemoryStorage } from "@questlog/core/services/storage.service.js";
+import { makePkcePair } from "@questlog/shared/testing/mcp-verification.js";
 import { sql } from "drizzle-orm";
 import {
 	afterAll,
@@ -398,5 +400,133 @@ describe("a session cookie on protected routes", () => {
 		expect(response.headers["www-authenticate"]).toContain(
 			"resource_metadata=",
 		);
+	});
+});
+
+describe("sign-ins and the server's passphrase", () => {
+	const NEXT_PASSPHRASE = "next-passphrase-456";
+	const REDIRECT_URI = "https://claude.ai/api/mcp/callback";
+	const RESOURCE = `${ORIGIN}/mcp`;
+
+	/** Replaces the app with another one on the same database. */
+	async function restart(accessPassphrase: string = PASSPHRASE) {
+		await app.close();
+		app = setup({ accessPassphrase });
+	}
+
+	function postForm(url: string, fields: Record<string, string>) {
+		return app.inject({
+			method: "POST",
+			url,
+			headers: {
+				host: HOST,
+				origin: ORIGIN,
+				"content-type": "application/x-www-form-urlencoded",
+			},
+			payload: new URLSearchParams(fields).toString(),
+		});
+	}
+
+	async function authorize(passphrase: string = PASSPHRASE) {
+		const registered = await app.inject({
+			method: "POST",
+			url: "/register",
+			payload: { redirect_uris: [REDIRECT_URI] },
+		});
+		const clientId: string = registered.json().client_id;
+		const { codeVerifier, codeChallenge } = makePkcePair();
+		const response = await postForm("/authorize", {
+			response_type: "code",
+			client_id: clientId,
+			redirect_uri: REDIRECT_URI,
+			code_challenge: codeChallenge,
+			code_challenge_method: "S256",
+			resource: RESOURCE,
+			passphrase,
+		});
+		const location = new URL(response.headers.location as string);
+		return {
+			grant_type: "authorization_code",
+			code: location.searchParams.get("code") as string,
+			client_id: clientId,
+			code_verifier: codeVerifier,
+			resource: RESOURCE,
+		};
+	}
+
+	/** Every kind of credential one sign-in of each sort leaves behind. */
+	async function signInEverywhere(passphrase: string = PASSPHRASE) {
+		const signedIn = await signIn(passphrase);
+		const secret = signedIn.cookies.find(({ name }) => name === COOKIE)?.value;
+		const grant = await authorize(passphrase);
+		const tokens = (await postForm("/token", grant)).json();
+		return {
+			cookie: `${COOKIE}=${secret}`,
+			authorization: `Bearer ${tokens.access_token}`,
+			refresh: {
+				grant_type: "refresh_token",
+				refresh_token: tokens.refresh_token as string,
+				client_id: grant.client_id,
+			},
+			unusedCode: await authorize(passphrase),
+		};
+	}
+
+	async function expectAccepted(
+		held: Awaited<ReturnType<typeof signInEverywhere>>,
+	) {
+		expect((await status(held.cookie)).json()).toEqual({ signedIn: true });
+		expect((await listCampaigns({ cookie: held.cookie })).statusCode).toBe(200);
+		expect(
+			(await listCampaigns({ authorization: held.authorization })).statusCode,
+		).toBe(200);
+		expect((await postForm("/token", held.refresh)).statusCode).toBe(200);
+		expect((await postForm("/token", held.unusedCode)).statusCode).toBe(200);
+	}
+
+	it("accepts only sign-ins made under the current passphrase", async () => {
+		const held = await signInEverywhere();
+
+		await restart(NEXT_PASSPHRASE);
+
+		expect((await status(held.cookie)).json()).toEqual({ signedIn: false });
+		expect((await listCampaigns({ cookie: held.cookie })).statusCode).toBe(401);
+		for (const url of ["/trpc/campaign.list", "/mcp"]) {
+			const response = await app.inject({
+				method: url === "/mcp" ? "POST" : "GET",
+				url,
+				headers: { host: HOST, authorization: held.authorization },
+			});
+			expect(response.statusCode).toBe(401);
+		}
+		for (const grant of [held.refresh, held.unusedCode]) {
+			const response = await postForm("/token", grant);
+			expect(response.statusCode).toBe(400);
+			expect(response.json().error).toBe("invalid_grant");
+		}
+
+		await expectAccepted(await signInEverywhere(NEXT_PASSPHRASE));
+	});
+
+	it("keeps every sign-in across a restart with the same passphrase", async () => {
+		const held = await signInEverywhere();
+
+		await restart();
+
+		await expectAccepted(held);
+	});
+
+	it("takes a row written with no number as made under the first passphrase", async () => {
+		await signIn();
+		await db.execute(sql`
+			INSERT INTO web_sessions (secret_hash, expires_at)
+			VALUES (${hashSecret("unnumbered")}, ${new Date(START + DAY).toISOString()})
+		`);
+		const cookie = `${COOKIE}=unnumbered`;
+		expect((await status(cookie)).json()).toEqual({ signedIn: true });
+
+		await restart(NEXT_PASSPHRASE);
+
+		expect((await status(cookie)).json()).toEqual({ signedIn: false });
 	});
 });

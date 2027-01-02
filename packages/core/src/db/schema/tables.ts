@@ -654,6 +654,13 @@ export const writeRequests = pgTable(
 // a secret. The bearer-secret columns (code, access_token, refresh_token)
 // store a SHA-256 hash of the opaque random value handed to the caller,
 // never the raw value, so a DB leak alone doesn't yield usable credentials.
+/**
+ * The number of the passphrase a sign-in was made under (`accessPassphrases`).
+ * The default covers a row written without one.
+ */
+const passphraseGenerationColumn = () =>
+	integer("passphrase_generation").notNull().default(1);
+
 export const mcpOauthClients = pgTable("mcp_oauth_clients", {
 	clientId: text("client_id").primaryKey(),
 	redirectUri: text("redirect_uri").notNull(),
@@ -673,6 +680,7 @@ export const mcpOauthCodes = pgTable(
 		resource: text("resource").notNull(),
 		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 		used: boolean("used").notNull().default(false),
+		passphraseGeneration: passphraseGenerationColumn(),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),
@@ -691,6 +699,7 @@ export const mcpOauthTokens = pgTable(
 			.references(() => mcpOauthClients.clientId)
 			.notNull(),
 		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+		passphraseGeneration: passphraseGenerationColumn(),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),
@@ -704,6 +713,17 @@ export const mcpOauthTokens = pgTable(
 export const webSessions = pgTable("web_sessions", {
 	secretHash: text("secret_hash").primaryKey(),
 	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	passphraseGeneration: passphraseGenerationColumn(),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.defaultNow()
+		.notNull(),
+});
+
+// One row per server: Docs/wiki/Website-sign-in.md.
+export const accessPassphrases = pgTable("access_passphrases", {
+	generation: integer("generation").primaryKey(),
+	salt: text("salt").notNull(),
+	hash: text("hash").notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true })
 		.defaultNow()
 		.notNull(),
