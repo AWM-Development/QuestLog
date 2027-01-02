@@ -62,7 +62,20 @@ function notifyWatchers() {
 	for (const notify of watchers) notify();
 }
 
+function askBeforeLeaving(event: BeforeUnloadEvent) {
+	event.preventDefault();
+	event.returnValue = "";
+}
+
+// Here, not in a component: the text outlives every layout, sign-out included.
+function syncLeaveWarning() {
+	const unsaved = [...savers.values()].some((saver) => saver.draft !== null);
+	const method = unsaved ? "addEventListener" : "removeEventListener";
+	window[method]("beforeunload", askBeforeLeaving);
+}
+
 function emit() {
+	syncLeaveWarning();
 	for (const { notify } of subscribers) notify();
 	notifyWatchers();
 }
@@ -259,10 +272,6 @@ export function isFailingUnseen(): boolean {
 	return [...savers.values()].some((saver) => saver.failing);
 }
 
-export function hasUnsavedText(): boolean {
-	return [...savers.values()].some((saver) => saver.draft !== null);
-}
-
 export function getSaveState(sessionId: string): SaveState {
 	const own = savers.get(sessionId);
 	if (own?.state.kind === "error") return own.state;
@@ -283,4 +292,5 @@ export function resetSessionSavers() {
 		saver.queued = null;
 		discard(saver);
 	}
+	syncLeaveWarning();
 }

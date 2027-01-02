@@ -239,6 +239,22 @@ describe("AppShell unsaved session notes", () => {
 		expect(screen.queryByText(message)).toBeNull();
 	});
 
+	it("keeps the leave warning after the shell unmounts", async () => {
+		const { unmount } = renderShell();
+		act(() => scheduleSave("a", "v1", failsOnce()));
+
+		unmount();
+
+		const leave = () => {
+			const event = new Event("beforeunload", { cancelable: true });
+			window.dispatchEvent(event);
+			return event.defaultPrevented;
+		};
+		expect(leave()).toBe(true);
+		await wait(4000);
+		expect(leave()).toBe(false);
+	});
+
 	it("waits for the failing session's editor to close", async () => {
 		renderShell();
 		const close = openEditor("a");
