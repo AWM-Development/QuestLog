@@ -1,7 +1,13 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { Outlet } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	type SaveFn,
+	resetSessionSavers,
+	scheduleSave,
+	subscribeToSaver,
+} from "../features/session-log/session-saver.js";
 import { renderWithRouterAndTrpc } from "../test-utils.js";
 import { AppShell } from "./AppShell.js";
 import { useCampaignChrome } from "./CampaignChromeContext.js";
@@ -193,5 +199,83 @@ describe("AppShell", () => {
 		await waitFor(() => {
 			expect(screen.getByLabelText("Docked session")).toBeInTheDocument();
 		});
+	});
+});
+
+describe("AppShell unsaved session notes", () => {
+	const message = "Session notes aren't saved yet. Still trying.";
+	const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+	const failsOnce = () =>
+		vi.fn<SaveFn>(async () => {}).mockRejectedValueOnce(new Error("refused"));
+	const openEditor = (sessionId: string) => {
+		let close = () => {};
+		act(() => {
+			close = subscribeToSaver(sessionId, () => {});
+		});
+		return () => act(() => close());
+	};
+	const renderShell = () =>
+		renderWithRouterAndTrpc([{ path: "/", element: <AppShell /> }], {
+			initialEntries: ["/"],
+		});
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		resetSessionSavers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("shows while a save fails with no editor open, until a retry lands", async () => {
+		renderShell();
+		expect(screen.queryByText(message)).toBeNull();
+
+		act(() => scheduleSave("a", "v1", failsOnce()));
+		await wait(2000);
+		expect(screen.getByText(message)).toBeInTheDocument();
+		await wait(2000);
+
+		expect(screen.queryByText(message)).toBeNull();
+	});
+
+	it("keeps the leave warning after the shell unmounts", async () => {
+		const { unmount } = renderShell();
+		act(() => scheduleSave("a", "v1", failsOnce()));
+
+		unmount();
+
+		const leave = () => {
+			const event = new Event("beforeunload", { cancelable: true });
+			window.dispatchEvent(event);
+			return event.defaultPrevented;
+		};
+		expect(leave()).toBe(true);
+		await wait(4000);
+		expect(leave()).toBe(false);
+	});
+
+	it("waits for the failing session's editor to close", async () => {
+		renderShell();
+		const close = openEditor("a");
+
+		act(() => scheduleSave("a", "v1", failsOnce()));
+		await wait(2000);
+		expect(screen.queryByText(message)).toBeNull();
+		close();
+
+		expect(screen.getByText(message)).toBeInTheDocument();
+	});
+
+	it("leaves it to another session's editor while one is open", async () => {
+		renderShell();
+		const close = openEditor("b");
+
+		act(() => scheduleSave("a", "v1", failsOnce()));
+		await wait(2000);
+		expect(screen.queryByText(message)).toBeNull();
+		close();
+
+		expect(screen.getByText(message)).toBeInTheDocument();
 	});
 });

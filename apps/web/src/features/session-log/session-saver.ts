@@ -55,9 +55,29 @@ type Saver = {
 // Outside React, so unsaved text outlives the editor it was typed in.
 const savers = new Map<string, Saver>();
 const subscribers = new Set<{ sessionId: string; notify: () => void }>();
+// Apart from subscribers, so that watching doesn't count as an open editor.
+const watchers = new Set<() => void>();
+
+function notifyWatchers() {
+	for (const notify of watchers) notify();
+}
+
+function askBeforeLeaving(event: BeforeUnloadEvent) {
+	event.preventDefault();
+	event.returnValue = "";
+}
+
+// Here, not in a component: the text outlives every layout, sign-out included.
+function syncLeaveWarning() {
+	const unsaved = [...savers.values()].some((saver) => saver.draft !== null);
+	const method = unsaved ? "addEventListener" : "removeEventListener";
+	window[method]("beforeunload", askBeforeLeaving);
+}
 
 function emit() {
+	syncLeaveWarning();
 	for (const { notify } of subscribers) notify();
+	notifyWatchers();
 }
 
 function setState(saver: Saver, state: SaveState) {
@@ -229,11 +249,27 @@ export function adoptSaveFn(sessionId: string, saveFn: SaveFn) {
 export function subscribeToSaver(sessionId: string, notify: () => void) {
 	const subscriber = { sessionId, notify };
 	subscribers.add(subscriber);
+	notifyWatchers();
 	return () => {
 		subscribers.delete(subscriber);
 		const saver = savers.get(sessionId);
 		if (saver) discardIfDone(saver);
+		notifyWatchers();
 	};
+}
+
+/** Hears of every saver and every editor opening or closing. */
+export function subscribeToSavers(notify: () => void) {
+	watchers.add(notify);
+	return () => {
+		watchers.delete(notify);
+	};
+}
+
+/** A save is failing and no editor, of any session, is open to say so. */
+export function isFailingUnseen(): boolean {
+	if (subscribers.size > 0) return false;
+	return [...savers.values()].some((saver) => saver.failing);
 }
 
 export function getSaveState(sessionId: string): SaveState {
@@ -256,4 +292,5 @@ export function resetSessionSavers() {
 		saver.queued = null;
 		discard(saver);
 	}
+	syncLeaveWarning();
 }

@@ -103,4 +103,25 @@ describe("session saver", () => {
 		expect(numbers).toHaveLength(4);
 		expect(numbers).toEqual([...new Set(numbers)].sort((x, y) => x - y));
 	});
+
+	it("asks before leaving only while text is unsaved", async () => {
+		const asks = () => {
+			const event = new Event("beforeunload", { cancelable: true });
+			window.dispatchEvent(event);
+			return event.defaultPrevented;
+		};
+		expect(asks()).toBe(false);
+		// With an editor open too: any unsaved text counts.
+		subscribeToSaver("a", () => {});
+
+		scheduleSave(
+			"a",
+			"v1",
+			vi.fn(async () => {}),
+		);
+		expect(asks()).toBe(true);
+		await wait(2000);
+
+		expect(asks()).toBe(false);
+	});
 });
