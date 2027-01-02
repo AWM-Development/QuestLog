@@ -55,6 +55,7 @@
 		"packages/core": {
 			"entry": [
 				"src/db/migrate.ts!",
+				"src/compendium/load.ts!",
 				"src/usage-capture/{budget-guard,capture-usage,shift-limits,start-shift}.ts!"
 			]
 		},

@@ -13,6 +13,7 @@
 		"lint": "biome check .",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "tsx ../../packages/core/src/db/migrate.ts",
+		"compendium:load": "tsx ../../packages/core/src/compendium/load.ts",
 		"capture-usage": "tsx ../../packages/core/src/usage-capture/capture-usage.ts",
 		"db:push": "drizzle-kit push",
 		"db:studio": "drizzle-kit studio",
