@@ -1,6 +1,7 @@
 {
   "env": {
-    "npm_config_yes": "false"
+    "npm_config_yes": "false",
+    "npm_config_cache": "~/.npm-agent"
   },
   "hooks": {
     "SessionStart": [

@@ -1,5 +1,12 @@
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -19,13 +26,19 @@ describe("npx for a package that isn't installed", () => {
 	let registry: Server;
 	let url: string;
 	let requests: string[];
+	let tarball: Buffer | undefined;
 
 	beforeEach(async () => {
 		dir = mkdtempSync(join(tmpdir(), "npx-fetch-"));
 		requests = [];
-		// The tarball address answers 404, so nothing can ever be run.
+		// Unless a test builds a package, the tarball address answers 404.
+		tarball = undefined;
 		registry = createServer((req, res) => {
 			requests.push(req.url ?? "");
+			if (req.url === TARBALL && tarball) {
+				res.end(tarball);
+				return;
+			}
 			if (req.url !== `/${NAME}`) {
 				res.statusCode = 404;
 				res.end();
@@ -61,17 +74,19 @@ describe("npx for a package that isn't installed", () => {
 	const npx = (extra: Record<string, string> = {}) => {
 		// The shell running the tests may already have the setting, or a proxy.
 		const inherited = Object.entries(process.env).filter(
-			([key]) => !/^(npm_config_yes|(npm_config_)?(https?_)?proxy)$/i.test(key),
+			([key]) =>
+				!/^(npm_config_(yes|cache)|(npm_config_)?(https?_)?proxy)$/i.test(key),
 		);
 		const child = spawn("npx", [NAME], {
 			cwd: dir,
 			env: {
 				...Object.fromEntries(inherited),
-				...extra,
+				// The ordinary npm cache is then <dir>/.npm.
+				HOME: dir,
 				npm_config_registry: url,
-				npm_config_cache: join(dir, "cache"),
 				npm_config_fetch_retries: "0",
 				npm_config_update_notifier: "false",
+				...extra,
 			},
 			stdio: "ignore",
 		});
@@ -90,5 +105,50 @@ describe("npx for a package that isn't installed", () => {
 	it("downloads it without them, so the check above can fail", async () => {
 		await npx();
 		expect(requests).toContain(TARBALL);
+	}, 60_000);
+
+	// A harmless package whose command only writes the file MARKER names.
+	const buildPackage = () => {
+		const source = join(dir, "source", "package");
+		mkdirSync(source, { recursive: true });
+		writeFileSync(
+			join(source, "package.json"),
+			JSON.stringify({
+				name: NAME,
+				version: "1.0.0",
+				bin: { [NAME]: "cli.js" },
+			}),
+		);
+		writeFileSync(
+			join(source, "cli.js"),
+			'#!/usr/bin/env node\nrequire("node:fs").writeFileSync(process.env.MARKER, "ran");\n',
+		);
+		const file = join(dir, "package.tgz");
+		execFileSync("tar", ["-czf", file, "-C", join(dir, "source"), "package"]);
+		tarball = readFileSync(file);
+	};
+
+	const runTwice = async (env: Record<string, string> = {}) => {
+		buildPackage();
+		const marker = join(dir, "marker");
+		expect(await npx({ npm_config_yes: "true", MARKER: marker })).toBe(0);
+		expect(existsSync(marker)).toBe(true);
+		rmSync(marker);
+		const status = await npx({ ...env, MARKER: marker });
+		return { status, ran: existsSync(marker) };
+	};
+
+	it("uses a cache of its own under the session settings", async () => {
+		const { status, ran } = await runTwice(settings.env);
+		expect(status).not.toBe(0);
+		expect(ran).toBe(false);
+	}, 60_000);
+
+	it("uses the ordinary cache without that setting, so the check above can fail", async () => {
+		const { status, ran } = await runTwice({
+			npm_config_yes: "false",
+		});
+		expect(status).toBe(0);
+		expect(ran).toBe(true);
 	}, 60_000);
 });
