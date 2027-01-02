@@ -960,6 +960,12 @@
     "mergedAt": "2026-12-27T21:32:52Z"
   },
   {
+    "ticketId": "T-730",
+    "prNumber": 1094,
+    "branch": "fix/m-bug/t-730-unsaved-text-warning",
+    "mergedAt": "2027-01-02T06:52:33Z"
+  },
+  {
     "ticketId": "T-735",
     "prNumber": 744,
     "branch": "feat/m-autopilot/t-735-report-runs-the-guard",
