@@ -24,6 +24,7 @@ With `ticketSource: issues` (`Docs/tickets/budget.json`), your ticket is the bod
 - No new dependency or abstraction the plan doesn't list. Never edit `Docs/mockups/`. Never use bare `git stash`. No whole-disk searches. Never touch another worktree or its containers.
 - Three distinct failed approaches on one problem: stop, push, and report it as blocked.
 - A design decision the plan doesn't answer: don't decide it. Report it.
+- Agents in a shift share one scratch folder: name every scratch file after your ticket (`T-###-body.md`, never `body.md`). After setting a PR's body, read it back and check that it is your ticket's text and `Closes` line.
 
 ## Finish
 
