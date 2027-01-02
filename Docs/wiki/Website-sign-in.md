@@ -20,6 +20,16 @@ Both sign-in forms, like other changes from a browser, need an `Origin` equal to
 
 Website sign-in and the OAuth screen share one limit on failed attempts, so wrong passphrases count together.
 
+## The current passphrase
+
+Every sign-in is tied to the passphrase it was made under (`S-7`). The server numbers its passphrases, and `access_passphrases` holds the current number with a hash of that passphrase. A session, code or token stores the number it was issued under and works only while that number is current.
+
+At startup the server compares its passphrase with the stored hash, and moves to the next number when they differ. Going back to an earlier passphrase counts as a new one, so its old sign-ins don't come back. A server with no passphrase configured keeps the number as it is. A row written without a number belongs to the first.
+
+The hash is a slow, salted one (scrypt), unlike the fast hash of the random secrets: a passphrase is chosen by a person, so a copy of the database must not make it cheap to guess.
+
+A script that issues a token straight into the database asks `latestGeneration` for the number.
+
 ## Serving the site
 
 The API serves the built website from the same address (`T-224`), when it finds it beside its bundle. A read of an address that has no route gets `index.html`, so that links into the site work. That fallback never applies under `/api`, `/trpc`, `/mcp`, `/.well-known`, `/authorize`, `/token`, `/register`, `/health` or `/assets`: a mistyped API or OAuth address must fail as an API does, and a missing asset must not come back as a page. A new API prefix is added to `NOT_SITE_ADDRESSES` in `server.ts`.

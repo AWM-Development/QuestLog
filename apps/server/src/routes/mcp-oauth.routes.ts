@@ -2,6 +2,7 @@ import type { Database } from "@questlog/core/db/index.js";
 import { OAuthError } from "@questlog/core/lib/errors.js";
 import { first } from "@questlog/core/lib/utils.js";
 import { mcpOauthService } from "@questlog/core/services/mcp-oauth.service.js";
+import type { PassphraseGeneration } from "@questlog/core/services/oauth-passphrase.service.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { AttemptLimiter } from "../lib/attempt-limiter.js";
 import { clientKey } from "../lib/client-address.js";
@@ -49,11 +50,17 @@ export interface McpOauthRouteOptions {
 	/** Falsy = server misconfigured; /authorize rejects with a 500 rather than silently failing every passphrase check. */
 	accessPassphrase?: string;
 	signInLimiter: AttemptLimiter;
+	passphraseGeneration: PassphraseGeneration;
 }
 
 export function registerMcpOauthRoutes(
 	app: FastifyInstance,
-	{ db, accessPassphrase, signInLimiter }: McpOauthRouteOptions,
+	{
+		db,
+		accessPassphrase,
+		signInLimiter,
+		passphraseGeneration,
+	}: McpOauthRouteOptions,
 ) {
 	app.get("/.well-known/oauth-authorization-server", async (request) => {
 		const issuer = baseUrl(request);
@@ -181,11 +188,15 @@ export function registerMcpOauthRoutes(
 		}
 
 		signInLimiter.clear(client);
-		const { code } = await mcpOauthService.createAuthorizationCode(db, {
-			clientId: fields.client_id,
-			codeChallenge: fields.code_challenge,
-			resource: fields.resource,
-		});
+		const { code } = await mcpOauthService.createAuthorizationCode(
+			db,
+			await passphraseGeneration(),
+			{
+				clientId: fields.client_id,
+				codeChallenge: fields.code_challenge,
+				resource: fields.resource,
+			},
+		);
 
 		const redirectUrl = new URL(fields.redirect_uri);
 		redirectUrl.searchParams.set("code", code);
@@ -213,15 +224,16 @@ export function registerMcpOauthRoutes(
 		}
 
 		try {
+			const generation = await passphraseGeneration();
 			const tokens =
 				parsed.data.grant_type === "authorization_code"
-					? await mcpOauthService.exchangeAuthorizationCode(db, {
+					? await mcpOauthService.exchangeAuthorizationCode(db, generation, {
 							code: parsed.data.code,
 							clientId: parsed.data.client_id,
 							codeVerifier: parsed.data.code_verifier,
 							resource: parsed.data.resource,
 						})
-					: await mcpOauthService.refreshAccessToken(db, {
+					: await mcpOauthService.refreshAccessToken(db, generation, {
 							refreshToken: parsed.data.refresh_token,
 							clientId: parsed.data.client_id,
 						});

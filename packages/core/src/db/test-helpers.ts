@@ -116,7 +116,10 @@ export async function lockTruncationTargets(sql: {
  * (`apps/server/src/routes/mcp-http.routes.ts`) — `/mcp`, the upload route,
  * and the conversation-stream route all share this one scheme (T-092).
  */
-export async function createAccessToken(db: Database): Promise<string> {
+export async function createAccessToken(
+	db: Database,
+	generation = 1,
+): Promise<string> {
 	const client = await mcpOauthService.registerClient(db, {
 		redirectUri: "https://claude.ai/api/mcp/callback",
 	});
@@ -126,17 +129,25 @@ export async function createAccessToken(db: Database): Promise<string> {
 		.digest("base64url");
 	// resource only has to match itself between the two calls below — validateAccessToken never checks it.
 	const resource = "http://test.local/mcp";
-	const { code } = await mcpOauthService.createAuthorizationCode(db, {
-		clientId: client.clientId,
-		codeChallenge,
-		resource,
-	});
-	const tokens = await mcpOauthService.exchangeAuthorizationCode(db, {
-		code,
-		clientId: client.clientId,
-		codeVerifier,
-		resource,
-	});
+	const { code } = await mcpOauthService.createAuthorizationCode(
+		db,
+		generation,
+		{
+			clientId: client.clientId,
+			codeChallenge,
+			resource,
+		},
+	);
+	const tokens = await mcpOauthService.exchangeAuthorizationCode(
+		db,
+		generation,
+		{
+			code,
+			clientId: client.clientId,
+			codeVerifier,
+			resource,
+		},
+	);
 	return tokens.accessToken;
 }
 

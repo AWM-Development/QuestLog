@@ -40,6 +40,7 @@ export const TABLES_IN_DELETE_ORDER = [
 	"rule_entry_links",
 	"rule_entries",
 	"web_sessions",
+	"access_passphrases",
 ];
 
 /**

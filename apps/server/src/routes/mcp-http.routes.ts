@@ -3,6 +3,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { Database } from "@questlog/core/db/index.js";
 import { mcpOauthService } from "@questlog/core/services/mcp-oauth.service.js";
+import type { PassphraseGeneration } from "@questlog/core/services/oauth-passphrase.service.js";
 import type { StorageProvider } from "@questlog/core/services/storage.service.js";
 import { createMcpServer } from "@questlog/mcp/server.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -31,6 +32,7 @@ function sendUnauthorized(request: FastifyRequest, reply: FastifyReply) {
 /** Exported for reuse by other routes that share this same bearer-token scheme (T-092: upload, conversation-stream). */
 export async function requireBearerToken(
 	db: Database,
+	passphraseGeneration: PassphraseGeneration,
 	request: FastifyRequest,
 	reply: FastifyReply,
 ) {
@@ -42,7 +44,11 @@ export async function requireBearerToken(
 		return sendUnauthorized(request, reply);
 	}
 
-	const validated = await mcpOauthService.validateAccessToken(db, token);
+	const validated = await mcpOauthService.validateAccessToken(
+		db,
+		await passphraseGeneration(),
+		token,
+	);
 	if (!validated) {
 		return sendUnauthorized(request, reply);
 	}
@@ -67,12 +73,13 @@ export interface McpHttpRouteOptions {
 	storage: StorageProvider;
 	/** See `CreateMcpServerOptions.testCard`. */
 	testCard?: boolean;
+	passphraseGeneration: PassphraseGeneration;
 }
 
 /** Mounts the protected `/mcp` Streamable HTTP transport, gated by T-029's bearer-token validation. */
 export function registerMcpHttpRoutes(
 	app: FastifyInstance,
-	{ db, storage, testCard }: McpHttpRouteOptions,
+	{ db, storage, testCard, passphraseGeneration }: McpHttpRouteOptions,
 ) {
 	app.get("/.well-known/oauth-protected-resource", async (request) => {
 		return {
@@ -89,7 +96,7 @@ export function registerMcpHttpRoutes(
 		const transports = new Map<string, StreamableHTTPServerTransport>();
 
 		scope.addHook("preHandler", (request, reply) =>
-			requireBearerToken(db, request, reply),
+			requireBearerToken(db, passphraseGeneration, request, reply),
 		);
 
 		scope.post(MCP_PATH, async (request, reply) => {

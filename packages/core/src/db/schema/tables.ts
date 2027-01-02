@@ -648,6 +648,13 @@ export const writeRequests = pgTable(
 	],
 );
 
+/**
+ * The number of the passphrase a sign-in was made under (`accessPassphrases`).
+ * The default covers a row written without one.
+ */
+const passphraseGenerationColumn = () =>
+	integer("passphrase_generation").notNull().default(1);
+
 // Single fixed-identity OAuth 2.1 shim for the remote MCP endpoint (M-REMOTE.2)
 // — Dynamic Client Registration, not a real multi-tenant IdP. Clients are
 // public (PKCE, no client_secret), so client_id is a public identifier, not
@@ -673,6 +680,7 @@ export const mcpOauthCodes = pgTable(
 		resource: text("resource").notNull(),
 		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 		used: boolean("used").notNull().default(false),
+		passphraseGeneration: passphraseGenerationColumn(),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),
@@ -691,6 +699,7 @@ export const mcpOauthTokens = pgTable(
 			.references(() => mcpOauthClients.clientId)
 			.notNull(),
 		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+		passphraseGeneration: passphraseGenerationColumn(),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),
@@ -704,6 +713,17 @@ export const mcpOauthTokens = pgTable(
 export const webSessions = pgTable("web_sessions", {
 	secretHash: text("secret_hash").primaryKey(),
 	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	passphraseGeneration: passphraseGenerationColumn(),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.defaultNow()
+		.notNull(),
+});
+
+// One row per server: Docs/wiki/Website-sign-in.md.
+export const accessPassphrases = pgTable("access_passphrases", {
+	generation: integer("generation").primaryKey(),
+	salt: text("salt").notNull(),
+	hash: text("hash").notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true })
 		.defaultNow()
 		.notNull(),

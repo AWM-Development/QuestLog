@@ -7,6 +7,7 @@ import {
 } from "@questlog/core/db/migrate.js";
 import * as schema from "@questlog/core/db/schema/index.js";
 import { mcpOauthService } from "@questlog/core/services/mcp-oauth.service.js";
+import { oauthPassphraseService } from "@questlog/core/services/oauth-passphrase.service.js";
 import { makePkcePair } from "@questlog/shared/testing/mcp-verification.js";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import { eq, is, sql } from "drizzle-orm";
@@ -78,17 +79,26 @@ async function checkSchemaAndExtensions() {
 async function issueSmokeToken(clientId: string) {
 	const { codeVerifier, codeChallenge } = makePkcePair();
 	const resource = "smoke-test";
-	const { code } = await mcpOauthService.createAuthorizationCode(db, {
-		clientId,
-		codeChallenge,
-		resource,
-	});
-	const { accessToken } = await mcpOauthService.exchangeAuthorizationCode(db, {
-		code,
-		clientId,
-		codeVerifier,
-		resource,
-	});
+	const generation = await oauthPassphraseService.latestGeneration(db);
+	const { code } = await mcpOauthService.createAuthorizationCode(
+		db,
+		generation,
+		{
+			clientId,
+			codeChallenge,
+			resource,
+		},
+	);
+	const { accessToken } = await mcpOauthService.exchangeAuthorizationCode(
+		db,
+		generation,
+		{
+			code,
+			clientId,
+			codeVerifier,
+			resource,
+		},
+	);
 	return accessToken;
 }
 
