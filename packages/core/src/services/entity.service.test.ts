@@ -1108,6 +1108,7 @@ describe("entityService.appendToDescription", () => {
 
 		const updated = await entityService.appendToDescription(
 			db,
+			campaignId,
 			entity.id,
 			"Seen prowling the castle halls at night.",
 		);
@@ -1126,6 +1127,7 @@ describe("entityService.appendToDescription", () => {
 
 		const updated = await entityService.appendToDescription(
 			db,
+			campaignId,
 			entity.id,
 			"Met the party at the tavern.",
 		);
@@ -1133,10 +1135,32 @@ describe("entityService.appendToDescription", () => {
 		expect(updated.description).toBe("Met the party at the tavern.");
 	});
 
+	it("refuses another campaign's entity and leaves it unchanged", async () => {
+		const other = await campaignService.create(db, {
+			name: "Other Campaign",
+			theme: "fantasy",
+		});
+		const entity = await entityService.create(db, {
+			campaignId: other.id,
+			name: "Ismark",
+			type: "npc",
+			description: "Original description.",
+			dmNotes: "Original notes.",
+		});
+
+		await expect(
+			entityService.appendToDescription(db, campaignId, entity.id, "note"),
+		).rejects.toThrow(new NotFoundError("Entity", entity.id).message);
+
+		const after = await entityService.getById(db, other.id, entity.id);
+		expect(after.description).toBe("Original description.");
+		expect(after.dmNotes).toBe("Original notes.");
+	});
+
 	it("throws NotFoundError for a nonexistent entity", async () => {
 		const unknownId = "00000000-0000-0000-0000-000000000000";
 		await expect(
-			entityService.appendToDescription(db, unknownId, "note"),
+			entityService.appendToDescription(db, campaignId, unknownId, "note"),
 		).rejects.toThrow(NotFoundError);
 	});
 });
@@ -1168,6 +1192,7 @@ describe("entityService.appendToDmNotes", () => {
 
 		const updated = await entityService.appendToDmNotes(
 			db,
+			campaignId,
 			entity.id,
 			"Will target Ireena first.",
 		);
@@ -1187,6 +1212,7 @@ describe("entityService.appendToDmNotes", () => {
 
 		const updated = await entityService.appendToDmNotes(
 			db,
+			campaignId,
 			entity.id,
 			"Plans to betray the party for gold.",
 		);
@@ -1194,10 +1220,32 @@ describe("entityService.appendToDmNotes", () => {
 		expect(updated.dmNotes).toBe("Plans to betray the party for gold.");
 	});
 
+	it("refuses another campaign's entity and leaves it unchanged", async () => {
+		const other = await campaignService.create(db, {
+			name: "Other Campaign",
+			theme: "fantasy",
+		});
+		const entity = await entityService.create(db, {
+			campaignId: other.id,
+			name: "Ismark",
+			type: "npc",
+			description: "Original description.",
+			dmNotes: "Original notes.",
+		});
+
+		await expect(
+			entityService.appendToDmNotes(db, campaignId, entity.id, "note"),
+		).rejects.toThrow(new NotFoundError("Entity", entity.id).message);
+
+		const after = await entityService.getById(db, other.id, entity.id);
+		expect(after.description).toBe("Original description.");
+		expect(after.dmNotes).toBe("Original notes.");
+	});
+
 	it("throws NotFoundError for a nonexistent entity", async () => {
 		const unknownId = "00000000-0000-0000-0000-000000000000";
 		await expect(
-			entityService.appendToDmNotes(db, unknownId, "note"),
+			entityService.appendToDmNotes(db, campaignId, unknownId, "note"),
 		).rejects.toThrow(NotFoundError);
 	});
 
@@ -1208,9 +1256,15 @@ describe("entityService.appendToDmNotes", () => {
 			type: "npc",
 		});
 
-		await entityService.appendToDmNotes(db, entity.id, "First note.");
+		await entityService.appendToDmNotes(
+			db,
+			campaignId,
+			entity.id,
+			"First note.",
+		);
 		const updated = await entityService.appendToDmNotes(
 			db,
+			campaignId,
 			entity.id,
 			"Second note.",
 		);

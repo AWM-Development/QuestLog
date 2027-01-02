@@ -30,7 +30,7 @@ The exception is the quick-action class (`G-023`, [resolution](https://github.co
 
 ## Campaign scoping
 
-An id passed in by a model is untrusted. A service method that a tool reaches with such an id takes `campaignId` and filters by it. A variant that looks up by id alone ends in `Unscoped`, for trusted internal callers, and a test fails if a tool file calls one (`T-068`). That test only finds the suffix: it can't see a lookup that was never scoped, so review has to.
+An id passed in by a model is untrusted. A service method that a tool reaches with such an id takes `campaignId` and filters by it. A variant that looks up by id alone ends in `Unscoped`, for trusted internal callers, and a test fails if a tool file calls one (`T-068`). That test only finds the suffix. A second check in the same file asks that a tool which takes a record id as input takes a campaign id too. It sees inputs, not queries, so review still has to read the service.
 
 ## Error results
 

@@ -12,11 +12,16 @@ export function registerAppendEntityNote(server: McpServer, { db }: ToolDeps) {
 			description: APPEND_ENTITY_NOTE_DESCRIPTION,
 			inputSchema: AppendEntityNoteInput,
 		},
-		withToolErrors(async ({ entityId, note, visibility }) => {
+		withToolErrors(async ({ campaignId, entityId, note, visibility }) => {
 			const entity =
 				visibility === "dm"
-					? await entityService.appendToDmNotes(db, entityId, note)
-					: await entityService.appendToDescription(db, entityId, note);
+					? await entityService.appendToDmNotes(db, campaignId, entityId, note)
+					: await entityService.appendToDescription(
+							db,
+							campaignId,
+							entityId,
+							note,
+						);
 			return {
 				content: [{ type: "text", text: JSON.stringify(entity) }],
 			};

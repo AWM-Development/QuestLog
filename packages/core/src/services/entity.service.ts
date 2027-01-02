@@ -1109,22 +1109,19 @@ export const entityService = {
 	 */
 	async appendToDescription(
 		db: Database | Transaction,
+		campaignId: string,
 		entityId: string,
 		note: string,
 	) {
-		const rows = await db
-			.select({ description: entities.description })
-			.from(entities)
-			.where(eq(entities.id, entityId));
-		const row = rows[0];
-		if (!row) throw new NotFoundError("Entity", entityId);
-
+		const row = await entityService.getById(db, campaignId, entityId);
 		const updated = appendWithSeparator(row.description, note);
 
 		const updatedRows = await db
 			.update(entities)
 			.set({ description: updated })
-			.where(eq(entities.id, entityId))
+			.where(
+				and(eq(entities.id, entityId), eq(entities.campaignId, campaignId)),
+			)
 			.returning();
 		return first(updatedRows);
 	},
@@ -1137,22 +1134,19 @@ export const entityService = {
 	 */
 	async appendToDmNotes(
 		db: Database | Transaction,
+		campaignId: string,
 		entityId: string,
 		note: string,
 	) {
-		const rows = await db
-			.select({ dmNotes: entities.dmNotes })
-			.from(entities)
-			.where(eq(entities.id, entityId));
-		const row = rows[0];
-		if (!row) throw new NotFoundError("Entity", entityId);
-
+		const row = await entityService.getById(db, campaignId, entityId);
 		const updated = appendWithSeparator(row.dmNotes, note);
 
 		const updatedRows = await db
 			.update(entities)
 			.set({ dmNotes: updated })
-			.where(eq(entities.id, entityId))
+			.where(
+				and(eq(entities.id, entityId), eq(entities.campaignId, campaignId)),
+			)
 			.returning();
 		return first(updatedRows);
 	},

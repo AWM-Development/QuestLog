@@ -83,6 +83,7 @@ export function registerConfirmLogSession(
 					for (const entry of entityConsolidation) {
 						await entityService.appendToDescription(
 							tx,
+							campaignId,
 							entry.entityId,
 							entry.appendedNote,
 						);

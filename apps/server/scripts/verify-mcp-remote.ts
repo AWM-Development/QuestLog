@@ -224,6 +224,7 @@ async function main() {
 		await call("get_entity", { campaignId: campaign.id, entityId });
 		await call("list_entities", { campaignId: campaign.id });
 		await call("append_entity_note", {
+			campaignId: campaign.id,
 			entityId,
 			note: "Verified via verify-mcp-remote.ts",
 		});
