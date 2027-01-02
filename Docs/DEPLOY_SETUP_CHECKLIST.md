@@ -83,6 +83,15 @@ Until these are done, uploads go to a folder on the machine and each deploy remo
 
 - [ ] Nothing to do here. Per `Docs/DEPLOY_READINESS.md` §0/§2.2, `apps/mcp-stdio` stays stdio-only, spawned locally by Claude Desktop, pointed at whichever `DATABASE_URL`/API keys Alex puts in its own config (`apps/mcp-stdio/README.md`) — unaffected by the Fly/Neon setup above unless Alex chooses to point his local MCP client at the hosted dev or prod database instead of his local docker-compose Postgres, which is an existing, already-documented config choice, not a new one this ticket introduces.
 
+## Rules library (T-853)
+
+Once per environment, after the deploy that carries the command, and again when the data in `packages/core/data/` changes. Neither the server boot nor a deploy runs it.
+
+- [ ] Dev: `fly ssh console -a questlog-dev -C "node /repo/apps/server/dist/compendium/load.js"`
+- [ ] Prod, after dev: `fly ssh console -a questlog-prod -C "node /repo/apps/server/dist/compendium/load.js"`
+
+Expect `250 rule, 15 condition, 319 spell`. A first run says `Added 584` and `Indexed 584` (more if another set has entries without an index); a later run says `unchanged 584` and `Indexed 0`. If it says `saved without an index`, the app has no `VOYAGE_API_KEY`. If it fails part way, run it again: it carries on where it stopped.
+
 ## Cloud environment for the night shift (Alex only)
 
 The environment's **Setup script** field holds:

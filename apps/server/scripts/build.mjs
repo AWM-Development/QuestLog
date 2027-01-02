@@ -23,12 +23,19 @@ const commit = resolveCommit({
 });
 console.log(`Building commit: ${commit || "unknown"}`);
 
+// The compendium build test builds into a temporary folder of its own.
+const outdir = process.argv[2] ?? "dist";
+
 await build({
 	entryPoints: [
 		{ in: "src/main.ts", out: "main" },
 		{ in: "../../packages/core/src/db/migrate.ts", out: "db/migrate" },
+		{
+			in: "../../packages/core/src/compendium/load.ts",
+			out: "compendium/load",
+		},
 	],
-	outdir: "dist",
+	outdir,
 	bundle: true,
 	platform: "node",
 	format: "esm",
