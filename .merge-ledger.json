@@ -978,6 +978,12 @@
     "mergedAt": "2026-12-27T21:52:57Z"
   },
   {
+    "ticketId": "T-754",
+    "prNumber": 1095,
+    "branch": "fix/m-bug/t-754-flaky-ingest-cli-test",
+    "mergedAt": "2027-01-02T07:00:08Z"
+  },
+  {
     "ticketId": "T-759",
     "prNumber": 796,
     "branch": "feat/m-autopilot/t-759-ui-tests-in-agent-instructions",
