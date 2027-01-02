@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { connectedClient, createMockFetch } from "../test-helpers.js";
 
 /** Matches a call to any method whose name ends in `Unscoped`. */
 const UNSCOPED_CALL_PATTERN = /\.\w*Unscoped\s*\(/;
@@ -9,6 +10,9 @@ const UNSCOPED_CALL_PATTERN = /\.\w*Unscoped\s*\(/;
 const TOOLS_DIR = dirname(fileURLToPath(import.meta.url));
 
 const SKIP_FILES = new Set(["errors.ts", "types.ts"]);
+
+const ID_INPUT_PATTERN = /Ids?$/;
+const CAMPAIGN_ID_INPUT_PATTERN = /[cC]ampaignId$/;
 
 function toolSourceFiles(): string[] {
 	return readdirSync(TOOLS_DIR).filter(
@@ -41,6 +45,25 @@ describe("campaign-scoped MCP tool lookups (T-068)", () => {
 				violations.push(name);
 			}
 		}
+		expect(violations).toEqual([]);
+	});
+});
+
+describe("campaign-scoped MCP tool inputs", () => {
+	it("every tool that takes a record id also takes a campaign id", async () => {
+		const client = await connectedClient(createMockFetch([]));
+		const { tools } = await client.listTools();
+
+		const violations = tools
+			.filter(({ inputSchema }) => {
+				const names = Object.keys(inputSchema.properties ?? {});
+				return (
+					names.some((name) => ID_INPUT_PATTERN.test(name)) &&
+					!names.some((name) => CAMPAIGN_ID_INPUT_PATTERN.test(name))
+				);
+			})
+			.map(({ name }) => name);
+
 		expect(violations).toEqual([]);
 	});
 });

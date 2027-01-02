@@ -35,6 +35,7 @@ describe("append_entity_note tool", () => {
 		const result = await client.callTool({
 			name: "append_entity_note",
 			arguments: {
+				campaignId,
 				entityId: entity.id,
 				note: "She used to serve under Baron Voss.",
 			},
@@ -60,6 +61,7 @@ describe("append_entity_note tool", () => {
 		const result = await client.callTool({
 			name: "append_entity_note",
 			arguments: {
+				campaignId,
 				entityId: entity.id,
 				note: "She used to serve under Baron Voss.",
 				visibility: "party",
@@ -87,6 +89,7 @@ describe("append_entity_note tool", () => {
 		const result = await client.callTool({
 			name: "append_entity_note",
 			arguments: {
+				campaignId,
 				entityId: entity.id,
 				note: "Secretly reports to Baron Voss.",
 				visibility: "dm",
@@ -111,6 +114,7 @@ describe("append_entity_note tool", () => {
 		await client.callTool({
 			name: "append_entity_note",
 			arguments: {
+				campaignId,
 				entityId: entity.id,
 				note: "First dm note.",
 				visibility: "dm",
@@ -119,6 +123,7 @@ describe("append_entity_note tool", () => {
 		const result = await client.callTool({
 			name: "append_entity_note",
 			arguments: {
+				campaignId,
 				entityId: entity.id,
 				note: "Second dm note.",
 				visibility: "dm",
@@ -131,13 +136,53 @@ describe("append_entity_note tool", () => {
 		expect(payload.dmNotes).toBe("First dm note.\n\nSecond dm note.");
 	});
 
+	it.each(["party", "dm"])(
+		"refuses another campaign's entity with visibility '%s' and leaves it unchanged",
+		async (visibility) => {
+			const other = await campaignService.create(db, {
+				name: "Other Campaign",
+				theme: "fantasy",
+			});
+			const entity = await entityService.create(db, {
+				campaignId: other.id,
+				name: "Mira Duskwood",
+				type: "npc",
+				description: "A road warden.",
+				dmNotes: "Original notes.",
+			});
+
+			const client = await connectedClient(createMockFetch(basisVector(0)));
+			const result = await client.callTool({
+				name: "append_entity_note",
+				arguments: {
+					campaignId,
+					entityId: entity.id,
+					note: "Some note.",
+					visibility,
+				},
+			});
+
+			expect(result.isError).toBe(true);
+			const content = result.content as Array<{ type: string; text: string }>;
+			const payload = JSON.parse(content[0]?.text ?? "{}");
+			expect(payload.error.code).toBe("NOT_FOUND");
+			const after = await entityService.getById(db, other.id, entity.id);
+			expect(after.description).toBe("A road warden.");
+			expect(after.dmNotes).toBe("Original notes.");
+		},
+	);
+
 	it("returns a well-formed not-found error for a bogus entityId", async () => {
 		const client = await connectedClient(createMockFetch(basisVector(0)));
 		const unknownEntityId = "00000000-0000-0000-0000-000000000000";
 
 		const result = await client.callTool({
 			name: "append_entity_note",
-			arguments: { entityId: unknownEntityId, note: "Some note." },
+			arguments: {
+				campaignId,
+				entityId: unknownEntityId,
+				note: "Some note.",
+			},
 		});
 
 		expect(result.isError).toBe(true);

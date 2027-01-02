@@ -77,6 +77,7 @@ export const ListEntitiesInput = z.object({
 export type ListEntitiesInput = z.infer<typeof ListEntitiesInput>;
 
 export const AppendEntityNoteInput = z.object({
+	campaignId: z.string().uuid(),
 	entityId: z.string().uuid(),
 	note: z.string().min(1).max(2000),
 	// Omitted or "party" preserves today's exact behavior (appends to
