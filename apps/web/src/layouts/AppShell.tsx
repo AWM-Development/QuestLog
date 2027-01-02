@@ -1,10 +1,12 @@
 import { type CSSProperties, useEffect, useMemo } from "react";
 import { Outlet, useLocation } from "react-router";
+import { Alert } from "../components/feedback/Alert.js";
 import { ContextPanel } from "../features/agent-chat/components/context/ContextPanel.js";
 import { useMediaQuery } from "../features/agent-chat/hooks/useMediaQuery.js";
 import {
 	DockedSessionPanel,
 	SessionNotesPanel,
+	useUnsavedNotes,
 } from "../features/session-log/index.js";
 import {
 	CampaignChromeProvider,
@@ -66,6 +68,8 @@ function AppShellInner() {
 		isDocked,
 	} = useCampaignChrome();
 
+	const notesUnsaved = useUnsavedNotes();
+
 	const onAgentChatRoute = isAgentChatPathname(location.pathname);
 
 	useEffect(() => {
@@ -120,6 +124,8 @@ function AppShellInner() {
 					: showPanel
 						? "var(--rail-width) 1fr var(--panel-width)"
 						: "var(--rail-width) 1fr",
+				// Only with the message, so full-height pages keep their layout.
+				gridTemplateRows: notesUnsaved ? "auto minmax(0, 1fr)" : undefined,
 				height: "100vh",
 				backgroundColor: "var(--bg-void)",
 				color: "var(--text-primary)",
@@ -129,6 +135,16 @@ function AppShellInner() {
 					: "grid-template-columns 200ms ease-out",
 			}}
 		>
+			{notesUnsaved ? (
+				<Alert
+					layout="inline"
+					variant="warning"
+					style={{ gridColumn: "1 / -1" }}
+				>
+					Session notes aren't saved yet. Still trying.
+				</Alert>
+			) : null}
+
 			<Rail campaignId={campaignId} />
 
 			<main className="main-content" style={mainStyle}>
