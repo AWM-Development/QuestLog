@@ -93,6 +93,7 @@ End with exactly one verdict line:
 - `FAIL`: at least one blocking finding.
 
 Without a PR number, return this and stop. With one, post it as one comment (`gh api repos/AWM-Development/QuestLog/issues/<n>/comments -F body=@<file>`), leaving out anything `REVIEW.md` keeps off the PR. You never fix findings yourself. On a re-check, diff from the SHA you last reviewed to the new head.
+Agents in a shift share one scratch folder: name every scratch file after the PR (`review-<n>-verdict.md`, never `body.md`). After setting a PR's body, read it back and check that it is that PR's text.
 
 After a passing verdict with every open finding accounted for, GitHub's approval appears by itself, from the Actions bot (`.github/workflows/review-approval.yml`). Never approve or label a PR yourself. When there is no approval, a bot comment says why; with none, look at the workflow run. The approval is not needed to merge and clears nothing on the must-approve list.
 
