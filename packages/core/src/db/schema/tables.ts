@@ -648,12 +648,6 @@ export const writeRequests = pgTable(
 	],
 );
 
-// Single fixed-identity OAuth 2.1 shim for the remote MCP endpoint (M-REMOTE.2)
-// — Dynamic Client Registration, not a real multi-tenant IdP. Clients are
-// public (PKCE, no client_secret), so client_id is a public identifier, not
-// a secret. The bearer-secret columns (code, access_token, refresh_token)
-// store a SHA-256 hash of the opaque random value handed to the caller,
-// never the raw value, so a DB leak alone doesn't yield usable credentials.
 /**
  * The number of the passphrase a sign-in was made under (`accessPassphrases`).
  * The default covers a row written without one.
@@ -661,6 +655,12 @@ export const writeRequests = pgTable(
 const passphraseGenerationColumn = () =>
 	integer("passphrase_generation").notNull().default(1);
 
+// Single fixed-identity OAuth 2.1 shim for the remote MCP endpoint (M-REMOTE.2)
+// — Dynamic Client Registration, not a real multi-tenant IdP. Clients are
+// public (PKCE, no client_secret), so client_id is a public identifier, not
+// a secret. The bearer-secret columns (code, access_token, refresh_token)
+// store a SHA-256 hash of the opaque random value handed to the caller,
+// never the raw value, so a DB leak alone doesn't yield usable credentials.
 export const mcpOauthClients = pgTable("mcp_oauth_clients", {
 	clientId: text("client_id").primaryKey(),
 	redirectUri: text("redirect_uri").notNull(),

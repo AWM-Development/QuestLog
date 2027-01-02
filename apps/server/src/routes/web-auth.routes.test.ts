@@ -4,6 +4,7 @@ import {
 	createTestDb,
 } from "@questlog/core/db/test-helpers.js";
 import { hashSecret } from "@questlog/core/lib/secrets.js";
+import { oauthPassphraseService } from "@questlog/core/services/oauth-passphrase.service.js";
 import { createMemoryStorage } from "@questlog/core/services/storage.service.js";
 import { makePkcePair } from "@questlog/shared/testing/mcp-verification.js";
 import { sql } from "drizzle-orm";
@@ -403,7 +404,8 @@ describe("a session cookie on protected routes", () => {
 	});
 });
 
-describe("sign-ins and the server's passphrase", () => {
+// Each restart with another passphrase runs hashes that are slow on purpose.
+describe("sign-ins and the server's passphrase", { timeout: 30_000 }, () => {
 	const NEXT_PASSPHRASE = "next-passphrase-456";
 	const REDIRECT_URI = "https://claude.ai/api/mcp/callback";
 	const RESOURCE = `${ORIGIN}/mcp`;
@@ -528,5 +530,32 @@ describe("sign-ins and the server's passphrase", () => {
 		await restart(NEXT_PASSPHRASE);
 
 		expect((await status(cookie)).json()).toEqual({ signedIn: false });
+	});
+
+	it("records the passphrase when the server starts", async () => {
+		await app.ready();
+		const before = await oauthPassphraseService.latestGeneration(db);
+
+		await restart(NEXT_PASSPHRASE);
+		await app.ready();
+
+		expect(await oauthPassphraseService.latestGeneration(db)).toBe(before + 1);
+	});
+
+	it("starts when recording fails, and tries again on the next request", async () => {
+		const record = vi
+			.spyOn(oauthPassphraseService, "currentGeneration")
+			.mockRejectedValueOnce(new Error("database unavailable"));
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			await app.ready();
+			expect(log).toHaveBeenCalledOnce();
+
+			expect((await signIn()).statusCode).toBe(200);
+			expect(record).toHaveBeenCalledTimes(2);
+		} finally {
+			record.mockRestore();
+			log.mockRestore();
+		}
 	});
 });
