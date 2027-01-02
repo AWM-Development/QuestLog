@@ -31,6 +31,14 @@ mcp            Test Files 38 passed (38)   Tests   275 passed (275)
 core           Test Files 53 passed (53)   Tests  1066 passed (1066)
 ```
 
+The new tests on their own:
+
+```
+ ✓ |core| src/compendium/srd-5.1.test.ts (30 tests) 45ms
+ ✓ |core| src/compendium/load.test.ts (9 tests) 3531ms
+ ✓ scripts/build.compendium.test.ts (1 test) 1216ms
+```
+
 ## Exit condition check
 
 - 15 conditions, 319 spells, and Grappling with its drag sentence and its link to Grappled: `srd-5.1.test.ts`, `load.test.ts` "stores the set, the counts and the links".
