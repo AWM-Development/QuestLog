@@ -1086,6 +1086,12 @@
     "mergedAt": "2026-12-31T06:48:23Z"
   },
   {
+    "ticketId": "T-853",
+    "prNumber": 1091,
+    "branch": "feat/m-compendium/t-853-load-2014-rules-spells",
+    "mergedAt": "2027-01-02T16:03:16Z"
+  },
+  {
     "ticketId": "T-880",
     "prNumber": 1007,
     "branch": "feat/web-w2/t-880-entity-read-api",
