@@ -936,6 +936,12 @@
     "mergedAt": "2026-12-26T16:06:19Z"
   },
   {
+    "ticketId": "T-707",
+    "prNumber": 1092,
+    "branch": "chore/m-autopilot/t-707-docs-name-the-wiki",
+    "mergedAt": "2027-01-02T06:25:06Z"
+  },
+  {
     "ticketId": "T-712",
     "prNumber": 724,
     "branch": "fix/m-bug/t-712-session-text-between-panels",
