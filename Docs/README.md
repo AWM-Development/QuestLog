@@ -1,6 +1,6 @@
 # QuestLog Documentation
 
-**Last Updated:** 2026-12-25
+**Last Updated:** 2027-01-02
 
 This folder contains all project documentation and planning artifacts.
 
@@ -29,8 +29,8 @@ This folder contains all project documentation and planning artifacts.
 
 ### Development
 - **DEVELOPMENT_GUIDE.md** — Coding conventions and patterns: project structure, tooling choices, branching strategy, TDD discipline, code patterns (tRPC, Drizzle, React), error handling, testing layers, and the completion checklist. Read this for "how we write code." For "how work gets picked up and shipped," see the Ticket Pipeline section below — `DEVELOPMENT_GUIDE.md` §3/§9/§10 cover only what's needed for interactive (non-ticket) sessions.
-- **implementation-notes/** — Non-obvious implementation decisions, tooling gotchas, and known gaps, one file per area, indexed by its `README.md`. Read the sections relevant to what you're touching. Newer entries are in `implementation-notes.d/`; search both.
-- **implementation-notes.d/** — One note file per ticket. Add one any time you make a decision that isn't obvious from the code; rule in its `README.md`.
+- **implementation-notes/** — Non-obvious implementation decisions, tooling gotchas, and known gaps, one file per area, indexed by its `README.md`. Read the sections relevant to what you're touching. Newer entries are in `implementation-notes.d/`; search both. An area with a page in `wiki/` is read there instead: `AGENTS.md` § "Wrap-up files".
+- **implementation-notes.d/** — One note file per ticket, for a decision that isn't obvious from the code. When to write one and when to update a `wiki/` page: `AGENTS.md` § "Wrap-up files".
 - **IMPLEMENTATION_NOTES_ARCHIVE.md** — Retired entries from `implementation-notes/`: moved here once their governing milestone shipped and the entry stopped being a live gotcha, or the surface it describes went v2-deferred. Historical record, not required reading. Populated and maintained by the `/archive-implementation-notes` command.
 - **wiki/** — The source of the GitHub wiki, published one way on merge to `develop`; edits made on GitHub are overwritten. Format: `wiki/Page-format.md`.
 - **STYLE_AUDIT.md** — Repeatable design-token compliance sweep procedure for `apps/web` (hardcoded colors/spacing/radius/shadows vs. token equivalents, copy-pasted style blocks). Invoke whenever a style/consistency audit is needed, ticket or interactive.
@@ -76,7 +76,7 @@ Use `.claude/skills/ticket-writer/SKILL.md` to extract a slice of `Docs/mileston
 1. Identify the task — from `Docs/milestones/MILESTONES_V1_MCP.md` if it's v1 scope, or agree explicitly with Alex if not.
 2. Read the relevant PRD section (and `DESIGN_SYSTEM.md` for frontend work).
 3. Read `DEVELOPMENT_GUIDE.md` for patterns, testing conventions, and the completion checklist (§7).
-4. Read `implementation-notes/` and `implementation-notes.d/` sections relevant to the area you're touching.
+4. Read what covers the area you're touching: its `wiki/` page, or the older notes (`AGENTS.md` § "Wrap-up files").
 5. Follow TDD: tests first, then implementation.
 6. Run the code review protocol (`DEVELOPMENT_GUIDE.md` §10 or the `/code-review` skill).
 7. Before merge: run through the completion checklist (`DEVELOPMENT_GUIDE.md` §7), open a PR into `develop` (never `main`).
@@ -85,7 +85,7 @@ Use `.claude/skills/ticket-writer/SKILL.md` to extract a slice of `Docs/mileston
 - **PRD.md**: Update when the implementation deviates from spec or when you make explicit product decisions.
 - **DESIGN_SYSTEM.md**: Update when new components are designed or existing ones change. This is the living visual reference.
 - **Docs/milestones/MILESTONES_V1_MCP.md**: Check off completed tasks (ticket work does this: `AGENTS.md` § "Wrap-up files").
-- **implementation-notes.d/**: Add a file whenever you make a non-obvious technical decision.
+- **wiki/** and **implementation-notes.d/**: Update or add to one of them whenever you make a non-obvious technical decision. Which one: `AGENTS.md` § "Wrap-up files".
 - **changelog.d/**: Add a file for anything that ships. `CHANGELOG.md` itself changes only at release.
 - **DEVELOPMENT_GUIDE.md**: Rarely changes. Update only if tooling or foundational patterns shift.
 - **This file**: Update when a doc is added, removed, or changes what it's for — this index is only useful if it's accurate.

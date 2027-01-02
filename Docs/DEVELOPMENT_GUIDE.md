@@ -501,7 +501,7 @@ Run through this before merging **every** feature branch. This is your self-revi
 - [ ] Commit history is clean (squash fixup commits)
 - [ ] Update PRD.md if the implementation deviates from spec (spec stays in sync with reality)
 - [ ] Check off this task in Docs/milestones/MILESTONES_V1_MCP.md
-- [ ] Write Docs/implementation-notes.d/T-###.md (or a short slug) for any non-obvious decision made
+- [ ] Record any non-obvious decision in the wiki page or a note, as `AGENTS.md` § "Wrap-up files" says
 - [ ] Write Docs/changelog.d/T-###.md (or a short slug) summarising what shipped
 - [ ] If a new pattern was established, update DEVELOPMENT_GUIDE.md §5
 
@@ -641,7 +641,7 @@ The methodology recognizes that AI assistants are powerful executors but weak na
 ### The Five Pillars
 
 **1. Docs before code.**
-Every feature implementation begins with a specification read. Before writing a single line of code, the AI reads the relevant PRD section, implementation notes (`implementation-notes/` and `implementation-notes.d/`), and DEVELOPMENT_GUIDE. The spec is the source of truth; the code is the expression of the spec. When they diverge, the spec is updated to match reality — not silently abandoned.
+Every feature implementation begins with a specification read. Before writing a single line of code, the AI reads the relevant PRD section, the area's wiki page or implementation notes (`AGENTS.md` § "Wrap-up files"), and DEVELOPMENT_GUIDE. The spec is the source of truth; the code is the expression of the spec. When they diverge, the spec is updated to match reality — not silently abandoned.
 
 **2. AI as guided executor, not autonomous architect.**
 The AI writes code, writes tests, and runs the review protocol. The human makes product decisions: which feature to build next, how to resolve ambiguity, what the UI should look like, which trade-off to accept. Under the ticket pipeline this boundary is enforced mechanically by `Docs/tickets/TICKET_SPEC.md`'s `Mockup:` field (visual direction supplied once, during planning — see below) and by the 🧠 gate in `CLAUDE.md`'s hard rules.
@@ -657,7 +657,7 @@ Good intentions drift. Automated gates do not. The CI workflow (`github/workflow
 These are not perfect enforcement — they are forcing functions that surface the most common forms of drift.
 
 **5. Closed feedback loop via mandatory doc updates.**
-Every unit of work ends with a fixed set of doc update obligations: check off the task in `Docs/milestones/MILESTONES_V1_MCP.md`, write an `implementation-notes.d/` file if a non-obvious decision was made, write a `changelog.d/` file, update `PRD.md` if spec diverged, and update this guide's §5 if a new pattern was established. For ticket work these are fixed fields in every ticket's "Definition of done" (`Docs/tickets/TICKET_SPEC.md`) and enforced by `EXECUTOR_ROUTINE.md` Step 7; for interactive work they're the PR template checklist. Each reinforces the other.
+Every unit of work ends with a fixed set of doc update obligations: check off the task in `Docs/milestones/MILESTONES_V1_MCP.md`, record a non-obvious decision in the wiki page or a note (`AGENTS.md` § "Wrap-up files"), write a `changelog.d/` file, update `PRD.md` if spec diverged, and update this guide's §5 if a new pattern was established. For ticket work these are fixed fields in every ticket's "Definition of done" (`Docs/tickets/TICKET_SPEC.md`) and enforced by `EXECUTOR_ROUTINE.md` Step 7; for interactive work they're the PR template checklist. Each reinforces the other.
 
 ### The Single Encoding Point
 
