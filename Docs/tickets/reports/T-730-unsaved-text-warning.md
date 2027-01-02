@@ -2,8 +2,8 @@
 
 **Outcome:** shipped
 **Branch:** fix/m-bug/t-730-unsaved-text-warning
-**Diff:** 7 code files in `apps/web/src`, plus the changelog fragment and this report
-**Complexity tier:** see the issue's label
+**Diff:** 6 code files in `apps/web/src`, plus the changelog fragment and this report
+**Complexity tier:** S
 **Strategy-gate flag:** no
 
 ## What shipped
