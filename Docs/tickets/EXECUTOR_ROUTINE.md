@@ -29,18 +29,15 @@ On `SHIFT_NOT_STARTED`:
 gh api --paginate 'repos/{owner}/{repo}/pulls?state=open&base=develop&per_page=100' --jq '.[] | {number,draft,title,head:.head.ref,fork:(.head.repo.full_name != .base.repo.full_name)}'
 bash scripts/start-shift.sh --pick
 ```
-Only ticket branches (`t-###`, `s-<n>`, or a title starting so) and `chore/shift-*` are yours:
-
-| What you find | Do |
-|---|---|
-| Draft PR with a note | Resume an implementer (plan from the earlier shift's branch if `develop` has none) |
-| Ready PR with no verdict on its head commit | Assign a reviewer |
-| CI red on its head commit, whatever the verdict | The red-CI rule (step 5) |
-| Passed, findings unaccounted for (record PR too) | File tickets, assign a reviewer |
-| Passed, CI green, waiting on Alex or `Ready to merge` | Leave it |
-| Not a trial: a `chore/shift-*` PR left unmerged | Assign it a merging reviewer |
-| Branch with no PR, or noteless draft, last commit under 6 hours old | Someone has it: leave it |
-| The same, older | Resume it, or close it with a reason |
+Apply `recovery` first. Leave work on `hold`, `defer`, uncertainty or listing failure. For `review-only`, assign independent Claude review, fixes to owner. Never resume, close, reassign or retry these, even on red CI.
+Otherwise handle only tickets (`t-###`, `s-<n>` or title prefix) and `chore/shift-*`.
+- Resume noted drafts with an implementer (prior shift's plan if absent on `develop`).
+- No PR or no draft note? Wait 6h from last commit, then resume or close with reason.
+- Assign a reviewer if ready without a head verdict.
+- On red head follow step 5 regardless of verdict.
+- File unaccounted pass findings (records too) and assign reviewer.
+- Leave green passes awaiting Alex or `Ready to merge`.
+- Give unmerged shift PRs a merging reviewer outside trials.
 A head's CI: `gh api 'repos/{owner}/{repo}/commits/<sha>/check-runs' --jq '.check_runs[] | {name,conclusion}'`.
 ## 3. Pick (minute 20)
 ```bash
