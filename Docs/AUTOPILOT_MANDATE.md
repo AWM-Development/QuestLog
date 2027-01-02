@@ -159,6 +159,7 @@ Confirmed by Alex on 2026-12-24. The orchestrator can escalate anything. It cann
   - every workflow and action under `.github/`
   - the hooks that deny merging and approval (`hooks/deny-*.sh` and `hooks/lib/`), the shift-limit hook
   - the agent definitions: every file under `.claude/agents/`, in any folder, which includes the reviewer and the orchestrator. Not the root's `.claude/agents/implementer.md` while its frontmatter can be read and names it `implementer`, exactly once
+  - Codex controls at the root or in any folder, including everything under `.codex/` (settings, hooks, executables and agents) and `.agents/skills/` (skills and their resources), plus `AGENTS.override.md`. This includes files named `.codex`, `.agents` or `.agents/skills` in place of those directories
   - `scripts/merge-pr.sh`, `ci-run.sh`, `ci-human-list-guard.sh`, `ci-human-list-status.sh` and `start-shift.sh`
   - `packages/ci/src/human-list-guard.ts`, `merge-pr.ts` and every file they import, and `packages/ci/package.json`, any change to it
   - `REVIEW.md`, this mandate, the executor routine and the quality routine
@@ -178,6 +179,8 @@ Confirmed by Alex on 2026-12-24. The orchestrator can escalate anything. It cann
 - Any path with a character other than printable ASCII, or with a quote or a backslash
 
 Paths are compared without regard to case. An exception above applies only to a path written exactly as shown.
+
+Keep executable policy helpers for the Codex pilot in a protected location such as `.codex/hooks/` or the root's `.claude/hooks/lib/`. For any other unprotected location, merge the guard change that protects it before adding the helper.
 
 Alex clears one with the `alex-approved` label. Agents never add it.
 

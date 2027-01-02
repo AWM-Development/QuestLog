@@ -156,6 +156,9 @@ const ACCESS_CONTROL_RE =
 const FACTORY_PATHS: RegExp[] = [
 	/^\.github\/(workflows|actions)\//,
 	/(^|\/)\.claude\/agents\//,
+	/(^|\/)\.codex(\/|$)/,
+	/(^|\/)\.agents(\/skills(\/|$)|$)/,
+	/(^|\/)agents\.override\.md$/,
 	/^\.claude\/hooks\/(lib\/|(deny-[^/]*|shift-limits)\.sh$)/,
 	/^scripts\/(merge-pr|ci-run|ci-human-list-guard|ci-human-list-status|start-shift)\.sh$/,
 	// This guard, the merge script and every file they import, as a test checks.
