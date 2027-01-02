@@ -948,6 +948,12 @@
     "mergedAt": "2026-12-26T15:52:27Z"
   },
   {
+    "ticketId": "T-718",
+    "prNumber": 1093,
+    "branch": "chore/m-autopilot/t-718-scratch-files-by-ticket",
+    "mergedAt": "2027-01-02T16:02:55Z"
+  },
+  {
     "ticketId": "T-722",
     "prNumber": 726,
     "branch": "fix/m-bug/t-722-flaky-finder-test-imports",
